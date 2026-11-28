@@ -108,6 +108,7 @@ def test_a_date_that_names_no_real_day_is_left_out(day):
     [
         "https://careers.un.org/jobfeed",
         "https://careers.un.org/jobfeed/",
+        "https://careers.un.org:443/jobfeed",
         "https://CAREERS.un.org/jobfeed",
     ],
 )
@@ -122,6 +123,7 @@ def test_the_feed_address_is_recognised(url):
         "ftp://careers.un.org/jobfeed",
         "http://careers.un.org/jobfeed",
         "https://careers.un.org:8443/jobfeed",
+        "https://careers.un.org:notaport/jobfeed",
         "http://evil.example/jobfeed",
         "https://careers.un.org/jobSearch",
         "https://careers.un.org/jobfeedx",
@@ -152,7 +154,9 @@ def test_reader_reads_the_feed_and_reports_incomplete():
 
 def test_every_job_has_only_contract_fields():
     body = _feed(_item("Policy Officer", "900001", "GENEVA", "11/12/2026 23:59:59 PM"))
-    for job in _read(body).jobs:
+    jobs = _read(body).jobs
+    assert jobs
+    for job in jobs:
         assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
 
 
