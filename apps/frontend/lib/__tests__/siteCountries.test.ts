@@ -40,6 +40,7 @@ const NOW_PLACED: Record<string, string> = {
   'Afghanistan, various sites': 'AF',
   'Democratic Republic of the Congo, various sites': 'CD',
   'Ethiopia, various sites': 'ET',
+  'Fiji/Pacific Island Countries': 'FJ',
   'Lao People’s Democratic Republic': 'LA',
   Myanmar: 'MM',
   'Nigeria, various sites': 'NG',
@@ -48,6 +49,12 @@ const NOW_PLACED: Record<string, string> = {
   'United Republic of Tanzania': 'TZ',
   'Yangon, Bahan Township, Myanmar': 'MM',
 };
+
+/** Multi-country strings the demo falsely pinned to their last country; now left without a single country (W-37). */
+const MULTI_COUNTRY = new Set([
+  'Belize, Guyana, Suriname, Barbados, Jamaica',
+  'Guyana, Jamaica, Barbados, Trinidad and Tobago, Belize',
+]);
 
 describe('fixed country table', () => {
   it('keeps the CLDR name for every two-letter flag', () => {
@@ -82,11 +89,13 @@ describe('fixed country table', () => {
     expect(isoFromName('Atlantis')).toBeNull();
   });
 
-  it('places every live location the demo placed in the same country', () => {
+  it('places every single-country live location the demo placed in the same country, and leaves multi-country rows unplaced', () => {
     expect(rows.length).toBeGreaterThan(50);
     for (const r of rows) {
       const demo = demoIso(r.location, r.country_iso);
-      if (demo) expect([r.location, siteIso(r.location, r.country_iso)]).toEqual([r.location, demo]);
+      if (!demo) continue;
+      const expected = !r.country_iso && r.location && MULTI_COUNTRY.has(r.location) ? null : demo;
+      expect([r.location, siteIso(r.location, r.country_iso)]).toEqual([r.location, expected]);
     }
   });
 

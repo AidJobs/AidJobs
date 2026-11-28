@@ -11,6 +11,7 @@ type SearchItem = {
   org_name?: unknown;
   location_raw?: unknown;
   country_iso?: unknown;
+  is_remote?: unknown;
   deadline?: unknown;
   apply_url?: unknown;
   last_seen_at?: unknown;
@@ -36,6 +37,7 @@ function toRawJob(item: SearchItem): RawJob | null {
     org,
     location: text(item.location_raw),
     country_iso: text(item.country_iso),
+    is_remote: item.is_remote === true,
     deadline: text(item.deadline)?.slice(0, 10) ?? null,
     apply_url: applyUrl,
     last_seen_at: text(item.last_seen_at),

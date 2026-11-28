@@ -175,6 +175,7 @@ jobs:
           scripts/db_readonly_check.py
           scripts/db_role_password.py
           scripts/expiry_preview.py
+          scripts/backfill_locations.py
           scripts/deadline_audit_dryrun.py
           scripts/backfill_deadlines.py
           app/log_safety.py
