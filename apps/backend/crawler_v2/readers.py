@@ -16,6 +16,9 @@ the source's board address via `first_request` (contract §10 amendment), before
 reader. Teamtailor RSS and Personio XML are parsed here on the API path so board→feed rewrite
 works (the RSS crawler does not call `resolve_feed_request`).
 
+The UN careers site's job feed (W-41 part 1) is recognised by its address in the RSS path, ahead
+of the generic RSS reader; its dates are read month first, as the site writes them.
+
 The HTML adapters call the crawler's own methods, looked up when they run, so the paging walks
 stay where they are (contract §11) and a test that replaces one of those methods still reaches it.
 """
@@ -32,6 +35,7 @@ import feedparser
 from contracts.admission import page_verdicts
 from contracts.persist import observation_link
 from contracts.reader import Fetch, ListingResult, Reader, Request, Response
+from crawler.plugins.un_careers_feed import is_un_careers_feed, un_feed_jobs
 from crawler_v2 import job_pages
 from crawler_v2.ats_feeds import (
     greenhouse_job_url,
@@ -65,6 +69,7 @@ from crawler_v2.feed_fields import (
 from crawler_v2.listing_completeness import (
     closed_catalogue_report,
     general_html_report,
+    incomplete,
     rss_incomplete_report,
 )
 
@@ -636,8 +641,44 @@ class PersonioFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class UnCareersFeedReader(Reader):
+    """The UN careers site's job feed (careers.un.org/jobfeed; growth plan step 6, W-41 part 1).
+
+    Recognised by its address only, and only in the RSS path; any other feed falls through to the
+    generic RSS reader. Always reports incomplete: the feed states no catalogue total, so a
+    missing item never counts as absence (W-39).
+    """
+
+    name = "un-careers-feed"
+    source_types = frozenset({"rss"})
+    record_class = "rss"
+    label = "UN careers feed reader"
+
+    def marks(self, page: str) -> bool:
+        # Weaker than recognition by address: the site's host with an RSS body or its job links.
+        if not page:
+            return False
+        lower = page.lower()
+        return "careers.un.org" in lower and ("<rss" in lower or "jobsearchdescription" in lower)
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        base = source.get("careers_url") or ""
+        if not is_un_careers_feed(base):
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        jobs = await asyncio.to_thread(un_feed_jobs, first.body, base)
+        logger.info("UN careers feed reader found %s jobs", len(jobs))
+        report = incomplete(
+            "UN careers feed has no catalogue total", expected=len(jobs) or None
+        )
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 def rss_readers(_crawler=None) -> List[Reader]:
-    return [RssFeedReader()]
+    # The UN careers feed is recognised by its address before the generic RSS reader (W-41).
+    return [UnCareersFeedReader(), RssFeedReader()]
 
 
 def api_readers(_crawler=None) -> List[Reader]:
