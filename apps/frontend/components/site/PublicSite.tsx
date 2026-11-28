@@ -92,7 +92,17 @@ export function OrgMark({ name, size = 22 }: { name: string; size?: number }) {
 }
 
 export function DaysChip({ job }: { job: Job }) {
-  if (job.daysLeft === null) return null;
+  if (job.daysLeft === null) {
+    if (!job.facts?.rolling) return null;
+    return (
+      <Tip label="Applications are reviewed on a rolling basis or until filled">
+        <span className="aj-chip" tabIndex={0}>
+          <Clock size={11} strokeWidth={2} />
+          Rolling
+        </span>
+      </Tip>
+    );
+  }
   const d = job.daysLeft;
   const tone = d <= 3 ? 'red' : d <= SOON_DAYS ? 'amber' : undefined;
   const text = d === 0 ? 'Today' : `${d}d`;
@@ -555,7 +565,7 @@ function JobDetail({
   };
   const mailtoPlace = job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : '');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
-    `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : ''}Apply: ${job.apply_url}\n`,
+    `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
   const hasFacts = f.sectors.length > 0 || f.contract || f.grade || f.duration || f.openTo || f.remote || f.language !== 'English';
 
@@ -590,6 +600,10 @@ function JobDetail({
               <span>Closes {formatLongDate(job.deadline)}</span>
               <DaysChip job={job} />
             </>
+          ) : f.rolling ? (
+            <Tip label="Applications are reviewed on a rolling basis or until filled, as stated in the job description">
+              <span tabIndex={0}>Rolling · Open until filled</span>
+            </Tip>
           ) : (
             <span className="aj-muted">No deadline listed</span>
           )}

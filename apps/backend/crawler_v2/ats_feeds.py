@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote, urlparse, urlunparse
 from xml.etree import ElementTree
 
+from contracts.deadline_text import extract_deadline_from_text
 from crawler_v2.feed_fields import iso_day
 
 _WORKABLE_HOSTS = frozenset({"apply.workable.com", "www.workable.com", "workable.com"})
@@ -39,6 +40,18 @@ _GREENHOUSE_TOKEN = re.compile(
 )
 _LEVER_SITE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_-]*)(?:/.*)?$", re.I)
 _REMOTE_STATUS = frozenset({"fully", "remote", "fully_remote", "fully-remote"})
+
+
+def _fill_deadline_from_description(job: Dict) -> None:
+    """Fill blank deadline from description prose; structured deadlines always win."""
+    if job.get("deadline"):
+        return
+    description = job.get("description")
+    if not description:
+        return
+    deadline = extract_deadline_from_text(description, posted_on=job.get("posted_on"))
+    if deadline:
+        job["deadline"] = deadline
 
 
 def _host(url: str) -> str:
@@ -161,6 +174,7 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
             description = str(item.get("description") or "").strip()
             if description:
                 job["description"] = description
+                _fill_deadline_from_description(job)
             if place:
                 job["location_raw"] = place
                 job["locations"] = [place]
@@ -209,6 +223,7 @@ def merge_greenhouse_detail(job: Dict, detail: Dict) -> None:
     deadline = iso_day(detail.get("application_deadline"))
     if deadline and not job.get("deadline"):
         job["deadline"] = deadline
+    _fill_deadline_from_description(job)
 
 
 def _greenhouse_item(item: Dict, token: str) -> Optional[Dict]:
@@ -251,6 +266,7 @@ def _greenhouse_item(item: Dict, token: str) -> Optional[Dict]:
     deadline = iso_day(item.get("application_deadline"))
     if deadline:
         job["deadline"] = deadline
+    _fill_deadline_from_description(job)
     return job
 
 
@@ -477,6 +493,7 @@ def jobs_from_teamtailor(body: str) -> List[Dict]:
         description = _child_text(item, "description")
         if description:
             job["description"] = html.unescape(description).strip()
+            _fill_deadline_from_description(job)
         place = _teamtailor_place(item)
         remote = _teamtailor_remote(item)
         if remote and not place:
@@ -517,6 +534,7 @@ def jobs_from_lever(data: List) -> List[Dict]:
         description = _lever_description(item)
         if description:
             job["description"] = description
+            _fill_deadline_from_description(job)
         categories = item.get("categories")
         place = ""
         if isinstance(categories, dict):
@@ -573,6 +591,7 @@ def jobs_from_personio(body: str, account: str, tld: str = "com") -> List[Dict]:
         description = _personio_description(position)
         if description:
             job["description"] = description
+            _fill_deadline_from_description(job)
         jobs.append(job)
     return jobs
 

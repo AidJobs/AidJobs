@@ -1,4 +1,5 @@
-import { daysUntil, formatDate, isoFromLocation, isOpen, localDay, normaliseJobs, recommendedOrder, utcDay, type RawJob } from '../site/jobs';
+import { DEADLINE_LABELS, daysUntil, formatDate, isoFromLocation, isOpen, localDay, matchesDeadline, normaliseJobs, recommendedOrder, utcDay, type DeadlineFilter, type RawJob } from '../site/jobs';
+import { EMPTY_FACTS } from '../site/facts';
 
 const TODAY = Date.UTC(2026, 9, 23);
 
@@ -172,5 +173,36 @@ describe('Recommended order', () => {
       utcDay,
     );
     expect(recommendedOrder(jobs).map((j) => j.id)).toEqual(['u1', 'u2', 'o1', 'u3', 'open', 'old']);
+  });
+});
+
+describe('Deadline filter buckets', () => {
+  it('partitions fixed, rolling, and blank deadlines into non-overlapping buckets', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('soon', { deadline: '2026-10-28' }),
+        raw('month', { deadline: '2026-11-10' }),
+        raw('later', { deadline: '2026-12-15' }),
+        raw('rolling', { deadline: null, facts: { ...EMPTY_FACTS, rolling: true } }),
+        raw('fixed-also-rolling', { deadline: '2026-10-28', facts: { ...EMPTY_FACTS, rolling: true } }),
+        raw('none', { deadline: null, facts: { ...EMPTY_FACTS, rolling: false } }),
+        raw('none-no-facts', { deadline: null }),
+      ],
+      TODAY,
+      utcDay,
+    );
+
+    const keys = Object.keys(DEADLINE_LABELS) as DeadlineFilter[];
+    expect(keys).toEqual(['soon', 'month', 'later', 'rolling', 'none']);
+
+    // Every job matches exactly one bucket (non-overlapping invariant)
+    for (const job of jobs) {
+      const matched = keys.filter((k) => matchesDeadline(job, k));
+      expect(matched).toHaveLength(1);
+    }
+
+    expect(jobs.filter((j) => matchesDeadline(j, 'rolling')).map((j) => j.id)).toEqual(['rolling']);
+    expect(jobs.filter((j) => matchesDeadline(j, 'none')).map((j) => j.id)).toEqual(['none', 'none-no-facts']);
+    expect(jobs.filter((j) => matchesDeadline(j, 'soon')).map((j) => j.id)).toEqual(['soon', 'fixed-also-rolling']);
   });
 });

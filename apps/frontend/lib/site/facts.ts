@@ -33,6 +33,7 @@ export type Facts = {
   sdgs: Sdg[];
   level: Level | null;
   functions: string[];
+  rolling: boolean;
 };
 
 export const EMPTY_FACTS: Facts = {
@@ -46,6 +47,7 @@ export const EMPTY_FACTS: Facts = {
   sdgs: [],
   level: null,
   functions: [],
+  rolling: false,
 };
 
 const CONTRACTS = new Set<string>(['Consultancy', 'Fixed term', 'Temporary', 'Internship', 'Fellowship']);
@@ -90,6 +92,7 @@ export function parseFacts(raw: unknown): Facts | null {
     sdgs: asSdgList(f.sdgs),
     level: f.level === null ? null : level,
     functions: asStringList(f.functions),
+    rolling: f.rolling === true,
   };
 }
 
@@ -258,6 +261,7 @@ export function factsOf(title: string): Facts {
     sdgs: sdgsOf(sectors),
     level: levelOf(title, grade, contract),
     functions: [],
+    rolling: false,
   };
 }
 

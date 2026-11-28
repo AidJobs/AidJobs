@@ -71,6 +71,7 @@ describe('loadOpenJobs', () => {
         sdgs: [],
         level: null,
         functions: [],
+        rolling: false,
       },
     });
   });

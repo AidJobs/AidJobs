@@ -607,3 +607,112 @@ def test_host_group_budget_limits_shared_requests(monkeypatch):
     asyncio.run(take_three())
     assert slept, "third request in the group should wait for the window"
     assert slept[0] > 0
+
+
+def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
+    from datetime import date, datetime, timezone
+
+    from crawler_v2.ats_feeds import (
+        jobs_from_greenhouse,
+        jobs_from_lever,
+        jobs_from_personio,
+        jobs_from_teamtailor,
+        jobs_from_workable,
+        merge_greenhouse_detail,
+    )
+
+    # Always 167–531 days in the future on any calendar date (never expires in CI).
+    y = date.today().year + 1
+    posted = f"{y}-06-01"
+    lever_epoch_ms = int(datetime(y, 6, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+    # Workable: extracts Closing Date from description
+    w_jobs = jobs_from_workable(
+        {
+            "jobs": [
+                {
+                    "shortcode": "ABC123",
+                    "title": "Program Support Officer",
+                    "published_on": posted,
+                    "description": (
+                        f"<p>REAP ({y + 1} to {y + 5})</p>"
+                        f"<p>Closing Date: 15 June {y}</p>"
+                    ),
+                }
+            ]
+        },
+        "iita",
+    )
+    assert w_jobs[0]["deadline"] == f"{y}-06-15"
+
+    # Greenhouse: structured application_deadline always wins over prose
+    gh_jobs, _ = jobs_from_greenhouse(
+        {
+            "jobs": [
+                {
+                    "id": 1,
+                    "title": "Structured",
+                    "absolute_url": "https://boards.greenhouse.io/org/jobs/1",
+                    "first_published": posted,
+                    "application_deadline": f"{y}-06-25",
+                    "content": f"Closing Date: 15 June {y}",
+                },
+                {
+                    "id": 2,
+                    "title": "Prose only",
+                    "absolute_url": "https://boards.greenhouse.io/org/jobs/2",
+                    "first_published": posted,
+                    "content": f"Apply no later than June 18, {y}.",
+                },
+            ]
+        },
+        "org",
+    )
+    assert gh_jobs[0]["deadline"] == f"{y}-06-25"
+    assert gh_jobs[1]["deadline"] == f"{y}-06-18"
+
+    # merge_greenhouse_detail fills deadline from fetched content when blank
+    detail_job = {"title": "Role", "apply_url": "https://boards.greenhouse.io/org/jobs/3"}
+    merge_greenhouse_detail(
+        detail_job,
+        {
+            "first_published": posted,
+            "content": f"<p>soumettre leurs candidatures jusqu'au 30 Juin {y}.</p>",
+        },
+    )
+    assert detail_job["deadline"] == f"{y}-06-30"
+
+    # Personio German
+    personio_xml = (
+        "<workzag-jobs><position><id>99</id><name>Consultant</name>"
+        f"<createdAt>{posted}</createdAt>"
+        "<jobDescriptions><jobDescription><value>"
+        f"Bewerbungsschluss ist der 16. Juni {y}."
+        "</value></jobDescription></jobDescriptions>"
+        "</position></workzag-jobs>"
+    )
+    assert jobs_from_personio(personio_xml, "technopolis")[0]["deadline"] == f"{y}-06-16"
+
+    # Teamtailor RSS
+    tt_xml = (
+        '<rss version="2.0"><channel><item>'
+        "<title>Manager</title><link>https://org.teamtailor.com/jobs/1</link>"
+        f"<pubDate>Mon, 01 Jun {y} 00:00:00 +0000</pubDate>"
+        f"<description>Application Deadline: 20 June {y}</description>"
+        "</item></channel></rss>"
+    )
+    assert jobs_from_teamtailor(tt_xml)[0]["deadline"] == f"{y}-06-20"
+
+    # Lever JSON
+    lever_jobs = jobs_from_lever(
+        [
+            {
+                "id": "lev-1",
+                "text": "Advisor",
+                "hostedUrl": "https://jobs.lever.co/org/lev-1",
+                "createdAt": lever_epoch_ms,
+                "descriptionPlain": f"Closing Date: 22 June {y}",
+            }
+        ]
+    )
+    assert lever_jobs[0]["deadline"] == f"{y}-06-22"
