@@ -1,6 +1,6 @@
 # Location coverage: a worldwide country, city and region lookup
 
-**Status:** plan for review, 29 November 2026. Not approved for build. No code changes are part of this document.
+**Status:** plan approved by the user on 29 November 2026, with one addition (section 5a, renamed and former names). The addition needs the user's confirmation before the build starts. No code changes are part of this document. Merging this document needs its own approval naming the head commit.
 
 **Owner:** the agent, at the user's request. **Follows:** the location-quality work (PR #227, merged at `d89bb7d`; backfill recorded in PR #229).
 
@@ -54,6 +54,23 @@ Cities still missing after the name fields are mostly historic or alternative sp
 6. **Public site:** the same generated table, copied by the build, with a test that the two match. We measure the download size before we ship it.
 7. **Lookup speed:** each name is a dictionary key, built once per process.
 
+## 5a. Renamed and former names (addition of 29 November 2026)
+
+**Why.** Jobs still use old names: Bombay (now Mumbai), Madras (now Chennai), Bangalore (now Bengaluru), Calcutta (now Kolkata), Saigon, Rangoon, Constantinople, Leopoldville, Dacca, Kiev. The current data does not cover them.
+
+**Measured (Verified, read-only, 29 November 2026).** Of about 45 former names tested against the Natural Earth data, 4 appear in its alternate-name fields (Poona, Baroda, Danzig, São Paulo). Most of the rest are missing, so Natural Earth cannot be the source for renamed places. Some former names are also current names elsewhere (Salisbury, Canton, Bulawayo, Hanoi, and others), so a former name can never be placed on its own.
+
+**Tamil Nadu.** Tamil Nadu is a state; Chennai is its capital (Madras was Chennai's former name). A job naming "Tamil Nadu" gets India as its country, as the region rule does now; a job naming Chennai, Madras, or Chennai's former names gets India.
+
+**Plan.**
+1. **Source:** Wikidata (structured data under CC0; checked on its licensing page, 29 November 2026). Former and official names, with their end dates, are read once, by a query, into the build's input. Each former name is attached to the current place it became, with that place's ISO country code. The raw query results are not committed; only the generated table is.
+2. **Attach only with the country known.** A former name is placed only when the text also names the country. A former name is never placed on its own, so a name that is also a current name elsewhere (Salisbury, Canton) is safe.
+3. **Precedence:** a current name is matched first; a former name is used only when no current name matches.
+4. **Spelling audit.** Our current table has spellings that Natural Earth writes differently (Berne is Bern; Brussel and Bruxelles are Brussels; Geneve is Geneva; Den Haag and The Hague are one city). The build lists every spelling it changes, for review.
+5. **Dry-run check on production** (step 4 of section 7) lists renamed-place matches separately, so they can be reviewed as a group.
+
+**Tests.** Each renamed pair in section 5a placed in its country; a former name alone placed nowhere; Salisbury placed nowhere without the country named; Tamil Nadu gives India; Chennai and Madras give India; every spelling change in the audit list has a test.
+
 ## 6. Tests
 
 - Every country code in the table is one we store, and every code we store appears in it (or is one of the listed special cases).
@@ -93,6 +110,7 @@ Each step needs its own approval, as in the progress ledger.
 | Match on alternate names too | Yes | 90% of our current cities, against 78% today |
 | Backfill after the build | Yes, after the dry-run and your approval | Fixes the existing rows as well as new crawls |
 | Public site copy of the table | Yes, with a test that it matches | Keeps the two in step, as the country table already does |
+| Former names (Bombay, Madras, Bangalore) with a current name from Wikidata (CC0) | Yes, placed only when the text also names the country | A bare "Bombay" is missed, but a shared old name such as Salisbury or Canton is never misplaced |
 
 ## 10. Not in scope
 
