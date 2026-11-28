@@ -856,3 +856,22 @@ def test_saved_vacancy_pages_give_their_captured_fields():
         description = clean_description(job["description"])
         assert 3000 < len(description) <= DESCRIPTION_LIMIT, name
         assert "@" not in description, name
+
+
+def test_apply_captured_fields_extracts_deadline_when_blank_and_keeps_existing():
+    filled = apply_captured_fields(
+        _listing(deadline=None),
+        [
+            {
+                "description": "REAP (2027 to 2031)\nClosing Date: 8 December 2026",
+                "posted": ["2026-11-24"],
+            }
+        ],
+    )
+    assert filled["deadline"] == "2026-12-08"
+
+    kept = apply_captured_fields(
+        _listing(deadline="2026-12-25"),
+        [{"description": "Closing Date: 8 December 2026"}],
+    )
+    assert kept["deadline"] == "2026-12-25"

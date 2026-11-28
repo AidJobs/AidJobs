@@ -13,6 +13,7 @@ import threading
 from typing import Any, Iterable, Optional
 
 from app.title_facts import DESCRIPTION_PREFIX_LIMIT, facts_of
+from contracts.deadline_text import ROLLING_SQL_PREFILTER_REGEX
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,8 @@ def facts_for_row(
     contract_type: Optional[str] = None,
     is_remote: Optional[bool] = None,
     advert_language: Optional[str] = None,
+    has_deadline: bool = False,
+    rolling_text: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Facts for one response row.
@@ -82,6 +85,8 @@ def facts_for_row(
             contract_type=contract_type,
             is_remote=is_remote,
             advert_language=advert_language,
+            has_deadline=has_deadline,
+            rolling_text=rolling_text,
         )
     return _title_only_facts(title)
 
@@ -171,14 +176,19 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                     SELECT
                         id::text AS id,
                         title,
+                        deadline,
                         left(description, %s) AS description_prefix,
+                        CASE
+                            WHEN deadline IS NULL AND description ~* %s
+                            THEN description
+                        END AS rolling_source,
                         contract_type,
                         is_remote,
                         advert_language
                     FROM jobs
                     WHERE {OPEN_JOBS_SQL}
                     """,
-                    (DESCRIPTION_PREFIX_LIMIT,),
+                    (DESCRIPTION_PREFIX_LIMIT, ROLLING_SQL_PREFILTER_REGEX),
                 )
                 rows = cur.fetchall()
     finally:
@@ -193,6 +203,8 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
             contract_type=row.get("contract_type"),
             is_remote=row.get("is_remote"),
             advert_language=row.get("advert_language"),
+            has_deadline=row.get("deadline") is not None,
+            rolling_text=row.get("rolling_source") or "",
         )
     return out
 

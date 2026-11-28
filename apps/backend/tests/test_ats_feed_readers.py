@@ -607,3 +607,102 @@ def test_host_group_budget_limits_shared_requests(monkeypatch):
     asyncio.run(take_three())
     assert slept, "third request in the group should wait for the window"
     assert slept[0] > 0
+
+
+def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
+    from crawler_v2.ats_feeds import (
+        jobs_from_greenhouse,
+        jobs_from_lever,
+        jobs_from_personio,
+        jobs_from_teamtailor,
+        jobs_from_workable,
+        merge_greenhouse_detail,
+    )
+
+    # Workable: extracts Closing Date from description
+    w_jobs = jobs_from_workable(
+        {
+            "jobs": [
+                {
+                    "shortcode": "ABC123",
+                    "title": "Program Support Officer",
+                    "published_on": "2026-11-24",
+                    "description": "<p>REAP (2027 to 2031)</p><p>Closing Date: 8 December 2026</p>",
+                }
+            ]
+        },
+        "iita",
+    )
+    assert w_jobs[0]["deadline"] == "2026-12-08"
+
+    # Greenhouse: structured application_deadline always wins over prose
+    gh_jobs, _ = jobs_from_greenhouse(
+        {
+            "jobs": [
+                {
+                    "id": 1,
+                    "title": "Structured",
+                    "absolute_url": "https://boards.greenhouse.io/org/jobs/1",
+                    "first_published": "2026-11-01",
+                    "application_deadline": "2026-12-20",
+                    "content": "Closing Date: 8 December 2026",
+                },
+                {
+                    "id": 2,
+                    "title": "Prose only",
+                    "absolute_url": "https://boards.greenhouse.io/org/jobs/2",
+                    "first_published": "2026-11-01",
+                    "content": "Apply no later than December 9, 2026.",
+                },
+            ]
+        },
+        "org",
+    )
+    assert gh_jobs[0]["deadline"] == "2026-12-20"
+    assert gh_jobs[1]["deadline"] == "2026-12-09"
+
+    # merge_greenhouse_detail fills deadline from fetched content when blank
+    detail_job = {"title": "Role", "apply_url": "https://boards.greenhouse.io/org/jobs/3"}
+    merge_greenhouse_detail(
+        detail_job,
+        {
+            "first_published": "2026-11-01",
+            "content": "<p>soumettre leurs candidatures jusqu'au 31 Décembre 2026.</p>",
+        },
+    )
+    assert detail_job["deadline"] == "2026-12-31"
+
+    # Personio German
+    personio_xml = (
+        "<workzag-jobs><position><id>99</id><name>Consultant</name>"
+        "<createdAt>2026-11-01</createdAt>"
+        "<jobDescriptions><jobDescription><value>"
+        "Bewerbungsschluss ist der 6. Dezember 2026."
+        "</value></jobDescription></jobDescriptions>"
+        "</position></workzag-jobs>"
+    )
+    assert jobs_from_personio(personio_xml, "technopolis")[0]["deadline"] == "2026-12-06"
+
+    # Teamtailor RSS
+    tt_xml = (
+        '<rss version="2.0"><channel><item>'
+        "<title>Manager</title><link>https://org.teamtailor.com/jobs/1</link>"
+        "<pubDate>Mon, 01 Nov 2026 00:00:00 +0000</pubDate>"
+        "<description>Application Deadline: 15 December 2026</description>"
+        "</item></channel></rss>"
+    )
+    assert jobs_from_teamtailor(tt_xml)[0]["deadline"] == "2026-12-15"
+
+    # Lever JSON
+    lever_jobs = jobs_from_lever(
+        [
+            {
+                "id": "lev-1",
+                "text": "Advisor",
+                "hostedUrl": "https://jobs.lever.co/org/lev-1",
+                "createdAt": 1793491200000,
+                "descriptionPlain": "Closing Date: 18 December 2026",
+            }
+        ]
+    )
+    assert lever_jobs[0]["deadline"] == "2026-12-18"

@@ -138,3 +138,25 @@ def test_closed_job_miss_is_title_only_not_error():
     cache.attach_facts(item)
     assert item["facts"]["contract"] == "Internship"
     assert item["facts"]["level"] == "Entry"
+    assert item["facts"]["rolling"] is False
+
+
+def test_facts_for_row_rolling_respects_has_deadline():
+    rolling_desc = "This position will remain open until filled."
+    rolling = cache.facts_for_row(
+        "miss-1",
+        "Finance Manager",
+        allow_description=True,
+        description=rolling_desc,
+        has_deadline=False,
+    )
+    assert rolling["rolling"] is True
+
+    fixed = cache.facts_for_row(
+        "miss-2",
+        "Finance Manager",
+        allow_description=True,
+        description=rolling_desc,
+        has_deadline=True,
+    )
+    assert fixed["rolling"] is False
