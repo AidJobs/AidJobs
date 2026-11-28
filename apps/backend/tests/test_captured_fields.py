@@ -859,19 +859,20 @@ def test_saved_vacancy_pages_give_their_captured_fields():
 
 
 def test_apply_captured_fields_extracts_deadline_when_blank_and_keeps_existing():
+    y = date.today().year + 1
     filled = apply_captured_fields(
         _listing(deadline=None),
         [
             {
-                "description": "REAP (2027 to 2031)\nClosing Date: 8 December 2026",
-                "posted": ["2026-11-24"],
+                "description": f"REAP ({y + 1} to {y + 5})\nClosing Date: 15 June {y}",
+                "posted": [f"{y}-06-01"],
             }
         ],
     )
-    assert filled["deadline"] == "2026-12-08"
+    assert filled["deadline"] == f"{y}-06-15"
 
     kept = apply_captured_fields(
-        _listing(deadline="2026-12-25"),
-        [{"description": "Closing Date: 8 December 2026"}],
+        _listing(deadline=f"{y}-06-25"),
+        [{"description": f"Closing Date: 15 June {y}"}],
     )
-    assert kept["deadline"] == "2026-12-25"
+    assert kept["deadline"] == f"{y}-06-25"

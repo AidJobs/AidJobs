@@ -277,39 +277,43 @@ def test_bare_count_is_not_a_listing_total():
 
 
 def test_feed_fields_extract_description_deadline_fallback():
+    from datetime import date
+
     from crawler_v2.feed_fields import job_from_json_item, job_from_rss_entry
+
+    y = date.today().year + 1
 
     rss_job = job_from_rss_entry(
         {
             "title": "Officer",
             "link": "/jobs/1",
-            "description": "This role will be open for applications until 03rd December, 2026.",
+            "description": f"This role will be open for applications until 03rd June, {y}.",
         },
         "https://example.org/",
     )
     assert rss_job is not None
-    assert rss_job["deadline"] == "2026-12-03"
+    assert rss_job["deadline"] == f"{y}-06-03"
 
     json_job = job_from_json_item(
         {
             "title": "Specialist",
             "url": "/jobs/2",
-            "description": "Closing Date: 14 December 2026",
+            "description": f"Closing Date: 14 June {y}",
         },
         "https://example.org/",
     )
     assert json_job is not None
-    assert json_job["deadline"] == "2026-12-14"
+    assert json_job["deadline"] == f"{y}-06-14"
 
     # Structured deadline key still wins over prose
     structured = job_from_json_item(
         {
             "title": "Lead",
             "url": "/jobs/3",
-            "deadline": "2026-12-22",
-            "description": "Closing Date: 14 December 2026",
+            "deadline": f"{y}-06-22",
+            "description": f"Closing Date: 14 June {y}",
         },
         "https://example.org/",
     )
     assert structured is not None
-    assert structured["deadline"] == "2026-12-22"
+    assert structured["deadline"] == f"{y}-06-22"

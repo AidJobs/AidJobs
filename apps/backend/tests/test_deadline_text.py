@@ -1,17 +1,20 @@
 """Unit tests for deterministic deadline extraction, rolling detection, and backfill."""
 from __future__ import annotations
 
-from datetime import date
+import re
+from datetime import date, datetime
 
 import pytest
 
 from contracts.deadline_text import (
+    ROLLING_SQL_PREFILTER_REGEX,
     extract_deadline_from_text,
     extract_deadline_match_from_text,
     is_rolling_deadline,
     normalize_description_lines,
     rolling_match_snippet,
 )
+from scripts import backfill_deadlines
 from scripts.backfill_deadlines import apply_backfill_updates, plan_backfill_updates
 
 TODAY = date(2026, 11, 28)
@@ -100,6 +103,12 @@ def test_reap_program_support_officer_ignores_project_span_and_reads_closing_dat
         # Spanish & Portuguese
         ("Fecha límite de postulación: 15 de diciembre de 2026", "2026-12-15"),
         ("Prazo de candidatura: 20 de dezembro de 2026", "2026-12-20"),
+        ("Prazo de candidatura: 15 de maio de 2026", "2026-05-15"),
+        # Same-line multi-column metadata with adjacent Posted / Start Date fields
+        (
+            "Posted: 2026-11-01 | Closing Date: 15 December 2026 | Start Date: 1 January 2027",
+            "2026-12-15",
+        ),
         # ISO & unambiguous numeric dates
         ("Closing Date: 2026-12-15", "2026-12-15"),
         ("Deadline: 27/11/2026", "2026-11-27"),
@@ -181,6 +190,15 @@ def test_year_rollover_grace_and_posted_on_guard():
         )
         == "2026-10-09"
     )
+    # datetime objects passed for today / posted_on do not raise TypeError
+    assert (
+        extract_deadline_from_text(
+            "Closing Date: 8 December 2026",
+            today=datetime(2026, 11, 28, 14, 30),
+            posted_on=datetime(2026, 11, 24, 9, 0),
+        )
+        == "2026-12-08"
+    )
 
 
 def test_tier1_label_wins_over_earlier_tier2_prose():
@@ -219,11 +237,15 @@ def test_normalize_description_lines_strips_scripts_and_splits_blocks():
         "Technopolis nimmt jederzeit Initiativbewerbungen an unseren deutschen Standorten an.",
         "Die Stelle bleibt offen bis die Stelle besetzt ist.",
         "Las postulaciones se revisarán de forma continua.",
+        "Las postulaciones se revisarán continuamente.",
+        "This role is advertised without a set closing date.",
     ],
 )
 def test_detects_genuine_rolling_roles(text: str):
     assert is_rolling_deadline(text) is True
     assert rolling_match_snippet(text) is not None
+    # Parity invariant: every rolling role must also pass the SQL prefilter regex.
+    assert re.search(ROLLING_SQL_PREFILTER_REGEX, text, re.I) is not None
 
 
 @pytest.mark.parametrize(
@@ -327,3 +349,41 @@ def test_backfill_planner_and_apply_invariants():
     # Idempotent re-run when deadline is already populated (rowcount=0)
     conn2 = _FakeConn(rowcount_fn=lambda _s, _p: 0)
     assert apply_backfill_updates(conn2, updates) == 0
+
+
+def test_backfill_main_refuses_apply_on_readonly_session(monkeypatch):
+    class _ReadOnlyCur:
+        def __init__(self):
+            self._last = ""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def execute(self, sql, params=None):
+            self._last = sql
+
+        def fetchone(self):
+            if "transaction_read_only" in self._last:
+                return ("on",)
+            return ("aidjobs_readonly",)
+
+    class _ReadOnlyConn:
+        def __init__(self):
+            self.closed = False
+
+        def cursor(self, **_kwargs):
+            return _ReadOnlyCur()
+
+        def close(self):
+            self.closed = True
+
+    fake_conn = _ReadOnlyConn()
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://aidjobs_readonly@localhost/db")
+    monkeypatch.setattr(backfill_deadlines.psycopg2, "connect", lambda _url: fake_conn)
+
+    with pytest.raises(RuntimeError, match="Refusing --apply"):
+        backfill_deadlines.main(["--apply", "--today", "2026-11-28"])
+    assert fake_conn.closed is True

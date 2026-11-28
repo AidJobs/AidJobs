@@ -41,6 +41,10 @@ describe('parseFacts (server wire shape)', () => {
       language: 'English',
       rolling: false,
     });
+    // Wire payload omitting rolling (older backend or minimal payload) defaults to false.
+    expect(parseFacts({ contract: null, language: 'English', sectors: [] })).toMatchObject({
+      rolling: false,
+    });
   });
 });
 

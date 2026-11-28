@@ -194,6 +194,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
 
         rows = _fetch_blank_rows(conn)
+        if args.apply:
+            # Close the implicit read transaction before Python parsing so no
+            # connection sits idle-in-transaction prior to apply_backfill_updates.
+            conn.rollback()
         updates = plan_backfill_updates(rows, today=ref_today)
         upcoming = sum(1 for u in updates if u["upcoming"])
         past = len(updates) - upcoming

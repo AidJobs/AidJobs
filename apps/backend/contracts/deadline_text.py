@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional, Tuple
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
@@ -95,6 +95,7 @@ _MONTHS: dict[str, int] = {
     "janeiro": 1,
     "fevereiro": 2,
     "março": 3, "marco": 3,
+    "maio": 5,
     "junho": 6,
     "julho": 7,
     "setembro": 9,
@@ -314,10 +315,10 @@ _ROLLING_PATTERNS: tuple[re.Pattern[str], ...] = (
 ROLLING_SQL_PREFILTER_REGEX = (
     r"(rolling|until\s+filled|is\s+filled|suitable\s+candidate|ouverte?\s+jusqu|"
     r"au\s+fil\s+de|en\s+continu|no\s+(?:fixed\s+|set\s+)?(?:closing\s+date|application\s+deadline)|"
-    r"without\s+a\s+(?:fixed\s+)?(?:closing\s+date|application\s+deadline)|"
+    r"without\s+a\s+(?:fixed\s+|set\s+)?(?:closing\s+date|application\s+deadline)|"
     r"as\s+(?:they\s+(?:are\s+)?(?:received|arrive|come\s+in)|applications?\s+(?:arrive|are\s+received))|"
     r"keine\s+bewerbungsfrist|initiativbewerbungen|stelle\s+besetzt\s+ist|"
-    r"laufend\s+(?:entgegengenommen|gepr)|forma\s+continua|hasta\s+(?:cubrir|llenar))"
+    r"laufend\s+(?:entgegengenommen|gepr)|forma\s+continua|continuamente|hasta\s+(?:cubrir|llenar))"
 )
 
 
@@ -366,7 +367,9 @@ def _markup_to_text(value: str) -> str:
     return "".join(parts)
 
 
-def _coerce_day(value: date | str | None) -> Optional[date]:
+def _coerce_day(value: date | datetime | str | None) -> Optional[date]:
+    if isinstance(value, datetime):
+        return value.date()
     if isinstance(value, date):
         return value
     if isinstance(value, str):
@@ -493,7 +496,7 @@ def extract_deadline_match_from_text(
     if not lines:
         return None
 
-    ref_today = today or date.today()
+    ref_today = _coerce_day(today) or date.today()
     posted_day = _coerce_day(posted_on)
 
     # Pass 1: Tier-1 explicit deadline labels (highest precision, header wins over footer).
@@ -518,15 +521,19 @@ def extract_deadline_match_from_text(
 
         for match in _TIER1_LABEL_RE.finditer(line):
             prefix = line[max(0, match.start() - 40) : match.end()]
+            # Do not let an earlier column ("Posted: 2026-11-01 | Closing Date: ...") poison prefix.
+            for sep in ("|", ";", "\t"):
+                if sep in prefix:
+                    prefix = prefix.rsplit(sep, 1)[-1]
             rest_raw = line[match.end() :]
-            # Guard against "date de clôture du projet", "contract end", "desired start date", etc.
-            if _NEGATIVE_CONTEXT_RE.search(prefix + rest_raw[:35]):
-                continue
             # Guard against "Application Deadline: Open until filled - first selection..."
             if _LABEL_NON_DATE_PREFIX.match(rest_raw):
                 continue
             rest = _slice_after_label(rest_raw)
             if not rest:
+                continue
+            # Guard against "date de clôture du projet", "contract end", "desired start date", etc.
+            if _NEGATIVE_CONTEXT_RE.search(prefix + rest[:35]):
                 continue
             parsed = _parse_date_candidate(rest)
             if parsed is not None and _passes_sanity(parsed, ref_today, posted_day):
