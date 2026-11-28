@@ -120,6 +120,8 @@ def test_the_feed_address_is_recognised(url):
     [
         "",
         "ftp://careers.un.org/jobfeed",
+        "http://careers.un.org/jobfeed",
+        "https://careers.un.org:8443/jobfeed",
         "http://evil.example/jobfeed",
         "https://careers.un.org/jobSearch",
         "https://careers.un.org/jobfeedx",
@@ -165,28 +167,35 @@ def test_admitted_items_keep_their_deadlines():
     assert len(rejected) == 1
 
 
-def test_an_html_page_at_the_feed_address_reads_no_jobs():
+def test_an_html_page_at_the_feed_address_stays_on_the_un_reader():
     result = _read("<html><body>UN Careers</body></html>")
+    assert result.reader == "un-careers-feed"
     assert result.jobs == []
     assert result.complete is False
 
 
-def test_a_refused_feed_reads_no_jobs():
+def test_a_refused_feed_stays_on_the_un_reader_and_reads_nothing():
     result = asyncio.run(
         read_listing(
             rss_readers(), Response(503, "", stop="HTTP 503"), {"careers_url": FEED_URL}
         )
     )
+    assert result.reader == "un-careers-feed"
     assert result.jobs == []
     assert result.complete is not True
 
 
 def test_an_empty_feed_is_an_incomplete_empty_listing():
-    result = asyncio.run(
-        UnCareersFeedReader().read(Response(200, _feed()), {"careers_url": FEED_URL})
-    )
+    result = _read(_feed())
+    assert result.reader == "un-careers-feed"
     assert result.jobs == []
     assert result.complete is False
+
+
+def test_the_un_reader_declares_its_first_request_only_for_the_feed():
+    assert UnCareersFeedReader().first_request({"careers_url": FEED_URL}) is not None
+    other = {"careers_url": "https://example.org/jobs.rss"}
+    assert UnCareersFeedReader().first_request(other) is None
 
 
 def test_other_feeds_with_the_same_body_fall_through_to_the_generic_reader():

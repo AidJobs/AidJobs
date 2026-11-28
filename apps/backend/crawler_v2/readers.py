@@ -654,6 +654,14 @@ class UnCareersFeedReader(Reader):
     record_class = "rss"
     label = "UN careers feed reader"
 
+    def first_request(self, source: Dict) -> Optional[Request]:
+        # Declared so that a recognised feed which lists nothing (or an HTML page at its address)
+        # stays on this reader's result and does not fall through to the generic RSS reader.
+        base = source.get("careers_url") or ""
+        if not is_un_careers_feed(base):
+            return None
+        return Request(base, accept="application/rss+xml")
+
     def marks(self, page: str) -> bool:
         # Weaker than recognition by address: the site's host with an RSS body or its job links.
         if not page:

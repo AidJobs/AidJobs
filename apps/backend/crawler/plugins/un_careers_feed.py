@@ -28,11 +28,17 @@ def is_un_careers_feed(url: str) -> bool:
     """True only for the UN careers site's job feed address (https, careers.un.org/jobfeed)."""
     try:
         parsed = urlparse((url or "").strip())
+        port = parsed.port
     except ValueError:
         return False
     host = (parsed.hostname or "").lower()
     path = parsed.path.rstrip("/").lower()
-    return parsed.scheme in ("http", "https") and host == UN_FEED_HOST and path == UN_FEED_PATH
+    return (
+        parsed.scheme == "https"
+        and port in (None, 443)
+        and host == UN_FEED_HOST
+        and path == UN_FEED_PATH
+    )
 
 
 def _clean(value: Any) -> Optional[str]:
