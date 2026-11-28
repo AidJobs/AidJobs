@@ -1107,10 +1107,10 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       lead: <Flag iso={k} title={countryName(k)} />,
     })),
     ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
-      ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" /> }]
+      ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
     ...(noCountry > 0 || countries.includes(NONE)
-      ? [{ key: NONE, label: 'Location not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" /> }]
+      ? [{ key: NONE, label: 'Location not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
   ];
   for (const k of countries) {

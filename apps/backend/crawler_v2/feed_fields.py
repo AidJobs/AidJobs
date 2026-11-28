@@ -17,8 +17,12 @@ _ISO_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$")
 _HAS_DIGIT = re.compile(r"\d")
 
 _LOCATION_PATTERNS = (
-    re.compile(r"\b[Ll]ocation[:\s]+([A-ZÀ-ÖØ-Þ][^\n\r.;]{1,80})"),
-    re.compile(r"\b[Dd]uty\s+[Ss]tation[:\s]+([A-ZÀ-ÖØ-Þ][^\n\r.;]{1,80})"),
+    re.compile(r"(?:^|[\n\r>.;])\s*[Ll]ocation\s*:\s*([A-ZÀ-ÖØ-Þ][^\n\r;<>]{1,80})"),
+    re.compile(r"(?:^|[\n\r>.;])\s*[Dd]uty\s+[Ss]tation\s*:\s*([A-ZÀ-ÖØ-Þ][^\n\r;<>]{1,80})"),
+)
+_LOCATION_CUT = re.compile(
+    r"(?<!\bSt)(?<!\bU\.S)(?<!\bD\.C)\.\s+[A-Z]|\b(?:deadline|closing\s+date|apply\s+by)\s*:",
+    re.IGNORECASE,
 )
 _DEADLINE_PATTERNS = (
     re.compile(
@@ -125,6 +129,8 @@ def job_from_rss_entry(entry: Any, base_url: str) -> Optional[Dict]:
     if description:
         job["description"] = description
         location = _first_match(_LOCATION_PATTERNS, description)
+        if location:
+            location = _LOCATION_CUT.split(location, maxsplit=1)[0].strip(" .;,:")
         if location:
             job["location_raw"] = location
         deadline = iso_day(_first_match(_DEADLINE_PATTERNS, description))

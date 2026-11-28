@@ -14,9 +14,11 @@ import re
 # with a country or disambiguating state/province (e.g. "Tripoli, Libya" or "Durham, NC").
 AMBIGUOUS_PLACES: frozenset[str] = frozenset({
     "aberdeen",
+    "adamawa",
     "alexandria",
     "aurora",
     "birmingham",
+    "busia",
     "cambridge",
     "central",
     "columbia",
@@ -44,6 +46,7 @@ AMBIGUOUS_PLACES: frozenset[str] = frozenset({
     "north",
     "northern",
     "oxford",
+    "pemba",
     "perth",
     "plateau",
     "portland",
@@ -60,6 +63,7 @@ AMBIGUOUS_PLACES: frozenset[str] = frozenset({
     "south",
     "southern",
     "springfield",
+    "surrey",
     "tripoli",
     "unity",
     "valencia",
@@ -453,10 +457,9 @@ SUBDIVISIONS: dict[str, str] = {
     "uttar pradesh": "IN",
     "uttarakhand": "IN",
     "west bengal": "IN",
-    # Nigeria (Niger/Rivers/Plateau omitted when bare)
+    # Nigeria (Niger/Rivers/Plateau/Adamawa omitted when bare)
     "abia": "NG",
     "abuja fct": "NG",
-    "adamawa": "NG",
     "adamawa state": "NG",
     "akwa ibom": "NG",
     "anambra": "NG",
@@ -578,7 +581,6 @@ SUBDIVISIONS: dict[str, str] = {
     "baringo": "KE",
     "bomet": "KE",
     "bungoma": "KE",
-    "busia": "KE",
     "elgeyo marakwet": "KE",
     "embu": "KE",
     "garissa": "KE",
@@ -666,7 +668,6 @@ SUBDIVISIONS: dict[str, str] = {
     "piedmont": "IT",
     "provence-alpes-cote d'azur": "FR",
     "south holland": "NL",
-    "surrey": "GB",
     "sussex": "GB",
     "ticino": "CH",
     "tuscany": "IT",
@@ -991,7 +992,6 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "oran": "DZ",
     "ouagadougou": "BF",
     "parakou": "BJ",
-    "pemba": "MZ",
     "pointe-noire": "CG",
     "port elizabeth": "ZA",
     "port harcourt": "NG",
@@ -1427,13 +1427,13 @@ def us_state_pair_iso(
     has_zip = len(raw) > 2
     if code not in US_STATE_CODES:
         return None
-    if code in US_STATE_CODES_UNIQUE or has_zip:
+    if code in US_STATE_CODES_UNIQUE:
         return "US"
     if place_key:
         known = city_iso_lookup(place_key) if city_iso_lookup else UNAMBIGUOUS_CITIES.get(place_key)
-        if known and known != "US":
-            return known if known == code else None
-    if place_key in US_PLACES:
+        if known and known == code:
+            return known
+    if has_zip or place_key in US_PLACES:
         return "US"
     return None
 

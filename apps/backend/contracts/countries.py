@@ -8,6 +8,7 @@ several are named.
 """
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 
@@ -349,8 +350,6 @@ ALIASES = {
 _MARKS = re.compile(r"[\u0300-\u036f]")
 _APOSTROPHES = re.compile(r"[\u2018\u2019\u0060\u00b4]")
 _SPACES = re.compile(r"\s+")
-# Entry-level separators for distinct locations: "Somalia / Nairobi, Kenya", "Frankfurt; Berlin".
-_ENTRY_SPLIT = re.compile(r"[;/|]")
 _SPACED_DASH = re.compile(r"\s+[-–—]\s+")
 # Exclusion parentheticals dropped before reading places: "(excluding Kingston, Jamaica)".
 _EXCLUSION_PAREN = re.compile(
@@ -371,6 +370,7 @@ _QUALIFIER = re.compile(
 )
 # Leading unambiguous country acronyms in unpunctuated strings: "DRC GOMA".
 _LEADING_COUNTRY_TOKEN = re.compile(r"^(DRC|USA|UK|UAE)\b", re.IGNORECASE)
+_CONJUNCTION_SPLIT = re.compile(r"\s+(?:and|or)\s+|\s*&\s*", re.IGNORECASE)
 _NEGATION_PREFIX = frozenset({
     "non", "ex", "anti", "outside", "pre", "post", "pan", "sub", "trans",
 })
@@ -393,6 +393,13 @@ _REMOTE = re.compile(
     r"|virtual|online|anywhere)\b",
     re.IGNORECASE,
 )
+# Stricter remote marker for titles when location_raw is blank: excludes domain terms like
+# "Online Communications", "Virtual Learning", and "Remote Sensing".
+_TITLE_REMOTE = re.compile(
+    r"\b(?:remote(?!\s+sensing\b)|home[- ]based|work(?:ing)?\s+from\s+home"
+    r"|wfh|telecommut\w*)\b",
+    re.IGNORECASE,
+)
 # Structured location lines inspected only in the first 3,000 chars of plain-text descriptions
 # when location_raw is blank.
 _DESC_BLOCK_TAG = re.compile(r"</?(?:br|p|div|li|tr|h[1-6]|section|article)\b[^>]*>", re.IGNORECASE)
@@ -402,7 +409,10 @@ _DESC_LOCATION_LINE = re.compile(
     r"|office\s+location|location|based\s+in|country)\s*:\s*([^\n]{2,120})",
     re.IGNORECASE,
 )
-_DESC_SENTENCE_CUT = re.compile(r"\.\s+[A-Z]|\bdeadline\s*:", re.IGNORECASE)
+_DESC_SENTENCE_CUT = re.compile(
+    r"(?<!\bSt)(?<!\bU\.S)(?<!\bD\.C)\.\s+[A-Z]|\bdeadline\s*:",
+    re.IGNORECASE,
+)
 _TITLE_SEGMENTS = re.compile(r"\s+[-–—]\s+|[;|():]")
 
 
@@ -451,33 +461,80 @@ def _strip_qualifiers(text: str) -> str:
     return _QUALIFIER.sub(" ", text).strip(" \t-–—,:/")
 
 
-def _match_country_segment(text: str) -> str | None:
-    """Match an explicit country name in one comma/dash segment."""
-    direct = iso_from_name(text)
-    if direct:
-        return direct
-    cleaned = _strip_qualifiers(text)
-    if cleaned and cleaned != text:
-        by_clean = iso_from_name(cleaned)
-        if by_clean:
-            return by_clean
-    if "-" in text and place_iso(name_key(text)) is None:
-        head, tail = text.rsplit("-", 1)
-        head_key = name_key(head)
-        if head_key not in _NEGATION_PREFIX:
-            by_tail = iso_from_name(tail) or iso_from_name(_strip_qualifiers(tail))
-            if by_tail:
-                return by_tail
-    lead = _LEADING_COUNTRY_TOKEN.match(text.strip())
-    if lead:
-        return iso_from_name(lead.group(1))
-    return None
+def _split_outside_parens(text: str, seps: str) -> list[str]:
+    """Split text on any character in `seps`, ignoring separators inside parentheses."""
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif depth == 0 and ch in seps:
+            parts.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    parts.append("".join(buf))
+    return parts
 
 
 def _append_unique(target: list[str], codes: list[str]) -> None:
     for code in codes:
         if code and code not in target:
             target.append(code)
+
+
+def _country_isos_for_segment(text: str) -> list[str]:
+    """Match explicit country name(s) in one comma/dash segment."""
+    direct = iso_from_name(text)
+    if direct:
+        return [direct]
+    cleaned = _strip_qualifiers(text)
+    if cleaned and cleaned != text:
+        by_clean = iso_from_name(cleaned)
+        if by_clean:
+            return [by_clean]
+    if "-" in text and place_iso(name_key(text)) is None:
+        head, tail = text.rsplit("-", 1)
+        head_key = name_key(head)
+        head_iso = iso_from_name(head) or place_iso(head_key)
+        tail_iso = iso_from_name(tail) or iso_from_name(_strip_qualifiers(tail))
+        if head_iso and tail_iso:
+            return [head_iso] if head_iso == tail_iso else [head_iso, tail_iso]
+        if not head_iso and tail_iso and head_key not in _NEGATION_PREFIX:
+            return [tail_iso]
+    stripped = text.strip()
+    lead = _LEADING_COUNTRY_TOKEN.match(stripped)
+    if lead:
+        lead_iso = iso_from_name(lead.group(1))
+        if not lead_iso:
+            return []
+        if _CONJUNCTION_SPLIT.search(stripped):
+            found: list[str] = []
+            for side in _CONJUNCTION_SPLIT.split(stripped):
+                side = side.strip()
+                side_iso = (
+                    iso_from_name(side)
+                    or iso_from_name(_strip_qualifiers(side))
+                    or place_iso(name_key(side))
+                )
+                if side_iso:
+                    _append_unique(found, [side_iso])
+            return found if found else [lead_iso]
+        rest = stripped[lead.end():].strip(" \t-–—,:/")
+        found = [lead_iso]
+        if rest:
+            rest_iso = iso_from_name(rest) or place_iso(name_key(rest))
+            if rest_iso:
+                _append_unique(found, [rest_iso])
+            else:
+                _append_unique(found, subphrase_isos(name_key(rest)))
+        return found
+    return []
 
 
 def _countries_in_plain_entry(entry: str) -> list[str]:
@@ -501,7 +558,7 @@ def _countries_in_plain_entry(entry: str) -> list[str]:
         return []
 
     # Check if any later part explicitly names US, so "Georgia, USA" resolves as US, not GE+US.
-    has_explicit_us = any(_match_country_segment(p) == "US" for p in parts)
+    has_explicit_us = any(_country_isos_for_segment(p) == ["US"] for p in parts)
 
     explicit: list[str] = []
     index = 0
@@ -526,14 +583,12 @@ def _countries_in_plain_entry(entry: str) -> list[str]:
             index += 1
             continue
 
-        iso = _match_country_segment(part)
-        if iso:
-            _append_unique(explicit, [iso])
+        isos = _country_isos_for_segment(part)
+        if isos:
+            _append_unique(explicit, isos)
         elif _SPACED_DASH.search(part):
             for sub in _SPACED_DASH.split(part):
-                sub_iso = _match_country_segment(sub)
-                if sub_iso:
-                    _append_unique(explicit, [sub_iso])
+                _append_unique(explicit, _country_isos_for_segment(sub))
         index += 1
 
     if explicit:
@@ -546,8 +601,10 @@ def _countries_in_plain_entry(entry: str) -> list[str]:
         pair_iso = us_state_pair_iso(place_key, code_raw)
         if pair_iso:
             return [pair_iso]
-        if code_raw in US_STATE_CODES_COLLIDING and len(parts) == 2:
-            return []
+        if code_raw in US_STATE_CODES_COLLIDING:
+            trailing_only_qualifiers = all(not _strip_qualifiers(p) for p in parts[idx + 1:])
+            if idx == 1 and trailing_only_qualifiers:
+                return []
 
     # Offline subdivisions and unambiguous cities.
     by_place: list[str] = []
@@ -583,10 +640,13 @@ def _countries_in_entry(entry: str) -> list[str]:
     outer = _PAREN_GROUP.sub(" ", text).strip()
     inner_isos: list[str] = []
     for chunk in inner_chunks:
-        _append_unique(inner_isos, _countries_in_plain_entry(chunk))
+        for sub in _split_outside_parens(chunk, ";/|"):
+            _append_unique(inner_isos, _countries_in_plain_entry(sub))
     if name_key(outer) == "georgia" and inner_isos == ["US"]:
         return ["US"]
-    found = _countries_in_plain_entry(outer)
+    found: list[str] = []
+    for sub in _split_outside_parens(outer, ";/|"):
+        _append_unique(found, _countries_in_plain_entry(sub))
     _append_unique(found, inner_isos)
     return found
 
@@ -604,9 +664,22 @@ def countries_named(location: str | None) -> list[str]:
     if _MULTI_GLOBAL_CLAUSE.search(cleaned):
         return []
     found: list[str] = []
-    for entry in _ENTRY_SPLIT.split(cleaned):
+    for entry in _split_outside_parens(cleaned, ";/|"):
         _append_unique(found, _countries_in_entry(entry))
     return found
+
+
+def is_explicitly_multi_or_excluded(location: str | None) -> bool:
+    """True when a location explicitly means multi-country/global or only names excluded places."""
+    if not isinstance(location, str) or not location.strip():
+        return False
+    cleaned = _EXCLUSION_PAREN.sub(" ", location)
+    if _MULTI_GLOBAL_CLAUSE.search(cleaned):
+        return True
+    named = countries_named(location)
+    if len(named) >= 2:
+        return True
+    return bool(_EXCLUSION_PAREN.search(location) and not named)
 
 
 def read_location(location: str | None) -> dict | None:
@@ -630,7 +703,7 @@ def read_location(location: str | None) -> dict | None:
 def _plain_text_prefix(html_or_text: str, limit: int = 3000) -> str:
     text = _DESC_BLOCK_TAG.sub("\n", html_or_text)
     text = _DESC_TAG.sub(" ", text)
-    return text[:limit]
+    return html.unescape(text)[:limit]
 
 
 def _countries_from_title(title: str) -> list[str]:
@@ -648,7 +721,7 @@ def _countries_from_title(title: str) -> list[str]:
         if not seg:
             continue
         parts = [p.strip() for p in re.split(r"[,/]", seg) if p.strip()]
-        has_us = any(_match_country_segment(p) == "US" for p in parts)
+        has_us = any(_country_isos_for_segment(p) == ["US"] for p in parts)
         index = 0
         while index < len(parts):
             part = parts[index]
@@ -704,7 +777,7 @@ def read_location_fallback(
     if isinstance(title, str) and title.strip():
         named = _countries_from_title(title)
         iso = named[0] if len(named) == 1 else None
-        remote = bool(_REMOTE.search(title))
+        remote = bool(_TITLE_REMOTE.search(title))
         if iso or remote:
             return {
                 "country": country_name(iso),
@@ -734,6 +807,6 @@ def classify_location_scope(
     if is_remote:
         return "global_roster"
     if not text and isinstance(title, str) and title.strip():
-        if TITLE_GLOBAL_ROSTER_RE.search(title) or _REMOTE.search(title):
+        if TITLE_GLOBAL_ROSTER_RE.search(title) or _TITLE_REMOTE.search(title):
             return "global_roster"
     return "unlisted"

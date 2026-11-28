@@ -105,7 +105,10 @@ def place_job(job: Dict) -> None:
     raw = job.get('location_raw')
     reading = read_location(raw if isinstance(raw, str) and raw.strip() else normalized.get('label'))
     if reading is None:
-        reading = read_location_fallback(job.get('title'), job.get('description'))
+        reading = read_location_fallback(
+            job.get('title'),
+            job.get('description') or job.get('description_snippet'),
+        )
     if reading is None:
         return
     if not (job.get('country') or job.get('country_iso')):

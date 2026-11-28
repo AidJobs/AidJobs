@@ -1,5 +1,5 @@
 import { hasFlag } from 'country-flag-icons';
-import { countryName, isoFromName } from './countries';
+import { countryName, isoFromName, nameKey } from './countries';
 import { formatDate } from '../dates';
 import type { Facts } from './facts';
 
@@ -41,21 +41,168 @@ const MULTI_GLOBAL_CLAUSE = /(?:\+|&|\band\b)\s*(?:international|global(?:ly)?|w
 const WORK_QUALIFIER =
   /\b(?:remote|hybrid|on[- ]?site|onsite|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*|virtual|in[- ]?person|flexible)\b/gi;
 const REMOTE_RE = /\b(?:remote|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*|virtual|online|anywhere)\b/i;
+const TITLE_REMOTE_RE = /\b(?:remote(?!\s+sensing\b)|home[- ]based|work(?:ing)?\s+from\s+home|wfh|telecommut\w*)\b/i;
 const GLOBAL_LOCATION_RE =
   /\b(?:global(?:ly)?|worldwide|international|multi[- ]?country|multiple\s+(?:locations?|countries|sites|duty\s+stations?)|various\s+(?:countries|contexts|locations?|sites)|roster|talent\s+pool|region(?:al)?|africa|asia|europe|americas|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr)\b/i;
 const TITLE_GLOBAL_ROSTER_RE = /\b(?:global\s+roster|roster|talent\s+pool|global\s+(?:field\s+)?deployment)\b/i;
+const INVERTED_RE =
+  /^(?:democratic|islamic|united|plurinational|bolivarian|federated|federal|people's|republic|kingdom|state|states|former)\b|\bof(?: the)?$/;
+const AMBIGUOUS_ALONE = new Set(['congo']);
+const NEGATION_PREFIX = new Set(['non', 'ex', 'anti', 'outside', 'pre', 'post', 'pan', 'sub', 'trans']);
+const GEORGIA_US_CITIES = new Set([
+  'albany',
+  'alpharetta',
+  'athens',
+  'atlanta',
+  'augusta',
+  'columbus',
+  'decatur',
+  'duluth',
+  'gainesville',
+  'johns creek',
+  'kennesaw',
+  'lawrenceville',
+  'macon',
+  'marietta',
+  'roswell',
+  'sandy springs',
+  'savannah',
+  'smyrna',
+  'stone mountain',
+  'valdosta',
+  'warner robins',
+]);
 
-function matchPartIso(part: string): string | null {
+function stripQualifiers(text: string): string {
+  return text.replace(WORK_QUALIFIER, ' ').replace(/^[\s\-–—,:/]+|[\s\-–—,:/]+$/g, '');
+}
+
+function splitOutsideParens(text: string, seps: string): string[] {
+  const parts: string[] = [];
+  let buf = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(') {
+      depth += 1;
+      buf += ch;
+    } else if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      buf += ch;
+    } else if (depth === 0 && seps.includes(ch)) {
+      parts.push(buf);
+      buf = '';
+    } else {
+      buf += ch;
+    }
+  }
+  parts.push(buf);
+  return parts;
+}
+
+function invertedHalf(text: string): string | null {
+  if (!text || isoFromName(text) !== null) return null;
+  let key = nameKey(text);
+  key = key.replace(/\bdem\.?\s*rep\b\.?(?:\s+of(?:\s+the)?)?/g, 'democratic republic of the');
+  key = key.replace(/\brep\b\.?/g, 'republic of');
+  return INVERTED_RE.test(key) ? key : null;
+}
+
+function appendUnique(target: string[], codes: string[]): void {
+  for (const code of codes) {
+    if (code && !target.includes(code)) target.push(code);
+  }
+}
+
+function matchSegmentIsos(part: string): string[] {
   const trimmed = part.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return [];
   const direct = isoFromName(trimmed);
-  if (direct) return direct;
-  const stripped = trimmed.replace(WORK_QUALIFIER, ' ').replace(/^[\s\-–—,:/]+|[\s\-–—,:/]+$/g, '');
+  if (direct) return [direct];
+  const stripped = stripQualifiers(trimmed);
   if (stripped && stripped !== trimmed) {
     const byStripped = isoFromName(stripped);
-    if (byStripped) return byStripped;
+    if (byStripped) return [byStripped];
   }
-  return null;
+  const dashIdx = trimmed.lastIndexOf('-');
+  if (dashIdx > 0) {
+    const head = trimmed.slice(0, dashIdx);
+    const tail = trimmed.slice(dashIdx + 1);
+    const headKey = nameKey(head);
+    const headIso = isoFromName(head);
+    const tailIso = isoFromName(tail) ?? isoFromName(stripQualifiers(tail));
+    if (headIso && tailIso) {
+      return headIso === tailIso ? [headIso] : [headIso, tailIso];
+    }
+    if (!headIso && tailIso && !NEGATION_PREFIX.has(headKey)) {
+      return [tailIso];
+    }
+  }
+  return [];
+}
+
+function countriesInPlainEntry(entry: string): string[] {
+  const text = entry.trim();
+  if (!text) return [];
+  const direct = isoFromName(text);
+  if (direct) return [direct];
+  const parts = text
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return [];
+  const hasExplicitUs = parts.some((p) => {
+    const isos = matchSegmentIsos(p);
+    return isos.length === 1 && isos[0] === 'US';
+  });
+  const found: string[] = [];
+  let i = 0;
+  while (i < parts.length) {
+    const part = parts[i];
+    const half = i + 1 < parts.length ? invertedHalf(parts[i + 1]) : null;
+    const joined = half ? isoFromName(`${half} ${part}`) ?? isoFromName(`${part} (${half})`) : null;
+    if (joined) {
+      appendUnique(found, [joined]);
+      i += 2;
+      continue;
+    }
+    if (half && AMBIGUOUS_ALONE.has(nameKey(part))) {
+      i += 2;
+      continue;
+    }
+    if (nameKey(part) === 'georgia' && (hasExplicitUs || (i > 0 && GEORGIA_US_CITIES.has(nameKey(parts[i - 1]))))) {
+      appendUnique(found, ['US']);
+      i += 1;
+      continue;
+    }
+    appendUnique(found, matchSegmentIsos(part));
+    i += 1;
+  }
+  return found;
+}
+
+function countriesInEntry(entry: string): string[] {
+  const text = entry.trim();
+  if (!text) return [];
+  const direct = isoFromName(text);
+  if (direct) return [direct];
+  const inners = [...text.matchAll(PAREN_GROUP)].map((m) => m[1].trim()).filter(Boolean);
+  if (inners.length === 0) return countriesInPlainEntry(text);
+  const outer = text.replace(PAREN_GROUP, ' ').trim();
+  const innerIsos: string[] = [];
+  for (const inner of inners) {
+    for (const sub of splitOutsideParens(inner, ';/|')) {
+      appendUnique(innerIsos, countriesInPlainEntry(sub));
+    }
+  }
+  if (nameKey(outer) === 'georgia' && innerIsos.length === 1 && innerIsos[0] === 'US') {
+    return ['US'];
+  }
+  const found: string[] = [];
+  for (const sub of splitOutsideParens(outer, ';/|')) {
+    appendUnique(found, countriesInPlainEntry(sub));
+  }
+  appendUnique(found, innerIsos);
+  return found;
 }
 
 /** Every distinct country ISO code named in a location string (matching backend W-37 rules). */
@@ -64,31 +211,15 @@ export function countriesInLocation(location: string | null): string[] {
   const cleaned = location.replace(EXCLUSION_PAREN, ' ');
   if (MULTI_GLOBAL_CLAUSE.test(cleaned)) return [];
   const found: string[] = [];
-  const add = (iso: string | null) => {
-    if (iso && !found.includes(iso)) found.push(iso);
-  };
-  for (const part of cleaned.split(/[,;/|]/)) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const direct = matchPartIso(trimmed);
-    if (direct) {
-      add(direct);
-      continue;
-    }
-    const outer = trimmed.replace(PAREN_GROUP, ' ').trim();
-    add(matchPartIso(outer));
-    for (const match of trimmed.matchAll(PAREN_GROUP)) {
-      add(matchPartIso(match[1]));
-    }
+  for (const entry of splitOutsideParens(cleaned, ';/|')) {
+    appendUnique(found, countriesInEntry(entry));
   }
   return found;
 }
 
 function semicolonEntries(location: string): string[] {
-  return location
-    .replace(EXCLUSION_PAREN, ' ')
-    .split(';')
-    .map((s) => s.replace(WORK_QUALIFIER, ' ').replace(/^[\s\-–—,:/]+|[\s\-–—,:/]+$/g, ''))
+  return splitOutsideParens(location.replace(EXCLUSION_PAREN, ' '), ';')
+    .map((s) => stripQualifiers(s))
     .filter(Boolean);
 }
 
@@ -99,11 +230,9 @@ export function isoFromLocation(location: string | null): string | null {
   if (named.length !== 1) return null;
   // Semicolon lists separate distinct locations (e.g. "Frankfurt; Berlin; Austria"): do not
   // assign a single country when another semicolon-separated place is unresolved client-side.
-  if (location.includes(';')) {
-    const entries = semicolonEntries(location);
-    if (entries.length >= 2 && entries.some((entry) => countriesInLocation(entry).length === 0)) {
-      return null;
-    }
+  const entries = semicolonEntries(location);
+  if (entries.length >= 2 && entries.some((entry) => countriesInLocation(entry).length === 0)) {
+    return null;
   }
   return named[0];
 }
@@ -119,11 +248,11 @@ export function classifyLocationScope(
   const text = (location ?? '').trim();
   if (text) {
     if (countriesInLocation(text).length >= 2) return 'global_roster';
-    if (text.includes(';') && semicolonEntries(text).length >= 2) return 'global_roster';
+    if (semicolonEntries(text).length >= 2) return 'global_roster';
     if (GLOBAL_LOCATION_RE.test(text) || REMOTE_RE.test(text)) return 'global_roster';
   }
   if (isRemote) return 'global_roster';
-  if (!text && (TITLE_GLOBAL_ROSTER_RE.test(title) || REMOTE_RE.test(title))) return 'global_roster';
+  if (!text && (TITLE_GLOBAL_ROSTER_RE.test(title) || TITLE_REMOTE_RE.test(title))) return 'global_roster';
   return 'unlisted';
 }
 

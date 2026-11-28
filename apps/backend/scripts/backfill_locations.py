@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from contracts.countries import (  # noqa: E402
     classify_location_scope,
-    countries_named,
+    is_explicitly_multi_or_excluded,
     read_location,
     read_location_fallback,
 )
@@ -93,7 +93,6 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(loc, str) and loc.strip():
         reading = read_location(loc)
         if reading is not None:
-            named = countries_named(loc)
             if reading["country_iso"]:
                 new_country = reading["country"]
                 new_iso = reading["country_iso"]
@@ -101,7 +100,7 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
                     reason = "placed"
                 elif old_iso != new_iso or old_country != new_country:
                     reason = "country_changed"
-            elif len(named) >= 2 and old_iso is not None:
+            elif is_explicitly_multi_or_excluded(loc) and old_iso is not None:
                 new_country = None
                 new_iso = None
                 reason = "cleared_multi_country"
