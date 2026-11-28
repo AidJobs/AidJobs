@@ -17,12 +17,8 @@ _ISO_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$")
 _HAS_DIGIT = re.compile(r"\d")
 
 _LOCATION_PATTERNS = (
-    re.compile(
-        r"[Ll]ocation[:\s]+([A-Z][a-zA-Z\s,]+(?:,\s*[A-Z][a-zA-Z\s]+)?)"
-    ),
-    re.compile(
-        r"[Dd]uty\s+[Ss]tation[:\s]+([A-Z][a-zA-Z\s,]+(?:,\s*[A-Z][a-zA-Z\s]+)?)"
-    ),
+    re.compile(r"\b[Ll]ocation[:\s]+([A-ZÀ-ÖØ-Þ][^\n\r.;]{1,80})"),
+    re.compile(r"\b[Dd]uty\s+[Ss]tation[:\s]+([A-ZÀ-ÖØ-Þ][^\n\r.;]{1,80})"),
 )
 _DEADLINE_PATTERNS = (
     re.compile(

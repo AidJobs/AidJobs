@@ -13,6 +13,7 @@ import {
   Clock,
   ExternalLink,
   FileSignature,
+  Globe,
   GraduationCap,
   Hourglass,
   House,
@@ -229,7 +230,8 @@ function similarJobs(job: JobF, all: JobF[]): Similar[] {
 function matchesText(job: Job, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''}`.toLowerCase();
+  const scopeText = job.locationScope === 'global_roster' ? 'global roster' : '';
+  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText}`.toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -435,8 +437,14 @@ function JobRow({
         <div className="aj-muted flex min-w-0 items-center gap-1.5">
           <span className="shrink-0">{displayOrg(job.org)}</span>
           <span className="aj-faint">·</span>
-          <Flag iso={job.iso} title={job.country} />
-          <span className="min-w-0 truncate">{job.country ?? job.place ?? 'Location not listed'}</span>
+          {job.iso ? (
+            <Flag iso={job.iso} title={job.country} />
+          ) : job.locationScope === 'global_roster' ? (
+            <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+          ) : null}
+          <span className="min-w-0 truncate">
+            {job.country ?? job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : 'Location not listed')}
+          </span>
           {job.facts.contract && (
             <>
               <span className="aj-faint">·</span>
@@ -545,8 +553,9 @@ function JobDetail({
     setTimeout(() => URL.revokeObjectURL(href), 60_000);
     onToast('Calendar file downloaded');
   };
+  const mailtoPlace = job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : '');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
-    `${job.title}\n${org}${job.place ? `, ${job.place}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : ''}Apply: ${job.apply_url}\n`,
+    `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : ''}Apply: ${job.apply_url}\n`,
   )}`;
   const hasFacts = f.sectors.length > 0 || f.contract || f.grade || f.duration || f.openTo || f.remote || f.language !== 'English';
 
@@ -566,9 +575,13 @@ function JobDetail({
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <MapPin size={14} strokeWidth={1.8} className="aj-faint" />
-          <Flag iso={job.iso} title={job.country} />
-          <span>{job.place ?? `Location on the ${org} vacancy page`}</span>
+          <MapPin size={14} strokeWidth={1.8} className="aj-faint shrink-0" />
+          {job.iso ? (
+            <Flag iso={job.iso} title={job.country} />
+          ) : job.locationScope === 'global_roster' ? (
+            <Globe size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+          ) : null}
+          <span>{job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : `Location on the ${org} vacancy page`)}</span>
         </div>
         <div className="flex items-center gap-2">
           <Clock size={14} strokeWidth={1.8} className="aj-faint" />
@@ -662,7 +675,7 @@ function JobDetail({
                 </span>
                 <span className="aj-muted block truncate">
                   {displayOrg(s.job.org)}
-                  {s.job.country ? ` · ${s.job.country}` : ''}
+                  {s.job.country ? ` · ${s.job.country}` : s.job.locationScope === 'global_roster' ? ' · Global / Roster' : ''}
                 </span>
                 <span className="aj-faint block truncate">Shared: {s.why}</span>
               </span>
@@ -754,9 +767,13 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
                       {j.title}
                     </span>
                     <span className="aj-muted flex items-center gap-1.5">
-                      {displayOrg(j.org)}
-                      {j.iso && <Flag iso={j.iso} title={j.country} />}
-                      <span className="truncate">{j.country ?? ''}</span>
+                      <span className="shrink-0">{displayOrg(j.org)}</span>
+                      {j.iso ? (
+                        <Flag iso={j.iso} title={j.country} />
+                      ) : j.locationScope === 'global_roster' ? (
+                        <Globe size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+                      ) : null}
+                      <span className="truncate">{j.country ?? j.place ?? (j.locationScope === 'global_roster' ? 'Global / Roster' : '')}</span>
                     </span>
                   </span>
                 </button>
@@ -782,6 +799,13 @@ const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
 /** Value for jobs whose title says nothing on a facet, so every job is reachable through some choice. */
 const NONE = '__none';
+/** Country filter bucket for remote-only, multi-country, regional, and global roster roles. */
+const GLOBAL_ROSTER = '__global';
+
+function countryFilterKey(j: JobF): string {
+  if (j.iso) return j.iso;
+  return j.locationScope === 'global_roster' ? GLOBAL_ROSTER : NONE;
+}
 
 function facetValue(j: JobF, f: Facet): string {
   if (f === 'contract') return j.facts.contract ?? NONE;
@@ -1032,7 +1056,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     (view !== 'saved' || saved.includes(j.id)) &&
     (skip === 'sector' || sectors.length === 0 || (j.facts.sectors.length ? j.facts.sectors.some((s) => sectors.includes(s)) : sectors.includes(NONE))) &&
     (skip === 'org' || orgs.length === 0 || orgs.includes(j.org)) &&
-    (skip === 'country' || countries.length === 0 || countries.includes(j.iso ?? NONE)) &&
+    (skip === 'country' || countries.length === 0 || countries.includes(countryFilterKey(j))) &&
     (skip === 'deadline' || deadlines.length === 0 || deadlines.some((d) => matchesDeadline(j, d))) &&
     FACETS.every((f) => skip === f || picks[f].length === 0 || picks[f].includes(facetValue(j, f))) &&
     (skip === 'day' || !day || j.deadline === day) &&
@@ -1073,7 +1097,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({ key: k, label: displayOrg(k), count: n, lead: <OrgMark name={k} size={18} /> }));
   for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
   const countryPool = jobs.filter((j) => matches(j, 'country'));
-  const noCountry = countryPool.filter((j) => j.iso === null).length;
+  const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
+  const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
   const countryOptions = [
     ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
       key: k,
@@ -1081,12 +1106,17 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       count: n,
       lead: <Flag iso={k} title={countryName(k)} />,
     })),
+    ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
+      ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" /> }]
+      : []),
     ...(noCountry > 0 || countries.includes(NONE)
       ? [{ key: NONE, label: 'Location not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" /> }]
       : []),
   ];
   for (const k of countries) {
-    if (k !== NONE && !countryOptions.some((o) => o.key === k)) countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
+    if (k !== NONE && k !== GLOBAL_ROSTER && !countryOptions.some((o) => o.key === k)) {
+      countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
+    }
   }
   const deadlinePool = jobs.filter((j) => matches(j, 'deadline'));
   const deadlineOptions = (Object.keys(DEADLINE_LABELS) as DeadlineFilter[])
@@ -1260,7 +1290,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       <FilterPill
         label="Country"
         icon={<MapPin size={13} strokeWidth={1.8} />}
-        value={summarise(countries, (k) => (k === NONE ? 'Location not listed' : countryName(k) ?? k), 'countries')}
+        value={summarise(
+          countries,
+          (k) => (k === GLOBAL_ROSTER ? 'Global / Roster' : k === NONE ? 'Location not listed' : countryName(k) ?? k),
+          'countries',
+        )}
         onClear={() => setCountries([])}
         tall
         {...pillProps('country')}

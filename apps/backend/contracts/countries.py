@@ -11,6 +11,16 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from contracts.places import (
+    GEORGIA_US_CITIES,
+    GLOBAL_LOCATION_RE,
+    TITLE_GLOBAL_ROSTER_RE,
+    US_STATE_CODES_COLLIDING,
+    place_iso,
+    subphrase_isos,
+    us_state_pair_iso,
+)
+
 # English country names by ISO code (CLDR, frozen in the frontend).
 COUNTRY_NAMES = {
     'AC': 'Ascension Island',
@@ -339,8 +349,31 @@ ALIASES = {
 _MARKS = re.compile(r"[\u0300-\u036f]")
 _APOSTROPHES = re.compile(r"[\u2018\u2019\u0060\u00b4]")
 _SPACES = re.compile(r"\s+")
-# The parts of a location that each may name a country: "Somalia / Nairobi, Kenya".
-_PARTS = re.compile(r"[,/;]")
+# Entry-level separators for distinct locations: "Somalia / Nairobi, Kenya", "Frankfurt; Berlin".
+_ENTRY_SPLIT = re.compile(r"[;/|]")
+_SPACED_DASH = re.compile(r"\s+[-–—]\s+")
+# Exclusion parentheticals dropped before reading places: "(excluding Kingston, Jamaica)".
+_EXCLUSION_PAREN = re.compile(
+    r"\(\s*(?:exclud(?:ing|ed)|except|not\s+(?:in|available\s+in))\b[^)]*\)",
+    re.IGNORECASE,
+)
+_PAREN_GROUP = re.compile(r"\(([^()]*)\)")
+# Additive international/global clauses mean multi-country/global, never a single country.
+_MULTI_GLOBAL_CLAUSE = re.compile(
+    r"(?:\+|&|\band\b)\s*(?:international|global(?:ly)?|worldwide)\b",
+    re.IGNORECASE,
+)
+# Work-style qualifiers stripped when reading a single part: "US Remote", "UK Hybrid".
+_QUALIFIER = re.compile(
+    r"\b(?:remote|hybrid|on[- ]?site|onsite|home[- ]based|work(?:ing)? from home|wfh"
+    r"|telecommut\w*|virtual|in[- ]?person|flexible)\b",
+    re.IGNORECASE,
+)
+# Leading unambiguous country acronyms in unpunctuated strings: "DRC GOMA".
+_LEADING_COUNTRY_TOKEN = re.compile(r"^(DRC|USA|UK|UAE)\b", re.IGNORECASE)
+_NEGATION_PREFIX = frozenset({
+    "non", "ex", "anti", "outside", "pre", "post", "pan", "sub", "trans",
+})
 # The second half of an inverted official name, "Congo, Democratic Republic of the", compared
 # after name_key and the short forms below.
 _INVERTED = re.compile(
@@ -360,6 +393,17 @@ _REMOTE = re.compile(
     r"|virtual|online|anywhere)\b",
     re.IGNORECASE,
 )
+# Structured location lines inspected only in the first 3,000 chars of plain-text descriptions
+# when location_raw is blank.
+_DESC_BLOCK_TAG = re.compile(r"</?(?:br|p|div|li|tr|h[1-6]|section|article)\b[^>]*>", re.IGNORECASE)
+_DESC_TAG = re.compile(r"<[^>]+>")
+_DESC_LOCATION_LINE = re.compile(
+    r"(?:^|\n)\s*(?:duty\s+station|work\s+location|job\s+location|primary\s+location"
+    r"|office\s+location|location|based\s+in|country)\s*:\s*([^\n]{2,120})",
+    re.IGNORECASE,
+)
+_DESC_SENTENCE_CUT = re.compile(r"\.\s+[A-Z]|\bdeadline\s*:", re.IGNORECASE)
+_TITLE_SEGMENTS = re.compile(r"\s+[-–—]\s+|[;|():]")
 
 
 def name_key(name: str) -> str:
@@ -403,31 +447,165 @@ def _inverted_half(text: str) -> str | None:
     return key if _INVERTED.search(key) else None
 
 
-def countries_named(location: str | None) -> list[str]:
-    """Every country a location names, in order, each once.
+def _strip_qualifiers(text: str) -> str:
+    return _QUALIFIER.sub(" ", text).strip(" \t-–—,:/")
 
-    "Congo, Democratic Republic of the" is read as one name. When the joined name is unknown,
-    each part is read alone ("Kenya, Republic of" is Kenya), except "Congo", which names no
-    country then.
+
+def _match_country_segment(text: str) -> str | None:
+    """Match an explicit country name in one comma/dash segment."""
+    direct = iso_from_name(text)
+    if direct:
+        return direct
+    cleaned = _strip_qualifiers(text)
+    if cleaned and cleaned != text:
+        by_clean = iso_from_name(cleaned)
+        if by_clean:
+            return by_clean
+    if "-" in text and place_iso(name_key(text)) is None:
+        head, tail = text.rsplit("-", 1)
+        head_key = name_key(head)
+        if head_key not in _NEGATION_PREFIX:
+            by_tail = iso_from_name(tail) or iso_from_name(_strip_qualifiers(tail))
+            if by_tail:
+                return by_tail
+    lead = _LEADING_COUNTRY_TOKEN.match(text.strip())
+    if lead:
+        return iso_from_name(lead.group(1))
+    return None
+
+
+def _append_unique(target: list[str], codes: list[str]) -> None:
+    for code in codes:
+        if code and code not in target:
+            target.append(code)
+
+
+def _countries_in_plain_entry(entry: str) -> list[str]:
+    """Resolve one entry (no parentheticals, no ';', '/', '|') to country ISO codes.
+
+    Precedence within an entry:
+    1. Explicit country names (with inverted UN names and Georgia-US disambiguation).
+    2. US '<Place>, <ST>' pairs (with ISO-2 collision protection).
+    3. Offline subdivisions and unambiguous cities.
+    4. Multi-word place sub-phrases in unpunctuated strings.
     """
-    parts = [part.strip() for part in _PARTS.split(location or "")]
-    found: list[str] = []
+    text = entry.strip()
+    if not text:
+        return []
+    direct = iso_from_name(text)
+    if direct:
+        return [direct]
+
+    parts = [part.strip() for part in text.split(",") if part.strip()]
+    if not parts:
+        return []
+
+    # Check if any later part explicitly names US, so "Georgia, USA" resolves as US, not GE+US.
+    has_explicit_us = any(_match_country_segment(p) == "US" for p in parts)
+
+    explicit: list[str] = []
     index = 0
     while index < len(parts):
         part = parts[index]
         half = _inverted_half(parts[index + 1]) if index + 1 < len(parts) else None
         joined = half and (iso_from_name(f"{half} {part}") or iso_from_name(f"{part} ({half})"))
         if joined:
-            iso = joined
+            _append_unique(explicit, [joined])
             index += 2
-        elif half and name_key(part) in _AMBIGUOUS_ALONE:
-            iso = None
+            continue
+        if half and name_key(part) in _AMBIGUOUS_ALONE:
             index += 2
-        else:
-            iso = iso_from_name(part)
+            continue
+
+        part_key = name_key(part)
+        if part_key == "georgia" and (
+            has_explicit_us
+            or (index > 0 and name_key(parts[index - 1]) in GEORGIA_US_CITIES)
+        ):
+            _append_unique(explicit, ["US"])
             index += 1
-        if iso and iso not in found:
-            found.append(iso)
+            continue
+
+        iso = _match_country_segment(part)
+        if iso:
+            _append_unique(explicit, [iso])
+        elif _SPACED_DASH.search(part):
+            for sub in _SPACED_DASH.split(part):
+                sub_iso = _match_country_segment(sub)
+                if sub_iso:
+                    _append_unique(explicit, [sub_iso])
+        index += 1
+
+    if explicit:
+        return explicit
+
+    # US '<Place>, <ST>' pair check (e.g. 'Austin, TX', 'Chicago, IL', 'Berlin, DE').
+    for idx in range(len(parts) - 1, 0, -1):
+        code_raw = _strip_qualifiers(parts[idx]) or parts[idx].strip()
+        place_key = name_key(parts[idx - 1])
+        pair_iso = us_state_pair_iso(place_key, code_raw)
+        if pair_iso:
+            return [pair_iso]
+        if code_raw in US_STATE_CODES_COLLIDING and len(parts) == 2:
+            return []
+
+    # Offline subdivisions and unambiguous cities.
+    by_place: list[str] = []
+    for part in parts:
+        iso = place_iso(name_key(part))
+        if not iso:
+            cleaned = _strip_qualifiers(part)
+            if cleaned and cleaned != part:
+                iso = place_iso(name_key(cleaned))
+        if iso:
+            _append_unique(by_place, [iso])
+        elif _SPACED_DASH.search(part):
+            for sub in _SPACED_DASH.split(part):
+                sub_iso = place_iso(name_key(sub)) or place_iso(name_key(_strip_qualifiers(sub)))
+                if sub_iso:
+                    _append_unique(by_place, [sub_iso])
+    if by_place:
+        return by_place
+
+    return subphrase_isos(name_key(text))
+
+
+def _countries_in_entry(entry: str) -> list[str]:
+    text = entry.strip()
+    if not text:
+        return []
+    direct = iso_from_name(text)
+    if direct:
+        return [direct]
+    inner_chunks = [m.strip() for m in _PAREN_GROUP.findall(text) if m.strip()]
+    if not inner_chunks:
+        return _countries_in_plain_entry(text)
+    outer = _PAREN_GROUP.sub(" ", text).strip()
+    inner_isos: list[str] = []
+    for chunk in inner_chunks:
+        _append_unique(inner_isos, _countries_in_plain_entry(chunk))
+    if name_key(outer) == "georgia" and inner_isos == ["US"]:
+        return ["US"]
+    found = _countries_in_plain_entry(outer)
+    _append_unique(found, inner_isos)
+    return found
+
+
+def countries_named(location: str | None) -> list[str]:
+    """Every country a location names, in order, each once.
+
+    "Congo, Democratic Republic of the" is read as one name. Exclusion parentheticals like
+    "(excluding Kingston, Jamaica)" and additive international/global clauses like
+    "United States + International" never produce a single country.
+    """
+    if not isinstance(location, str) or not location.strip():
+        return []
+    cleaned = _EXCLUSION_PAREN.sub(" ", location)
+    if _MULTI_GLOBAL_CLAUSE.search(cleaned):
+        return []
+    found: list[str] = []
+    for entry in _ENTRY_SPLIT.split(cleaned):
+        _append_unique(found, _countries_in_entry(entry))
     return found
 
 
@@ -447,3 +625,115 @@ def read_location(location: str | None) -> dict | None:
         "city": None,
         "is_remote": bool(_REMOTE.search(location)),
     }
+
+
+def _plain_text_prefix(html_or_text: str, limit: int = 3000) -> str:
+    text = _DESC_BLOCK_TAG.sub("\n", html_or_text)
+    text = _DESC_TAG.sub(" ", text)
+    return text[:limit]
+
+
+def _countries_from_title(title: str) -> list[str]:
+    """Read explicit country names or '<US Place>, <ST>' pairs from structured title segments.
+
+    Bare city/subdivision matching is intentionally not run on titles so phrases like
+    'Paris Agreement Advisor' or 'Geneva Conventions Officer' never map to a country.
+    """
+    cleaned = _EXCLUSION_PAREN.sub(" ", title)
+    if _MULTI_GLOBAL_CLAUSE.search(cleaned):
+        return []
+    found: list[str] = []
+    for seg in _TITLE_SEGMENTS.split(cleaned):
+        seg = seg.strip()
+        if not seg:
+            continue
+        parts = [p.strip() for p in re.split(r"[,/]", seg) if p.strip()]
+        has_us = any(_match_country_segment(p) == "US" for p in parts)
+        index = 0
+        while index < len(parts):
+            part = parts[index]
+            half = _inverted_half(parts[index + 1]) if index + 1 < len(parts) else None
+            joined = half and (
+                iso_from_name(f"{half} {part}") or iso_from_name(f"{part} ({half})")
+            )
+            if joined:
+                _append_unique(found, [joined])
+                index += 2
+                continue
+            if half and name_key(part) in _AMBIGUOUS_ALONE:
+                index += 2
+                continue
+            if name_key(part) == "georgia" and (
+                has_us or (index > 0 and name_key(parts[index - 1]) in GEORGIA_US_CITIES)
+            ):
+                _append_unique(found, ["US"])
+                index += 1
+                continue
+            iso = iso_from_name(part) or iso_from_name(_strip_qualifiers(part))
+            if iso:
+                _append_unique(found, [iso])
+            elif index > 0:
+                code_raw = _strip_qualifiers(part) or part
+                pair = us_state_pair_iso(name_key(parts[index - 1]), code_raw)
+                if pair:
+                    _append_unique(found, [pair])
+            index += 1
+    return found
+
+
+def read_location_fallback(
+    title: str | None,
+    description: str | None = None,
+) -> dict | None:
+    """Fallback location reader used ONLY when location_raw is blank.
+
+    Checks line-anchored structured location labels in the first 3,000 characters of
+    plain-text description, then explicit countries and remote markers in title.
+    Never fabricates location_raw or city.
+    """
+    if isinstance(description, str) and description.strip():
+        snippet = _plain_text_prefix(description)
+        for match in _DESC_LOCATION_LINE.finditer(snippet):
+            candidate = _DESC_SENTENCE_CUT.split(match.group(1), maxsplit=1)[0].strip(" .;,:")
+            if not candidate or len(candidate) > 100 or len(candidate.split()) > 12:
+                continue
+            reading = read_location(candidate)
+            if reading and (reading["country_iso"] or reading["is_remote"]):
+                return reading
+
+    if isinstance(title, str) and title.strip():
+        named = _countries_from_title(title)
+        iso = named[0] if len(named) == 1 else None
+        remote = bool(_REMOTE.search(title))
+        if iso or remote:
+            return {
+                "country": country_name(iso),
+                "country_iso": iso,
+                "city": None,
+                "is_remote": remote,
+            }
+    return None
+
+
+def classify_location_scope(
+    location_raw: str | None,
+    title: str | None = None,
+    *,
+    is_remote: bool = False,
+    country_iso: str | None = None,
+) -> str:
+    """Classify a job's location scope as 'country', 'global_roster', or 'unlisted'."""
+    if country_iso:
+        return "country"
+    text = location_raw.strip() if isinstance(location_raw, str) else ""
+    if text:
+        if len(countries_named(text)) >= 2:
+            return "global_roster"
+        if GLOBAL_LOCATION_RE.search(text) or _REMOTE.search(text):
+            return "global_roster"
+    if is_remote:
+        return "global_roster"
+    if not text and isinstance(title, str) and title.strip():
+        if TITLE_GLOBAL_ROSTER_RE.search(title) or _REMOTE.search(title):
+            return "global_roster"
+    return "unlisted"

@@ -75,11 +75,62 @@ describe('locations', () => {
     expect(isoFromLocation('Dar es Salaam, United Republic of Tanzania')).toBe('TZ');
   });
 
-  it('does not place a region, a global role, or an excluded country', () => {
+  it('does not place a region, a global role, multi-country lists, or an excluded country', () => {
     expect(isoFromLocation('West Africa, various contexts')).toBeNull();
     expect(isoFromLocation('To be deployed globally')).toBeNull();
     expect(isoFromLocation('within the Caribbean Multi-Country Office (excluding Kingston, Jamaica)')).toBeNull();
+    expect(isoFromLocation('Somalia / Nairobi, Kenya')).toBeNull();
+    expect(isoFromLocation('Dakar, Senegal; Nairobi, Kenya; Addis Ababa, Ethiopia')).toBeNull();
+    expect(isoFromLocation('Frankfurt; Berlin; Austria')).toBeNull();
+    expect(isoFromLocation('United States + International (Remote)')).toBeNull();
     expect(isoFromLocation(null)).toBeNull();
+  });
+
+  it('strips non-exclusion parentheticals and qualifiers client-side', () => {
+    expect(isoFromLocation('United States (Remote)')).toBe('US');
+    expect(isoFromLocation('Belgium (Policy Consulting)')).toBe('BE');
+    expect(isoFromLocation('US Remote')).toBe('US');
+  });
+
+  it('appends the country to place when location_raw omits it, without duplicating it', () => {
+    const [oyo, austin, ny, already, blankPlaced] = normaliseJobs(
+      [
+        raw('1', { location: 'Oyo', country_iso: 'NG' }),
+        raw('2', { location: 'Austin, TX', country_iso: 'US' }),
+        raw('3', { location: 'New York, New York', country_iso: 'US' }),
+        raw('4', { location: 'Juba, South Sudan', country_iso: 'SS' }),
+        raw('5', { location: null, country_iso: 'IT', is_remote: true }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(oyo.place).toBe('Oyo, Nigeria');
+    expect(austin.place).toBe('Austin, TX, United States');
+    expect(ny.place).toBe('New York, United States');
+    expect(already.place).toBe('Juba, South Sudan');
+    expect(blankPlaced.place).toBe('Italy');
+    expect(blankPlaced.locationScope).toBe('country');
+  });
+
+  it('classifies global, remote, multi-country, and roster jobs as global_roster, and venues as unlisted', () => {
+    const [remote, multi, semiMulti, roster, venue, placed] = normaliseJobs(
+      [
+        raw('1', { location: 'Remote', is_remote: true }),
+        raw('2', { location: 'Somalia / Nairobi, Kenya' }),
+        raw('3', { location: 'Frankfurt; Berlin; Austria' }),
+        raw('4', { location: null, title: 'Global Roster: Child Protection Consultants, Remote-based', is_remote: true }),
+        raw('5', { location: 'Clinton Presidential Center' }),
+        raw('6', { location: 'South Africa', country_iso: 'ZA' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(remote.locationScope).toBe('global_roster');
+    expect(multi.locationScope).toBe('global_roster');
+    expect(semiMulti.locationScope).toBe('global_roster');
+    expect(roster.locationScope).toBe('global_roster');
+    expect(venue.locationScope).toBe('unlisted');
+    expect(placed.locationScope).toBe('country');
   });
 });
 
