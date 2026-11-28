@@ -54,7 +54,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           },
           {
@@ -80,7 +81,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           }
         ],
@@ -163,7 +165,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           },
           {
@@ -189,7 +192,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           }
         ],
@@ -255,7 +259,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           },
           {
@@ -281,7 +286,8 @@
               "sectors": [],
               "sdgs": [],
               "level": null,
-              "functions": []
+              "functions": [],
+              "rolling": false
             }
           }
         ],
