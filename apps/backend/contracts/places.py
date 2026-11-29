@@ -10,9 +10,18 @@ from __future__ import annotations
 
 import re
 
+from contracts.places_worldwide import WORLD_AMBIGUOUS, WORLD_CAPITALS, WORLD_REGIONS
+
 # Standalone place names that belong to multiple countries and MUST return None unless paired
 # with a country or disambiguating state/province (e.g. "Tripoli, Libya" or "Durham, NC").
 AMBIGUOUS_PLACES: frozenset[str] = frozenset({
+    "jerusalem",
+    "reading",
+    "saint louis",
+    "mandera",
+    "nandi",
+    "shaki",
+    "bethlehem",
     "aberdeen",
     "adamawa",
     "alexandria",
@@ -282,7 +291,6 @@ US_PLACES: frozenset[str] = GEORGIA_US_CITIES | frozenset({
     "queens",
     "raleigh",
     "rapid city",
-    "reading",
     "research triangle",
     "reston",
     "richland",
@@ -295,7 +303,6 @@ US_PLACES: frozenset[str] = GEORGIA_US_CITIES | frozenset({
     "rockville",
     "rogers",
     "sacramento",
-    "saint louis",
     "saint paul",
     "salem",
     "salt lake city",
@@ -599,13 +606,11 @@ SUBDIVISIONS: dict[str, str] = {
     "lamu": "KE",
     "machakos": "KE",
     "makueni": "KE",
-    "mandera": "KE",
     "marsabit": "KE",
     "meru": "KE",
     "migori": "KE",
     "muranga": "KE",
     "nairobi county": "KE",
-    "nandi": "KE",
     "narok": "KE",
     "nyamira": "KE",
     "nyandarua": "KE",
@@ -1007,7 +1012,6 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "sarh": "TD",
     "segou": "ML",
     "sfax": "TN",
-    "shaki": "NG",
     "sikasso": "ML",
     "sousse": "TN",
     "tahoua": "NE",
@@ -1046,7 +1050,6 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "basra": "IQ",
     "beersheba": "IL",
     "beirut": "LB",
-    "bethlehem": "PS",
     "damascus": "SY",
     "dammam": "SA",
     "deraa": "SY",
@@ -1334,7 +1337,6 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "rio de janeiro": "BR",
     "rosario": "AR",
     "sacramento": "US",
-    "saint louis": "US",
     "salt lake city": "US",
     "san antonio": "US",
     "san diego": "US",
@@ -1357,28 +1359,48 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "vancouver": "CA",
     "winnipeg": "CA",
     "winston-salem": "US",
+    # Hand-verified unambiguous former city names (location-coverage plan, section 5a;
+    # approved 29 November 2026). Shared former names (e.g. Salisbury, Canton) stay unplaced alone.
+    "baroda": "IN",
+    "benares": "IN",
+    "cawnpore": "IN",
+    "cochin": "IN",
+    "constantinople": "TR",
+    "dacca": "BD",
+    "ekaterinoslav": "UA",
+    "jessore": "BD",
+    "leopoldville": "CD",
+    "peking": "CN",
+    "poona": "IN",
+    "stalingrad": "RU",
+    "trivandrum": "IN",
 }
 
-# Unambiguous multi-word place/province sub-phrases searched inside unpunctuated strings
-# such as "DRC Kongo Central Bandundu Lukula" or "LUKULA AU KONGO CENTRAL".
-_SUBPHRASE_PLACES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
-    (re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)"), iso)
-    for phrase, iso in sorted(
-        (
-            *(
-                (k, v)
-                for k, v in SUBDIVISIONS.items()
-                if " " in k or "-" in k
-            ),
-            *(
-                (k, v)
-                for k, v in UNAMBIGUOUS_CITIES.items()
-                if " " in k or "-" in k
-            ),
-        ),
-        key=lambda item: -len(item[0]),
+# Multi-word places searched inside unpunctuated strings such as "DRC Kongo Central Bandundu
+# Lukula" or "LUKULA AU KONGO CENTRAL". Built once as a token index (no pattern per place).
+# Curated names first; worldwide capitals and regions only when they are multi-word.
+_TOKEN_RE = re.compile(r"\w+(?:[-']\w+)*")
+
+
+def _phrase_index() -> tuple[dict[tuple[str, ...], str], int]:
+    index: dict[tuple[str, ...], str] = {}
+    longest = 1
+    sources = (
+        *((k, v) for k, v in SUBDIVISIONS.items() if " " in k or "-" in k),
+        *((k, v) for k, v in UNAMBIGUOUS_CITIES.items() if " " in k or "-" in k),
+        *((k, v) for k, v in WORLD_CAPITALS.items() if " " in k),
+        *((k, v) for k, v in WORLD_REGIONS.items() if " " in k),
     )
-)
+    for phrase, iso in sources:
+        tokens = tuple(_TOKEN_RE.findall(phrase))
+        if not tokens or tokens in index or phrase in AMBIGUOUS_PLACES or phrase in WORLD_AMBIGUOUS:
+            continue
+        index[tokens] = iso
+        longest = max(longest, len(tokens))
+    return index, longest
+
+
+_PHRASE_INDEX, _PHRASE_LONGEST = _phrase_index()
 
 # Global / international / multi-location / regional / roster cues in location_raw.
 GLOBAL_LOCATION_RE = re.compile(
@@ -1401,7 +1423,12 @@ def place_iso(key: str) -> str | None:
     """Resolve a normalised place key (subdivision or unambiguous city) to an ISO-2 code."""
     if not key or key in AMBIGUOUS_PLACES:
         return None
-    return SUBDIVISIONS.get(key) or UNAMBIGUOUS_CITIES.get(key)
+    curated = SUBDIVISIONS.get(key) or UNAMBIGUOUS_CITIES.get(key)
+    if curated:
+        return curated
+    if key in WORLD_AMBIGUOUS:
+        return None
+    return WORLD_CAPITALS.get(key) or WORLD_REGIONS.get(key)
 
 
 def us_state_pair_iso(
@@ -1429,19 +1456,23 @@ def us_state_pair_iso(
         return None
     if code in US_STATE_CODES_UNIQUE:
         return "US"
+    known = None
     if place_key:
-        known = city_iso_lookup(place_key) if city_iso_lookup else UNAMBIGUOUS_CITIES.get(place_key)
+        known = city_iso_lookup(place_key) if city_iso_lookup else place_iso(place_key)
         if known and known == code:
             return known
-    if has_zip or place_key in US_PLACES:
+    if has_zip or place_key in US_PLACES or known == "US":
         return "US"
     return None
 
 
 def subphrase_isos(key: str) -> list[str]:
-    """Match unambiguous multi-word places inside an unpunctuated normalised string."""
+    """Match multi-word places inside an unpunctuated normalised string, longest first."""
+    tokens = _TOKEN_RE.findall(key)
     found: list[str] = []
-    for pattern, iso in _SUBPHRASE_PLACES:
-        if pattern.search(key) and iso not in found:
-            found.append(iso)
+    for size in range(min(_PHRASE_LONGEST, len(tokens)), 0, -1):
+        for at in range(len(tokens) - size + 1):
+            iso = _PHRASE_INDEX.get(tuple(tokens[at:at + size]))
+            if iso and iso not in found:
+                found.append(iso)
     return found
