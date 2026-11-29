@@ -387,3 +387,181 @@ def test_backfill_main_refuses_apply_on_readonly_session(monkeypatch):
     with pytest.raises(RuntimeError, match="Refusing --apply"):
         backfill_deadlines.main(["--apply", "--today", "2026-11-28"])
     assert fake_conn.closed is True
+
+
+def test_fill_deadline_and_fast_path(monkeypatch):
+    from contracts import deadline_text
+    from contracts.deadline_text import fill_deadline
+
+    # Structured deadline always wins (both ISO string and date object)
+    structured = {
+        "deadline": "2026-12-20",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(structured, today=TODAY)
+    assert structured["deadline"] == "2026-12-20"
+
+    structured_date = {
+        "deadline": date(2026, 12, 20),
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(structured_date, today=TODAY)
+    assert structured_date["deadline"] == date(2026, 12, 20)
+
+    # Blank, None, or whitespace-only deadline is filled from description
+    for initial in (None, "", "   "):
+        blank = {
+            "deadline": initial,
+            "posted_on": "2026-11-20",
+            "description": "Closing Date: 10 December 2026",
+        }
+        fill_deadline(blank, today=TODAY)
+        assert blank["deadline"] == "2026-12-10"
+
+    # Empty description does nothing
+    empty = {"description": ""}
+    fill_deadline(empty, today=TODAY)
+    assert "deadline" not in empty
+
+    # Fast path: HTML description without any 4-digit year skips BeautifulSoup
+    def _boom(_value):
+        raise AssertionError("_markup_to_text should not run without a 4-digit year")
+
+    monkeypatch.setattr(deadline_text, "_markup_to_text", _boom)
+    no_year = {"description": "<p>Application Deadline: Open until filled.</p>"}
+    fill_deadline(no_year, today=TODAY)
+    assert "deadline" not in no_year
+
+
+def test_enrich_jobs_and_simulate_auto_wire_future_readers():
+    from crawler_v2.simple_crawler import enrich_jobs
+    from crawler_v2.simulate import summarise_jobs
+
+    y = date.today().year + 1
+    # Minimal dict as any future reader (e.g. Workday) would return — no deadline key.
+    future_job = {
+        "title": "Programme Officer",
+        "apply_url": "https://org.wd1.myworkdayjobs.com/en-US/Ext/job/123",
+        "location_raw": "Nairobi, Kenya",
+        "posted_on": f"{y}-06-01",
+        "description": f"<p>Application Deadline: 25 June {y}</p>",
+    }
+    snapshot = dict(future_job)
+
+    # Simulate / probe fills deadline on copies without mutating caller input
+    summary = summarise_jobs([snapshot], "api", reader="workday")
+    assert "deadline" not in snapshot
+    assert summary["admitted"] == 1
+    assert summary["rows"][0]["deadline"] == f"{y}-06-25"
+    assert summary["fill_rates"]["deadline"]["filled"] == 1
+
+    # Centralized pipeline fills both location and deadline in one step
+    enrich_jobs([future_job])
+    assert future_job["country_iso"] == "KE"
+    assert future_job["deadline"] == f"{y}-06-25"
+
+
+def test_api_crawler_runs_enrich_jobs_before_scoring_and_admission(monkeypatch):
+    import asyncio
+    import json
+
+    from contracts.reader import Response
+    from crawler_v2 import api_crawler as api_mod
+    from crawler_v2.api_crawler import SimpleAPICrawler
+
+    y = date.today().year + 1
+    payload = json.dumps(
+        {
+            "jobs": [
+                {
+                    "title": "Programme Officer",
+                    "url": "https://example.org/jobs/1",
+                    "location": "Nairobi, Kenya",
+                    "description": f"Closing Date: 25 June {y}",
+                }
+            ]
+        }
+    )
+
+    events: list[tuple[str, str | None, str | None]] = []
+
+    class _StubScorer:
+        def score_job(self, job):
+            events.append(("score", job.get("deadline"), job.get("country_iso")))
+            return {
+                "score": 100.0,
+                "grade": "A",
+                "factors": {},
+                "issues": [],
+                "needs_review": False,
+            }
+
+    class _StubRun:
+        async def save(self, _save_jobs, admitted, *_args, **_kwargs):
+            for job in admitted:
+                events.append(("save", job.get("deadline"), job.get("country_iso")))
+            return {"inserted": len(admitted), "updated": 0, "skipped": 0, "observed": 0}
+
+    crawler = SimpleAPICrawler(db_url="postgresql://unused")
+    crawler.quality_scorer = _StubScorer()
+    crawler.extraction_logger = None
+
+    async def _fake_fetch(_url, **_kwargs):
+        return Response(200, payload, content_type="application/json")
+
+    monkeypatch.setattr(crawler, "fetch_api_response", _fake_fetch)
+    monkeypatch.setattr(api_mod, "log_admission_rejections", lambda *_a, **_k: None)
+    monkeypatch.setattr(api_mod, "previous_kept_from_logs", lambda _fn: None)
+    monkeypatch.setattr(api_mod, "previous_reader_from_logs", lambda _fn: None)
+
+    result = asyncio.run(
+        crawler.crawl_source(
+            {
+                "id": "src-1",
+                "org_name": "Example Org",
+                "careers_url": "https://example.org/api/jobs",
+            },
+            run=_StubRun(),
+        )
+    )
+    assert result["status"] == "ok"
+    assert events == [
+        ("score", f"{y}-06-25", "KE"),
+        ("save", f"{y}-06-25", "KE"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Closing Date: 15/12/26", "2026-12-15"),
+        ("Application Deadline: 12/15/26", "2026-12-15"),
+        ("Bewerbungsfrist: 27.11.26", "2026-11-27"),
+        ("Deadline: 15-Dec-26", "2026-12-15"),
+        ("Closing Date: 15 Dec 26", "2026-12-15"),
+        ("Closing Date: Dec 15, '26", "2026-12-15"),
+        ("Closing Date: 15 December 26", "2026-12-15"),
+        ("Closing Date: 08/08/27", "2027-08-08"),
+    ],
+)
+def test_extract_two_digit_year_positive(text, expected):
+    assert extract_deadline_from_text(text, today=TODAY) == expected
+
+
+@pytest.mark.parametrize(
+    "trap",
+    [
+        # Ambiguous DMY vs MDY stays rejected even with 2-digit year
+        "Closing Date: 06/11/26",
+        # Unit word after 2-digit number must not be mistaken for a year
+        "Closing Date: 15 Dec, 26 hours per week",
+        "Closing Date: 15 Dec, 26 days notice",
+        "Closing Date: 15 Dec 26%",
+        "Closing Date: 15 Dec 26:00",
+        # Out-of-window 2-digit year (e.g. 2010 or 2099) rejected by sanity bounds
+        "Closing Date: 15 Dec 10",
+        "Closing Date: 15/12/99",
+    ],
+)
+def test_extract_two_digit_year_rejects_traps(trap):
+    assert extract_deadline_from_text(trap, today=TODAY) is None

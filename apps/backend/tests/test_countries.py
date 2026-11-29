@@ -666,6 +666,7 @@ def test_classify_location_scope(location, title, is_remote, country_iso, expect
 
 def test_feed_fields_location_pattern_handles_accents_and_stops_at_period():
     from crawler_v2.feed_fields import job_from_rss_entry
+    from crawler_v2.simple_crawler import enrich_jobs
 
     entry = {
         "title": "Health Adviser",
@@ -673,6 +674,7 @@ def test_feed_fields_location_pattern_handles_accents_and_stops_at_period():
         "description": "Location: Côte d'Ivoire (Remote). Deadline: 2026-12-15.",
     }
     job = job_from_rss_entry(entry, "https://example.org/")
+    enrich_jobs([job])
     assert job["location_raw"] == "Côte d'Ivoire (Remote)"
     assert job["deadline"] == "2026-12-15"
 
