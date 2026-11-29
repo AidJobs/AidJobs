@@ -241,10 +241,27 @@ def test_spelling_pairs_both_resolve(location, iso):
         "Federal",
         "Valley",
         "Mountain",
+        # Dotted initialisms (e.g. Pakistan F.C.T / F.A.T.A) must never place on their own.
+        "F.C.T",
+        "F.c.t.",
+        "F.A.T.A",
     ],
 )
 def test_unplaced_without_context(location):
     assert read_location(location)["country_iso"] is None
+
+
+def test_dotted_initialism_does_not_collide_with_abuja_fct_nigeria():
+    # Live regression caught after PR #236: "f.c.t" in WORLD_REGIONS (PK) made
+    # "Abuja (F.c.t.), Federal Capital Territory, Nigeria" look multi-country ['NG', 'PK'].
+    assert "f.c.t" not in places_worldwide.WORLD_REGIONS
+    assert "f.a.t.a" not in places_worldwide.WORLD_REGIONS
+    assert "f.c.t" in places_worldwide.WORLD_AMBIGUOUS
+    assert "f.a.t.a" in places_worldwide.WORLD_AMBIGUOUS
+    res = read_location("Abuja (F.c.t.), Federal Capital Territory, Nigeria")
+    assert res["country"] == "Nigeria"
+    assert res["country_iso"] == "NG"
+    assert res["is_remote"] is False
 
 
 def test_country_names_win_over_worldwide_regions():

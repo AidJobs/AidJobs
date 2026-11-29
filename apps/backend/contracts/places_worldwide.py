@@ -7,9 +7,9 @@ Source: Natural Earth 1:10m, version 5.1.x (public domain). Files and SHA-256 pi
     sha256=efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05
   admin_0_iso: ne_10m_admin_0_countries_iso.zip
     sha256=9a097f5c5fe0cd2e0f1f120a507f9f8e421c6ff7e20a2e4c8621311081b55453
-Counts: capitals 2281, regions 3863, ambiguous 389.
+Counts: capitals 2281, regions 3861, ambiguous 391.
 Towns not emitted (need country or region in the text): 4764.
-Filtered generic/short keys: 87.
+Filtered generic/short keys: 89.
 Skipped (no usable country): places 12, regions 12.
 Curated disagreements (curated kept): 0.
 """
@@ -3330,8 +3330,6 @@ WORLD_REGIONS: dict[str, str] = {
     'exuma': 'BS',
     'eysturoy': 'FO',
     'eysturoyar': 'FO',
-    'f.a.t.a': 'PK',
-    'f.c.t': 'PK',
     "fa'asaleleaga": 'WS',
     'faafu': 'MV',
     'faafu atoll': 'MV',
@@ -6271,6 +6269,8 @@ WORLD_AMBIGUOUS: frozenset[str] = frozenset({
     'entre rios',
     'escuintla',
     'est',
+    'f.a.t.a',
+    'f.c.t',
     'falkland islands',
     'far north',
     'federal',
