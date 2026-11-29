@@ -96,11 +96,12 @@ GENERIC_GEO_WORDS: frozenset[str] = frozenset({
 })
 
 _ALPHA_RE = re.compile(r"[a-z]+")
+_DOTTED_INITIALISM_RE = re.compile(r"^[a-z](?:\.[a-z])+\.?$")
 
 
 def is_unsafe_world_key(key: str) -> bool:
-    """True when a Natural Earth key is too short or generic to place safely on its own."""
-    if len(key) <= 2 or key in UNSAFE_SHORT_KEYS:
+    """True when a Natural Earth key is too short, dotted-initialism, or generic to place alone."""
+    if len(key) <= 2 or key in UNSAFE_SHORT_KEYS or _DOTTED_INITIALISM_RE.match(key):
         return True
     words = _ALPHA_RE.findall(key)
     return bool(words) and all(w in GENERIC_GEO_WORDS for w in words)
