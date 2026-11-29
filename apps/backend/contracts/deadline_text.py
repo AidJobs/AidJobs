@@ -29,7 +29,6 @@ _BLOCK_TAGS = frozenset({
 _MARKUP_RE = re.compile(
     r"</?(?:p|br|div|li|ul|ol|strong|b|em|span|h[1-6]|table|tr|td|a)\b[^>]*>", re.I
 )
-_HAS_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _DASH_TRANS = str.maketrans({
     "\u00a0": " ",
     "\u2009": " ",
@@ -119,27 +118,40 @@ _WEEKDAY_PREFIX = re.compile(
     re.I,
 )
 
-# Date patterns — every pattern requires an explicit 4-digit year.
+# Date patterns — accept explicit 4-digit years and safe trailing 2-digit years (20xx).
+_TWO_DIGIT_UNIT_GUARD = (
+    r"(?!\s*(?:hours?|hrs?|days?|weeks?|months?|years?|%|am\b|pm\b|:))"
+)
+_YEAR_WORD = rf"(?:(?:19|20)\d{{2}}|'?\d{{2}}{_TWO_DIGIT_UNIT_GUARD})(?!\d)"
+_YEAR_DELIM = r"(?:(?:19|20)\d{2}|\d{2})(?!\d)"
+
 _DATE_ISO = re.compile(r"(?<!\d)((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)")
 _DATE_DMY_WORD = re.compile(
     rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th|er|e|ème|eme)?\.?\s+"
-    rf"(?:of\s+|de\s+)?({_MONTH_ALT})\.?,?\s+(?:de\s+)?((?:19|20)\d{{2}})(?!\d)",
+    rf"(?:of\s+|de\s+)?({_MONTH_ALT})\.?,?\s+(?:de\s+)?({_YEAR_WORD})",
     re.I,
 )
 _DATE_MDY_WORD = re.compile(
     rf"(?<![A-Za-zÀ-ÿ])({_MONTH_ALT})\.?\s+"
-    rf"(\d{{1,2}})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{{2}})(?!\d)",
+    rf"(\d{{1,2}})(?:st|nd|rd|th)?,?\s+({_YEAR_WORD})",
     re.I,
 )
 _DATE_HYPHEN_WORD = re.compile(
-    rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?[-/]({_MONTH_ALT})[-/]((?:19|20)\d{{2}})(?!\d)",
+    rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?[-/]({_MONTH_ALT})[-/]({_YEAR_DELIM})",
     re.I,
 )
 _DATE_DOTTED_DMY = re.compile(
-    r"(?<!\d)(\d{1,2})\.(\d{1,2})\.((?:19|20)\d{2})(?!\d)"
+    rf"(?<!\d)(\d{{1,2}})\.(\d{{1,2}})\.({_YEAR_DELIM})"
 )
 _DATE_NUMERIC = re.compile(
-    r"(?<!\d)(\d{1,2})[/-](\d{1,2})[/-]((?:19|20)\d{2})(?!\d)"
+    rf"(?<!\d)(\d{{1,2}})[/-](\d{{1,2}})[/-]({_YEAR_DELIM})"
+)
+# Fast pre-check before BeautifulSoup: every valid date has a 4-digit year, a
+# delimited numeric/hyphen date tail, or a month name.
+_HAS_DATE_SIGNAL_RE = re.compile(
+    rf"(?<!\d)(?:19|20)\d{{2}}(?!\d)|(?<!\d)\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{2}}(?!\d)"
+    rf"|(?:{_MONTH_ALT})\b",
+    re.I,
 )
 
 # Explicit non-date markers immediately after a deadline label (prevents grabbing
@@ -383,8 +395,15 @@ def _coerce_day(value: date | datetime | str | None) -> Optional[date]:
     return None
 
 
+def _expand_year(raw: str) -> int:
+    """Turn a 4-digit year or trailing 2-digit year ('26 / 26) into an integer year."""
+    digits = raw.lstrip("'")
+    year = int(digits)
+    return 2000 + year if len(digits) == 2 else year
+
+
 def _parse_date_candidate(fragment: str) -> Optional[date]:
-    """Parse the first unambiguous date with a 4-digit year near the start of fragment."""
+    """Parse the first unambiguous date (4-digit or safe trailing 2-digit year)."""
     text = fragment.strip().lstrip(",:-–— ")
     text = _WEEKDAY_PREFIX.sub("", text).strip()
     if not text:
@@ -404,29 +423,35 @@ def _parse_date_candidate(fragment: str) -> Optional[date]:
     if m:
         month = _MONTHS.get(m.group(2).lower())
         if month:
-            candidates.append((m.start(), _safe_date(int(m.group(3)), month, int(m.group(1)))))
+            candidates.append(
+                (m.start(), _safe_date(_expand_year(m.group(3)), month, int(m.group(1))))
+            )
 
     m = _DATE_MDY_WORD.search(window)
     if m:
         month = _MONTHS.get(m.group(1).lower())
         if month:
-            candidates.append((m.start(), _safe_date(int(m.group(3)), month, int(m.group(2)))))
+            candidates.append(
+                (m.start(), _safe_date(_expand_year(m.group(3)), month, int(m.group(2))))
+            )
 
     m = _DATE_HYPHEN_WORD.search(window)
     if m:
         month = _MONTHS.get(m.group(2).lower())
         if month:
-            candidates.append((m.start(), _safe_date(int(m.group(3)), month, int(m.group(1)))))
+            candidates.append(
+                (m.start(), _safe_date(_expand_year(m.group(3)), month, int(m.group(1))))
+            )
 
     m = _DATE_DOTTED_DMY.search(window)
     if m:
         candidates.append(
-            (m.start(), _safe_date(int(m.group(3)), int(m.group(2)), int(m.group(1))))
+            (m.start(), _safe_date(_expand_year(m.group(3)), int(m.group(2)), int(m.group(1))))
         )
 
     m = _DATE_NUMERIC.search(window)
     if m:
-        a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        a, b, year = int(m.group(1)), int(m.group(2)), _expand_year(m.group(3))
         if a > 12 and 1 <= b <= 12:
             parsed = _safe_date(year, b, a)
         elif b > 12 and 1 <= a <= 12:
@@ -493,7 +518,7 @@ def extract_deadline_match_from_text(
     posted_on: date | str | None = None,
 ) -> Optional[Tuple[str, str, str]]:
     """Return (iso_date, matched_snippet, tier) when a clear application deadline is found."""
-    if not isinstance(text, str) or not _HAS_YEAR_RE.search(text[:_READ_LIMIT]):
+    if not isinstance(text, str) or not _HAS_DATE_SIGNAL_RE.search(text[:_READ_LIMIT]):
         return None
     lines = normalize_description_lines(text)
     if not lines:

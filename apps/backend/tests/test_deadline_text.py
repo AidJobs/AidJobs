@@ -529,3 +529,39 @@ def test_api_crawler_runs_enrich_jobs_before_scoring_and_admission(monkeypatch):
         ("score", f"{y}-06-25", "KE"),
         ("save", f"{y}-06-25", "KE"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Closing Date: 15/12/26", "2026-12-15"),
+        ("Application Deadline: 12/15/26", "2026-12-15"),
+        ("Bewerbungsfrist: 27.11.26", "2026-11-27"),
+        ("Deadline: 15-Dec-26", "2026-12-15"),
+        ("Closing Date: 15 Dec 26", "2026-12-15"),
+        ("Closing Date: Dec 15, '26", "2026-12-15"),
+        ("Closing Date: 15 December 26", "2026-12-15"),
+        ("Closing Date: 08/08/27", "2027-08-08"),
+    ],
+)
+def test_extract_two_digit_year_positive(text, expected):
+    assert extract_deadline_from_text(text, today=TODAY) == expected
+
+
+@pytest.mark.parametrize(
+    "trap",
+    [
+        # Ambiguous DMY vs MDY stays rejected even with 2-digit year
+        "Closing Date: 06/11/26",
+        # Unit word after 2-digit number must not be mistaken for a year
+        "Closing Date: 15 Dec, 26 hours per week",
+        "Closing Date: 15 Dec, 26 days notice",
+        "Closing Date: 15 Dec 26%",
+        "Closing Date: 15 Dec 26:00",
+        # Out-of-window 2-digit year (e.g. 2010 or 2099) rejected by sanity bounds
+        "Closing Date: 15 Dec 10",
+        "Closing Date: 15/12/99",
+    ],
+)
+def test_extract_two_digit_year_rejects_traps(trap):
+    assert extract_deadline_from_text(trap, today=TODAY) is None
