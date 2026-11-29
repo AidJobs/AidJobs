@@ -1,0 +1,274 @@
+"""Build apps/backend/contracts/places_worldwide.py from pinned Natural Earth 1:10m data.
+
+Run once by a developer, then commit the generated file. The crawl never runs this, and makes no
+network request. The script reads files already downloaded to --source; it checks each file's
+SHA-256 against the pins below before reading it.
+
+    python scripts/build_location_table.py --source <dir with the three zips extracted>
+
+Rules (see docs/architecture/location-coverage-plan.md, sections 4 to 5):
+- a name that belongs to more than one country is listed as ambiguous and never placed;
+- a name already curated by hand (UNAMBIGUOUS_CITIES, SUBDIVISIONS, US_PLACES) keeps its curated
+  country; any disagreement is counted and printed for review;
+- countries are the ISO point-of-view file, with the fixes in section 5 of the plan.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import struct
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "apps" / "backend"))
+
+from contracts.countries import ALIASES, COUNTRY_NAMES, DISPLAY, name_key
+from contracts.places import (
+    AMBIGUOUS_PLACES,
+    SUBDIVISIONS,
+    UNAMBIGUOUS_CITIES,
+    US_PLACES,
+)
+
+OUT = ROOT / "apps" / "backend" / "contracts" / "places_worldwide.py"
+
+SOURCES = {
+    "populated_places": (
+        "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_populated_places.zip",
+        "cd149186f03d2603e0410da399b980a4357d0ac32d3a2305a49ed3dffcc41d7b",
+        "ne_10m_populated_places/ne_10m_populated_places.dbf",
+    ),
+    "admin_1": (
+        "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip",
+        "efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05",
+        "ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.dbf",
+    ),
+    "admin_0_iso": (
+        "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_iso.zip",
+        "9a097f5c5fe0cd2e0f1f120a507f9f8e421c6ff7e20a2e4c8621311081b55453",
+        "ne_10m_admin_0_countries_iso/ne_10m_admin_0_countries_iso.dbf",
+    ),
+}
+
+# Section 5 of the plan: country codes the ISO file does not give directly.
+TERRITORY_FIXES = {
+    "CN-TW": "TW",
+    "FR-971": "GP",
+    "FR-972": "MQ",
+    "FR-973": "GF",
+    "FR-974": "RE",
+    "FR-976": "YT",
+}
+EXTRA_CODES = {"XK": "Kosovo"}  # not in the ISO file; added by hand
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def read_dbf(data: bytes, wanted: list[str]) -> list[dict[str, str]]:
+    n_records, header_len, rec_len = struct.unpack("<IHH", data[4:12])
+    fields: list[tuple[str, int]] = []
+    pos = 32
+    while data[pos] != 0x0D:
+        raw = data[pos:pos + 32]
+        fields.append((raw[:11].split(b"\x00")[0].decode("ascii", "replace"), raw[16]))
+        pos += 32
+    offsets: dict[str, tuple[int, int]] = {}
+    off = 1
+    for name, flen in fields:
+        offsets[name] = (off, flen)
+        off += flen
+    rows = []
+    p = header_len
+    for _ in range(n_records):
+        rec = data[p:p + rec_len]
+        p += rec_len
+        if rec[:1] == b"*":
+            continue
+        row = {}
+        for w in wanted:
+            if w in offsets:
+                o, flen = offsets[w]
+                row[w] = rec[o:o + flen].decode("utf-8", "replace").replace("\x00", "").strip()
+        rows.append(row)
+    return rows
+
+
+def load(source: Path, key: str) -> bytes:
+    url, expected, member = SOURCES[key]
+    import zipfile
+
+    archive = source / url.rsplit("/", 1)[1]
+    member = member.rsplit("/", 1)[1]
+    if not archive.exists():
+        raise SystemExit(f"missing {archive}; download {url}")
+    actual = sha256(archive)
+    if actual != expected:
+        raise SystemExit(f"checksum mismatch for {archive.name}: {actual} != {expected}")
+    with zipfile.ZipFile(archive) as zf:
+        return zf.read(member)
+
+
+def country_map(rows: list[dict[str, str]]) -> dict[str, str]:
+    """Natural Earth's country file keyed by the ISO-2 code it uses (after the fixes)."""
+    out: dict[str, str] = {}
+    for r in rows:
+        code = r["ISO_A2"]
+        if code in ("", "-99"):
+            code = r.get("ISO_A2_EH", "")
+        code = TERRITORY_FIXES.get(code, code)
+        if code and code != "-99":
+            out[code] = code
+    for code in EXTRA_CODES:
+        out[code] = code
+    return out
+
+
+def add(index: dict[str, set[str]], names: list[str], iso: str) -> None:
+    for name in names:
+        key = name_key(name) if name else ""
+        if key:
+            index[key].add(iso)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--audit", type=Path, default=None, help="write the spelling audit list here")
+    args = parser.parse_args()
+
+    countries = country_map(read_dbf(load(args.source, "admin_0_iso"), ["ISO_A2", "ISO_A2_EH"]))
+    known = set(COUNTRY_NAMES) & set(countries) | {c for c in COUNTRY_NAMES if c in countries}
+    places = read_dbf(load(args.source, "populated_places"),
+                      ["NAME", "NAMEASCII", "NAME_EN", "ISO_A2", "FEATURECLA"])
+    regions = read_dbf(load(args.source, "admin_1"), ["name", "name_en", "iso_a2"])
+
+    city_index: dict[str, set[str]] = defaultdict(set)
+    capital_index: dict[str, set[str]] = defaultdict(set)
+    skipped_no_country = 0
+    towns = 0
+    for p in places:
+        iso = TERRITORY_FIXES.get(p["ISO_A2"], p["ISO_A2"])
+        if iso not in known:
+            skipped_no_country += 1
+            continue
+        # Every populated place counts for ambiguity. Only capitals are placed on their own;
+        # other towns need a country or region in the text, which already gives the country,
+        # so they are not emitted (decision of 29 November 2026).
+        add(city_index, [p["NAME"], p["NAME_EN"], p["NAMEASCII"]], iso)
+        if "capital" in p["FEATURECLA"].lower():
+            add(capital_index, [p["NAME"], p["NAME_EN"], p["NAMEASCII"]], iso)
+        else:
+            towns += 1
+
+    region_index: dict[str, set[str]] = defaultdict(set)
+    for r in regions:
+        iso = TERRITORY_FIXES.get(r["iso_a2"], r["iso_a2"])
+        if iso not in known:
+            continue
+        add(region_index, [r["name"], r["name_en"]], iso)
+
+    curated = {**SUBDIVISIONS, **UNAMBIGUOUS_CITIES}
+    for k in US_PLACES:
+        curated.setdefault(k, "US")
+
+    ambiguous: set[str] = set(AMBIGUOUS_PLACES)
+    # A country name (or alias or display name) is never a place: "Georgia" is a country, and also
+    # a US state. Listing it as ambiguous leaves it to the country rules.
+    country_names = {name_key(n) for n in COUNTRY_NAMES.values()}
+    country_names |= {name_key(n) for n in DISPLAY.values()}
+    country_names |= {name_key(n) for n in ALIASES}
+    conflicts: list[tuple[str, str, str]] = []
+    cities: dict[str, str] = {}
+    regions_out: dict[str, str] = {}
+
+    all_keys = set(city_index) | set(region_index)
+    for key in sorted(all_keys):
+        isos = city_index.get(key, set()) | region_index.get(key, set())
+        if key in ambiguous:
+            continue
+        if key in country_names:
+            ambiguous.add(key)
+            continue
+        if len(isos) > 1:
+            ambiguous.add(key)
+            continue
+        iso = next(iter(isos))
+        if key in curated:
+            if curated[key] != iso:
+                conflicts.append((key, curated[key], iso))
+            continue
+        if key in capital_index:
+            cities[key] = iso
+        elif key in region_index:
+            regions_out[key] = iso
+
+    # A name listed as a region in one country and a city in another is ambiguous (handled above
+    # because both indexes feed the same set). Keep the ambiguous list free of curated names.
+    ambiguous -= set(curated)
+
+    # Spelling audit: a curated name that Natural Earth does not list under the same country.
+    # Each one is either a spelling Natural Earth writes differently (Berne/Bern) or a place it
+    # does not include. Printed and written for review; nothing is changed by it.
+    audit: list[tuple[str, str]] = []
+    for key, iso in sorted(curated.items()):
+        if iso not in city_index.get(key, set()) | region_index.get(key, set()):
+            audit.append((key, iso))
+
+    header = [
+        '"""Generated by scripts/build_location_table.py. Do not edit by hand.',
+        "",
+        "Source: Natural Earth 1:10m, version 5.1.x (public domain). Files and SHA-256 pins:",
+    ]
+    for key, (url, sha, _member) in SOURCES.items():
+        header.append(f"  {key}: {url.rsplit('/', 1)[1]}")
+        header.append(f"    sha256={sha}")
+    header += [
+        f"Counts: capitals {len(cities)}, regions {len(regions_out)}, ambiguous {len(ambiguous)}.",
+        f"Towns not emitted (need country or region in the text): {towns}.",
+        f"Places skipped (no usable country): {skipped_no_country}.",
+        f"Curated disagreements (curated kept): {len(conflicts)}.",
+        '"""',
+        "",
+        "from __future__ import annotations",
+        "",
+    ]
+
+    def dump(name: str, mapping: dict[str, str]) -> list[str]:
+        lines = [f"{name}: dict[str, str] = {{"]
+        lines += [f"    {k!r}: {v!r}," for k, v in sorted(mapping.items())]
+        lines.append("}")
+        return lines
+
+    body = header
+    body += dump("WORLD_CAPITALS", cities) + [""]
+    body += dump("WORLD_REGIONS", regions_out) + [""]
+    body += ["WORLD_AMBIGUOUS: frozenset[str] = frozenset({"]
+    body += [f"    {k!r}," for k in sorted(ambiguous)]
+    body += ["})", ""]
+    args.out.write_bytes(("\n".join(body)).encode("utf-8"))
+
+    print(f"wrote {args.out}")
+    print(f"capitals {len(cities)} | regions {len(regions_out)} | ambiguous {len(ambiguous)} | towns not emitted {towns}")
+    print(f"skipped (no usable country) {skipped_no_country} | curated disagreements {len(conflicts)}")
+    print(f"spelling audit: {len(audit)} curated names not listed under their country")
+    for key, have, got in conflicts[:25]:
+        print(f"  curated {key!r}: {have} kept, Natural Earth says {got}")
+    if args.audit:
+        lines = [f"{key}\t{iso}" for key, iso in audit]
+        args.audit.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"wrote audit {args.audit}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
