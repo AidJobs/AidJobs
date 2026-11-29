@@ -10,7 +10,13 @@ from __future__ import annotations
 
 import re
 
-from contracts.places_worldwide import WORLD_AMBIGUOUS, WORLD_CAPITALS, WORLD_REGIONS
+from contracts.places_worldwide import (
+    WORLD_AMBIGUOUS,
+    WORLD_CAPITALS,
+    WORLD_CITIES_BY_COUNTRY,
+    WORLD_REGIONS,
+    WORLD_REGIONS_ONLY_BY_COUNTRY,
+)
 
 # Standalone place names that belong to multiple countries and MUST return None unless paired
 # with a country or disambiguating state/province (e.g. "Tripoli, Libya" or "Durham, NC").
@@ -328,7 +334,9 @@ US_PLACES: frozenset[str] = GEORGIA_US_CITIES | frozenset({
     "springdale",
     "springfield",
     "st louis",
+    "st. louis",
     "st paul",
+    "st. paul",
     "stockton",
     "sunnyvale",
     "tacoma",
@@ -1476,3 +1484,149 @@ def subphrase_isos(key: str) -> list[str]:
             if iso and iso not in found:
                 found.append(iso)
     return found
+
+
+# Metro areas and regional nicknames kept in US_PLACES / UNAMBIGUOUS_CITIES for country
+# disambiguation only; they are never emitted as `jobs.city`.
+NON_CITY_ALIASES: frozenset[str] = frozenset({
+    "bay area",
+    "chicagoland",
+    "dc metro",
+    "dmv",
+    "greater boston",
+    "greater chicago",
+    "greater los angeles",
+    "research triangle",
+    "silicon valley",
+})
+
+# Canonical English display names keyed by (ISO-2, name_key) for curated aliases,
+# local-language spellings, former city names, and special punctuation/casing.
+CITY_CANONICAL_DISPLAY: dict[tuple[str, str], str] = {
+    # Europe
+    ("AT", "wien"): "Vienna",
+    ("BE", "brussel"): "Brussels",
+    ("BE", "bruxelles"): "Brussels",
+    ("CH", "berne"): "Bern",
+    ("CH", "geneve"): "Geneva",
+    ("CZ", "praha"): "Prague",
+    ("DE", "frankfurt am main"): "Frankfurt",
+    ("DE", "koln"): "Cologne",
+    ("DE", "munchen"): "Munich",
+    ("DK", "kobenhavn"): "Copenhagen",
+    ("GB", "newcastle upon tyne"): "Newcastle upon Tyne",
+    ("GB", "newcastle-upon-tyne"): "Newcastle upon Tyne",
+    ("IT", "firenze"): "Florence",
+    ("IT", "milano"): "Milan",
+    ("IT", "roma"): "Rome",
+    ("NL", "den haag"): "The Hague",
+    ("NL", "hague"): "The Hague",
+    ("PT", "lisboa"): "Lisbon",
+    ("RU", "stalingrad"): "Volgograd",
+    ("TR", "constantinople"): "Istanbul",
+    ("UA", "ekaterinoslav"): "Dnipro",
+    ("UA", "kiev"): "Kyiv",
+    ("UA", "odesa"): "Odesa",
+    ("UA", "odessa"): "Odesa",
+    # Africa
+    ("CD", "leopoldville"): "Kinshasa",
+    ("ET", "addis abeba"): "Addis Ababa",
+    ("MA", "fes"): "Fez",
+    ("MA", "marrakech"): "Marrakesh",
+    ("ML", "tombouctou"): "Timbuktu",
+    # MENA
+    ("IQ", "dohuk"): "Duhok",
+    ("IQ", "irbil"): "Erbil",
+    ("YE", "hodeidah"): "Al Hudaydah",
+    ("YE", "hudaydah"): "Al Hudaydah",
+    ("YE", "sana'a"): "Sana'a",
+    ("YE", "sanaa"): "Sana'a",
+    # Asia & Pacific
+    ("BD", "chittagong"): "Chattogram",
+    ("BD", "cox's bazar"): "Cox's Bazar",
+    ("BD", "coxs bazar"): "Cox's Bazar",
+    ("BD", "dacca"): "Dhaka",
+    ("BD", "jessore"): "Jashore",
+    ("CN", "peking"): "Beijing",
+    ("IN", "bangalore"): "Bengaluru",
+    ("IN", "baroda"): "Vadodara",
+    ("IN", "benares"): "Varanasi",
+    ("IN", "bombay"): "Mumbai",
+    ("IN", "calcutta"): "Kolkata",
+    ("IN", "cawnpore"): "Kanpur",
+    ("IN", "cochin"): "Kochi",
+    ("IN", "madras"): "Chennai",
+    ("IN", "poona"): "Pune",
+    ("IN", "trivandrum"): "Thiruvananthapuram",
+    ("KZ", "astana"): "Astana",
+    ("KZ", "nur-sultan"): "Astana",
+    ("MM", "rangoon"): "Yangon",
+    ("VN", "saigon"): "Ho Chi Minh City",
+    # Americas
+    ("CU", "la habana"): "Havana",
+    ("GT", "ciudad de guatemala"): "Guatemala City",
+    ("MX", "cdmx"): "Mexico City",
+    ("MX", "ciudad de mexico"): "Mexico City",
+    ("US", "mclean"): "McLean",
+    ("US", "new york city"): "New York City",
+    ("US", "nyc"): "New York City",
+    ("US", "saint louis"): "St. Louis",
+    ("US", "saint paul"): "St. Paul",
+    ("US", "st louis"): "St. Louis",
+    ("US", "st. louis"): "St. Louis",
+    ("US", "st paul"): "St. Paul",
+    ("US", "st. paul"): "St. Paul",
+    ("US", "washington d.c"): "Washington",
+    ("US", "washington dc"): "Washington",
+}
+
+_CITY_WORD_START = re.compile(r"(^|[\s-])([a-z])")
+
+
+def _display_city_fallback(key: str) -> str:
+    """Title-case a normalised city key without capitalising after apostrophes."""
+    return _CITY_WORD_START.sub(lambda m: m.group(1) + m.group(2).upper(), key)
+
+
+def verified_city(key: str, country_iso: str) -> str | None:
+    """Canonical English display name when `key` is a verified city in `country_iso`, else None."""
+    if not key or not country_iso or key in NON_CITY_ALIASES:
+        return None
+    iso = country_iso.upper()
+    canonical = CITY_CANONICAL_DISPLAY.get((iso, key))
+    if canonical:
+        return canonical
+    world_display = WORLD_CITIES_BY_COUNTRY.get(iso, {}).get(key)
+    if world_display:
+        return world_display
+    if UNAMBIGUOUS_CITIES.get(key) == iso:
+        return _display_city_fallback(key)
+    if iso == "US" and key in US_PLACES:
+        return _display_city_fallback(key)
+    return None
+
+
+def is_admin_region(key: str, country_iso: str) -> bool:
+    """True when `key` names an admin-1 subdivision of `country_iso` (even if a city shares it)."""
+    if not key or not country_iso:
+        return False
+    iso = country_iso.upper()
+    if SUBDIVISIONS.get(key) == iso:
+        return True
+    if WORLD_REGIONS.get(key) == iso:
+        return True
+    return key in WORLD_REGIONS_ONLY_BY_COUNTRY.get(iso, frozenset())
+
+
+def is_region_only(key: str, country_iso: str) -> bool:
+    """True when `key` is a region/subdivision or metro alias in `country_iso`, not a city."""
+    if not key or not country_iso:
+        return False
+    iso = country_iso.upper()
+    if key in NON_CITY_ALIASES:
+        return True
+    if verified_city(key, iso) is not None:
+        return False
+    if key in WORLD_REGIONS_ONLY_BY_COUNTRY.get(iso, frozenset()):
+        return True
+    return SUBDIVISIONS.get(key) == iso

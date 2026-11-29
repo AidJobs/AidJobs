@@ -316,12 +316,18 @@ def test_a_probe_that_takes_too_long_stops_with_a_plain_answer(monkeypatch, no_d
 
 # The fill rates ----------------------------------------------------------------------------
 
-def test_fill_rates_use_the_capture_field_names_and_leave_country_and_city_unmeasured():
+def test_fill_rates_use_the_capture_field_names_including_country_and_city():
     from app.data_quality import CAPTURE_FILL_FIELDS
-    from crawler_v2.simulate import listing_fill_rates
+    from crawler_v2.simulate import listing_fill_rates, summarise_jobs
 
     jobs = [
-        {"deadline": "2026-12-01", "employment_type": "Full time", "location_raw": "Geneva"},
+        {
+            "deadline": "2026-12-01",
+            "employment_type": "Full time",
+            "location_raw": "Geneva",
+            "country_iso": "CH",
+            "city": "Geneva",
+        },
         {"deadline": None, "salary_raw": "CHF 1000", "location_raw": ""},
     ]
     rates = listing_fill_rates(jobs)
@@ -330,8 +336,32 @@ def test_fill_rates_use_the_capture_field_names_and_leave_country_and_city_unmea
     assert rates["contract_type"] == {"filled": 1, "total": 2, "rate": 50.0}
     assert rates["salary_range_text"] == {"filled": 1, "total": 2, "rate": 50.0}
     assert rates["location_raw"] == {"filled": 1, "total": 2, "rate": 50.0}
-    assert rates["country"] == {"filled": None, "total": 2, "rate": None}
-    assert rates["city"] == {"filled": None, "total": 2, "rate": None}
+    assert rates["country"] == {"filled": 1, "total": 2, "rate": 50.0}
+    assert rates["city"] == {"filled": 1, "total": 2, "rate": 50.0}
+
+    summary = summarise_jobs(
+        [
+            {
+                "title": "Programme Officer",
+                "apply_url": "https://example.org/jobs/1",
+                "location_raw": "Nairobi, Kenya",
+            },
+            {
+                "title": "Regional Advisor",
+                "apply_url": "https://example.org/jobs/2",
+                "location_raw": "Kenya",
+            },
+        ],
+        "api",
+        reader="generic_json",
+    )
+    assert summary["admitted"] == 2
+    assert summary["rows"][0]["country_iso"] == "KE"
+    assert summary["rows"][0]["city"] == "Nairobi"
+    assert summary["rows"][1]["country_iso"] == "KE"
+    assert "city" not in summary["rows"][1]
+    assert summary["fill_rates"]["country"] == {"filled": 2, "total": 2, "rate": 100.0}
+    assert summary["fill_rates"]["city"] == {"filled": 1, "total": 2, "rate": 50.0}
 
 
 def test_fill_rates_of_no_admitted_rows_have_no_rate():

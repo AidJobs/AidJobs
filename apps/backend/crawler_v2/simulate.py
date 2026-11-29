@@ -11,9 +11,9 @@ from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from contracts.admission import admit_batch, too_thin
-from contracts.deadline_text import fill_deadline
 from contracts.reader import ListingResult, Request, Response
 from crawler_v2.readers import api_readers, html_readers, read_listing, rss_readers
+from crawler_v2.simple_crawler import enrich_jobs
 
 # Fixed stop handed to every later-page request so Sites and PageUp walks stay on page one.
 FIRST_PAGE_ONLY = "first page only"
@@ -23,6 +23,8 @@ _ROW_FIELDS = (
     "title",
     "apply_url",
     "location_raw",
+    "country_iso",
+    "city",
     "deadline",
     "employment_type",
     "record_class",
@@ -72,9 +74,8 @@ async def simulate_api(
 
 
 # Capture fields reported as fill rates on a probe (ledger W-40; names as data_quality's
-# CAPTURE_FILL_FIELDS). Each entry reads the reader's own keys on a listing row. Country and city
-# are set only when a job is saved (place_job), so a listing read cannot fill them:
-# they report None.
+# CAPTURE_FILL_FIELDS). `summarise()` runs `enrich_jobs()` before scoring so country and city
+# report real fill rates from the listing read and offline placement.
 PROBE_FILL_FIELDS = (
     ("description", ("description",)),
     ("posted_on", ("posted_on",)),
@@ -84,8 +85,8 @@ PROBE_FILL_FIELDS = (
     ("advert_language", ("advert_language",)),
     ("deadline", ("deadline",)),
     ("location_raw", ("location_raw",)),
-    ("country", None),
-    ("city", None),
+    ("country", ("country_iso", "country")),
+    ("city", ("city",)),
 )
 
 
@@ -109,8 +110,7 @@ def listing_fill_rates(jobs: List[Dict]) -> Dict[str, Dict[str, Any]]:
 def summarise(result: ListingResult, record_class: str) -> Dict[str, Any]:
     """Counts, reader, and a row list with admission's verdict on each."""
     jobs = [dict(job) for job in result.jobs]
-    for job in jobs:
-        fill_deadline(job)
+    enrich_jobs(jobs)
     verdicts = _verdicts(jobs, record_class)
     rows = [_row(job, verdict) for job, verdict in zip(jobs, verdicts)]
     rejected_reasons = [v for v in verdicts if v != "admitted"]

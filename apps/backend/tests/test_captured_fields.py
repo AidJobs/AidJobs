@@ -539,12 +539,27 @@ def test_city_is_the_published_locality_of_the_jobs_one_country():
         ("Syria", {"location": "Head office", "locality": "Damascus"}),
         ("Syria", {"location": "Damascus, Syria", "locality": None}),
         ("Syria", None),
-        ("Damascus, Syria", "Damascus"),
+        ("Smallville, Syria", "Smallville"),
     ],
 )
 def test_no_city_without_a_matching_published_place(location_raw, place):
     row = _placed(location_raw=location_raw, published_place=place)
     assert row["city"] is None
+
+
+def test_verified_city_fills_without_published_place_while_small_town_needs_it():
+    verified = _placed(location_raw="Damascus, Syria")
+    assert (verified["country_iso"], verified["city"]) == ("SY", "Damascus")
+    small = _placed(location_raw="Leamington Spa, Warwickshire, United Kingdom")
+    assert (small["country_iso"], small["city"]) == ("GB", None)
+    published = _placed(
+        location_raw="Warwickshire",
+        published_place={
+            "location": "Leamington Spa, Warwickshire, United Kingdom",
+            "locality": "Leamington Spa",
+        },
+    )
+    assert (published["country_iso"], published["city"]) == ("GB", "Leamington Spa")
 
 
 def test_a_city_the_reader_supplied_is_kept():
@@ -553,11 +568,54 @@ def test_a_city_the_reader_supplied_is_kept():
     assert row["city"] == "Aleppo"
 
 
-def test_a_published_locality_loses_its_contacts():
-    row = _placed(location_raw="Damascus, Syria",
-                  published_place={"location": "Damascus, Syria",
-                                   "locality": "Damascus hr@ngo.org"})
-    assert row["city"] == f"Damascus {CONTACT_REMOVED}"
+def test_a_published_locality_with_contacts_is_rejected():
+    # A small town carrying recruiter contact info never stores the contact or placeholder.
+    small = _placed(
+        location_raw="Warwickshire",
+        published_place={
+            "location": "Leamington Spa, Warwickshire, United Kingdom",
+            "locality": "Leamington Spa hr@ngo.org",
+        },
+    )
+    assert small["city"] is None
+    # When location_raw itself names a verified city, Tier 2 still yields the clean city.
+    verified = _placed(
+        location_raw="Damascus, Syria",
+        published_place={"location": "Damascus, Syria", "locality": "Damascus hr@ngo.org"},
+    )
+    assert verified["city"] == "Damascus"
+    assert "@" not in verified["city"] and CONTACT_REMOVED not in verified["city"]
+
+
+def test_page_not_read_preserves_stored_city_when_listing_has_none(monkeypatch):
+    from crawler_v2.simple_crawler import place_job
+
+    job = {
+        "title": "Shop Manager",
+        "apply_url": "https://example.org/jobs/oxfam-1",
+        "location_raw": "Warwickshire",
+        "page_not_read": True,
+        "admitted": True,
+    }
+    place_job(job)
+    assert (job["country_iso"], job["city"]) == ("GB", None)
+    [(candidate, _)] = _save(monkeypatch, [job])
+    assert candidate["country_iso"] == "GB"
+    assert "city" not in candidate
+
+
+def test_place_job_ignores_published_place_when_location_has_multi_place_separators():
+    row_multi_raw = _placed(
+        location_raw="Nairobi; Mombasa, Kenya",
+        published_place={"location": "Nairobi, Kenya", "locality": "Nairobi"},
+    )
+    assert (row_multi_raw["country_iso"], row_multi_raw["city"]) == ("KE", None)
+
+    row_multi_place = _placed(
+        location_raw="Kenya",
+        published_place={"location": "Nairobi, Kenya; Mombasa, Kenya", "locality": "Nairobi"},
+    )
+    assert (row_multi_place["country_iso"], row_multi_place["city"]) == ("KE", None)
 
 
 def test_a_job_without_a_location_gets_no_city():
@@ -832,7 +890,7 @@ _SAVED_PAGES = {
     "oxfam-finance.body": ("2026-10-11", "As Per Oxfam Salary Scale", None, 1, "Damascus"),
     "oxfam-protection.body": ("2026-10-08", "As per Oxfam Syria Salary Scale", None, 1,
                               "Damascus"),
-    "oxfam-income.body": ("2026-10-08", "£25,557 per annum", None, 1, "Newcastle-Upon-Tyne"),
+    "oxfam-income.body": ("2026-10-08", "£25,557 per annum", None, 1, "Newcastle upon Tyne"),
 }
 
 

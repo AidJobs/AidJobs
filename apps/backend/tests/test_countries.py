@@ -58,32 +58,32 @@ def test_name_key_matches_the_frontend(text, key):
 # Location texts stored in production on 8 November 2026 (Verified, read-only). Nominatim had
 # stored Zambia for the DR Congo spelling, and nothing for SoP, Renk, Afghanistan or Fiji.
 @pytest.mark.parametrize(
-    ("location", "iso", "name"),
+    ("location", "iso", "name", "city"),
     [
-        ("Italy", "IT", "Italy"),
-        ("Kenya", "KE", "Kenya"),
-        ("Democratic Republic of Congo", "CD", "DR Congo"),
-        ("State of Palestine (SoP)", "PS", "State of Palestine"),
-        ("Lao People’s Democratic Republic", "LA", "Laos"),
-        ("Cote d'Ivoire", "CI", "Côte d’Ivoire"),
-        ("Bosnia & Herzegovina", "BA", "Bosnia and Herzegovina"),
-        ("Türkiye", "TR", "Türkiye"),
-        ("Viet Nam", "VN", "Vietnam"),
-        ("United Republic of Tanzania", "TZ", "Tanzania"),
-        ("Republic of Moldova", "MD", "Moldova"),
-        ("Syrian Arab Republic", "SY", "Syria"),
-        ("Trinidad and Tobago", "TT", "Trinidad and Tobago"),
-        ("Myanmar", "MM", "Myanmar"),
-        ("London, London, United Kingdom", "GB", "United Kingdom"),
-        ("Batley, Batley, England", "GB", "United Kingdom"),
-        ("Renk County, Uppernile State, South Sudan", "SS", "South Sudan"),
-        ("Afghanistan, various sites", "AF", "Afghanistan"),
-        ("Fiji/Pacific Island Countries", "FJ", "Fiji"),
+        ("Italy", "IT", "Italy", None),
+        ("Kenya", "KE", "Kenya", None),
+        ("Democratic Republic of Congo", "CD", "DR Congo", None),
+        ("State of Palestine (SoP)", "PS", "State of Palestine", None),
+        ("Lao People’s Democratic Republic", "LA", "Laos", None),
+        ("Cote d'Ivoire", "CI", "Côte d’Ivoire", None),
+        ("Bosnia & Herzegovina", "BA", "Bosnia and Herzegovina", None),
+        ("Türkiye", "TR", "Türkiye", None),
+        ("Viet Nam", "VN", "Vietnam", None),
+        ("United Republic of Tanzania", "TZ", "Tanzania", None),
+        ("Republic of Moldova", "MD", "Moldova", None),
+        ("Syrian Arab Republic", "SY", "Syria", None),
+        ("Trinidad and Tobago", "TT", "Trinidad and Tobago", None),
+        ("Myanmar", "MM", "Myanmar", None),
+        ("London, London, United Kingdom", "GB", "United Kingdom", "London"),
+        ("Batley, Batley, England", "GB", "United Kingdom", None),
+        ("Renk County, Uppernile State, South Sudan", "SS", "South Sudan", None),
+        ("Afghanistan, various sites", "AF", "Afghanistan", None),
+        ("Fiji/Pacific Island Countries", "FJ", "Fiji", None),
     ],
 )
-def test_one_country_named(location, iso, name):
+def test_one_country_named(location, iso, name, city):
     assert read_location(location) == {
-        "country": name, "country_iso": iso, "city": None, "is_remote": False,
+        "country": name, "country_iso": iso, "city": city, "is_remote": False,
     }
 
 
@@ -523,7 +523,184 @@ def test_places_and_parser_improvements(location, iso, remote):
     reading = read_location(location)
     assert reading["country_iso"] == iso
     assert reading["is_remote"] is remote
-    assert reading["city"] is None
+
+
+@pytest.mark.parametrize(
+    ("location", "expected_iso", "expected_city"),
+    [
+        # Production and real-world Tier 2 verified cities
+        ("Abuja (F.c.t.), Federal Capital Territory, Nigeria", "NG", "Abuja"),
+        ("Thies, Thiès Region, Senegal", "SN", "Thiès"),
+        ("Boma, Kongo Central, Congo, The Democratic Republic of the", "CD", "Boma"),
+        ("Buea, Southwest Region, Cameroon", "CM", "Buea"),
+        ("New Delhi, Delhi, India", "IN", "New Delhi"),
+        ("Jordan, Amman", "JO", "Amman"),
+        ("Morocco, Marrakech", "MA", "Marrakesh"),
+        ("United Republic of Tanzania, Dodoma", "TZ", "Dodoma"),
+        ("United States, New York", "US", "New York City"),
+        ("Chicago, IL", "US", "Chicago"),
+        ("Carol Stream, IL", "US", "Carol Stream"),
+        ("Towson, MD", "US", "Towson"),
+        ("Winston-Salem, NC", "US", "Winston-Salem"),
+        ("Durham, NC", "US", "Durham"),
+        ("Atlanta, Georgia", "US", "Atlanta"),
+        ("Tbilisi, Georgia", "GE", "Tbilisi"),
+        ("London, Ontario, Canada", "CA", "London"),
+        ("Berlin, DE", "DE", "Berlin"),
+        ("Tel Aviv, IL", "IL", "Tel Aviv"),
+        ("Nairobi - Kenya", "KE", "Nairobi"),
+        ("Kenya - Nairobi", "KE", "Nairobi"),
+        ("London (Hybrid)", "GB", "London"),
+        # Canonical English display names for aliases and former names
+        ("Genève, Switzerland", "CH", "Geneva"),
+        ("Berne, Switzerland", "CH", "Bern"),
+        ("Bruxelles, Belgium", "BE", "Brussels"),
+        ("Den Haag, Netherlands", "NL", "The Hague"),
+        ("Kiev, Ukraine", "UA", "Kyiv"),
+        ("Bangalore, India", "IN", "Bengaluru"),
+        ("Bombay, India", "IN", "Mumbai"),
+        ("Saigon, Vietnam", "VN", "Ho Chi Minh City"),
+        ("Rangoon, Myanmar", "MM", "Yangon"),
+        ("Cox's Bazar, Bangladesh", "BD", "Cox's Bazar"),
+        ("Sanaa, Yemen", "YE", "Sana'a"),
+        ("McLean, VA", "US", "McLean"),
+        ("NYC, NY", "US", "New York City"),
+        ("CDMX, Mexico", "MX", "Mexico City"),
+        ("Washington, DC", "US", "Washington"),
+        ("St Louis, MO", "US", "St. Louis"),
+        ("St. Louis, MO", "US", "St. Louis"),
+        ("St Paul, MN", "US", "St. Paul"),
+        ("St. Paul, MN", "US", "St. Paul"),
+        ("Nairobi - Hybrid", "KE", "Nairobi"),
+        # Guardrails: must NEVER guess a city
+        ("London, Manchester, United Kingdom", "GB", None),
+        ("Paris, Lyon, France", "FR", None),
+        ("Paris, Lyon", "FR", None),
+        ("Nairobi, Eldoret, Kenya", "KE", None),
+        ("Berlin, Munich, Germany", "DE", None),
+        ("Chicago, Boston, USA", "US", None),
+        ("London (Manchester), United Kingdom", "GB", None),
+        ("Nairobi - Remote", "KE", None),
+        ("Jigawa, Jigawa, Nigeria", "NG", None),
+        ("Adamawa, Adamawa, Nigeria", "NG", None),
+        ("Ogun, Kwara, Nigeria", "NG", None),
+        ("Afijio, Oyo, Nigeria", "NG", None),
+        ("Ibadan North, Oyo, Nigeria", "NG", None),
+        ("Chongwe District, Lusaka City, Lusaka Province, Zambia", "ZM", None),
+        ("Zimbabwe, Masvingo Province, Zimbabwe", "ZW", None),
+        ("Chicagoland, IL", "US", None),
+        ("Bay Area, CA", "US", None),
+        ("Virginia, USA", "US", None),
+        ("Montana, USA", "US", None),
+        ("Amapá, Brazil", "BR", None),
+        ("Thiès Region, Senegal", "SN", None),
+        ("Nairobi County, Kenya", "KE", None),
+        ("Bambey, Diourbel Region, Senegal", "SN", None),
+        ("Frick, Aargau, Switzerland", "CH", None),
+        ("Leamington Spa, Warwickshire, United Kingdom", "GB", None),
+        ("Nairobi - Mombasa", "KE", None),
+        ("Frankfurt; Berlin", "DE", None),
+        ("Nairobi / Mombasa, Kenya", "KE", None),
+        ("Remote, United States", "US", None),
+        ("Remote - Nairobi", "KE", None),
+        ("Paris (or Lyon), France", "FR", None),
+        ("Singapore", "SG", None),
+        ("Georgia", "GE", None),
+    ],
+)
+def test_read_city_tier2_verified_and_guards(location, expected_iso, expected_city):
+    reading = read_location(location)
+    assert reading is not None
+    assert reading["country_iso"] == expected_iso
+    assert reading["city"] == expected_city
+
+
+def test_read_city_rejects_multi_location_list():
+    from contracts.countries import read_city
+
+    assert read_city("Nairobi, Kenya", "KE", ["Nairobi, Kenya"]) == "Nairobi"
+    assert read_city("Nairobi, Kenya", "KE", ["Nairobi, Kenya", "Mombasa, Kenya"]) is None
+
+
+@pytest.mark.parametrize(
+    ("locality", "iso", "expected"),
+    [
+        # Valid small towns & verified canonicalizations (Tier 1)
+        ("Leamington Spa", "GB", "Leamington Spa"),
+        ("Bambey", "SN", "Bambey"),
+        ("Frick", "CH", "Frick"),
+        ("Afijio", "NG", "Afijio"),
+        ("Ibadan North", "NG", "Ibadan North"),
+        ("Abuja (F.c.t.)", "NG", "Abuja"),
+        ("Geneva (GVA)", "CH", "Geneva"),
+        ("Genève", "CH", "Geneva"),
+        ("Leamington Spa (Hybrid)", "GB", "Leamington Spa"),
+        ("London Hybrid", "GB", "London"),
+        ("Lagos", "NG", "Lagos"),
+        ("London", "CA", "London"),
+        ("Sydney", "CA", "Sydney"),
+        ("Cartagena", "ES", "Cartagena"),
+        ("Mwanza", "MW", "Mwanza"),
+        ("Vancouver", "US", "Vancouver"),
+        ("Athens", "US", "Athens"),
+        ("Dublin", "US", "Dublin"),
+        # Rejected non-cities, regions, countries, placeholders, contacts, multi-place
+        ("London (Multiple locations)", "GB", None),
+        ("London (Various sites)", "GB", None),
+        ("London (TBD)", "GB", None),
+        ("London (Worldwide)", "GB", None),
+        ("London (Manchester)", "GB", None),
+        ("Nairobi and Mombasa", "KE", None),
+        ("Nairobi or Mombasa", "KE", None),
+        ("Nairobi & Mombasa", "KE", None),
+        ("Nairobi + Mombasa", "KE", None),
+        ("London - Manchester", "GB", None),
+        ("Country Office", "KE", None),
+        ("Regional Office", "KE", None),
+        ("Sub-office", "KE", None),
+        ("To be determined", "KE", None),
+        ("Not specified", "KE", None),
+        ("Any location", "KE", None),
+        ("Homebased", "KE", None),
+        ("Telework", "KE", None),
+        ("See description", "KE", None),
+        ("Greater Nairobi", "KE", None),
+        ("Northern Uganda", "UG", None),
+        ("FCT", "NG", None),
+        ("London www.example.org", "GB", None),
+        ("Jigawa", "NG", None),
+        ("Adamawa", "NG", None),
+        ("Ogun", "NG", None),
+        ("Kwara", "NG", None),
+        ("Federal Capital Territory", "NG", None),
+        ("Virginia", "US", None),
+        ("Warwickshire", "GB", None),
+        ("Chicagoland", "US", None),
+        ("Bay Area", "US", None),
+        ("Chongwe District", "ZM", None),
+        ("Thiès Region", "SN", None),
+        ("Zimbabwe", "ZW", None),
+        ("Nigeria", "NG", None),
+        ("Remote", "US", None),
+        ("Hybrid", "GB", None),
+        ("Multiple locations", "KE", None),
+        ("Various sites", "AF", None),
+        ("TBD", "KE", None),
+        ("N/A", "KE", None),
+        ("Headquarters", "US", None),
+        ("Nairobi, Mombasa", "KE", None),
+        ("Nairobi / Kampala", "KE", None),
+        ("Paris (or Lyon)", "FR", None),
+        ("Remote (London)", "GB", None),
+        ("Paris", "GB", None),
+        ("10001", "US", None),
+        ("Damascus hr@ngo.org", "SY", None),
+    ],
+)
+def test_validate_published_city_tier1_rules(locality, iso, expected):
+    from contracts.countries import validate_published_city
+
+    assert validate_published_city(locality, iso) == expected
 
 
 @pytest.mark.parametrize(
@@ -613,6 +790,7 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
         "<p>Overview</p><p>Duty Station: Addis Ababa, Ethiopia</p>",
     )
     assert desc["country_iso"] == "ET"
+    assert desc["city"] is None
 
     st_lucia = read_location_fallback(
         "Adviser",
@@ -705,22 +883,88 @@ def test_backfill_compute_change_and_role_guards():
     # Places a newly recognised city/state and is idempotent afterwards.
     row = {
         "id": 1, "org_name": "World Relief", "title": "Caseworker",
-        "location_raw": "Austin, TX", "description_snippet": None,
-        "country": None, "country_iso": None, "is_remote": False,
+        "location_raw": "Austin, TX", "locations": ["Austin, TX"],
+        "description_snippet": None, "country": None, "country_iso": None,
+        "city": None, "is_remote": False,
     }
     change = bf.compute_change(row)
     assert change is not None
-    assert (change["country"], change["country_iso"], change["is_remote"]) == (
-        "United States", "US", False
+    assert (
+        change["country"], change["country_iso"], change["city"], change["is_remote"]
+    ) == ("United States", "US", "Austin", False)
+    updated = dict(
+        row,
+        country=change["country"],
+        country_iso=change["country_iso"],
+        city=change["city"],
     )
-    updated = dict(row, country=change["country"], country_iso=change["country_iso"])
     assert bf.compute_change(updated) is None
 
-    # Clears multi-country and additive-international misplacements; preserves venue country.
+    # Preserves an existing detail-page city when location_raw names only a county/region.
+    oxfam = dict(
+        row,
+        location_raw="Warwickshire",
+        locations=["Warwickshire"],
+        country="United Kingdom",
+        country_iso="GB",
+        city="Leamington Spa",
+    )
+    assert bf.compute_change(oxfam) is None
+
+    # Clears old-country city on country change, stale city on same-country multi-location,
+    # and invalid/contact pre-existing cities.
+    recountry = dict(
+        row,
+        location_raw="Kongo Central, Democratic Republic of Congo",
+        locations=None,
+        country="Zambia",
+        country_iso="ZM",
+        city="Lusaka",
+    )
+    rc_change = bf.compute_change(recountry)
+    assert rc_change is not None
+    assert (rc_change["country_iso"], rc_change["city"]) == ("CD", None)
+
+    same_multi = dict(
+        row,
+        location_raw="Abuja; Lagos, Nigeria",
+        locations=["Abuja, Nigeria", "Lagos, Nigeria"],
+        country="Nigeria",
+        country_iso="NG",
+        city="Abuja",
+    )
+    sm_change = bf.compute_change(same_multi)
+    assert sm_change is not None and sm_change["city"] is None
+
+    stale_region = dict(
+        row,
+        location_raw="Jigawa, Jigawa, Nigeria",
+        locations=None,
+        country="Nigeria",
+        country_iso="NG",
+        city="Jigawa",
+    )
+    sr_change = bf.compute_change(stale_region)
+    assert sr_change is not None and sr_change["city"] is None
+
+    stale_contact = dict(
+        row,
+        location_raw="Syria",
+        locations=None,
+        country="Syria",
+        country_iso="SY",
+        city="Damascus [contact removed]",
+    )
+    sc_change = bf.compute_change(stale_contact)
+    assert sc_change is not None and sc_change["city"] is None
+
+    # Clears multi-country and additive-international misplacements (and stale city);
+    # preserves venue country.
     multi = dict(row, location_raw="Frankfurt; Berlin; Austria", country="Austria",
-                 country_iso="AT")
+                 country_iso="AT", city="Vienna")
     multi_change = bf.compute_change(multi)
-    assert multi_change is not None and multi_change["country_iso"] is None
+    assert multi_change is not None
+    assert multi_change["country_iso"] is None and multi_change["city"] is None
     assert multi_change["reason"] == "cleared_multi_country"
 
     intl = dict(row, location_raw="United States + International (Remote)",
@@ -733,17 +977,18 @@ def test_backfill_compute_change_and_role_guards():
                  country_iso="US", is_remote=True)
     assert bf.compute_change(venue) is None
 
-    # Blank location_raw falls back to title/snippet.
+    # Blank location_raw falls back to title/snippet and never sets city.
     fb_row = dict(
         row,
         location_raw=None,
+        locations=None,
         title="Consultancy - Office of Evidence, Florence, Italy - Remote/Work from Home",
     )
     fb_change = bf.compute_change(fb_row)
     assert fb_change is not None
-    assert (fb_change["country_iso"], fb_change["is_remote"], fb_change["reason"]) == (
-        "IT", True, "placed_from_fallback"
-    )
+    assert (
+        fb_change["country_iso"], fb_change["city"], fb_change["is_remote"], fb_change["reason"]
+    ) == ("IT", None, True, "placed_from_fallback")
 
     # Safety guards: missing env var returns exit 2.
     lines: list[str] = []
@@ -756,8 +1001,9 @@ def test_backfill_compute_change_and_role_guards():
             self._rows = rows or []
             self._fail_update = fail_update
             self.description = [
-                ("id",), ("org_name",), ("title",), ("location_raw",),
-                ("description_snippet",), ("country",), ("country_iso",), ("is_remote",),
+                ("id",), ("org_name",), ("title",), ("location_raw",), ("locations",),
+                ("description_snippet",), ("country",), ("country_iso",), ("city",),
+                ("is_remote",),
             ]
             self.updates: list[dict] = []
 
@@ -832,7 +1078,10 @@ def test_backfill_compute_change_and_role_guards():
 
     # Apply succeeds in a single commit as aidjobs_app and updates only changed rows.
     sample_rows = [
-        (1, "World Relief", "Caseworker", "Austin, TX", None, None, None, False),
+        (
+            1, "World Relief", "Caseworker", "Austin, TX", ["Austin, TX"],
+            None, None, None, None, False,
+        ),
     ]
     conn = FakeConn(["off", "aidjobs_app"], rows=sample_rows)
     lines.clear()
@@ -845,7 +1094,13 @@ def test_backfill_compute_change_and_role_guards():
     assert rc == 0
     assert conn.committed == 1 and conn.rolled_back == 0
     assert conn.cur.updates == [
-        {"id": 1, "country": "United States", "country_iso": "US", "is_remote": False}
+        {
+            "id": 1,
+            "country": "United States",
+            "country_iso": "US",
+            "city": "Austin",
+            "is_remote": False,
+        }
     ]
 
     # Apply rolls back on failure and never leaks raw exception text.

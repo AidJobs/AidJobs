@@ -12,14 +12,20 @@ import html
 import re
 import unicodedata
 
+from contracts.captured import CONTACT_REMOVED, clean_short_text
 from contracts.places import (
     GEORGIA_US_CITIES,
     GLOBAL_LOCATION_RE,
+    NON_CITY_ALIASES,
     TITLE_GLOBAL_ROSTER_RE,
+    US_STATE_CODES,
     US_STATE_CODES_COLLIDING,
+    is_admin_region,
+    is_region_only,
     place_iso,
     subphrase_isos,
     us_state_pair_iso,
+    verified_city,
 )
 
 # English country names by ISO code (CLDR, frozen in the frontend).
@@ -364,8 +370,8 @@ _MULTI_GLOBAL_CLAUSE = re.compile(
 )
 # Work-style qualifiers stripped when reading a single part: "US Remote", "UK Hybrid".
 _QUALIFIER = re.compile(
-    r"\b(?:remote|hybrid|on[- ]?site|onsite|home[- ]based|work(?:ing)? from home|wfh"
-    r"|telecommut\w*|virtual|in[- ]?person|flexible)\b",
+    r"\b(?:remote|hybrid|on[- ]?site|onsite|home[- ]?based|work(?:ing)? from home|wfh"
+    r"|telecommut\w*|telework\w*|virtual|in[- ]?person|flexible)\b",
     re.IGNORECASE,
 )
 # Leading unambiguous country acronyms in unpunctuated strings: "DRC GOMA".
@@ -389,7 +395,7 @@ _SHORT_FORMS = (
 _AMBIGUOUS_ALONE = frozenset({"congo"})
 # Words that mark a remote job in a location, matched as whole words.
 _REMOTE = re.compile(
-    r"\b(?:remote|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*"
+    r"\b(?:remote|home[- ]?based|work(?:ing)? from home|wfh|telecommut\w*|telework\w*"
     r"|virtual|online|anywhere)\b",
     re.IGNORECASE,
 )
@@ -414,6 +420,42 @@ _DESC_SENTENCE_CUT = re.compile(
     re.IGNORECASE,
 )
 _TITLE_SEGMENTS = re.compile(r"\s+[-–—]\s+|[;|():]")
+# Non-city global/multi-site/placeholder cues for city validation. Deliberately omits bare
+# "region" so strings like "Dakar, Dakar Region, Senegal" still resolve Dakar.
+_NON_CITY_LOCATION = re.compile(
+    r"(?:\b(?:various(?:\s+(?:sites|contexts|locations?|countries|offices?))?"
+    r"|multiple(?:\s+(?:locations?|countries|sites|offices?|duty\s+stations?))?"
+    r"|global(?:ly)?(?:\s+(?:field\s+)?deployment)?"
+    r"|worldwide|international|multi[- ]?country|nationwide|countrywide"
+    r"|roster|talent\s+pool|all\s+(?:locations?|offices?|sites)"
+    r"|tbd|tba|tbc|none|unknown|unspecified|unlisted|flexible|negotiable|other"
+    r"|to\s+be\s+(?:determined|confirmed|decided|agreed|announced)"
+    r"|not\s+(?:specified|applicable|disclosed|listed|known)"
+    r"|any\s+(?:location|city|office|country|where)"
+    r"|see\s+(?:description|below|details|advert|job)"
+    r"|field(?:\s+(?:based|office|location|site))?|headquarters|hq"
+    r"|(?:country|regional|national|main|home|branch|central|project|head)\s+office"
+    r"|sub[- ]?office)\b"
+    r"|(?<!\w)n/a(?!\w)|(?<!\w)n\.a\.(?!\w))",
+    re.IGNORECASE,
+)
+# Administrative-unit words rejected when they appear inside the city candidate itself.
+_ADMIN_UNIT_RE = re.compile(
+    r"(?:\b(?:state|province|region|district|county|counties|department|departement"
+    r"|governorate|prefecture|oblast|canton|territory|territories|shire"
+    r"|municipality|commune|zone|division|sub[- ]?county|lga|ward|parish|fct)\b"
+    r"|(?<!\w)f\.c\.t\.?(?!\w))",
+    re.IGNORECASE,
+)
+_PAREN_MULTI_RE = re.compile(r"(?:\b(?:or|and)\b|[&,;/|+])", re.IGNORECASE)
+_UNVERIFIED_CONJ_RE = re.compile(r"\b(?:and|or)\b", re.IGNORECASE)
+_DIRECTIONAL_PREFIX_RE = re.compile(
+    r"^(?:greater|northern|southern|eastern|western|central|north|south|east|west)\s+",
+    re.IGNORECASE,
+)
+_URL_RE = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
+_HAS_DIGIT = re.compile(r"\d")
+_MULTI_PLACE_SEPS = ";/|"
 
 
 def name_key(name: str) -> str:
@@ -682,11 +724,227 @@ def is_explicitly_multi_or_excluded(location: str | None) -> bool:
     return bool(_EXCLUSION_PAREN.search(location) and not named)
 
 
-def read_location(location: str | None) -> dict | None:
-    """Country and remote marker read from a location; None when there is no location.
+def _is_us_state_token(text: str) -> bool:
+    return bool(re.fullmatch(r"([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?", text.strip())) and (
+        text.strip()[:2] in US_STATE_CODES
+    )
 
-    A country is stored only when the location names exactly one. City is not guessed from
-    the text: a reader fills it only from a locality the employer publishes.
+
+def _part_names_other_verified_city(part: str, iso: str, chosen_city: str) -> bool:
+    """True when another comma part or its parenthetical names a different city in `iso`."""
+    for group in _PAREN_GROUP.findall(part):
+        g_city = verified_city(name_key(group), iso)
+        if g_city is not None and g_city != chosen_city:
+            return True
+    cleaned = _SPACES.sub(" ", _PAREN_GROUP.sub(" ", part)).strip(" \t-–—,:/")
+    cleaned = _strip_qualifiers(cleaned)
+    if not cleaned:
+        return False
+    if iso_from_name(cleaned) is not None:
+        return False
+    if iso == "US" and _is_us_state_token(cleaned):
+        return False
+    if _ADMIN_UNIT_RE.search(part):
+        return False
+    other_key = name_key(cleaned)
+    if is_admin_region(other_key, iso):
+        return False
+    other_city = verified_city(other_key, iso)
+    return other_city is not None and other_city != chosen_city
+
+
+def validate_published_city(
+    locality: str | None,
+    country_iso: str | None,
+) -> str | None:
+    """Validate an employer-published structured locality (Tier 1) against `country_iso`.
+
+    Rejects country names, region-only subdivisions, metro aliases, admin-unit labels,
+    remote/placeholder values, multi-place strings, digits, URLs, and recruiter contacts.
+    Returns the canonical English name when verified, or the cleaned employer spelling
+    for genuine smaller towns/localities.
+    """
+    if not isinstance(country_iso, str) or not country_iso.strip():
+        return None
+    if not isinstance(locality, str) or not locality.strip():
+        return None
+    iso = country_iso.strip().upper()
+    cleaned = clean_short_text(locality)
+    if not cleaned or CONTACT_REMOVED in cleaned or len(cleaned) > 80:
+        return None
+    if (
+        _HAS_DIGIT.search(cleaned)
+        or _URL_RE.search(cleaned)
+        or any(sep in cleaned for sep in ",;/|+&")
+        or _SPACED_DASH.search(cleaned)
+    ):
+        return None
+    if is_explicitly_multi_or_excluded(cleaned) or _NON_CITY_LOCATION.search(cleaned):
+        return None
+
+    if _PAREN_GROUP.search(cleaned):
+        groups = _PAREN_GROUP.findall(cleaned)
+        for group in groups:
+            if _PAREN_MULTI_RE.search(group) or _NON_CITY_LOCATION.search(group):
+                return None
+            if any(code != iso for code in countries_named(group)):
+                return None
+        outer = _SPACES.sub(" ", _PAREN_GROUP.sub(" ", cleaned)).strip(" \t-–—,:/")
+        if (
+            not outer
+            or _ADMIN_UNIT_RE.search(outer)
+            or _REMOTE.search(outer)
+            or _NON_CITY_LOCATION.search(outer)
+            or iso_from_name(outer) is not None
+        ):
+            return None
+        matched = verified_city(name_key(outer), iso)
+        if matched:
+            if any(verified_city(name_key(g), iso) not in (None, matched) for g in groups):
+                return None
+            return matched
+        if all(not _strip_qualifiers(group) for group in groups):
+            cleaned = outer
+        else:
+            return None
+
+    if (
+        _REMOTE.search(cleaned)
+        or _NON_CITY_LOCATION.search(cleaned)
+        or _ADMIN_UNIT_RE.search(cleaned)
+    ):
+        return None
+    stripped = _strip_qualifiers(cleaned)
+    if not stripped:
+        return None
+    if stripped != cleaned:
+        if iso_from_name(stripped) is not None:
+            return None
+        return verified_city(name_key(stripped), iso)
+
+    if iso_from_name(cleaned) is not None:
+        return None
+    key = name_key(cleaned)
+    if len(key) < 2 or key in NON_CITY_ALIASES:
+        return None
+    matched = verified_city(key, iso)
+    if matched:
+        return matched
+    if is_region_only(key, iso):
+        return None
+    if _UNVERIFIED_CONJ_RE.search(cleaned) or _DIRECTIONAL_PREFIX_RE.match(cleaned):
+        return None
+    named = countries_named(cleaned)
+    if len(named) > 1 or any(code != iso for code in named):
+        return None
+    other_iso = place_iso(key)
+    if other_iso and other_iso != iso:
+        return None
+    return cleaned
+
+
+def read_city(
+    location: str | None,
+    country_iso: str | None,
+    locations: list[str] | None = None,
+) -> str | None:
+    """Read a verified city from a single-location `location_raw` string (Tier 2).
+
+    Inspects only the single city slot: `parts[1]` for 2-part country-first strings
+    ('Jordan, Amman'), otherwise only `parts[0]` ('Abuja (F.c.t.), Federal Capital Territory,
+    Nigeria' -> 'Abuja'; 'Afijio, Oyo, Nigeria' -> None). Rejects multi-city strings and
+    accepts only verified cities in `country_iso`, returning their canonical English name.
+    """
+    if not isinstance(country_iso, str) or not country_iso.strip():
+        return None
+    if not isinstance(location, str) or not location.strip():
+        return None
+    if isinstance(locations, list):
+        non_empty = [loc for loc in locations if isinstance(loc, str) and loc.strip()]
+        if len(non_empty) > 1:
+            return None
+    iso = country_iso.strip().upper()
+    if any(sep in location for sep in _MULTI_PLACE_SEPS):
+        return None
+    if is_explicitly_multi_or_excluded(location) or _NON_CITY_LOCATION.search(location):
+        return None
+
+    parts = [part.strip() for part in _split_outside_parens(location, ",") if part.strip()]
+    if not parts:
+        return None
+    if len(parts) == 2 and (
+        iso_from_name(parts[0]) == iso or iso_from_name(_strip_qualifiers(parts[0])) == iso
+    ):
+        cand_idx = 1
+        candidate = parts[1]
+    else:
+        cand_idx = 0
+        candidate = parts[0]
+        if len(parts) == 1 and _SPACED_DASH.search(candidate):
+            sides = [side.strip() for side in _SPACED_DASH.split(candidate) if side.strip()]
+            if len(sides) != 2:
+                return None
+            s0_country = (
+                iso_from_name(sides[0]) == iso
+                or iso_from_name(_strip_qualifiers(sides[0])) == iso
+            )
+            s1_country = (
+                iso_from_name(sides[1]) == iso
+                or iso_from_name(_strip_qualifiers(sides[1])) == iso
+            )
+            s0_qual_only = not _strip_qualifiers(sides[0])
+            s1_qual_only = not _strip_qualifiers(sides[1])
+            if s0_country and not s1_country:
+                candidate = sides[1]
+            elif (
+                (s1_country or (s1_qual_only and not _REMOTE.search(sides[1])))
+                and not s0_country
+            ):
+                candidate = sides[0]
+            elif s0_qual_only and not s1_country and not _REMOTE.search(sides[0]):
+                candidate = sides[1]
+            else:
+                return None
+
+    if _NON_CITY_LOCATION.search(candidate):
+        return None
+    cand_groups: list[str] = []
+    if _PAREN_GROUP.search(candidate):
+        cand_groups = _PAREN_GROUP.findall(candidate)
+        if any(
+            _PAREN_MULTI_RE.search(group) or _NON_CITY_LOCATION.search(group)
+            for group in cand_groups
+        ):
+            return None
+        outer = _SPACES.sub(" ", _PAREN_GROUP.sub(" ", candidate)).strip(" \t-–—,:/")
+        if not outer or _REMOTE.search(outer) or _ADMIN_UNIT_RE.search(outer):
+            return None
+        candidate = outer
+    if _ADMIN_UNIT_RE.search(candidate):
+        return None
+    stripped = _strip_qualifiers(candidate)
+    if not stripped:
+        return None
+    if stripped != candidate:
+        candidate = stripped
+    if iso_from_name(candidate) is not None:
+        return None
+    city = verified_city(name_key(candidate), iso)
+    if city is None:
+        return None
+    if any(verified_city(name_key(g), iso) not in (None, city) for g in cand_groups):
+        return None
+    for idx, other in enumerate(parts):
+        if idx != cand_idx and _part_names_other_verified_city(other, iso, city):
+            return None
+    return city
+
+
+def read_location(location: str | None) -> dict | None:
+    """Country, verified city, and remote marker read from a location; None when blank.
+
+    A country is stored only when the location names exactly one. City is populated only
+    when the single location slot matches a verified city in that resolved country.
     """
     if not isinstance(location, str) or not location.strip():
         return None
@@ -695,7 +953,7 @@ def read_location(location: str | None) -> dict | None:
     return {
         "country": country_name(iso),
         "country_iso": iso,
-        "city": None,
+        "city": read_city(location, iso) if iso else None,
         "is_remote": bool(_REMOTE.search(location)),
     }
 
@@ -772,7 +1030,7 @@ def read_location_fallback(
                 continue
             reading = read_location(candidate)
             if reading and (reading["country_iso"] or reading["is_remote"]):
-                return reading
+                return {**reading, "city": None}
 
     if isinstance(title, str) and title.strip():
         named = _countries_from_title(title)

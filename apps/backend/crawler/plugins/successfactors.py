@@ -337,10 +337,17 @@ class SuccessFactorsListingReader:
 
     @staticmethod
     def _job(title: str, apply_url: str, values: Dict[str, str]) -> Dict:
-        job = {"title": title, "apply_url": apply_url, "record_class": "reader_card"}
+        job: Dict[str, object] = {
+            "title": title,
+            "apply_url": apply_url,
+            "record_class": "reader_card",
+        }
         location = _place(values)
         if location:
             job["location_raw"] = location
+        city = (values.get("city") or "").strip()
+        if location and city and not any(sep in location for sep in ";/|"):
+            job["published_place"] = {"location": location, "locality": city}
         if values.get("contract"):
             job["employment_type"] = values["contract"]
         deadline = parse_day(values.get("deadline", ""))

@@ -342,3 +342,88 @@ def test_feed_fields_extract_description_deadline_fallback():
     assert sim["admitted"] == 1
     assert sim["rows"][0]["deadline"] == f"{y}-06-14"
     assert sim["fill_rates"]["deadline"]["filled"] == 1
+
+
+def test_generic_json_emits_published_place_for_single_city_and_simulates_fill_rates():
+    from crawler_v2.feed_fields import job_from_json_item
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    single = job_from_json_item(
+        {
+            "title": "Agronomist",
+            "url": "/jobs/1",
+            "location": "Bambey, Senegal",
+            "city": "Bambey",
+            "country": "Senegal",
+        },
+        "https://example.org/",
+    )
+    multi = job_from_json_item(
+        {
+            "title": "Coordinator",
+            "url": "/jobs/2",
+            "location": "Nairobi, Kenya; Mombasa, Kenya",
+            "city": "Nairobi",
+            "country": "Kenya",
+        },
+        "https://example.org/",
+    )
+    assert single is not None and single["published_place"] == {
+        "location": "Bambey, Senegal",
+        "locality": "Bambey",
+    }
+    assert multi is not None and "published_place" not in multi
+    enrich_jobs([single, multi])
+    assert (single["country_iso"], single["city"]) == ("SN", "Bambey")
+    assert (multi["country_iso"], multi["city"]) == ("KE", None)
+
+    iso_code_item = job_from_json_item(
+        {
+            "title": "Officer",
+            "url": "/jobs/3",
+            "location": "Frick, Switzerland",
+            "city": "Frick",
+            "country_code": "CH",
+        },
+        "https://example.org/",
+    )
+    contradictory = job_from_json_item(
+        {
+            "title": "Officer",
+            "url": "/jobs/4",
+            "location": "Manchester, United Kingdom",
+            "city": "Bristol",
+            "country": "United Kingdom",
+        },
+        "https://example.org/",
+    )
+    assert iso_code_item is not None and contradictory is not None
+    assert "published_place" not in contradictory
+    enrich_jobs([iso_code_item, contradictory])
+    assert (iso_code_item["country_iso"], iso_code_item["city"]) == ("CH", "Frick")
+    assert (contradictory["country_iso"], contradictory["city"]) == ("GB", "Manchester")
+
+    payload = json.dumps(
+        {
+            "jobs": [
+                {
+                    "title": "Agronomist",
+                    "url": "/jobs/1",
+                    "location": "Bambey, Senegal",
+                    "city": "Bambey",
+                    "country": "Senegal",
+                },
+                {
+                    "title": "Officer",
+                    "url": "/jobs/2",
+                    "location": "Kenya",
+                },
+            ]
+        }
+    )
+    sim = asyncio.run(simulate_api(payload, "https://example.org/api/jobs"))
+    assert sim["admitted"] == 2
+    assert sim["rows"][0]["country_iso"] == "SN"
+    assert sim["rows"][0]["city"] == "Bambey"
+    assert sim["fill_rates"]["country"] == {"filled": 2, "total": 2, "rate": 100.0}
+    assert sim["fill_rates"]["city"] == {"filled": 1, "total": 2, "rate": 50.0}

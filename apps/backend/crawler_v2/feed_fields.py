@@ -10,6 +10,8 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
+from contracts.countries import country_name, name_key, read_location
+from contracts.places import verified_city
 from crawler_v2.parse_lock import DATEPARSER_LOCK
 
 # ISO calendar day (optional time/zone ignored), same idea as the HTML crawler's check.
@@ -153,6 +155,40 @@ def job_from_json_item(item: Dict, base_url: str) -> Optional[Dict]:
     location = _first_value(item, _LOCATION_KEYS)
     if location:
         job["location_raw"] = location
+    raw_city = item.get("city")
+    if isinstance(raw_city, str):
+        city = raw_city.strip()
+        if (
+            city
+            and not any(sep in city for sep in ",;/|")
+            and not (location and any(sep in location for sep in ";/|"))
+        ):
+            country = _first_value(item, ("country", "country_name", "country_code"))
+            if country and len(country) == 2 and country.isalpha():
+                country = country_name(country.upper())
+            place_loc = (
+                f"{city}, {country}"
+                if country and city.lower() != country.lower()
+                else (location or city)
+            )
+            if place_loc and not any(sep in place_loc for sep in ";/|"):
+                emit = True
+                if location:
+                    loc_reading = read_location(location)
+                    if loc_reading and loc_reading["country_iso"]:
+                        iso = loc_reading["country_iso"]
+                        place_reading = read_location(place_loc)
+                        if place_reading and place_reading["country_iso"] not in (None, iso):
+                            emit = False
+                        elif loc_reading["city"]:
+                            cand_norm = verified_city(name_key(city), iso) or name_key(city)
+                            if (
+                                cand_norm != loc_reading["city"]
+                                and name_key(cand_norm) != name_key(loc_reading["city"])
+                            ):
+                                emit = False
+                if emit:
+                    job["published_place"] = {"location": place_loc, "locality": city}
     posted = iso_day(
         item.get("posted_on")
         or item.get("published_at")

@@ -1,7 +1,7 @@
 """Build apps/backend/contracts/places_worldwide.py from pinned Natural Earth 1:10m data.
 
 Run once by a developer, then commit the generated file. The crawl never runs this, and makes no
-network request. The script reads the three unextracted .zip archives already downloaded to --source;
+network request. The script reads the three unextracted .zip archives downloaded to --source;
 it checks each file's SHA-256 against the pins below before reading it.
 
     python scripts/build_location_table.py --source <dir with the three .zip archives>
@@ -30,11 +30,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "backend"))
 
-from contracts.countries import ALIASES, COUNTRY_NAMES, DISPLAY, name_key
-from contracts.places import (
+from contracts.countries import ALIASES, COUNTRY_NAMES, DISPLAY, name_key  # noqa: E402
+from contracts.places import (  # noqa: E402
     AMBIGUOUS_PLACES,
+    NON_CITY_ALIASES,
     SUBDIVISIONS,
     UNAMBIGUOUS_CITIES,
+    US_PLACES,
 )
 
 OUT = ROOT / "apps" / "backend" / "contracts" / "places_worldwide.py"
@@ -97,6 +99,41 @@ GENERIC_GEO_WORDS: frozenset[str] = frozenset({
 
 _ALPHA_RE = re.compile(r"[a-z]+")
 _DOTTED_INITIALISM_RE = re.compile(r"^[a-z](?:\.[a-z])+\.?$")
+_SKIP_CITY_FEATURES: frozenset[str] = frozenset({"Historic place", "Scientific station"})
+# If a populated place shares its name with an admin-1 region of the same country (e.g.
+# Virginia, MN vs Virginia state), include it in WORLD_CITIES_BY_COUNTRY only if it is a
+# capital, a world city, or has at least this population.
+_SAME_COUNTRY_REGION_MIN_POP = 100_000
+_ADMIN_UNIT_RE = re.compile(
+    r"\b(?:state|province|region|district|county|counties|department|departement"
+    r"|governorate|prefecture|oblast|canton|territory|territories|shire"
+    r"|municipality|commune|zone|division|sub[- ]?county|lga|ward|parish)\b",
+    re.IGNORECASE,
+)
+
+
+def _clean_display(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _clean_city_display(place: dict[str, str], country_names: set[str]) -> str:
+    """First clean display name in (NAME_EN, NAME, NAMEASCII) that is not a country/admin unit."""
+    for raw in (place["NAME_EN"], place["NAME"], place["NAMEASCII"]):
+        cand = _clean_display(raw)
+        if not cand:
+            continue
+        k = name_key(cand)
+        if not k or k in country_names or _ADMIN_UNIT_RE.search(cand):
+            continue
+        return cand
+    return ""
+
+
+def _pop_int(value: str) -> int:
+    try:
+        return int(float(value or 0))
+    except ValueError:
+        return 0
 
 
 def is_unsafe_world_key(key: str) -> bool:
@@ -185,13 +222,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=OUT)
-    parser.add_argument("--audit", type=Path, default=None, help="write the spelling audit list here")
+    parser.add_argument(
+        "--audit", type=Path, default=None, help="write the spelling audit list here"
+    )
     args = parser.parse_args()
 
     countries = country_map(read_dbf(load(args.source, "admin_0_iso"), ["ISO_A2", "ISO_A2_EH"]))
     known = set(COUNTRY_NAMES) & set(countries)
-    places = read_dbf(load(args.source, "populated_places"),
-                      ["NAME", "NAMEASCII", "NAME_EN", "ISO_A2", "FEATURECLA"])
+    places = read_dbf(
+        load(args.source, "populated_places"),
+        ["NAME", "NAMEASCII", "NAME_EN", "ISO_A2", "FEATURECLA", "POP_MAX", "WORLDCITY"],
+    )
     regions = read_dbf(load(args.source, "admin_1"), ["name", "name_en", "iso_a2"])
 
     city_index: dict[str, set[str]] = defaultdict(set)
@@ -273,6 +314,70 @@ def main() -> int:
         if iso not in city_index.get(key, set()) | region_index.get(key, set()):
             audit.append((key, iso))
 
+    # Build country-scoped city lookup (WORLD_CITIES_BY_COUNTRY) and region-only guard
+    # (WORLD_REGIONS_ONLY_BY_COUNTRY) for centralised city extraction (amended W-37).
+    regions_by_iso: dict[str, set[str]] = defaultdict(set)
+    for r in regions:
+        iso = TERRITORY_FIXES.get(r["iso_a2"], r["iso_a2"])
+        if iso not in known:
+            continue
+        for raw_name in (r["name"], r["name_en"]):
+            k = name_key(raw_name) if raw_name else ""
+            if k:
+                regions_by_iso[iso].add(k)
+    for k, iso in SUBDIVISIONS.items():
+        if iso in known:
+            regions_by_iso[iso].add(k)
+
+    ranked_places = sorted(
+        places,
+        key=lambda p: (
+            0 if "capital" in p["FEATURECLA"].lower() else 1,
+            -_pop_int(p["POP_MAX"]),
+            _clean_display(p["NAME_EN"] or p["NAME"] or p["NAMEASCII"]),
+        ),
+    )
+    cities_by_country: dict[str, dict[str, str]] = defaultdict(dict)
+    for p in ranked_places:
+        if p["FEATURECLA"] in _SKIP_CITY_FEATURES:
+            continue
+        iso = TERRITORY_FIXES.get(p["ISO_A2"], p["ISO_A2"])
+        if iso not in known:
+            continue
+        disp = _clean_city_display(p, country_names)
+        if not disp:
+            continue
+        is_cap = "capital" in p["FEATURECLA"].lower()
+        is_wc = p["WORLDCITY"] in ("1", "1.0")
+        pop = _pop_int(p["POP_MAX"])
+        iso_regions = regions_by_iso.get(iso, set())
+        for raw_name in (p["NAME_EN"], p["NAME"], p["NAMEASCII"]):
+            k = name_key(raw_name) if raw_name else ""
+            if not k or k in country_names or is_unsafe_world_key(k) or _ADMIN_UNIT_RE.search(k):
+                continue
+            if k in iso_regions and not (is_cap or is_wc or pop >= _SAME_COUNTRY_REGION_MIN_POP):
+                continue
+            if k not in cities_by_country[iso]:
+                cities_by_country[iso][k] = disp
+
+    regions_only_by_country: dict[str, set[str]] = {}
+    us_city_places = US_PLACES - NON_CITY_ALIASES
+    for iso, rkeys in sorted(regions_by_iso.items()):
+        iso_cities = cities_by_country.get(iso, {})
+        only = {
+            k
+            for k in rkeys
+            if k not in iso_cities
+            and k not in country_names
+            and UNAMBIGUOUS_CITIES.get(k) != iso
+            and not (iso == "US" and k in us_city_places)
+        }
+        if only:
+            regions_only_by_country[iso] = only
+
+    total_country_cities = sum(len(v) for v in cities_by_country.values())
+    total_regions_only = sum(len(v) for v in regions_only_by_country.values())
+
     header = [
         '"""Generated by scripts/build_location_table.py. Do not edit by hand.',
         "",
@@ -283,7 +388,11 @@ def main() -> int:
         header.append(f"    sha256={sha}")
     header += [
         f"Counts: capitals {len(cities)}, regions {len(regions_out)}, ambiguous {len(ambiguous)}.",
-        f"Towns not emitted (need country or region in the text): {towns}.",
+        (
+            f"Country-scoped: cities {total_country_cities} ({len(cities_by_country)} countries), "
+            f"regions_only {total_regions_only} ({len(regions_only_by_country)} countries)."
+        ),
+        f"Towns not emitted for bare country lookup: {towns}.",
         f"Filtered generic/short keys: {filtered_unsafe}.",
         f"Skipped (no usable country): places {skipped_no_country}, regions {skipped_regions}.",
         f"Curated disagreements (curated kept): {len(conflicts)}.",
@@ -299,18 +408,41 @@ def main() -> int:
         lines.append("}")
         return lines
 
+    def dump_nested(name: str, mapping: dict[str, dict[str, str]]) -> list[str]:
+        lines = [f"{name}: dict[str, dict[str, str]] = {{"]
+        for iso in sorted(mapping):
+            lines.append(f"    {iso!r}: {{")
+            for k, disp in sorted(mapping[iso].items()):
+                lines.append(f"        {k!r}: {disp!r},")
+            lines.append("    },")
+        lines.append("}")
+        return lines
+
+    def dump_nested_set(name: str, mapping: dict[str, set[str]]) -> list[str]:
+        lines = [f"{name}: dict[str, frozenset[str]] = {{"]
+        for iso in sorted(mapping):
+            lines.append(f"    {iso!r}: frozenset({{")
+            for k in sorted(mapping[iso]):
+                lines.append(f"        {k!r},")
+            lines.append("    }),")
+        lines.append("}")
+        return lines
+
     body = header
     body += dump("WORLD_CAPITALS", cities) + [""]
     body += dump("WORLD_REGIONS", regions_out) + [""]
     body += ["WORLD_AMBIGUOUS: frozenset[str] = frozenset({"]
     body += [f"    {k!r}," for k in sorted(ambiguous)]
     body += ["})", ""]
+    body += dump_nested("WORLD_CITIES_BY_COUNTRY", cities_by_country) + [""]
+    body += dump_nested_set("WORLD_REGIONS_ONLY_BY_COUNTRY", regions_only_by_country) + [""]
     args.out.write_bytes(("\n".join(body)).encode("utf-8"))
 
     print(f"wrote {args.out}")
     print(
         f"capitals {len(cities)} | regions {len(regions_out)} | ambiguous {len(ambiguous)} "
-        f"| filtered {filtered_unsafe} | towns not emitted {towns}"
+        f"| filtered {filtered_unsafe} | towns not emitted {towns} "
+        f"| cities_by_country {total_country_cities} | regions_only {total_regions_only}"
     )
     print(
         f"skipped (no usable country) places={skipped_no_country} regions={skipped_regions} "
