@@ -10,7 +10,6 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
-from contracts.deadline_text import extract_deadline_from_text
 from crawler_v2.parse_lock import DATEPARSER_LOCK
 
 # ISO calendar day (optional time/zone ignored), same idea as the HTML crawler's check.
@@ -126,9 +125,6 @@ def job_from_rss_entry(entry: Any, base_url: str) -> Optional[Dict]:
             location = _LOCATION_CUT.split(location, maxsplit=1)[0].strip(" .;,:")
         if location:
             job["location_raw"] = location
-        deadline = extract_deadline_from_text(description, posted_on=published)
-        if deadline:
-            job["deadline"] = deadline
     return job
 
 

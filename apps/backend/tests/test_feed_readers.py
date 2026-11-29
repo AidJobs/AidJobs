@@ -55,6 +55,10 @@ def test_rss_reader_matches_recorded_fixture():
     assert result.reader == "rss-feed"
     assert result.report() == record["report"]
     assert result.complete is False
+    from contracts.deadline_text import fill_deadline
+
+    for job in result.jobs:
+        fill_deadline(job)
     assert result.jobs == record["jobs"]
     for job in result.jobs:
         assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
@@ -293,6 +297,7 @@ def test_feed_fields_extract_description_deadline_fallback():
         "https://example.org/",
     )
     assert rss_job is not None
+    enrich_jobs([rss_job])
     assert rss_job["deadline"] == f"{y}-06-03"
 
     json_job = job_from_json_item(
