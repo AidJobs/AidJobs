@@ -172,10 +172,6 @@ def job_from_json_item(item: Dict, base_url: str) -> Optional[Dict]:
     description = _first_value(item, _DESCRIPTION_KEYS)
     if description:
         job["description"] = description
-        if not job.get("deadline"):
-            fallback_deadline = extract_deadline_from_text(description, posted_on=posted)
-            if fallback_deadline:
-                job["deadline"] = fallback_deadline
     employment = _first_value(item, _EMPLOYMENT_KEYS)
     if employment:
         job["employment_type"] = employment

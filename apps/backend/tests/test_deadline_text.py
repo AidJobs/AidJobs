@@ -387,3 +387,67 @@ def test_backfill_main_refuses_apply_on_readonly_session(monkeypatch):
     with pytest.raises(RuntimeError, match="Refusing --apply"):
         backfill_deadlines.main(["--apply", "--today", "2026-11-28"])
     assert fake_conn.closed is True
+
+
+def test_fill_deadline_and_fast_path(monkeypatch):
+    from contracts import deadline_text
+    from contracts.deadline_text import fill_deadline
+
+    # Structured deadline always wins
+    structured = {
+        "deadline": "2026-12-20",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(structured, today=TODAY)
+    assert structured["deadline"] == "2026-12-20"
+
+    # Blank or whitespace-only deadline is filled from description
+    blank = {
+        "deadline": "   ",
+        "posted_on": "2026-11-20",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(blank, today=TODAY)
+    assert blank["deadline"] == "2026-12-10"
+
+    # Empty description does nothing
+    empty = {"description": ""}
+    fill_deadline(empty, today=TODAY)
+    assert "deadline" not in empty
+
+    # Fast path: HTML description without any 4-digit year skips BeautifulSoup
+    def _boom(_value):
+        raise AssertionError("_markup_to_text should not run without a 4-digit year")
+
+    monkeypatch.setattr(deadline_text, "_markup_to_text", _boom)
+    no_year = {"description": "<p>Application Deadline: Open until filled.</p>"}
+    fill_deadline(no_year, today=TODAY)
+    assert "deadline" not in no_year
+
+
+def test_enrich_jobs_and_simulate_auto_wire_future_readers():
+    from crawler_v2.simple_crawler import enrich_jobs
+    from crawler_v2.simulate import summarise_jobs
+
+    y = date.today().year + 1
+    # Minimal dict as any future reader (e.g. Workday) would return — no deadline key.
+    future_job = {
+        "title": "Programme Officer",
+        "apply_url": "https://org.wd1.myworkdayjobs.com/en-US/Ext/job/123",
+        "location_raw": "Nairobi, Kenya",
+        "posted_on": f"{y}-06-01",
+        "description": f"<p>Application Deadline: 25 June {y}</p>",
+    }
+    snapshot = dict(future_job)
+
+    # Simulate / probe fills deadline on copies without mutating caller input
+    summary = summarise_jobs([snapshot], "api", reader="workday")
+    assert "deadline" not in snapshot
+    assert summary["admitted"] == 1
+    assert summary["rows"][0]["deadline"] == f"{y}-06-25"
+    assert summary["fill_rates"]["deadline"]["filled"] == 1
+
+    # Centralized pipeline fills both location and deadline in one step
+    enrich_jobs([future_job])
+    assert future_job["country_iso"] == "KE"
+    assert future_job["deadline"] == f"{y}-06-25"

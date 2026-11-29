@@ -23,7 +23,7 @@ from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, save_failure_outcome
 from crawler_v2.listing_fingerprint import listing_ids_fingerprint
 from crawler_v2.readers import LISTING_READER, read_listing, rss_readers
-from crawler_v2.simple_crawler import _listing_outcome, place_job
+from crawler_v2.simple_crawler import _listing_outcome, enrich_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +143,7 @@ class SimpleRSSCrawler:
             jobs = list(listing.jobs)
             listing_report = listing.report()
 
-            for job in jobs:
-                place_job(job)
+            await asyncio.to_thread(enrich_jobs, jobs)
             if self.quality_scorer and jobs:
                 for job in jobs:
                     try:

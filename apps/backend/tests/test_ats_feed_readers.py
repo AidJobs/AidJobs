@@ -620,13 +620,14 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         jobs_from_workable,
         merge_greenhouse_detail,
     )
+    from crawler_v2.simple_crawler import enrich_jobs
 
     # Always 167–531 days in the future on any calendar date (never expires in CI).
     y = date.today().year + 1
     posted = f"{y}-06-01"
     lever_epoch_ms = int(datetime(y, 6, 1, tzinfo=timezone.utc).timestamp() * 1000)
 
-    # Workable: extracts Closing Date from description
+    # Workable: centralized pipeline extracts Closing Date from description
     w_jobs = jobs_from_workable(
         {
             "jobs": [
@@ -643,6 +644,7 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         },
         "iita",
     )
+    enrich_jobs(w_jobs)
     assert w_jobs[0]["deadline"] == f"{y}-06-15"
 
     # Greenhouse: structured application_deadline always wins over prose
@@ -668,10 +670,11 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         },
         "org",
     )
+    enrich_jobs(gh_jobs)
     assert gh_jobs[0]["deadline"] == f"{y}-06-25"
     assert gh_jobs[1]["deadline"] == f"{y}-06-18"
 
-    # merge_greenhouse_detail fills deadline from fetched content when blank
+    # merge_greenhouse_detail + centralized pipeline fills deadline from fetched content
     detail_job = {"title": "Role", "apply_url": "https://boards.greenhouse.io/org/jobs/3"}
     merge_greenhouse_detail(
         detail_job,
@@ -680,6 +683,7 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
             "content": f"<p>soumettre leurs candidatures jusqu'au 30 Juin {y}.</p>",
         },
     )
+    enrich_jobs([detail_job])
     assert detail_job["deadline"] == f"{y}-06-30"
 
     # Personio German
@@ -691,7 +695,9 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         "</value></jobDescription></jobDescriptions>"
         "</position></workzag-jobs>"
     )
-    assert jobs_from_personio(personio_xml, "technopolis")[0]["deadline"] == f"{y}-06-16"
+    p_jobs = jobs_from_personio(personio_xml, "technopolis")
+    enrich_jobs(p_jobs)
+    assert p_jobs[0]["deadline"] == f"{y}-06-16"
 
     # Teamtailor RSS
     tt_xml = (
@@ -701,7 +707,9 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         f"<description>Application Deadline: 20 June {y}</description>"
         "</item></channel></rss>"
     )
-    assert jobs_from_teamtailor(tt_xml)[0]["deadline"] == f"{y}-06-20"
+    tt_jobs = jobs_from_teamtailor(tt_xml)
+    enrich_jobs(tt_jobs)
+    assert tt_jobs[0]["deadline"] == f"{y}-06-20"
 
     # Lever JSON
     lever_jobs = jobs_from_lever(
@@ -715,4 +723,5 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
             }
         ]
     )
+    enrich_jobs(lever_jobs)
     assert lever_jobs[0]["deadline"] == f"{y}-06-22"

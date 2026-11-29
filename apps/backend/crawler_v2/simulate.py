@@ -10,6 +10,7 @@ from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from contracts.admission import admit_batch, too_thin
+from contracts.deadline_text import fill_deadline
 from contracts.reader import ListingResult, Request, Response
 from crawler_v2.readers import api_readers, html_readers, read_listing, rss_readers
 
@@ -106,7 +107,9 @@ def listing_fill_rates(jobs: List[Dict]) -> Dict[str, Dict[str, Any]]:
 
 def summarise(result: ListingResult, record_class: str) -> Dict[str, Any]:
     """Counts, reader, and a row list with admission's verdict on each."""
-    jobs = list(result.jobs)
+    jobs = [dict(job) for job in result.jobs]
+    for job in jobs:
+        fill_deadline(job)
     verdicts = _verdicts(jobs, record_class)
     rows = [_row(job, verdict) for job, verdict in zip(jobs, verdicts)]
     rejected_reasons = [v for v in verdicts if v != "admitted"]

@@ -1,8 +1,8 @@
 """Deterministic deadline and rolling-window extraction from job description text.
 
-No network, no database, no dateparser. Used as a fallback by ATS/RSS/JSON/detail
-readers only when the structured deadline field is blank, and by title_facts for
-rolling/open-until-filled detection.
+No network, no database, no dateparser. Used as a centralized fallback in the crawl
+and simulation pipeline only when the structured deadline field is blank, and by
+title_facts for rolling/open-until-filled detection.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ _BLOCK_TAGS = frozenset({
 _MARKUP_RE = re.compile(
     r"</?(?:p|br|div|li|ul|ol|strong|b|em|span|h[1-6]|table|tr|td|a)\b[^>]*>", re.I
 )
+_HAS_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _DASH_TRANS = str.maketrans({
     "\u00a0": " ",
     "\u2009": " ",
@@ -492,6 +493,8 @@ def extract_deadline_match_from_text(
     posted_on: date | str | None = None,
 ) -> Optional[Tuple[str, str, str]]:
     """Return (iso_date, matched_snippet, tier) when a clear application deadline is found."""
+    if not isinstance(text, str) or not _HAS_YEAR_RE.search(text[:_READ_LIMIT]):
+        return None
     lines = normalize_description_lines(text)
     if not lines:
         return None
@@ -568,6 +571,24 @@ def extract_deadline_from_text(
     """Return YYYY-MM-DD when description clearly states an application deadline, else None."""
     result = extract_deadline_match_from_text(text, today=today, posted_on=posted_on)
     return result[0] if result is not None else None
+
+
+def fill_deadline(job: dict, *, today: date | None = None) -> None:
+    """Fill a blank deadline from description text; structured deadlines always win."""
+    existing = job.get("deadline")
+    if isinstance(existing, str):
+        if existing.strip():
+            return
+    elif existing is not None:
+        return
+    description = job.get("description")
+    if not isinstance(description, str) or not description.strip():
+        return
+    deadline = extract_deadline_from_text(
+        description, today=today, posted_on=job.get("posted_on")
+    )
+    if deadline:
+        job["deadline"] = deadline
 
 
 def rolling_match_snippet(text: str | None) -> Optional[str]:
