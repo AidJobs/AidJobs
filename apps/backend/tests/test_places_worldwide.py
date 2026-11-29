@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from contracts import places, places_worldwide
+from contracts import countries, places, places_worldwide
 from contracts.countries import COUNTRY_NAMES, name_key, read_location
 
 
@@ -309,6 +309,9 @@ def test_country_scoped_city_and_region_tables_invariants():
         assert mapping
         for key, display in mapping.items():
             assert key == name_key(key) and display.strip()
+            assert countries.iso_from_name(display) is None, (iso, key, display)
+            assert not countries._ADMIN_UNIT_RE.search(key), (iso, key, display)
+            assert not countries._ADMIN_UNIT_RE.search(display), (iso, key, display)
         # Per-country city and region-only tables are strictly disjoint.
         assert not (set(mapping) & regions_only.get(iso, frozenset())), iso
 
@@ -318,6 +321,12 @@ def test_country_scoped_city_and_region_tables_invariants():
     for (iso, key), display in places.CITY_CANONICAL_DISPLAY.items():
         assert iso in COUNTRY_NAMES, f"unknown ISO in CITY_CANONICAL_DISPLAY: {iso!r}"
         assert key == name_key(key) and display.strip()
+        assert places.verified_city(name_key(display), iso) == display, (iso, key, display)
+
+    # Natural Earth display-name sanitation (never a country name or admin-unit suffix).
+    assert read_location("Hail, Saudi Arabia")["city"] == "Hail"
+    assert read_location("Sunshine Coast, Australia")["city"] == "Sunshine Coast"
+    assert read_location("Wamba, Democratic Republic of Congo")["city"] == "Wamba"
 
     # Tiny same-country-state towns must be region-only, never verified cities.
     for iso, region_key in (

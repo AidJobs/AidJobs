@@ -32,6 +32,7 @@ from contracts.countries import (  # noqa: E402
     read_city,
     read_location,
     read_location_fallback,
+    validate_published_city,
 )
 
 READONLY_URL_VAR = "AIDJOBS_READONLY_DB_URL"
@@ -99,6 +100,15 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
     reason = ""
 
     if isinstance(loc, str) and loc.strip():
+        loc_list = locations if isinstance(locations, list) else None
+        multi_loc = (
+            any(sep in loc for sep in ";/|")
+            or (
+                loc_list is not None
+                and len([p for p in loc_list if isinstance(p, str) and p.strip()]) > 1
+            )
+            or is_explicitly_multi_or_excluded(loc)
+        )
         reading = read_location(loc)
         if reading is not None:
             if reading["country_iso"]:
@@ -119,13 +129,24 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
             if reading["is_remote"] and not old_remote:
                 new_remote = True
                 reason = reason or "remote_flag"
-        if new_iso:
-            loc_list = locations if isinstance(locations, list) else None
+        if old_iso is not None and new_iso != old_iso:
+            new_city = None
+        if multi_loc:
+            if new_city is not None:
+                new_city = None
+                reason = reason or "city_cleared"
+        elif new_iso:
             candidate_city = read_city(loc, new_iso, loc_list)
             if candidate_city is not None:
                 new_city = candidate_city
                 if not reason and new_city != old_city:
                     reason = "city_filled" if old_city is None else "city_changed"
+            elif new_city is not None:
+                validated_existing = validate_published_city(new_city, new_iso)
+                if validated_existing != new_city:
+                    new_city = validated_existing
+                    if not reason:
+                        reason = "city_cleared" if new_city is None else "city_changed"
     elif old_iso is None:
         reading = read_location_fallback(title, desc)
         if reading is not None:

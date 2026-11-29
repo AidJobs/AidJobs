@@ -129,8 +129,11 @@ def place_job(job: Dict) -> None:
                 job[name] = reading[name]
     locations = job.get('locations')
     multi_location = (
-        isinstance(locations, list)
-        and len([loc for loc in locations if isinstance(loc, str) and loc.strip()]) > 1
+        (
+            isinstance(locations, list)
+            and len([loc for loc in locations if isinstance(loc, str) and loc.strip()]) > 1
+        )
+        or (isinstance(raw_text, str) and any(sep in raw_text for sep in ';/|'))
     )
     if not job.get('city'):
         city = None
@@ -138,9 +141,11 @@ def place_job(job: Dict) -> None:
         if country_iso and not multi_location:
             place = job.get('published_place')
             if isinstance(place, dict):
-                own = read_location(place.get('location'))
-                if own is not None and own['country_iso'] == country_iso:
-                    city = validate_published_city(place.get('locality'), country_iso)
+                place_loc = place.get('location')
+                if isinstance(place_loc, str) and not any(sep in place_loc for sep in ';/|'):
+                    own = read_location(place_loc)
+                    if own is not None and own['country_iso'] == country_iso:
+                        city = validate_published_city(place.get('locality'), country_iso)
             if city is None and not from_fallback:
                 city = read_city(
                     raw_text,

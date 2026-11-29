@@ -605,23 +605,26 @@ def _teamtailor_place_info(
 ) -> Tuple[str, Optional[Dict[str, str]]]:
     entries: List[Tuple[str, str, str]] = []
     seen: set[str] = set()
-    cities: set[str] = set()
+    element_cities: List[str] = []
     for el in item.iter():
         if _local(el.tag).lower() != "location":
             continue
         city = _child_text(el, "city")
         country = _child_text(el, "country")
-        if city:
-            cities.add(city.lower())
         # Prefer the location's own name; else city, country.
         label = _child_text(el, "name") or _place_label(city, country)
+        if not (label or city or country):
+            continue
+        element_cities.append(city.lower())
         if label and label not in seen:
             seen.add(label)
             entries.append((label, city, _place_label(city, country) or label))
     place = "; ".join(label for label, _, _ in entries)
+    distinct_cities = {c for c in element_cities if c}
+    all_agree = bool(element_cities) and all(element_cities) and len(distinct_cities) == 1
     published = (
         {"location": entries[0][2], "locality": entries[0][1]}
-        if len(entries) == 1 and len(cities) == 1 and entries[0][1] and entries[0][2]
+        if len(entries) == 1 and all_agree and entries[0][1] and entries[0][2]
         else None
     )
     return place, published

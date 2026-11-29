@@ -604,6 +604,20 @@ def test_page_not_read_preserves_stored_city_when_listing_has_none(monkeypatch):
     assert "city" not in candidate
 
 
+def test_place_job_ignores_published_place_when_location_has_multi_place_separators():
+    row_multi_raw = _placed(
+        location_raw="Nairobi; Mombasa, Kenya",
+        published_place={"location": "Nairobi, Kenya", "locality": "Nairobi"},
+    )
+    assert (row_multi_raw["country_iso"], row_multi_raw["city"]) == ("KE", None)
+
+    row_multi_place = _placed(
+        location_raw="Kenya",
+        published_place={"location": "Nairobi, Kenya; Mombasa, Kenya", "locality": "Nairobi"},
+    )
+    assert (row_multi_place["country_iso"], row_multi_place["city"]) == ("KE", None)
+
+
 def test_a_job_without_a_location_gets_no_city():
     row = _placed(published_place={"location": "Damascus, Syria", "locality": "Damascus"})
     assert "city" not in row

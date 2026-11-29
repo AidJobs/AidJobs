@@ -33,8 +33,10 @@ sys.path.insert(0, str(ROOT / "apps" / "backend"))
 from contracts.countries import ALIASES, COUNTRY_NAMES, DISPLAY, name_key  # noqa: E402
 from contracts.places import (  # noqa: E402
     AMBIGUOUS_PLACES,
+    NON_CITY_ALIASES,
     SUBDIVISIONS,
     UNAMBIGUOUS_CITIES,
+    US_PLACES,
 )
 
 OUT = ROOT / "apps" / "backend" / "contracts" / "places_worldwide.py"
@@ -102,10 +104,29 @@ _SKIP_CITY_FEATURES: frozenset[str] = frozenset({"Historic place", "Scientific s
 # Virginia, MN vs Virginia state), include it in WORLD_CITIES_BY_COUNTRY only if it is a
 # capital, a world city, or has at least this population.
 _SAME_COUNTRY_REGION_MIN_POP = 100_000
+_ADMIN_UNIT_RE = re.compile(
+    r"\b(?:state|province|region|district|county|counties|department|departement"
+    r"|governorate|prefecture|oblast|canton|territory|territories|shire"
+    r"|municipality|commune|zone|division|sub[- ]?county|lga|ward|parish)\b",
+    re.IGNORECASE,
+)
 
 
 def _clean_display(text: str) -> str:
     return " ".join(text.split())
+
+
+def _clean_city_display(place: dict[str, str], country_names: set[str]) -> str:
+    """First clean display name in (NAME_EN, NAME, NAMEASCII) that is not a country/admin unit."""
+    for raw in (place["NAME_EN"], place["NAME"], place["NAMEASCII"]):
+        cand = _clean_display(raw)
+        if not cand:
+            continue
+        k = name_key(cand)
+        if not k or k in country_names or _ADMIN_UNIT_RE.search(cand):
+            continue
+        return cand
+    return ""
 
 
 def _pop_int(value: str) -> int:
@@ -323,7 +344,7 @@ def main() -> int:
         iso = TERRITORY_FIXES.get(p["ISO_A2"], p["ISO_A2"])
         if iso not in known:
             continue
-        disp = _clean_display(p["NAME_EN"] or p["NAME"] or p["NAMEASCII"])
+        disp = _clean_city_display(p, country_names)
         if not disp:
             continue
         is_cap = "capital" in p["FEATURECLA"].lower()
@@ -332,7 +353,7 @@ def main() -> int:
         iso_regions = regions_by_iso.get(iso, set())
         for raw_name in (p["NAME_EN"], p["NAME"], p["NAMEASCII"]):
             k = name_key(raw_name) if raw_name else ""
-            if not k or k in country_names or is_unsafe_world_key(k):
+            if not k or k in country_names or is_unsafe_world_key(k) or _ADMIN_UNIT_RE.search(k):
                 continue
             if k in iso_regions and not (is_cap or is_wc or pop >= _SAME_COUNTRY_REGION_MIN_POP):
                 continue
@@ -340,6 +361,7 @@ def main() -> int:
                 cities_by_country[iso][k] = disp
 
     regions_only_by_country: dict[str, set[str]] = {}
+    us_city_places = US_PLACES - NON_CITY_ALIASES
     for iso, rkeys in sorted(regions_by_iso.items()):
         iso_cities = cities_by_country.get(iso, {})
         only = {
@@ -348,6 +370,7 @@ def main() -> int:
             if k not in iso_cities
             and k not in country_names
             and UNAMBIGUOUS_CITIES.get(k) != iso
+            and not (iso == "US" and k in us_city_places)
         }
         if only:
             regions_only_by_country[iso] = only

@@ -826,3 +826,17 @@ def test_workable_and_teamtailor_emit_published_place_for_single_location_only()
     enrich_jobs(tt_jobs)
     assert (tt_jobs[0]["country_iso"], tt_jobs[0]["city"]) == ("GB", "London")
     assert (tt_jobs[1]["country_iso"], tt_jobs[1]["city"]) == (None, None)
+
+    # Two <location> elements sharing the same <name> where one omits <city> -> no published_place.
+    tt_partial = (
+        '<rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel><item>'
+        "<title>UK Role</title><link>https://cdp.teamtailor.com/jobs/3</link>"
+        "<tt:locations>"
+        "<tt:location><tt:name>United Kingdom</tt:name><tt:city>London</tt:city>"
+        "<tt:country>United Kingdom</tt:country></tt:location>"
+        "<tt:location><tt:name>United Kingdom</tt:name>"
+        "<tt:country>United Kingdom</tt:country></tt:location>"
+        "</tt:locations></item></channel></rss>"
+    )
+    tt_partial_jobs = jobs_from_teamtailor(tt_partial)
+    assert "published_place" not in tt_partial_jobs[0]

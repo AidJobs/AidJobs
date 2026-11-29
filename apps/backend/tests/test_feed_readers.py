@@ -377,6 +377,32 @@ def test_generic_json_emits_published_place_for_single_city_and_simulates_fill_r
     assert (single["country_iso"], single["city"]) == ("SN", "Bambey")
     assert (multi["country_iso"], multi["city"]) == ("KE", None)
 
+    iso_code_item = job_from_json_item(
+        {
+            "title": "Officer",
+            "url": "/jobs/3",
+            "location": "Frick, Switzerland",
+            "city": "Frick",
+            "country_code": "CH",
+        },
+        "https://example.org/",
+    )
+    contradictory = job_from_json_item(
+        {
+            "title": "Officer",
+            "url": "/jobs/4",
+            "location": "Manchester, United Kingdom",
+            "city": "Bristol",
+            "country": "United Kingdom",
+        },
+        "https://example.org/",
+    )
+    assert iso_code_item is not None and contradictory is not None
+    assert "published_place" not in contradictory
+    enrich_jobs([iso_code_item, contradictory])
+    assert (iso_code_item["country_iso"], iso_code_item["city"]) == ("CH", "Frick")
+    assert (contradictory["country_iso"], contradictory["city"]) == ("GB", "Manchester")
+
     payload = json.dumps(
         {
             "jobs": [

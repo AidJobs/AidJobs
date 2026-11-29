@@ -334,7 +334,9 @@ US_PLACES: frozenset[str] = GEORGIA_US_CITIES | frozenset({
     "springdale",
     "springfield",
     "st louis",
+    "st. louis",
     "st paul",
+    "st. paul",
     "stockton",
     "sunnyvale",
     "tacoma",
@@ -1571,7 +1573,9 @@ CITY_CANONICAL_DISPLAY: dict[tuple[str, str], str] = {
     ("US", "saint louis"): "St. Louis",
     ("US", "saint paul"): "St. Paul",
     ("US", "st louis"): "St. Louis",
+    ("US", "st. louis"): "St. Louis",
     ("US", "st paul"): "St. Paul",
+    ("US", "st. paul"): "St. Paul",
     ("US", "washington d.c"): "Washington",
     ("US", "washington dc"): "Washington",
 }
@@ -1600,6 +1604,18 @@ def verified_city(key: str, country_iso: str) -> str | None:
     if iso == "US" and key in US_PLACES:
         return _display_city_fallback(key)
     return None
+
+
+def is_admin_region(key: str, country_iso: str) -> bool:
+    """True when `key` names an admin-1 subdivision of `country_iso` (even if a city shares it)."""
+    if not key or not country_iso:
+        return False
+    iso = country_iso.upper()
+    if SUBDIVISIONS.get(key) == iso:
+        return True
+    if WORLD_REGIONS.get(key) == iso:
+        return True
+    return key in WORLD_REGIONS_ONLY_BY_COUNTRY.get(iso, frozenset())
 
 
 def is_region_only(key: str, country_iso: str) -> bool:

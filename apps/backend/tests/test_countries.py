@@ -568,7 +568,19 @@ def test_places_and_parser_improvements(location, iso, remote):
         ("CDMX, Mexico", "MX", "Mexico City"),
         ("Washington, DC", "US", "Washington"),
         ("St Louis, MO", "US", "St. Louis"),
+        ("St. Louis, MO", "US", "St. Louis"),
+        ("St Paul, MN", "US", "St. Paul"),
+        ("St. Paul, MN", "US", "St. Paul"),
+        ("Nairobi - Hybrid", "KE", "Nairobi"),
         # Guardrails: must NEVER guess a city
+        ("London, Manchester, United Kingdom", "GB", None),
+        ("Paris, Lyon, France", "FR", None),
+        ("Paris, Lyon", "FR", None),
+        ("Nairobi, Eldoret, Kenya", "KE", None),
+        ("Berlin, Munich, Germany", "DE", None),
+        ("Chicago, Boston, USA", "US", None),
+        ("London (Manchester), United Kingdom", "GB", None),
+        ("Nairobi - Remote", "KE", None),
         ("Jigawa, Jigawa, Nigeria", "NG", None),
         ("Adamawa, Adamawa, Nigeria", "NG", None),
         ("Ogun, Kwara, Nigeria", "NG", None),
@@ -625,7 +637,37 @@ def test_read_city_rejects_multi_location_list():
         ("Leamington Spa (Hybrid)", "GB", "Leamington Spa"),
         ("London Hybrid", "GB", "London"),
         ("Lagos", "NG", "Lagos"),
+        ("London", "CA", "London"),
+        ("Sydney", "CA", "Sydney"),
+        ("Cartagena", "ES", "Cartagena"),
+        ("Mwanza", "MW", "Mwanza"),
+        ("Vancouver", "US", "Vancouver"),
+        ("Athens", "US", "Athens"),
+        ("Dublin", "US", "Dublin"),
         # Rejected non-cities, regions, countries, placeholders, contacts, multi-place
+        ("London (Multiple locations)", "GB", None),
+        ("London (Various sites)", "GB", None),
+        ("London (TBD)", "GB", None),
+        ("London (Worldwide)", "GB", None),
+        ("London (Manchester)", "GB", None),
+        ("Nairobi and Mombasa", "KE", None),
+        ("Nairobi or Mombasa", "KE", None),
+        ("Nairobi & Mombasa", "KE", None),
+        ("Nairobi + Mombasa", "KE", None),
+        ("London - Manchester", "GB", None),
+        ("Country Office", "KE", None),
+        ("Regional Office", "KE", None),
+        ("Sub-office", "KE", None),
+        ("To be determined", "KE", None),
+        ("Not specified", "KE", None),
+        ("Any location", "KE", None),
+        ("Homebased", "KE", None),
+        ("Telework", "KE", None),
+        ("See description", "KE", None),
+        ("Greater Nairobi", "KE", None),
+        ("Northern Uganda", "UG", None),
+        ("FCT", "NG", None),
+        ("London www.example.org", "GB", None),
         ("Jigawa", "NG", None),
         ("Adamawa", "NG", None),
         ("Ogun", "NG", None),
@@ -868,6 +910,53 @@ def test_backfill_compute_change_and_role_guards():
         city="Leamington Spa",
     )
     assert bf.compute_change(oxfam) is None
+
+    # Clears old-country city on country change, stale city on same-country multi-location,
+    # and invalid/contact pre-existing cities.
+    recountry = dict(
+        row,
+        location_raw="Kongo Central, Democratic Republic of Congo",
+        locations=None,
+        country="Zambia",
+        country_iso="ZM",
+        city="Lusaka",
+    )
+    rc_change = bf.compute_change(recountry)
+    assert rc_change is not None
+    assert (rc_change["country_iso"], rc_change["city"]) == ("CD", None)
+
+    same_multi = dict(
+        row,
+        location_raw="Abuja; Lagos, Nigeria",
+        locations=["Abuja, Nigeria", "Lagos, Nigeria"],
+        country="Nigeria",
+        country_iso="NG",
+        city="Abuja",
+    )
+    sm_change = bf.compute_change(same_multi)
+    assert sm_change is not None and sm_change["city"] is None
+
+    stale_region = dict(
+        row,
+        location_raw="Jigawa, Jigawa, Nigeria",
+        locations=None,
+        country="Nigeria",
+        country_iso="NG",
+        city="Jigawa",
+    )
+    sr_change = bf.compute_change(stale_region)
+    assert sr_change is not None and sr_change["city"] is None
+
+    stale_contact = dict(
+        row,
+        location_raw="Syria",
+        locations=None,
+        country="Syria",
+        country_iso="SY",
+        city="Damascus [contact removed]",
+    )
+    sc_change = bf.compute_change(stale_contact)
+    assert sc_change is not None and sc_change["city"] is None
 
     # Clears multi-country and additive-international misplacements (and stale city);
     # preserves venue country.
