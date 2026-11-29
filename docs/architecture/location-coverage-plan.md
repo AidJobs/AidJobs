@@ -51,7 +51,7 @@ Cities still missing after the name fields are mostly historic or alternative sp
    - A country named in the text wins.
    - A city or place match comes next, then a region.
    - If two matches point to different countries, nothing is placed.
-6. **Public site:** the same generated table, copied by the build, with a test that the two match. We measure the download size before we ship it.
+6. **Public site: no copy.** The public site shows the country and city the backend stored, and it does not parse location text, so the table is not copied to it (decided 29 November 2026, on the agent's recommendation and the user's approval). If the site ever needs to parse locations, that is a separate plan, built from the backend's tested logic.
 7. **Lookup speed:** each name is a dictionary key, built once per process.
 
 ## 5a. Renamed and former names (addition of 29 November 2026)
@@ -80,14 +80,12 @@ Cities still missing after the name fields are mostly historic or alternative sp
 - "Georgia" the country and "Georgia" the US state are not confused.
 - No name maps to two countries.
 - Lookup time on a long list of locations.
-- The public site's copy matches the backend's.
-
 ## 7. Steps and approvals
 
 Each step needs its own approval, as in the progress ledger.
 
 1. **Plan approval:** this document. The user approves, or sends back changes.
-2. **Build:** one pull request with the build script, the generated table, the tests, and the public site's copy. Independent code review, then fixes.
+2. **Build:** one pull request with the build script, the generated table, and the tests. No public-site copy (decided 29 November 2026). Independent code review, then fixes.
 3. **Merge:** the user approves the merge naming the head commit.
 4. **Dry-run on production:** read-only, through `aidjobs_readonly`. It counts the rows that would change, with examples, before anything is written. The user reviews the list.
 5. **Backfill:** only with the user's approval, after a backup, using the existing backfill script's rules (the `aidjobs_app` role, one transaction, dry-run first).
@@ -98,7 +96,7 @@ Each step needs its own approval, as in the progress ledger.
 - **Wrong placement from a shared name.** Mitigated by the ambiguity rule and its test. Residual risk: a name that is unique in the data but means something else in an employer's text (for example a place named after a person). The dry-run in step 4 shows examples for review.
 - **Data errors in the source.** Pinned by version and checksum; the table records its version.
 - **Overseas-department mapping errors.** Covered by the manual fixes and their tests.
-- **Public site size.** Measured before shipping; if too large, the table is loaded on demand.
+- **Public site size.** Not applicable: no copy of the table is shipped to the public site (decided 29 November 2026).
 - **More unplaced jobs.** The names shared by several countries stay unplaced by design (174 names under the three-field match).
 
 ## 9. Decisions for the user
@@ -109,7 +107,7 @@ Each step needs its own approval, as in the progress ledger.
 | Commit the generated table, or fetch at build time | Commit it | Reviewable, and the build needs no network |
 | Match on alternate names too | Yes | 90% of our current cities, against 78% today |
 | Backfill after the build | Yes, after the dry-run and your approval | Fixes the existing rows as well as new crawls |
-| Public site copy of the table | Yes, with a test that it matches | Keeps the two in step, as the country table already does |
+| Public site copy of the table | No (decided 29 November 2026, the user's approval of the agent's recommendation) | The site shows the stored country and city and does not parse location text; a copy would add about 151 KB of data and a second parser to keep in step |
 | Former names (Bombay, Madras, Bangalore) with a current name from Wikidata (CC0) | Yes, placed only when the text also names the country | A bare "Bombay" is missed, but a shared old name such as Salisbury or Canton is never misplaced |
 
 ## 10. Not in scope
