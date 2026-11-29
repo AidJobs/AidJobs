@@ -1,17 +1,17 @@
-r"""Dry-run and one-time backfill for job country/remote placement.
+r"""Dry-run and one-time backfill for job country/city/remote placement.
 
 Default mode (`--dry-run`) is strictly read-only: it connects via AIDJOBS_READONLY_DB_URL,
 forces a read-only session, verifies transaction_read_only = on and current_user = aidjobs_readonly,
-and reports every active job whose country, country_iso, or is_remote would change.
+and reports every active job whose country, country_iso, city, or is_remote would change.
 
 Run dry-run from the repository root:
 
     & .\scripts\with-readonly-db.ps1 -- `
         apps\backend\.venv311\Scripts\python.exe apps\backend\scripts\backfill_locations.py
 
-Optional `--apply` updates ONLY country, country_iso, is_remote, and updated_at on active,
+Optional `--apply` updates ONLY country, country_iso, city, is_remote, and updated_at on active,
 non-deleted jobs in a single transaction, requiring current_user = aidjobs_app (never postgres).
-It never touches location_raw or city and never prints connection strings or raw error text.
+It never touches location_raw and never prints connection strings or raw error text.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from contracts.countries import (  # noqa: E402
     classify_location_scope,
     is_explicitly_multi_or_excluded,
+    read_city,
     read_location,
     read_location_fallback,
 )
@@ -43,9 +44,11 @@ ACTIVE_JOBS_SQL = """
            COALESCE(s.org_name, j.org_name, '(unknown)') AS org_name,
            j.title,
            j.location_raw,
+           j.locations,
            j.description_snippet,
            j.country,
            j.country_iso,
+           j.city,
            COALESCE(j.is_remote, FALSE) AS is_remote
     FROM jobs j
     LEFT JOIN sources s ON s.id = j.source_id
@@ -58,6 +61,7 @@ UPDATE_JOB_SQL = """
     UPDATE jobs
        SET country = %(country)s,
            country_iso = %(country_iso)s,
+           city = %(city)s,
            is_remote = %(is_remote)s,
            updated_at = NOW()
      WHERE id = %(id)s
@@ -72,21 +76,25 @@ def _one(cursor, sql: str, params: dict | None = None) -> Any:
 
 
 def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
-    """Compute the proposed (country, country_iso, is_remote) update for one active job row.
+    """Compute the proposed (country, country_iso, city, is_remote) update for one active job row.
 
-    Returns None when nothing changes. Preserves structured reader-supplied countries when
-    location_raw names no country (e.g. an office/venue name) and never clears is_remote=True.
-    Clears country/country_iso when location_raw explicitly names multiple distinct countries.
+    Returns None when nothing changes. Preserves structured reader-supplied countries and
+    cities when location_raw names none (e.g. a detail-page JSON-LD locality or office name),
+    and never clears is_remote=True. Clears country/country_iso/city when location_raw
+    explicitly names multiple distinct countries.
     """
     loc = row.get("location_raw")
+    locations = row.get("locations")
     title = row.get("title")
     desc = row.get("description_snippet")
     old_country = row.get("country")
     old_iso = row.get("country_iso")
+    old_city = row.get("city")
     old_remote = bool(row.get("is_remote"))
 
     new_country = old_country
     new_iso = old_iso
+    new_city = old_city
     new_remote = old_remote
     reason = ""
 
@@ -100,13 +108,24 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
                     reason = "placed"
                 elif old_iso != new_iso or old_country != new_country:
                     reason = "country_changed"
-            elif is_explicitly_multi_or_excluded(loc) and old_iso is not None:
-                new_country = None
-                new_iso = None
-                reason = "cleared_multi_country"
+            elif is_explicitly_multi_or_excluded(loc):
+                if old_iso is not None:
+                    new_country = None
+                    new_iso = None
+                    reason = "cleared_multi_country"
+                if old_city is not None:
+                    new_city = None
+                    reason = reason or "city_cleared"
             if reading["is_remote"] and not old_remote:
                 new_remote = True
                 reason = reason or "remote_flag"
+        if new_iso:
+            loc_list = locations if isinstance(locations, list) else None
+            candidate_city = read_city(loc, new_iso, loc_list)
+            if candidate_city is not None:
+                new_city = candidate_city
+                if not reason and new_city != old_city:
+                    reason = "city_filled" if old_city is None else "city_changed"
     elif old_iso is None:
         reading = read_location_fallback(title, desc)
         if reading is not None:
@@ -118,7 +137,12 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
                 new_remote = True
                 reason = reason or "remote_from_fallback"
 
-    if (new_country, new_iso, new_remote) == (old_country, old_iso, old_remote):
+    if (new_country, new_iso, new_city, new_remote) == (
+        old_country,
+        old_iso,
+        old_city,
+        old_remote,
+    ):
         return None
     return {
         "id": row["id"],
@@ -127,9 +151,11 @@ def compute_change(row: dict[str, Any]) -> dict[str, Any] | None:
         "location_raw": loc,
         "old_country": old_country,
         "old_iso": old_iso,
+        "old_city": old_city,
         "old_remote": old_remote,
         "country": new_country,
         "country_iso": new_iso,
+        "city": new_city,
         "is_remote": new_remote,
         "reason": reason or "updated",
     }
@@ -162,8 +188,16 @@ def fetch_active_rows(cursor) -> list[dict[str, Any]]:
 
 def print_report(rows: list[dict[str, Any]], changes: list[dict[str, Any]], scopes: Counter, out):
     by_reason = Counter(c["reason"] for c in changes)
+    change_by_id = {c["id"]: c for c in changes}
+    cities_before = sum(1 for r in rows if r.get("city"))
+    cities_after = sum(
+        1
+        for r in rows
+        if (change_by_id[r["id"]]["city"] if r["id"] in change_by_id else r.get("city"))
+    )
     out(f"active non-deleted jobs: {len(rows)}")
     out(f"rows with changes: {len(changes)}")
+    out(f"city filled: {cities_before} -> {cities_after} ({len(rows)} active)")
     for reason, count in sorted(by_reason.items()):
         out(f"  {reason}: {count}")
     out("post-backfill location scopes:")
@@ -177,14 +211,15 @@ def print_report(rows: list[dict[str, Any]], changes: list[dict[str, Any]], scop
             c["org_name"],
             c["location_raw"] or "(blank)",
             f"{c['old_iso'] or '-'} -> {c['country_iso'] or '-'}",
+            f"city:{c['old_city'] or '-'}->{c['city'] or '-'}",
             f"remote:{c['old_remote']}->{c['is_remote']}",
         )
         grouped[key] += 1
     if grouped:
         out("")
         out("grouped changes:")
-        for (reason, org, loc, iso_diff, rem_diff), count in sorted(grouped.items()):
-            out(f"  [{reason}] {org} ({count}x) | {loc!r} | {iso_diff} | {rem_diff}")
+        for (reason, org, loc, iso_diff, city_diff, rem_diff), count in sorted(grouped.items()):
+            out(f"  [{reason}] {org} ({count}x) | {loc!r} | {iso_diff} | {city_diff} | {rem_diff}")
 
 
 def _resolve_apply_url(environ) -> str | None:
@@ -257,6 +292,7 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
                             "id": change["id"],
                             "country": change["country"],
                             "country_iso": change["country_iso"],
+                            "city": change["city"],
                             "is_remote": change["is_remote"],
                         },
                     )

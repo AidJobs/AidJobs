@@ -137,7 +137,7 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
         title = str(item.get("title") or "").strip()
         if not shortcode or not title:
             continue
-        place = _workable_place(item)
+        place, published_place = _workable_place_info(item)
         if shortcode not in grouped:
             apply_url = (
                 f"https://apply.workable.com/{account}/j/{shortcode}"
@@ -164,6 +164,8 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
             if place:
                 job["location_raw"] = place
                 job["locations"] = [place]
+            if published_place:
+                job["published_place"] = published_place
             grouped[shortcode] = job
             order.append(shortcode)
             continue
@@ -174,6 +176,10 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
                 places.append(place)
                 existing["locations"] = places
                 existing["location_raw"] = "; ".join(places)
+                if len(places) > 1:
+                    existing.pop("published_place", None)
+                elif published_place and "published_place" not in existing:
+                    existing["published_place"] = published_place
     return [grouped[key] for key in order]
 
 
@@ -296,19 +302,34 @@ def _greenhouse_report(jobs: List[Dict], data: Dict) -> Dict:
     return closed_catalogue_report(jobs, data=data, raw_item_count=len(raw_items))
 
 
-def _workable_place(item: Dict) -> str:
-    places: List[str] = []
+def _workable_place_info(item: Dict) -> Tuple[str, Optional[Dict[str, str]]]:
+    entries: List[Tuple[str, str]] = []
+    seen: set[str] = set()
     for entry in item.get("locations") or []:
         if not isinstance(entry, dict) or entry.get("hidden") is True:
             continue
         label = _place_label(
             entry.get("city"), entry.get("region"), entry.get("country")
         )
-        if label and label not in places:
-            places.append(label)
-    if places:
-        return "; ".join(places)
-    return _place_label(item.get("city"), item.get("state"), item.get("country"))
+        if label and label not in seen:
+            seen.add(label)
+            entries.append((label, str(entry.get("city") or "").strip()))
+    if entries:
+        place = "; ".join(label for label, _ in entries)
+        published = (
+            {"location": entries[0][0], "locality": entries[0][1]}
+            if len(entries) == 1 and entries[0][1]
+            else None
+        )
+        return place, published
+    label = _place_label(item.get("city"), item.get("state"), item.get("country"))
+    city = str(item.get("city") or "").strip()
+    published = {"location": label, "locality": city} if label and city else None
+    return label, published
+
+
+def _workable_place(item: Dict) -> str:
+    return _workable_place_info(item)[0]
 
 
 def _place_label(*parts: Any) -> str:
@@ -477,7 +498,7 @@ def jobs_from_teamtailor(body: str) -> List[Dict]:
         description = _child_text(item, "description")
         if description:
             job["description"] = html.unescape(description).strip()
-        place = _teamtailor_place(item)
+        place, published_place = _teamtailor_place_info(item)
         remote = _teamtailor_remote(item)
         if remote and not place:
             place = "Remote"
@@ -489,6 +510,8 @@ def jobs_from_teamtailor(body: str) -> List[Dict]:
             job["location_raw"] = place
             if places:
                 job["locations"] = places
+        if published_place and len(job.get("locations") or []) <= 1:
+            job["published_place"] = published_place
         jobs.append(job)
     return jobs
 
@@ -577,18 +600,35 @@ def jobs_from_personio(body: str, account: str, tld: str = "com") -> List[Dict]:
     return jobs
 
 
-def _teamtailor_place(item: ElementTree.Element) -> str:
-    names: List[str] = []
+def _teamtailor_place_info(
+    item: ElementTree.Element,
+) -> Tuple[str, Optional[Dict[str, str]]]:
+    entries: List[Tuple[str, str, str]] = []
+    seen: set[str] = set()
+    cities: set[str] = set()
     for el in item.iter():
         if _local(el.tag).lower() != "location":
             continue
+        city = _child_text(el, "city")
+        country = _child_text(el, "country")
+        if city:
+            cities.add(city.lower())
         # Prefer the location's own name; else city, country.
-        label = _child_text(el, "name")
-        if not label:
-            label = _place_label(_child_text(el, "city"), _child_text(el, "country"))
-        if label and label not in names:
-            names.append(label)
-    return "; ".join(names)
+        label = _child_text(el, "name") or _place_label(city, country)
+        if label and label not in seen:
+            seen.add(label)
+            entries.append((label, city, _place_label(city, country) or label))
+    place = "; ".join(label for label, _, _ in entries)
+    published = (
+        {"location": entries[0][2], "locality": entries[0][1]}
+        if len(entries) == 1 and len(cities) == 1 and entries[0][1] and entries[0][2]
+        else None
+    )
+    return place, published
+
+
+def _teamtailor_place(item: ElementTree.Element) -> str:
+    return _teamtailor_place_info(item)[0]
 
 
 def _teamtailor_remote(item: ElementTree.Element) -> bool:

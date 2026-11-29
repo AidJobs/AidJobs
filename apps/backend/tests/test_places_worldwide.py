@@ -296,3 +296,43 @@ def test_lookup_speed_on_long_list():
         read_location(s)
     elapsed = time.perf_counter() - t0
     assert elapsed < 2.0, f"1,000 lookups took {elapsed:.2f}s"
+
+
+def test_country_scoped_city_and_region_tables_invariants():
+    cities_by_country = places_worldwide.WORLD_CITIES_BY_COUNTRY
+    regions_only = places_worldwide.WORLD_REGIONS_ONLY_BY_COUNTRY
+
+    assert len(cities_by_country) >= 200
+    assert len(regions_only) >= 200
+    for iso, mapping in cities_by_country.items():
+        assert iso in COUNTRY_NAMES, f"unknown ISO in WORLD_CITIES_BY_COUNTRY: {iso!r}"
+        assert mapping
+        for key, display in mapping.items():
+            assert key == name_key(key) and display.strip()
+        # Per-country city and region-only tables are strictly disjoint.
+        assert not (set(mapping) & regions_only.get(iso, frozenset())), iso
+
+    for iso in regions_only:
+        assert iso in COUNTRY_NAMES, f"unknown ISO in WORLD_REGIONS_ONLY_BY_COUNTRY: {iso!r}"
+
+    for (iso, key), display in places.CITY_CANONICAL_DISPLAY.items():
+        assert iso in COUNTRY_NAMES, f"unknown ISO in CITY_CANONICAL_DISPLAY: {iso!r}"
+        assert key == name_key(key) and display.strip()
+
+    # Tiny same-country-state towns must be region-only, never verified cities.
+    for iso, region_key in (
+        ("US", "virginia"),
+        ("US", "montana"),
+        ("BR", "amapa"),
+        ("NG", "jigawa"),
+        ("NG", "adamawa"),
+        ("NG", "ogun"),
+        ("NG", "kwara"),
+    ):
+        assert places.verified_city(region_key, iso) is None
+        assert places.is_region_only(region_key, iso) is True
+
+    # Non-city metro aliases never resolve as a verified city.
+    for alias in places.NON_CITY_ALIASES:
+        assert places.verified_city(alias, "US") is None
+        assert places.is_region_only(alias, "US") is True

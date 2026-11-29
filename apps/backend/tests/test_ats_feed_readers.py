@@ -725,3 +725,104 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
     )
     enrich_jobs(lever_jobs)
     assert lever_jobs[0]["deadline"] == f"{y}-06-22"
+
+
+def test_workable_and_teamtailor_emit_published_place_for_single_location_only():
+    from crawler_v2.ats_feeds import jobs_from_teamtailor, jobs_from_workable
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    workable_data = {
+        "name": "Example Org",
+        "jobs": [
+            # Single-location small town: Tier 1 keeps employer spelling "Bambey".
+            {
+                "shortcode": "W1",
+                "title": "Agronomist",
+                "locations": [
+                    {"city": "Bambey", "region": "Diourbel Region", "country": "Senegal"}
+                ],
+            },
+            # Workable puts a state in city: Tier 1 & Tier 2 both reject -> city=None.
+            {
+                "shortcode": "W2",
+                "title": "Field Officer",
+                "locations": [{"city": "Jigawa", "region": "Jigawa", "country": "Nigeria"}],
+            },
+            # Workable parenthetical capital -> normalized to "Abuja".
+            {
+                "shortcode": "W3",
+                "title": "Senior Associate",
+                "locations": [
+                    {
+                        "city": "Abuja (F.c.t.)",
+                        "region": "Federal Capital Territory",
+                        "country": "Nigeria",
+                    }
+                ],
+            },
+            # Multi-location via locations[] -> no published_place, city=None.
+            {
+                "shortcode": "W4",
+                "title": "Coordinator",
+                "locations": [
+                    {"city": "Abuja", "region": "FCT", "country": "Nigeria"},
+                    {"city": "Lagos", "region": "Lagos", "country": "Nigeria"},
+                ],
+            },
+            # Duplicate shortcode merges a second location -> drops published_place, city=None.
+            {
+                "shortcode": "W5",
+                "title": "Specialist",
+                "locations": [{"city": "Ibadan", "region": "Oyo", "country": "Nigeria"}],
+            },
+            {
+                "shortcode": "W5",
+                "title": "Specialist",
+                "locations": [{"city": "Kano", "region": "Kano", "country": "Nigeria"}],
+            },
+        ],
+    }
+    w_jobs = jobs_from_workable(workable_data, "example")
+    by_ref = {j["reference"]: j for j in w_jobs}
+    assert by_ref["W1"]["published_place"] == {
+        "location": "Bambey, Diourbel Region, Senegal",
+        "locality": "Bambey",
+    }
+    assert "published_place" not in by_ref["W4"]
+    assert "published_place" not in by_ref["W5"]
+    enrich_jobs(w_jobs)
+    assert (by_ref["W1"]["country_iso"], by_ref["W1"]["city"]) == ("SN", "Bambey")
+    assert (by_ref["W2"]["country_iso"], by_ref["W2"]["city"]) == ("NG", None)
+    assert (by_ref["W3"]["country_iso"], by_ref["W3"]["city"]) == ("NG", "Abuja")
+    assert (by_ref["W4"]["country_iso"], by_ref["W4"]["city"]) == ("NG", None)
+    assert (by_ref["W5"]["country_iso"], by_ref["W5"]["city"]) == ("NG", None)
+
+    tt_xml = (
+        '<rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel>'
+        "<item>"
+        "<title>UK Manager</title><link>https://cdp.teamtailor.com/jobs/1</link>"
+        "<tt:locations><tt:location>"
+        "<tt:name>United Kingdom</tt:name><tt:city>London</tt:city>"
+        "<tt:country>United Kingdom</tt:country>"
+        "</tt:location></tt:locations>"
+        "</item>"
+        "<item>"
+        "<title>Multi Office</title><link>https://cdp.teamtailor.com/jobs/2</link>"
+        "<tt:locations>"
+        "<tt:location><tt:city>London</tt:city><tt:country>United Kingdom</tt:country>"
+        "</tt:location>"
+        "<tt:location><tt:city>Berlin</tt:city><tt:country>Germany</tt:country>"
+        "</tt:location>"
+        "</tt:locations>"
+        "</item>"
+        "</channel></rss>"
+    )
+    tt_jobs = jobs_from_teamtailor(tt_xml)
+    assert tt_jobs[0]["published_place"] == {
+        "location": "London, United Kingdom",
+        "locality": "London",
+    }
+    assert "published_place" not in tt_jobs[1]
+    enrich_jobs(tt_jobs)
+    assert (tt_jobs[0]["country_iso"], tt_jobs[0]["city"]) == ("GB", "London")
+    assert (tt_jobs[1]["country_iso"], tt_jobs[1]["city"]) == (None, None)

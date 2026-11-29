@@ -153,6 +153,22 @@ def job_from_json_item(item: Dict, base_url: str) -> Optional[Dict]:
     location = _first_value(item, _LOCATION_KEYS)
     if location:
         job["location_raw"] = location
+    raw_city = item.get("city")
+    if isinstance(raw_city, str):
+        city = raw_city.strip()
+        if (
+            city
+            and not any(sep in city for sep in ",;/|")
+            and not (location and any(sep in location for sep in ";/|"))
+        ):
+            country = _first_value(item, ("country", "country_name", "country_code"))
+            place_loc = (
+                f"{city}, {country}"
+                if country and city.lower() != country.lower()
+                else (location or city)
+            )
+            if place_loc and not any(sep in place_loc for sep in ";/|"):
+                job["published_place"] = {"location": place_loc, "locality": city}
     posted = iso_day(
         item.get("posted_on")
         or item.get("published_at")

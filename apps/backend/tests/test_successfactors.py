@@ -681,3 +681,24 @@ def test_a_crawl_of_a_tile_listing_records_the_reader_and_a_complete_listing(mon
     assert "strategy" not in fields
     assert len(run.saved[0]) == 12
     assert all(job["admitted"] for job in run.saved[0])
+
+
+def test_successfactors_tile_city_emits_published_place_and_validates():
+    from crawler.plugins.successfactors import SuccessFactorsListingReader
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    small = SuccessFactorsListingReader._job(
+        "Field Officer",
+        "https://careers.example.org/job/1",
+        {"city": "Frick", "country": "Switzerland"},
+    )
+    assert small["published_place"] == {"location": "Frick, Switzerland", "locality": "Frick"}
+
+    bad = SuccessFactorsListingReader._job(
+        "Advisor",
+        "https://careers.example.org/job/2",
+        {"city": "Multiple locations", "country": "Kenya"},
+    )
+    enrich_jobs([small, bad])
+    assert (small["country_iso"], small["city"]) == ("CH", "Frick")
+    assert (bad["country_iso"], bad["city"]) == ("KE", None)

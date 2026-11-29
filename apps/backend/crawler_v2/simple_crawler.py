@@ -39,7 +39,12 @@ from contracts.captured import (
     clean_short_text,
     posted_day,
 )
-from contracts.countries import read_location, read_location_fallback
+from contracts.countries import (
+    read_city,
+    read_location,
+    read_location_fallback,
+    validate_published_city,
+)
 from contracts.deadline_text import fill_deadline
 from contracts.detail_reader import (
     apply_captured_fields,
@@ -97,31 +102,52 @@ def _first_row_per_link(jobs: List[Dict]) -> List[Dict]:
 def place_job(job: Dict) -> None:
     """Fill country, code, city and remote from the job's location, offline (no network call).
 
-    A job without a location keeps whatever is stored. A country its reader supplied is kept.
-    City is never read from text: it is the employer's published locality, only when the job
-    has that one structured place and the place names the job's one country.
+    A job without a location keeps whatever is stored. A country or city its reader supplied
+    is kept. For single-location jobs with one resolved country, city is filled in two tiers:
+    1. A validated employer-published locality (`published_place`), when its own location
+       resolves to the job's country.
+    2. A verified city from `location_raw` (`read_city`), never guessed from title or
+       description.
     """
     normalized = job.get('location_normalized')
     normalized = normalized if isinstance(normalized, dict) else {}
     raw = job.get('location_raw')
-    reading = read_location(raw if isinstance(raw, str) and raw.strip() else normalized.get('label'))
+    raw_text = raw if isinstance(raw, str) and raw.strip() else normalized.get('label')
+    reading = read_location(raw_text)
+    from_fallback = False
     if reading is None:
         reading = read_location_fallback(
             job.get('title'),
             job.get('description') or job.get('description_snippet'),
         )
+        from_fallback = True
     if reading is None:
         return
     if not (job.get('country') or job.get('country_iso')):
-        for name in ('country', 'country_iso', 'city'):
+        for name in ('country', 'country_iso'):
             if not job.get(name):
                 job[name] = reading[name]
-    place = job.get('published_place')
-    if isinstance(place, dict) and not job.get('city') and job.get('country_iso'):
-        own = read_location(place.get('location'))
-        locality = clean_short_text(place.get('locality'))
-        if own is not None and own['country_iso'] == job['country_iso'] and locality:
-            job['city'] = locality
+    locations = job.get('locations')
+    multi_location = (
+        isinstance(locations, list)
+        and len([loc for loc in locations if isinstance(loc, str) and loc.strip()]) > 1
+    )
+    if not job.get('city'):
+        city = None
+        country_iso = job.get('country_iso')
+        if country_iso and not multi_location:
+            place = job.get('published_place')
+            if isinstance(place, dict):
+                own = read_location(place.get('location'))
+                if own is not None and own['country_iso'] == country_iso:
+                    city = validate_published_city(place.get('locality'), country_iso)
+            if city is None and not from_fallback:
+                city = read_city(
+                    raw_text,
+                    country_iso,
+                    locations if isinstance(locations, list) else None,
+                )
+        job['city'] = city
     job['is_remote'] = (
         job.get('is_remote') is True or reading['is_remote'] or normalized.get('type') == 'remote'
     )
