@@ -393,7 +393,7 @@ def test_fill_deadline_and_fast_path(monkeypatch):
     from contracts import deadline_text
     from contracts.deadline_text import fill_deadline
 
-    # Structured deadline always wins
+    # Structured deadline always wins (both ISO string and date object)
     structured = {
         "deadline": "2026-12-20",
         "description": "Closing Date: 10 December 2026",
@@ -401,14 +401,22 @@ def test_fill_deadline_and_fast_path(monkeypatch):
     fill_deadline(structured, today=TODAY)
     assert structured["deadline"] == "2026-12-20"
 
-    # Blank or whitespace-only deadline is filled from description
-    blank = {
-        "deadline": "   ",
-        "posted_on": "2026-11-20",
+    structured_date = {
+        "deadline": date(2026, 12, 20),
         "description": "Closing Date: 10 December 2026",
     }
-    fill_deadline(blank, today=TODAY)
-    assert blank["deadline"] == "2026-12-10"
+    fill_deadline(structured_date, today=TODAY)
+    assert structured_date["deadline"] == date(2026, 12, 20)
+
+    # Blank, None, or whitespace-only deadline is filled from description
+    for initial in (None, "", "   "):
+        blank = {
+            "deadline": initial,
+            "posted_on": "2026-11-20",
+            "description": "Closing Date: 10 December 2026",
+        }
+        fill_deadline(blank, today=TODAY)
+        assert blank["deadline"] == "2026-12-10"
 
     # Empty description does nothing
     empty = {"description": ""}
@@ -451,3 +459,73 @@ def test_enrich_jobs_and_simulate_auto_wire_future_readers():
     enrich_jobs([future_job])
     assert future_job["country_iso"] == "KE"
     assert future_job["deadline"] == f"{y}-06-25"
+
+
+def test_api_crawler_runs_enrich_jobs_before_scoring_and_admission(monkeypatch):
+    import asyncio
+    import json
+
+    from contracts.reader import Response
+    from crawler_v2 import api_crawler as api_mod
+    from crawler_v2.api_crawler import SimpleAPICrawler
+
+    y = date.today().year + 1
+    payload = json.dumps(
+        {
+            "jobs": [
+                {
+                    "title": "Programme Officer",
+                    "url": "https://example.org/jobs/1",
+                    "location": "Nairobi, Kenya",
+                    "description": f"Closing Date: 25 June {y}",
+                }
+            ]
+        }
+    )
+
+    events: list[tuple[str, str | None, str | None]] = []
+
+    class _StubScorer:
+        def score_job(self, job):
+            events.append(("score", job.get("deadline"), job.get("country_iso")))
+            return {
+                "score": 100.0,
+                "grade": "A",
+                "factors": {},
+                "issues": [],
+                "needs_review": False,
+            }
+
+    class _StubRun:
+        async def save(self, _save_jobs, admitted, *_args, **_kwargs):
+            for job in admitted:
+                events.append(("save", job.get("deadline"), job.get("country_iso")))
+            return {"inserted": len(admitted), "updated": 0, "skipped": 0, "observed": 0}
+
+    crawler = SimpleAPICrawler(db_url="postgresql://unused")
+    crawler.quality_scorer = _StubScorer()
+    crawler.extraction_logger = None
+
+    async def _fake_fetch(_url, **_kwargs):
+        return Response(200, payload, content_type="application/json")
+
+    monkeypatch.setattr(crawler, "fetch_api_response", _fake_fetch)
+    monkeypatch.setattr(api_mod, "log_admission_rejections", lambda *_a, **_k: None)
+    monkeypatch.setattr(api_mod, "previous_kept_from_logs", lambda _fn: None)
+    monkeypatch.setattr(api_mod, "previous_reader_from_logs", lambda _fn: None)
+
+    result = asyncio.run(
+        crawler.crawl_source(
+            {
+                "id": "src-1",
+                "org_name": "Example Org",
+                "careers_url": "https://example.org/api/jobs",
+            },
+            run=_StubRun(),
+        )
+    )
+    assert result["status"] == "ok"
+    assert events == [
+        ("score", f"{y}-06-25", "KE"),
+        ("save", f"{y}-06-25", "KE"),
+    ]
