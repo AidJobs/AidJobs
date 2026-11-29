@@ -17,6 +17,7 @@ def test_generated_tables_have_no_name_in_two_tables():
     capitals = set(places_worldwide.WORLD_CAPITALS)
     regions = set(places_worldwide.WORLD_REGIONS)
     ambiguous = set(places_worldwide.WORLD_AMBIGUOUS)
+    assert not capitals & regions
     assert not capitals & ambiguous
     assert not regions & ambiguous
 
@@ -31,6 +32,74 @@ def test_every_generated_country_code_is_stored():
     for table in (places_worldwide.WORLD_CAPITALS, places_worldwide.WORLD_REGIONS):
         for place, iso in table.items():
             assert iso in COUNTRY_NAMES, f"{place!r} -> unknown ISO {iso!r}"
+
+
+@pytest.mark.parametrize(
+    "location, iso",
+    [
+        # Positive lookups that MUST come from WORLD_CAPITALS / WORLD_REGIONS (not curated).
+        ("Potsdam", "DE"),
+        ("Mainz", "DE"),
+        ("Shimla", "IN"),
+        ("Dehradun", "IN"),
+        ("Regina", "CA"),
+        ("Whitehorse", "CA"),
+        ("Baton Rouge", "US"),
+        ("Montgomery", "US"),
+        ("Tallahassee", "US"),
+        ("Khyber Pakhtunkhwa", "PK"),
+        ("Lower Saxony", "DE"),
+        ("Agadir", "MA"),
+        ("Salta", "AR"),
+        ("Pereira", "CO"),
+    ],
+)
+def test_worldwide_only_capitals_and_regions_resolve(location, iso):
+    key = name_key(location)
+    assert key not in places.UNAMBIGUOUS_CITIES
+    assert key not in places.SUBDIVISIONS
+    assert read_location(location)["country_iso"] == iso
+
+
+@pytest.mark.parametrize(
+    "location, iso",
+    [
+        # Manual territory fixes from plan section 5 (FR, TW, XK, GP, MQ, GF, RE).
+        ("Ajaccio", "FR"),
+        ("Kaohsiung", "TW"),
+        ("Prizren", "XK"),
+        ("Basse-Terre", "GP"),
+        ("Fort-de-France", "MQ"),
+        ("Cayenne", "GF"),
+        ("Saint-Denis", "RE"),
+    ],
+)
+def test_manual_territory_fixes_resolve(location, iso):
+    assert read_location(location)["country_iso"] == iso
+
+
+@pytest.mark.parametrize(
+    "location, iso",
+    [
+        # <Worldwide Capital>, <ISO-2> pairs where ISO-2 collides with a US state code.
+        ("Potsdam, DE", "DE"),
+        ("Mainz, DE", "DE"),
+        ("Kiel, DE", "DE"),
+        ("Shimla, IN", "IN"),
+        ("Ranchi, IN", "IN"),
+        ("Regina, CA", "CA"),
+        ("Yellowknife, CA", "CA"),
+        ("Agadir, MA", "MA"),
+        ("Salta, AR", "AR"),
+        ("Pereira, CO", "CO"),
+        # US state capitals in WORLD_CAPITALS paired with colliding US state codes.
+        ("Pierre, SD", "US"),
+        ("Frankfort, KY", "US"),
+        ("Jefferson City, MO", "US"),
+    ],
+)
+def test_worldwide_capitals_with_colliding_two_letter_codes(location, iso):
+    assert read_location(location)["country_iso"] == iso
 
 
 @pytest.mark.parametrize(
@@ -60,6 +129,10 @@ def test_every_generated_country_code_is_stored():
         ("Montevideo", "UY"),
         ("Canberra", "AU"),
         ("Suva", "FJ"),
+        # Context preservation when timezone/directional words appear alongside a real place.
+        ("US Remote (EST)", "US"),
+        ("Seattle, wa", "US"),
+        ("Far North, Queensland", "AU"),
     ],
 )
 def test_worldwide_places_resolve(location, iso):
@@ -149,6 +222,25 @@ def test_spelling_pairs_both_resolve(location, iso):
         "Ambleside",
         "Babai",
         "Calhoun",
+        # Guard against short codes, timezones, and generic directional/geographic words.
+        "Remote (EST)",
+        "Remote - EST",
+        "WA",
+        "South East Asia",
+        "North East Africa",
+        "South West England",
+        "Far North Queensland",
+        "Upper East Side",
+        "Upper West Side",
+        "City",
+        "Gulf",
+        "Coast",
+        "Delta",
+        "Edo",
+        "Imo",
+        "Federal",
+        "Valley",
+        "Mountain",
     ],
 )
 def test_unplaced_without_context(location):

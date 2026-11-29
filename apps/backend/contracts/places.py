@@ -1456,11 +1456,12 @@ def us_state_pair_iso(
         return None
     if code in US_STATE_CODES_UNIQUE:
         return "US"
+    known = None
     if place_key:
-        known = city_iso_lookup(place_key) if city_iso_lookup else UNAMBIGUOUS_CITIES.get(place_key)
+        known = city_iso_lookup(place_key) if city_iso_lookup else place_iso(place_key)
         if known and known == code:
             return known
-    if has_zip or place_key in US_PLACES:
+    if has_zip or place_key in US_PLACES or known == "US":
         return "US"
     return None
 

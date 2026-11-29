@@ -1,15 +1,19 @@
 """Build apps/backend/contracts/places_worldwide.py from pinned Natural Earth 1:10m data.
 
 Run once by a developer, then commit the generated file. The crawl never runs this, and makes no
-network request. The script reads files already downloaded to --source; it checks each file's
-SHA-256 against the pins below before reading it.
+network request. The script reads the three unextracted .zip archives already downloaded to --source;
+it checks each file's SHA-256 against the pins below before reading it.
 
-    python scripts/build_location_table.py --source <dir with the three zips extracted>
+    python scripts/build_location_table.py --source <dir with the three .zip archives>
 
 Rules (see docs/architecture/location-coverage-plan.md, sections 4 to 5):
 - a name that belongs to more than one country is listed as ambiguous and never placed;
-- a name already curated by hand (UNAMBIGUOUS_CITIES, SUBDIVISIONS, US_PLACES) keeps its curated
-  country; any disagreement is counted and printed for review;
+- only NAME, NAME_EN, and NAMEASCII are read (NAMEALT is intentionally omitted because it contains
+  noisy/ambiguous historical and local variants; verified former names live in UNAMBIGUOUS_CITIES);
+- short (<=2 char), timezone/code, and generic directional/geographic keys are filtered out so
+  phrases like "Remote (EST)", "South East Asia", or "Far North Queensland" are never misplaced;
+- a name already curated by hand (UNAMBIGUOUS_CITIES, SUBDIVISIONS) keeps its curated country;
+  any disagreement is counted and printed for review;
 - countries are the ISO point-of-view file, with the fixes in section 5 of the plan.
 """
 
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import struct
 import sys
 from collections import defaultdict
@@ -30,7 +35,6 @@ from contracts.places import (
     AMBIGUOUS_PLACES,
     SUBDIVISIONS,
     UNAMBIGUOUS_CITIES,
-    US_PLACES,
 )
 
 OUT = ROOT / "apps" / "backend" / "contracts" / "places_worldwide.py"
@@ -63,6 +67,43 @@ TERRITORY_FIXES = {
     "FR-976": "YT",
 }
 EXTRA_CODES = {"XK": "Kosovo"}  # not in the ISO file; added by hand
+
+# Short (3-char) keys that collide with common English/French/Spanish words, timezones, or codes.
+# All keys of length <= 2 are also rejected unconditionally.
+UNSAFE_SHORT_KEYS: frozenset[str] = frozenset({
+    "bar", "bay", "bst", "cat", "cdt", "cet", "cst", "eat", "edo", "edt", "est",
+    "gmt", "imo", "ist", "jst", "k.p", "kst", "lac", "leo", "lot", "man", "mdt",
+    "mon", "mst", "nan", "oro", "pdt", "pst", "sal", "san", "sat", "uri", "utc",
+    "van", "var", "wat",
+})
+
+# If every alphabetic word in a Natural Earth name is in this set, the name is too generic to
+# place on its own (e.g. "South East", "Far North", "Upper West", "City", "Gulf", "Delta").
+GENERIC_GEO_WORDS: frozenset[str] = frozenset({
+    "admin", "administrative", "al", "and", "area", "autonomous", "bay", "big", "border",
+    "capital", "center", "central", "centre", "centro", "circle", "city", "coast", "commune",
+    "county", "de", "del", "delta", "department", "des", "desert", "district", "division",
+    "down", "du", "east", "eastern", "edo", "el", "est", "este", "far", "federal", "forest",
+    "fort", "front", "grand", "great", "greater", "gulf", "high", "highlands", "imo", "inner",
+    "island", "islands", "la", "lake", "lakes", "le", "les", "little", "low", "lower", "lowlands",
+    "meridional", "metro", "metropolitan", "middle", "midwest", "mount", "mountain", "mountains",
+    "municipality", "national", "new", "nord", "norte", "north", "northeast", "northern",
+    "northwest", "occidental", "oeste", "of", "old", "oriental", "ouest", "outer", "parish",
+    "plain", "plains", "port", "prefecture", "province", "region", "river", "rural", "saint",
+    "sea", "sector", "septentrional", "south", "southeast", "southern", "southwest", "special",
+    "state", "sud", "sur", "territory", "the", "town", "upper", "urban", "valley", "village",
+    "west", "western", "zone",
+})
+
+_ALPHA_RE = re.compile(r"[a-z]+")
+
+
+def is_unsafe_world_key(key: str) -> bool:
+    """True when a Natural Earth key is too short or generic to place safely on its own."""
+    if len(key) <= 2 or key in UNSAFE_SHORT_KEYS:
+        return True
+    words = _ALPHA_RE.findall(key)
+    return bool(words) and all(w in GENERIC_GEO_WORDS for w in words)
 
 
 def sha256(path: Path) -> str:
@@ -147,7 +188,7 @@ def main() -> int:
     args = parser.parse_args()
 
     countries = country_map(read_dbf(load(args.source, "admin_0_iso"), ["ISO_A2", "ISO_A2_EH"]))
-    known = set(COUNTRY_NAMES) & set(countries) | {c for c in COUNTRY_NAMES if c in countries}
+    known = set(COUNTRY_NAMES) & set(countries)
     places = read_dbf(load(args.source, "populated_places"),
                       ["NAME", "NAMEASCII", "NAME_EN", "ISO_A2", "FEATURECLA"])
     regions = read_dbf(load(args.source, "admin_1"), ["name", "name_en", "iso_a2"])
@@ -171,15 +212,17 @@ def main() -> int:
             towns += 1
 
     region_index: dict[str, set[str]] = defaultdict(set)
+    skipped_regions = 0
     for r in regions:
         iso = TERRITORY_FIXES.get(r["iso_a2"], r["iso_a2"])
         if iso not in known:
+            skipped_regions += 1
             continue
         add(region_index, [r["name"], r["name_en"]], iso)
 
+    # Curated tables consulted by place_iso() only (US_PLACES is intentionally excluded because
+    # place_iso() does not consult US_PLACES; merging it would suppress US state capitals).
     curated = {**SUBDIVISIONS, **UNAMBIGUOUS_CITIES}
-    for k in US_PLACES:
-        curated.setdefault(k, "US")
 
     ambiguous: set[str] = set(AMBIGUOUS_PLACES)
     # A country name (or alias or display name) is never a place: "Georgia" is a country, and also
@@ -188,6 +231,7 @@ def main() -> int:
     country_names |= {name_key(n) for n in DISPLAY.values()}
     country_names |= {name_key(n) for n in ALIASES}
     conflicts: list[tuple[str, str, str]] = []
+    filtered_unsafe = 0
     cities: dict[str, str] = {}
     regions_out: dict[str, str] = {}
 
@@ -206,6 +250,10 @@ def main() -> int:
         if key in curated:
             if curated[key] != iso:
                 conflicts.append((key, curated[key], iso))
+            continue
+        if is_unsafe_world_key(key):
+            ambiguous.add(key)
+            filtered_unsafe += 1
             continue
         if key in capital_index:
             cities[key] = iso
@@ -235,7 +283,8 @@ def main() -> int:
     header += [
         f"Counts: capitals {len(cities)}, regions {len(regions_out)}, ambiguous {len(ambiguous)}.",
         f"Towns not emitted (need country or region in the text): {towns}.",
-        f"Places skipped (no usable country): {skipped_no_country}.",
+        f"Filtered generic/short keys: {filtered_unsafe}.",
+        f"Skipped (no usable country): places {skipped_no_country}, regions {skipped_regions}.",
         f"Curated disagreements (curated kept): {len(conflicts)}.",
         '"""',
         "",
@@ -258,8 +307,14 @@ def main() -> int:
     args.out.write_bytes(("\n".join(body)).encode("utf-8"))
 
     print(f"wrote {args.out}")
-    print(f"capitals {len(cities)} | regions {len(regions_out)} | ambiguous {len(ambiguous)} | towns not emitted {towns}")
-    print(f"skipped (no usable country) {skipped_no_country} | curated disagreements {len(conflicts)}")
+    print(
+        f"capitals {len(cities)} | regions {len(regions_out)} | ambiguous {len(ambiguous)} "
+        f"| filtered {filtered_unsafe} | towns not emitted {towns}"
+    )
+    print(
+        f"skipped (no usable country) places={skipped_no_country} regions={skipped_regions} "
+        f"| curated disagreements {len(conflicts)}"
+    )
     print(f"spelling audit: {len(audit)} curated names not listed under their country")
     for key, have, got in conflicts[:25]:
         print(f"  curated {key!r}: {have} kept, Natural Earth says {got}")
