@@ -85,6 +85,7 @@ def test_driver_leaves_facts_empty():
         "sdgs": [],
         "level": None,
         "functions": [],
+        "rolling": False,
     }
 
 
@@ -136,6 +137,22 @@ def test_sectors_and_functions_ignore_description_boilerplate():
     assert f["sectors"] == []
     assert f["functions"] == []
     assert f["language"] == "English"
+    assert f["rolling"] is False
+
+
+def test_rolling_fact_only_true_without_fixed_deadline():
+    desc = "This position will remain open until filled."
+    assert facts_of("Finance Manager", desc, has_deadline=False)["rolling"] is True
+    assert facts_of("Finance Manager", desc, has_deadline=True)["rolling"] is False
+    assert (
+        facts_of(
+            "Finance Manager",
+            "Short prefix without rolling cue.",
+            has_deadline=False,
+            rolling_text="Applications will be reviewed on a rolling basis.",
+        )["rolling"]
+        is True
+    )
 
 
 def test_description_fills_only_precision_gaps():

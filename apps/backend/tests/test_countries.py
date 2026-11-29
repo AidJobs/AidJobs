@@ -437,3 +437,423 @@ def test_a_row_without_a_location_keeps_what_is_stored():
     place_job(candidate)
     assert _upsert(stored, candidate) == "unchanged"
     assert (stored["country"], stored["country_iso"], stored["city"]) == ("Kenya", "KE", "Nairobi")
+
+
+# Offline gazetteer integrity, place lookup, fallback, scope classification, and backfill script.
+
+def test_places_gazetteer_invariants():
+    from contracts.countries import COUNTRY_NAMES
+    from contracts.places import (
+        AMBIGUOUS_PLACES,
+        SUBDIVISIONS,
+        UNAMBIGUOUS_CITIES,
+        US_STATE_CODES_COLLIDING,
+        US_STATE_CODES_UNIQUE,
+    )
+
+    assert US_STATE_CODES_UNIQUE.isdisjoint(COUNTRY_NAMES)
+    assert US_STATE_CODES_UNIQUE.isdisjoint(US_STATE_CODES_COLLIDING)
+    assert AMBIGUOUS_PLACES.isdisjoint(UNAMBIGUOUS_CITIES)
+    for table in (SUBDIVISIONS, UNAMBIGUOUS_CITIES):
+        for place, code in table.items():
+            assert code in COUNTRY_NAMES, f"{place!r} maps to unknown ISO {code!r}"
+            assert place == name_key(place), f"{place!r} is not normalised with name_key"
+
+
+@pytest.mark.parametrize(
+    ("location", "iso", "remote"),
+    [
+        ("United States (Remote)", "US", True),
+        ("United States (Remote / Hybrid)", "US", True),
+        ("Kenya (Remote / Hybrid)", "KE", True),
+        ("Belgium (Policy Consulting)", "BE", False),
+        ("Remote (United Kingdom)", "GB", True),
+        ("US Remote", "US", True),
+        ("CDP Worldwide-Japan", "JP", False),
+        ("CDP Global - London", "GB", False),
+        ("DRC GOMA", "CD", False),
+        ("DRC Kongo Central Bandundu Lukula", "CD", False),
+        ("LUKULA AU KONGO CENTRAL", "CD", False),
+        ("AYAMA , BOUAKE, VRIDI", "CI", False),
+        ("Frankfurt; Berlin", "DE", False),
+        ("Brighton; London", "GB", False),
+        ("Paris", "FR", False),
+        ("Juba", "SS", False),
+        ("Addis Ababa", "ET", False),
+        ("Maputo", "MZ", False),
+        ("Little Rock, Arkansas", "US", False),
+        ("New York, New York", "US", False),
+        ("London, Ontario, Canada", "CA", False),
+        ("Austin, TX", "US", False),
+        ("Athens, GA", "US", False),
+        ("Carol Stream, IL", "US", False),
+        ("Chicago, IL", "US", False),
+        ("Chicagoland, IL", "US", False),
+        ("Durham, NC", "US", False),
+        ("Winston-Salem, NC", "US", False),
+        ("Garden Grove, CA", "US", False),
+        ("Sacramento, CA", "US", False),
+        ("Towson, MD", "US", False),
+        ("Greenville, SC", "US", False),
+        ("Kent, WA", "US", False),
+        ("Richland, WA", "US", False),
+        ("Rochester, NY", "US", False),
+        ("Spokane, WA", "US", False),
+        ("Fort Worth, TX", "US", False),
+        ("Paris, TX", "US", False),
+        ("London, OH", "US", False),
+        ("Berlin, DE", "DE", False),
+        ("Berlin, DE 10115", "DE", False),
+        ("Jakarta, ID 10110", "ID", False),
+        ("Casablanca, MA 20000", "MA", False),
+        ("Tel Aviv, IL", "IL", False),
+        ("Ottawa, CA", "CA", False),
+        ("Chisinau, MD", "MD", False),
+        ("Atlanta, Georgia", "US", False),
+        ("Atlanta, Georgia, United States", "US", False),
+        ("Georgia (USA)", "US", False),
+        ("Tbilisi, Georgia", "GE", False),
+        ("Georgia", "GE", False),
+        ("Guinea-Bissau", "GW", False),
+        ("Timor-Leste", "TL", False),
+        ("Oyo", "NG", False),
+    ],
+)
+def test_places_and_parser_improvements(location, iso, remote):
+    reading = read_location(location)
+    assert reading["country_iso"] == iso
+    assert reading["is_remote"] is remote
+    assert reading["city"] is None
+
+
+@pytest.mark.parametrize(
+    ("location", "remote"),
+    [
+        ("Frankfurt; Berlin; Austria", False),
+        ("Kenya-Uganda", False),
+        ("France-Germany", False),
+        ("USA-Canada", False),
+        ("UK and Ireland", False),
+        ("USA and Canada", False),
+        ("DRC and South Sudan", False),
+        ("United States + International (Remote)", True),
+        ("US + International", False),
+        ("Nairobi, Kenya (or Kampala, Uganda)", False),
+        ("Non-US", False),
+        ("Unknownville, CA", False),
+        ("Paris, DE", False),
+        ("Paris, DE, Remote", True),
+        ("Adamawa", False),
+        ("Busia", False),
+        ("Surrey, BC", False),
+        ("Pemba", False),
+        ("Tripoli", False),
+        ("Alexandria", False),
+        ("San Jose", False),
+        ("Santiago", False),
+        ("Kingston", False),
+        ("Cambridge", False),
+        ("Oxford", False),
+        ("Durham", False),
+        ("Rochester", False),
+        ("Kent", False),
+        ("Greenville", False),
+        ("Hyderabad", False),
+        ("Clinton Presidential Center", False),
+        ("Arctik", False),
+    ],
+)
+def test_ambiguous_multi_country_and_unplaceable_store_none(location, remote):
+    reading = read_location(location)
+    assert reading["country_iso"] is None
+    assert reading["country"] is None
+    assert reading["is_remote"] is remote
+
+
+def test_fallback_reads_title_and_structured_description_only_when_location_blank():
+    from contracts.countries import classify_location_scope, read_location_fallback
+    from crawler_v2.simple_crawler import place_job
+
+    florence = {
+        "title": (
+            "Consultancy - Roster of Foresight Support Services Consultants - "
+            "UNICEF Office of Strategy and Evidence, Florence, Italy - Remote/Work from Home"
+        ),
+        "location_raw": None,
+    }
+    place_job(florence)
+    assert florence["country_iso"] == "IT"
+    assert florence["country"] == "Italy"
+    assert florence["is_remote"] is True
+    assert florence["city"] is None
+    assert florence["location_raw"] is None
+
+    roster = {
+        "title": (
+            "Global Roster: Child Protection Consultants on Child Rights, "
+            "Global Programme Division, Remote-based, Req # 597153"
+        ),
+        "location_raw": None,
+    }
+    place_job(roster)
+    assert roster["country_iso"] is None
+    assert roster["is_remote"] is True
+
+    # place_job also reads description_snippet when description is absent.
+    snippet_job = {
+        "title": "Field Officer",
+        "location_raw": None,
+        "description_snippet": "<p>Location: Bosnia &amp; Herzegovina</p>",
+    }
+    place_job(snippet_job)
+    assert snippet_job["country_iso"] == "BA"
+
+    desc = read_location_fallback(
+        "Field Officer",
+        "<p>Overview</p><p>Duty Station: Addis Ababa, Ethiopia</p>",
+    )
+    assert desc["country_iso"] == "ET"
+
+    st_lucia = read_location_fallback(
+        "Adviser",
+        "Location: St. Lucia. Deadline: 2026-12-15.",
+    )
+    assert st_lucia["country_iso"] == "LC"
+
+    # Guardrails: domain terms ("Online", "Virtual", "Remote Sensing") and prose never guess.
+    assert read_location_fallback("Paris Agreement Policy Advisor") is None
+    assert read_location_fallback("Geneva Conventions Legal Officer") is None
+    assert read_location_fallback("Online Communications Specialist") is None
+    assert read_location_fallback("Virtual Learning Coordinator") is None
+    assert read_location_fallback("Remote Sensing Specialist") is None
+    assert classify_location_scope(None, "Online Communications Specialist") == "unlisted"
+    assert classify_location_scope(None, "Remote Sensing Specialist") == "unlisted"
+    long_prose = (
+        "Location: the selected consultant will work across multiple rural clinics and "
+        "coordinate closely with regional ministries throughout the programme lifecycle."
+    )
+    assert read_location_fallback("Consultant", long_prose) is None
+
+
+@pytest.mark.parametrize(
+    ("location", "title", "is_remote", "country_iso", "expected"),
+    [
+        ("Kenya", "Officer", False, "KE", "country"),
+        ("South Africa", "Officer", False, "ZA", "country"),
+        ("Frankfurt; Berlin; Austria", "Consultant", False, None, "global_roster"),
+        ("Somalia / Nairobi, Kenya", "Adviser", False, None, "global_roster"),
+        ("United States + International (Remote)", "Analyst", True, None, "global_roster"),
+        ("Remote", "Engineer", True, None, "global_roster"),
+        ("Global Deployment Option", "Coordinator", False, None, "global_roster"),
+        ("West Africa, various contexts", "Delegate", False, None, "global_roster"),
+        (None, "Global Roster: Child Protection Consultants, Remote-based", True, None,
+         "global_roster"),
+        ("Clinton Presidential Center", "Guide", False, None, "unlisted"),
+        ("Arctik", "Consultant", False, None, "unlisted"),
+        (None, "Programme Officer", False, None, "unlisted"),
+    ],
+)
+def test_classify_location_scope(location, title, is_remote, country_iso, expected):
+    from contracts.countries import classify_location_scope
+
+    assert (
+        classify_location_scope(
+            location, title, is_remote=is_remote, country_iso=country_iso
+        )
+        == expected
+    )
+
+
+def test_feed_fields_location_pattern_handles_accents_and_stops_at_period():
+    from crawler_v2.feed_fields import job_from_rss_entry
+
+    entry = {
+        "title": "Health Adviser",
+        "link": "https://example.org/jobs/42",
+        "description": "Location: Côte d'Ivoire (Remote). Deadline: 2026-12-15.",
+    }
+    job = job_from_rss_entry(entry, "https://example.org/")
+    assert job["location_raw"] == "Côte d'Ivoire (Remote)"
+    assert job["deadline"] == "2026-12-15"
+
+    st_lucia = job_from_rss_entry(
+        {
+            "title": "Adviser",
+            "link": "https://example.org/jobs/43",
+            "description": "Location: St. Lucia<br/>Deadline: 2026-12-15",
+        },
+        "https://example.org/",
+    )
+    assert st_lucia["location_raw"] == "St. Lucia"
+
+    prose = job_from_rss_entry(
+        {
+            "title": "Adviser",
+            "link": "https://example.org/jobs/44",
+            "description": "In a remote location UNICEF works to support children.",
+        },
+        "https://example.org/",
+    )
+    assert "location_raw" not in prose
+
+
+def test_backfill_compute_change_and_role_guards():
+    from scripts import backfill_locations as bf
+
+    # Places a newly recognised city/state and is idempotent afterwards.
+    row = {
+        "id": 1, "org_name": "World Relief", "title": "Caseworker",
+        "location_raw": "Austin, TX", "description_snippet": None,
+        "country": None, "country_iso": None, "is_remote": False,
+    }
+    change = bf.compute_change(row)
+    assert change is not None
+    assert (change["country"], change["country_iso"], change["is_remote"]) == (
+        "United States", "US", False
+    )
+    updated = dict(row, country=change["country"], country_iso=change["country_iso"])
+    assert bf.compute_change(updated) is None
+
+    # Clears multi-country and additive-international misplacements; preserves venue country.
+    multi = dict(row, location_raw="Frankfurt; Berlin; Austria", country="Austria",
+                 country_iso="AT")
+    multi_change = bf.compute_change(multi)
+    assert multi_change is not None and multi_change["country_iso"] is None
+    assert multi_change["reason"] == "cleared_multi_country"
+
+    intl = dict(row, location_raw="United States + International (Remote)",
+                country="United States", country_iso="US", is_remote=True)
+    intl_change = bf.compute_change(intl)
+    assert intl_change is not None and intl_change["country_iso"] is None
+    assert intl_change["reason"] == "cleared_multi_country"
+
+    venue = dict(row, location_raw="Clinton Presidential Center", country="United States",
+                 country_iso="US", is_remote=True)
+    assert bf.compute_change(venue) is None
+
+    # Blank location_raw falls back to title/snippet.
+    fb_row = dict(
+        row,
+        location_raw=None,
+        title="Consultancy - Office of Evidence, Florence, Italy - Remote/Work from Home",
+    )
+    fb_change = bf.compute_change(fb_row)
+    assert fb_change is not None
+    assert (fb_change["country_iso"], fb_change["is_remote"], fb_change["reason"]) == (
+        "IT", True, "placed_from_fallback"
+    )
+
+    # Safety guards: missing env var returns exit 2.
+    lines: list[str] = []
+    assert bf.main(argv=[], environ={}, out=lines.append) == 2
+    assert bf.main(argv=["--apply"], environ={}, out=lines.append) == 2
+
+    class FakeCursor:
+        def __init__(self, answers, rows=None, fail_update=False):
+            self._answers = iter(answers)
+            self._rows = rows or []
+            self._fail_update = fail_update
+            self.description = [
+                ("id",), ("org_name",), ("title",), ("location_raw",),
+                ("description_snippet",), ("country",), ("country_iso",), ("is_remote",),
+            ]
+            self.updates: list[dict] = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            if "UPDATE jobs" in sql:
+                if self._fail_update:
+                    raise RuntimeError("secret-dsn-should-not-leak")
+                self.updates.append(dict(params))
+
+        def fetchone(self):
+            return (next(self._answers),)
+
+        def fetchall(self):
+            return self._rows
+
+    class FakeConn:
+        def __init__(self, answers, rows=None, fail_update=False):
+            self.cur = FakeCursor(answers, rows=rows, fail_update=fail_update)
+            self.readonly = False
+            self.committed = 0
+            self.rolled_back = 0
+
+        def set_session(self, readonly=False):
+            self.readonly = readonly
+
+        def cursor(self):
+            return self.cur
+
+        def commit(self):
+            self.committed += 1
+
+        def rollback(self):
+            self.rolled_back += 1
+
+        def close(self):
+            pass
+
+    # Dry-run refuses non-readonly session and wrong role.
+    lines.clear()
+    rc = bf.main(
+        argv=[],
+        environ={"AIDJOBS_READONLY_DB_URL": "postgresql://example"},
+        connect=lambda *a, **k: FakeConn(["off", "aidjobs_readonly"]),
+        out=lines.append,
+    )
+    assert rc == 1 and any("read-only" in line for line in lines)
+
+    lines.clear()
+    rc = bf.main(
+        argv=[],
+        environ={"AIDJOBS_READONLY_DB_URL": "postgresql://example"},
+        connect=lambda *a, **k: FakeConn(["on", "postgres"]),
+        out=lines.append,
+    )
+    assert rc == 1 and any("aidjobs_readonly" in line for line in lines)
+
+    # Apply refuses postgres.
+    lines.clear()
+    rc = bf.main(
+        argv=["--apply"],
+        environ={"DATABASE_URL": "postgresql://example"},
+        connect=lambda *a, **k: FakeConn(["off", "postgres"]),
+        out=lines.append,
+    )
+    assert rc == 1 and any("aidjobs_app" in line for line in lines)
+
+    # Apply succeeds in a single commit as aidjobs_app and updates only changed rows.
+    sample_rows = [
+        (1, "World Relief", "Caseworker", "Austin, TX", None, None, None, False),
+    ]
+    conn = FakeConn(["off", "aidjobs_app"], rows=sample_rows)
+    lines.clear()
+    rc = bf.main(
+        argv=["--apply"],
+        environ={"DATABASE_URL": "postgresql://example"},
+        connect=lambda *a, **k: conn,
+        out=lines.append,
+    )
+    assert rc == 0
+    assert conn.committed == 1 and conn.rolled_back == 0
+    assert conn.cur.updates == [
+        {"id": 1, "country": "United States", "country_iso": "US", "is_remote": False}
+    ]
+
+    # Apply rolls back on failure and never leaks raw exception text.
+    fail_conn = FakeConn(["off", "aidjobs_app"], rows=sample_rows, fail_update=True)
+    lines.clear()
+    rc = bf.main(
+        argv=["--apply"],
+        environ={"DATABASE_URL": "postgresql://example"},
+        connect=lambda *a, **k: fail_conn,
+        out=lines.append,
+    )
+    assert rc == 1 and fail_conn.committed == 0 and fail_conn.rolled_back == 1
+    assert not any("secret-dsn" in line for line in lines)

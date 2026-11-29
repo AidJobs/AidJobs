@@ -1,4 +1,5 @@
-import { daysUntil, formatDate, isoFromLocation, isOpen, localDay, normaliseJobs, recommendedOrder, utcDay, type RawJob } from '../site/jobs';
+import { DEADLINE_LABELS, daysUntil, formatDate, isoFromLocation, isOpen, localDay, matchesDeadline, normaliseJobs, recommendedOrder, utcDay, type DeadlineFilter, type RawJob } from '../site/jobs';
+import { EMPTY_FACTS } from '../site/facts';
 
 const TODAY = Date.UTC(2026, 9, 23);
 
@@ -75,11 +76,85 @@ describe('locations', () => {
     expect(isoFromLocation('Dar es Salaam, United Republic of Tanzania')).toBe('TZ');
   });
 
-  it('does not place a region, a global role, or an excluded country', () => {
+  it('does not place a region, a global role, multi-country lists, or an excluded country', () => {
     expect(isoFromLocation('West Africa, various contexts')).toBeNull();
     expect(isoFromLocation('To be deployed globally')).toBeNull();
     expect(isoFromLocation('within the Caribbean Multi-Country Office (excluding Kingston, Jamaica)')).toBeNull();
+    expect(isoFromLocation('Somalia / Nairobi, Kenya')).toBeNull();
+    expect(isoFromLocation('Dakar, Senegal; Nairobi, Kenya; Addis Ababa, Ethiopia')).toBeNull();
+    expect(isoFromLocation('Frankfurt; Berlin; Austria')).toBeNull();
+    expect(isoFromLocation('United States + International (Remote)')).toBeNull();
     expect(isoFromLocation(null)).toBeNull();
+  });
+
+  it('strips non-exclusion parentheticals, qualifiers, inverted UN names, and Georgia US client-side', () => {
+    expect(isoFromLocation('United States (Remote)')).toBe('US');
+    expect(isoFromLocation('United States (Remote / Hybrid)')).toBe('US');
+    expect(isoFromLocation('Kenya (Remote / Hybrid)')).toBe('KE');
+    expect(isoFromLocation('Kenya (Nairobi, Mombasa)')).toBe('KE');
+    expect(isoFromLocation('Belgium (Policy Consulting)')).toBe('BE');
+    expect(isoFromLocation('US Remote')).toBe('US');
+    expect(isoFromLocation('CDP Worldwide-Japan')).toBe('JP');
+    expect(isoFromLocation('Congo, Democratic Republic of the')).toBe('CD');
+    expect(isoFromLocation('Congo, Republic of the')).toBe('CG');
+    expect(isoFromLocation('Congo, Former Zaire')).toBeNull();
+    expect(isoFromLocation('Atlanta, Georgia')).toBe('US');
+    expect(isoFromLocation('Atlanta, Georgia, United States')).toBe('US');
+    expect(isoFromLocation('Georgia (USA)')).toBe('US');
+    expect(isoFromLocation('Tbilisi, Georgia')).toBe('GE');
+    expect(isoFromLocation('Nairobi, Kenya (or Kampala, Uganda)')).toBeNull();
+    expect(isoFromLocation('Kenya-Uganda')).toBeNull();
+  });
+
+  it('appends the country to place when location_raw omits it, without duplicating it', () => {
+    const [oyo, austin, ny, already, blankPlaced, drcInverted, cdpJapan] = normaliseJobs(
+      [
+        raw('1', { location: 'Oyo', country_iso: 'NG' }),
+        raw('2', { location: 'Austin, TX', country_iso: 'US' }),
+        raw('3', { location: 'New York, New York', country_iso: 'US' }),
+        raw('4', { location: 'Juba, South Sudan', country_iso: 'SS' }),
+        raw('5', { location: null, country_iso: 'IT', is_remote: true }),
+        raw('6', { location: 'Congo, Democratic Republic of the', country_iso: 'CD' }),
+        raw('7', { location: 'CDP Worldwide-Japan', country_iso: 'JP' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(oyo.place).toBe('Oyo, Nigeria');
+    expect(austin.place).toBe('Austin, TX, United States');
+    expect(ny.place).toBe('New York, United States');
+    expect(already.place).toBe('Juba, South Sudan');
+    expect(blankPlaced.place).toBe('Italy');
+    expect(blankPlaced.locationScope).toBe('country');
+    expect(drcInverted.place).toBe('Congo, Democratic Republic of the');
+    expect(cdpJapan.place).toBe('CDP Worldwide-Japan');
+  });
+
+  it('classifies global, remote, multi-country, and roster jobs as global_roster, and venues or domain-only titles as unlisted', () => {
+    const [remote, multi, parenMulti, semiMulti, roster, venue, placed, onlineTitle, sensingTitle] = normaliseJobs(
+      [
+        raw('1', { location: 'Remote', is_remote: true }),
+        raw('2', { location: 'Somalia / Nairobi, Kenya' }),
+        raw('3', { location: 'Nairobi, Kenya (or Kampala, Uganda)' }),
+        raw('4', { location: 'Frankfurt; Berlin; Austria' }),
+        raw('5', { location: null, title: 'Global Roster: Child Protection Consultants, Remote-based', is_remote: true }),
+        raw('6', { location: 'Clinton Presidential Center' }),
+        raw('7', { location: 'South Africa', country_iso: 'ZA' }),
+        raw('8', { location: null, title: 'Online Communications Specialist' }),
+        raw('9', { location: null, title: 'Remote Sensing Specialist' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(remote.locationScope).toBe('global_roster');
+    expect(multi.locationScope).toBe('global_roster');
+    expect(parenMulti.locationScope).toBe('global_roster');
+    expect(semiMulti.locationScope).toBe('global_roster');
+    expect(roster.locationScope).toBe('global_roster');
+    expect(venue.locationScope).toBe('unlisted');
+    expect(placed.locationScope).toBe('country');
+    expect(onlineTitle.locationScope).toBe('unlisted');
+    expect(sensingTitle.locationScope).toBe('unlisted');
   });
 });
 
@@ -98,5 +173,36 @@ describe('Recommended order', () => {
       utcDay,
     );
     expect(recommendedOrder(jobs).map((j) => j.id)).toEqual(['u1', 'u2', 'o1', 'u3', 'open', 'old']);
+  });
+});
+
+describe('Deadline filter buckets', () => {
+  it('partitions fixed, rolling, and blank deadlines into non-overlapping buckets', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('soon', { deadline: '2026-10-28' }),
+        raw('month', { deadline: '2026-11-10' }),
+        raw('later', { deadline: '2026-12-15' }),
+        raw('rolling', { deadline: null, facts: { ...EMPTY_FACTS, rolling: true } }),
+        raw('fixed-also-rolling', { deadline: '2026-10-28', facts: { ...EMPTY_FACTS, rolling: true } }),
+        raw('none', { deadline: null, facts: { ...EMPTY_FACTS, rolling: false } }),
+        raw('none-no-facts', { deadline: null }),
+      ],
+      TODAY,
+      utcDay,
+    );
+
+    const keys = Object.keys(DEADLINE_LABELS) as DeadlineFilter[];
+    expect(keys).toEqual(['soon', 'month', 'later', 'rolling', 'none']);
+
+    // Every job matches exactly one bucket (non-overlapping invariant)
+    for (const job of jobs) {
+      const matched = keys.filter((k) => matchesDeadline(job, k));
+      expect(matched).toHaveLength(1);
+    }
+
+    expect(jobs.filter((j) => matchesDeadline(j, 'rolling')).map((j) => j.id)).toEqual(['rolling']);
+    expect(jobs.filter((j) => matchesDeadline(j, 'none')).map((j) => j.id)).toEqual(['none', 'none-no-facts']);
+    expect(jobs.filter((j) => matchesDeadline(j, 'soon')).map((j) => j.id)).toEqual(['soon', 'fixed-also-rolling']);
   });
 });

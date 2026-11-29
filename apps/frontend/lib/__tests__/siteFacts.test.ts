@@ -20,6 +20,7 @@ describe('parseFacts (server wire shape)', () => {
         sdgs: [{ goal: 4, name: 'Quality education', colour: '#C5192D' }],
         level: 'Mid-career',
         functions: ['Programme management'],
+        rolling: true,
       }),
     ).toEqual({
       contract: 'Fixed term',
@@ -32,11 +33,17 @@ describe('parseFacts (server wire shape)', () => {
       sdgs: [{ goal: 4, name: 'Quality education', colour: '#C5192D' }],
       level: 'Mid-career',
       functions: ['Programme management'],
+      rolling: true,
     });
     expect(parseFacts({ ...EMPTY_FACTS, contract: 'not-a-contract', openTo: 'Everyone' })).toMatchObject({
       contract: null,
       openTo: null,
       language: 'English',
+      rolling: false,
+    });
+    // Wire payload omitting rolling (older backend or minimal payload) defaults to false.
+    expect(parseFacts({ contract: null, language: 'English', sectors: [] })).toMatchObject({
+      rolling: false,
     });
   });
 });

@@ -12,6 +12,8 @@ import json
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
+from contracts.deadline_text import extract_deadline_from_text
+
 _LABELS = {
     "Location": "locations",
     "Application Deadline": "deadlines",
@@ -479,6 +481,12 @@ def apply_captured_fields(job: dict, captured: list) -> dict:
         updated["is_remote"] = True
     if isinstance(row.get("place"), dict) and "published_place" not in updated:
         updated["published_place"] = dict(row["place"])
+    if _blank_listing(updated.get("deadline")) and updated.get("description"):
+        fallback_deadline = extract_deadline_from_text(
+            updated["description"], posted_on=updated.get("posted_on")
+        )
+        if fallback_deadline:
+            updated["deadline"] = fallback_deadline
     return updated
 
 

@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from contracts.deadline_text import is_rolling_deadline
+
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
 DESCRIPTION_PREFIX_LIMIT = 500
 
@@ -609,6 +611,8 @@ def facts_of(
     contract_type: Optional[str] = None,
     is_remote: Optional[bool] = None,
     advert_language: Optional[str] = None,
+    has_deadline: bool = False,
+    rolling_text: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Work out title facts for one job.
@@ -617,12 +621,15 @@ def facts_of(
     contract, duration, remote, and open-to when still empty. Stored capture
     fields override only when they map into the fixed lists; unmapped values
     leave the title/description result. is_remote overrides only when True.
+    rolling is True only when the job has no fixed deadline and its description
+    explicitly states rolling review or open-until-filled.
     """
     title = title or ""
     grade = _grade_of(title)
     contract = _contract_of(title)
     sectors = _sectors_of(title)
     functions = _functions_of(title)
+    rolling_source = rolling_text if rolling_text is not None else description
     facts: dict[str, Any] = {
         "contract": contract,
         "grade": grade,
@@ -634,6 +641,7 @@ def facts_of(
         "sdgs": _sdgs_of(sectors),
         "level": None,  # set after overrides
         "functions": functions,
+        "rolling": False if has_deadline else is_rolling_deadline(rolling_source),
     }
 
     if description:

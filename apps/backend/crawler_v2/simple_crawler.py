@@ -39,7 +39,7 @@ from contracts.captured import (
     clean_short_text,
     posted_day,
 )
-from contracts.countries import read_location
+from contracts.countries import read_location, read_location_fallback
 from contracts.detail_reader import (
     apply_captured_fields,
     apply_detail_reading,
@@ -104,6 +104,11 @@ def place_job(job: Dict) -> None:
     normalized = normalized if isinstance(normalized, dict) else {}
     raw = job.get('location_raw')
     reading = read_location(raw if isinstance(raw, str) and raw.strip() else normalized.get('label'))
+    if reading is None:
+        reading = read_location_fallback(
+            job.get('title'),
+            job.get('description') or job.get('description_snippet'),
+        )
     if reading is None:
         return
     if not (job.get('country') or job.get('country_iso')):

@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
+from contracts.deadline_text import extract_deadline_from_text
 from crawler_v2.parse_lock import DATEPARSER_LOCK
 
 # ISO calendar day (optional time/zone ignored), same idea as the HTML crawler's check.
@@ -17,23 +18,12 @@ _ISO_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$")
 _HAS_DIGIT = re.compile(r"\d")
 
 _LOCATION_PATTERNS = (
-    re.compile(
-        r"[Ll]ocation[:\s]+([A-Z][a-zA-Z\s,]+(?:,\s*[A-Z][a-zA-Z\s]+)?)"
-    ),
-    re.compile(
-        r"[Dd]uty\s+[Ss]tation[:\s]+([A-Z][a-zA-Z\s,]+(?:,\s*[A-Z][a-zA-Z\s]+)?)"
-    ),
+    re.compile(r"(?:^|[\n\r>.;])\s*[Ll]ocation\s*:\s*([A-ZÀ-ÖØ-Þ][^\n\r;<>]{1,80})"),
+    re.compile(r"(?:^|[\n\r>.;])\s*[Dd]uty\s+[Ss]tation\s*:\s*([A-ZÀ-ÖØ-Þ][^\n\r;<>]{1,80})"),
 )
-_DEADLINE_PATTERNS = (
-    re.compile(
-        r"[Dd]eadline[:\s]+(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})"
-    ),
-    re.compile(
-        r"[Cc]losing\s+[Dd]ate[:\s]+(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})"
-    ),
-    re.compile(
-        r"[Aa]pply\s+[Bb]y[:\s]+(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})"
-    ),
+_LOCATION_CUT = re.compile(
+    r"(?<!\bSt)(?<!\bU\.S)(?<!\bD\.C)\.\s+[A-Z]|\b(?:deadline|closing\s+date|apply\s+by)\s*:",
+    re.IGNORECASE,
 )
 
 _TITLE_KEYS = ("title", "name", "position", "job_title", "position_title")
@@ -126,17 +116,19 @@ def job_from_rss_entry(entry: Any, base_url: str) -> Optional[Dict]:
         "apply_url": apply_url,
         "record_class": "rss",
     }
+    published = _rss_published(entry)
+    if published:
+        job["posted_on"] = published
     if description:
         job["description"] = description
         location = _first_match(_LOCATION_PATTERNS, description)
         if location:
+            location = _LOCATION_CUT.split(location, maxsplit=1)[0].strip(" .;,:")
+        if location:
             job["location_raw"] = location
-        deadline = iso_day(_first_match(_DEADLINE_PATTERNS, description))
+        deadline = extract_deadline_from_text(description, posted_on=published)
         if deadline:
             job["deadline"] = deadline
-    published = _rss_published(entry)
-    if published:
-        job["posted_on"] = published
     return job
 
 
@@ -165,15 +157,6 @@ def job_from_json_item(item: Dict, base_url: str) -> Optional[Dict]:
     location = _first_value(item, _LOCATION_KEYS)
     if location:
         job["location_raw"] = location
-    deadline = iso_day(_first_value(item, _DEADLINE_KEYS))
-    if deadline:
-        job["deadline"] = deadline
-    description = _first_value(item, _DESCRIPTION_KEYS)
-    if description:
-        job["description"] = description
-    employment = _first_value(item, _EMPLOYMENT_KEYS)
-    if employment:
-        job["employment_type"] = employment
     posted = iso_day(
         item.get("posted_on")
         or item.get("published_at")
@@ -183,6 +166,19 @@ def job_from_json_item(item: Dict, base_url: str) -> Optional[Dict]:
     )
     if posted:
         job["posted_on"] = posted
+    deadline = iso_day(_first_value(item, _DEADLINE_KEYS))
+    if deadline:
+        job["deadline"] = deadline
+    description = _first_value(item, _DESCRIPTION_KEYS)
+    if description:
+        job["description"] = description
+        if not job.get("deadline"):
+            fallback_deadline = extract_deadline_from_text(description, posted_on=posted)
+            if fallback_deadline:
+                job["deadline"] = fallback_deadline
+    employment = _first_value(item, _EMPLOYMENT_KEYS)
+    if employment:
+        job["employment_type"] = employment
     return job
 
 
