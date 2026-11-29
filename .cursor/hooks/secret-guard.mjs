@@ -247,8 +247,19 @@ function nestedCommands(text) {
   return found;
 }
 
+// Security plan, stage 5 amendment: one repo-level git account. The two commands below are the
+// only ones allowed to name the credential helper. The first clears the global helper for this
+// repo's GitHub address; the second adds a helper that asks git for the AidJobs account's token at
+// push time. Nothing is printed or stored. The whole command must match, so nothing can be chained
+// onto them, and any other user, host or scope is refused.
+const REPO_GIT_ACCOUNT_COMMANDS = [
+  /^git config --local --replace-all credential\.https:\/\/github\.com\.helper ''$/,
+  /^git config --local --add credential\.https:\/\/github\.com\.helper '!f\(\) \{ echo username=AidJobs; echo "password=\$\(gh auth token --user AidJobs\)"; \}; f'$/,
+];
+
 export function checkShell(command, depth = 0, cmd = false) {
   const text = String(command ?? "");
+  if (depth === 0 && !cmd && REPO_GIT_ACCOUNT_COMMANDS.some((re) => re.test(text.trim()))) return null;
   for (const statement of text.split(/\|\||&&|[;&\n]/)) {
     const namesOnly = NAMES_ONLY_LISTING.test(statement) && !/\bvalue\b/i.test(statement)
       && !/\b(tee-object|tee|out-host|out-file|out-string|format-\w+)\b/i.test(statement);

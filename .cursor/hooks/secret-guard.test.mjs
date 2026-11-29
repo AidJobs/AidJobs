@@ -249,6 +249,27 @@ for (const command of ALLOWED) {
   test(`allows: ${command}`, () => assert.equal(checkShell(command), null));
 }
 
+test("repo git account: only the two exact setup commands pass; any change to them is refused", () => {
+  const RESET = "git config --local --replace-all credential.https://github.com.helper ''";
+  const SETUP = "git config --local --add credential.https://github.com.helper '!f() { echo username=AidJobs; echo \"password=$(gh auth token --user AidJobs)\"; }; f'";
+  assert.equal(checkShell(RESET), null);
+  assert.equal(checkShell(SETUP), null);
+  assert.equal(checkShell(` ${SETUP} `), null);
+  assert.deepEqual(handle({ hook_event_name: "beforeShellExecution", command: SETUP }), { permission: "allow" });
+  const refused = [
+    SETUP.replace("--local", "--global"),
+    SETUP.replace("--user AidJobs", "--user Aladdynn"),
+    SETUP.replace("credential.https://github.com", "credential.https://gitlab.com"),
+    SETUP.replace("--add", "--get-all"),
+    `${SETUP}; gh auth token`,
+    `echo hi && ${SETUP}`,
+    `${RESET}; ${SETUP.replace("--local", "--global")}`,
+    "gh auth token --user AidJobs",
+  ];
+  for (const command of refused) assert.ok(checkShell(command), command);
+  assert.equal(handle({ hook_event_name: "beforeShellExecution", command: refused[0] }).permission, "deny");
+});
+
 test("file tools: credentials files are not read, env files not searched by content", () => {
   for (const path of [".env", "apps/backend/.env", "C:\\x\\apps\\frontend\\.env.local", "/home/u/.netrc",
     ".git-credentials", ".pgpass", "id_rsa", "id_ed25519", "certs/server.pem"]) {
