@@ -39,7 +39,7 @@ from crawler_v2.readers import (
     read_listing,
     resolve_feed_request,
 )
-from crawler_v2.simple_crawler import _listing_outcome, place_job
+from crawler_v2.simple_crawler import _listing_outcome, enrich_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -273,8 +273,7 @@ class SimpleAPICrawler:
             jobs = list(listing.jobs)
             listing_report = listing.report()
 
-            for job in jobs:
-                place_job(job)
+            await asyncio.to_thread(enrich_jobs, jobs)
             if self.quality_scorer and jobs:
                 for job in jobs:
                     try:

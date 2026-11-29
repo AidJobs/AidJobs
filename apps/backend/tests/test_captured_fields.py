@@ -859,6 +859,8 @@ def test_saved_vacancy_pages_give_their_captured_fields():
 
 
 def test_apply_captured_fields_extracts_deadline_when_blank_and_keeps_existing():
+    from crawler_v2.simple_crawler import enrich_jobs
+
     y = date.today().year + 1
     filled = apply_captured_fields(
         _listing(deadline=None),
@@ -869,10 +871,12 @@ def test_apply_captured_fields_extracts_deadline_when_blank_and_keeps_existing()
             }
         ],
     )
+    enrich_jobs([filled])
     assert filled["deadline"] == f"{y}-06-15"
 
     kept = apply_captured_fields(
         _listing(deadline=f"{y}-06-25"),
         [{"description": f"Closing Date: 15 June {y}"}],
     )
+    enrich_jobs([kept])
     assert kept["deadline"] == f"{y}-06-25"

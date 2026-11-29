@@ -55,6 +55,10 @@ def test_rss_reader_matches_recorded_fixture():
     assert result.reader == "rss-feed"
     assert result.report() == record["report"]
     assert result.complete is False
+    from contracts.deadline_text import fill_deadline
+
+    for job in result.jobs:
+        fill_deadline(job)
     assert result.jobs == record["jobs"]
     for job in result.jobs:
         assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
@@ -280,6 +284,7 @@ def test_feed_fields_extract_description_deadline_fallback():
     from datetime import date
 
     from crawler_v2.feed_fields import job_from_json_item, job_from_rss_entry
+    from crawler_v2.simple_crawler import enrich_jobs
 
     y = date.today().year + 1
 
@@ -292,6 +297,7 @@ def test_feed_fields_extract_description_deadline_fallback():
         "https://example.org/",
     )
     assert rss_job is not None
+    enrich_jobs([rss_job])
     assert rss_job["deadline"] == f"{y}-06-03"
 
     json_job = job_from_json_item(
@@ -303,6 +309,7 @@ def test_feed_fields_extract_description_deadline_fallback():
         "https://example.org/",
     )
     assert json_job is not None
+    enrich_jobs([json_job])
     assert json_job["deadline"] == f"{y}-06-14"
 
     # Structured deadline key still wins over prose
@@ -316,4 +323,22 @@ def test_feed_fields_extract_description_deadline_fallback():
         "https://example.org/",
     )
     assert structured is not None
+    enrich_jobs([structured])
     assert structured["deadline"] == f"{y}-06-22"
+
+    # Simulate / probe also sees description fallback deadlines and fill rates
+    payload = json.dumps(
+        {
+            "jobs": [
+                {
+                    "title": "Specialist",
+                    "url": "/jobs/2",
+                    "description": f"Closing Date: 14 June {y}",
+                }
+            ]
+        }
+    )
+    sim = asyncio.run(simulate_api(payload, "https://example.org/api/jobs"))
+    assert sim["admitted"] == 1
+    assert sim["rows"][0]["deadline"] == f"{y}-06-14"
+    assert sim["fill_rates"]["deadline"]["filled"] == 1

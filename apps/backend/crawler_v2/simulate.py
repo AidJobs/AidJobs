@@ -6,10 +6,12 @@ Then admission's verdict on each row: admitted, needs its job page, or rejected 
 """
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from contracts.admission import admit_batch, too_thin
+from contracts.deadline_text import fill_deadline
 from contracts.reader import ListingResult, Request, Response
 from crawler_v2.readers import api_readers, html_readers, read_listing, rss_readers
 
@@ -39,7 +41,7 @@ async def simulate_html(crawler, html: str, careers_url: str) -> Dict[str, Any]:
         {"careers_url": careers_url},
         fetch=_refuse_later_pages,
     )
-    return summarise(result, "html")
+    return await asyncio.to_thread(summarise, result, "html")
 
 
 async def simulate_rss(body: str, careers_url: str) -> Dict[str, Any]:
@@ -49,7 +51,7 @@ async def simulate_rss(body: str, careers_url: str) -> Dict[str, Any]:
         Response(200, body, content_type="application/rss+xml"),
         {"careers_url": careers_url},
     )
-    return summarise(result, "rss")
+    return await asyncio.to_thread(summarise, result, "rss")
 
 
 async def simulate_api(
@@ -66,7 +68,7 @@ async def simulate_api(
         source,
         fetch=fetch,
     )
-    return summarise(result, "api")
+    return await asyncio.to_thread(summarise, result, "api")
 
 
 # Capture fields reported as fill rates on a probe (ledger W-40; names as data_quality's
@@ -106,7 +108,9 @@ def listing_fill_rates(jobs: List[Dict]) -> Dict[str, Dict[str, Any]]:
 
 def summarise(result: ListingResult, record_class: str) -> Dict[str, Any]:
     """Counts, reader, and a row list with admission's verdict on each."""
-    jobs = list(result.jobs)
+    jobs = [dict(job) for job in result.jobs]
+    for job in jobs:
+        fill_deadline(job)
     verdicts = _verdicts(jobs, record_class)
     rows = [_row(job, verdict) for job, verdict in zip(jobs, verdicts)]
     rejected_reasons = [v for v in verdicts if v != "admitted"]

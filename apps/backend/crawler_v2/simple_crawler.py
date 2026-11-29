@@ -40,6 +40,7 @@ from contracts.captured import (
     posted_day,
 )
 from contracts.countries import read_location, read_location_fallback
+from contracts.deadline_text import fill_deadline
 from contracts.detail_reader import (
     apply_captured_fields,
     apply_detail_reading,
@@ -124,6 +125,13 @@ def place_job(job: Dict) -> None:
     job['is_remote'] = (
         job.get('is_remote') is True or reading['is_remote'] or normalized.get('type') == 'remote'
     )
+
+
+def enrich_jobs(jobs: List[Dict]) -> None:
+    """Apply offline location and deadline fallbacks to every candidate job in-place."""
+    for job in jobs:
+        place_job(job)
+        fill_deadline(job)
 
 
 _ISO_DATE = re.compile(r'^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$')
@@ -2845,8 +2853,7 @@ class SimpleCrawler:
                         source_id,
                     )
                 
-                for job in jobs:
-                    place_job(job)
+                await asyncio.to_thread(enrich_jobs, jobs)
                 
                 # Score data quality (Phase 4)
                 if self.quality_scorer and jobs:
