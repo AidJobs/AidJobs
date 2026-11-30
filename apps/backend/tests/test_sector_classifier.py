@@ -448,6 +448,15 @@ def test_child_protection_keeps_education_when_role_body_has_it():
     )
 
 
+def test_child_protection_keeps_education_when_coordinating_school_activities():
+    result = classify_job(
+        "Child Protection Officer",
+        "The role\nCoordinate education activities in schools with case workers.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Education (Access & Quality)" in result["impact_domain"]
+
+
 def test_advocacy_officer_gender_equality_stays_programmatic():
     result = classify_job(
         "Advocacy Officer, Gender Equality",
@@ -455,3 +464,107 @@ def test_advocacy_officer_gender_equality_stays_programmatic():
     )
     assert "Communications & Advocacy" not in result["functional_role"]
     assert "Gender Equality & Women's Empowerment" in result["impact_domain"]
+
+
+def test_education_intern_does_not_inherit_public_health_from_foundation():
+    result = classify_job(
+        "2027 Spring Education Programs Intern (onsite)",
+        "About the Opportunity\nWe create economic opportunity, improve public health, "
+        "and inspire civic engagement. Vaccines and disability programmes are core.\n"
+        "Core Responsibilities\nEducation interns plan education programs and tours.",
+    )
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert "Public Health & Primary Health Care" not in result["impact_domain"]
+    assert 3 not in result["sdgs"]
+    assert 4 in result["sdgs"]
+
+
+def test_education_officer_keeps_role_body_public_health():
+    result = classify_job(
+        "Education Officer",
+        "About us\nWe improve public health worldwide.\n"
+        "The role\nLead primary health care and maternal health outreach in schools.",
+    )
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_ai_access_program_strategy_is_not_meal():
+    result = classify_job(
+        "(Associate) Director, Program Strategy, The AI Access Initiative",
+        "About The AI Access Initiative\nScale AI for people in poverty.\n"
+        "The Role\nOwn the program portfolio roadmap and M&E dashboards with partners.",
+    )
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        not in result["impact_domain"]
+    )
+
+
+def test_ai_access_evidence_director_keeps_meal():
+    result = classify_job(
+        "(Associate) Director, Evidence, AI Access Initiative (EAII Advisors)",
+        "About The AI Access Initiative\nScale AI for people in poverty.\n"
+        "The Role\nLead evidence generation and Monitoring, Learning for AI Access.",
+    )
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        in result["impact_domain"]
+    )
+    assert result["sdgs"] == []
+
+
+def test_nutrition_evidence_manager_is_not_forced_meal_from_title():
+    result = classify_job(
+        "Senior Evidence Manager, Nutrition",
+        "The role\nLead IYCF evidence reviews and malnutrition programme learning.",
+    )
+    assert "Food Security & Nutrition" in result["impact_domain"]
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        not in result["impact_domain"]
+    )
+
+
+def test_education_training_specialist_not_eie_from_org_creed():
+    result = classify_job(
+        "Education & Training Specialist (System Integration Lead)",
+        "About Street Child\nWe deliver Education in Emergencies and child protection.\n"
+        "The role\nLead TaRL teacher training and ministry system integration.",
+    )
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert "Education in Emergencies" not in result["impact_domain"]
+    assert 4 in result["sdgs"]
+
+
+def test_title_only_accessibility_consultant_not_disability():
+    result = classify_job(
+        "Accessibility Resources Consultant",
+        "Level : CON\nJob ID : 289229\n"
+        "Department/Office : United Nations Human Settlements Programme\n"
+        "Duty Station : RIO DE JANEIRO\n",
+    )
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_disability_accessibility_officer_still_classifies():
+    result = classify_job(
+        "Disability Inclusion and Accessibility Officer",
+        "The role\nLead disability inclusion and accessibility across programmes.",
+    )
+    assert "Disability Inclusion & Accessibility" in result["impact_domain"]
+    assert 10 in result["sdgs"]
+
+
+def test_individual_giving_specialist_is_fundraising_not_health():
+    result = classify_job(
+        "Individual Giving Specialist",
+        "ABOUT VILLAGEREACH\nVillageReach transforms health care delivery.\n"
+        "Summary\nThe Individual Giving Specialist leads annual giving and mid-level "
+        "donor programs to increase donor acquisition and revenue.",
+    )
+    assert "Grants / Partnerships / Fundraising" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []

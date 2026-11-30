@@ -89,7 +89,7 @@ DOMAIN_PRIMARY_SDG: dict[str, Optional[int]] = {
     "Innovation & Human-Centred Design": None,
 }
 
-ENRICHMENT_VERSION = 2
+ENRICHMENT_VERSION = 3
 _DOMAIN_MIN = 0.65
 _SDG_MIN = 0.60
 _MAX_DOMAINS = 2
@@ -338,7 +338,10 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         "Disability Inclusion & Accessibility",
         2.0,
         re.compile(
-            r"disabilit(?:y|ies)|inclusive education|\baccessibility\b|"
+            # Bare "accessibility" alone is too weak (UN metadata titles); needs
+            # disability / inclusion / handicap, or the accessibility post-check.
+            r"disabilit(?:y|ies)|inclusive education|"
+            r"accessibility (?:and )?inclusion|disability inclusion|"
             r"personnes? handicap",
             re.I,
         ),
@@ -500,7 +503,8 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\bfundrais|\bphilanthropy\b|resource mobili[sz]ation|"
             r"\bdonor relations\b|\bgrants? (?:manager|officer|coordinator)\b|"
-            r"\bloyalty giving\b|\bmajor gifts\b|\bgiving (?:officer|manager|director)\b",
+            r"\bloyalty giving\b|\bmajor gifts\b|\bindividual giving\b|"
+            r"\bgiving (?:officer|manager|director|specialist)\b",
             re.I,
         ),
     ),
@@ -592,14 +596,51 @@ _AGRI_TITLE_RE = re.compile(
     r"\bagricultur|\bagronom|\bcrop\b|\bfarm|\bcashew\b|\blivelihood",
     re.I,
 )
+# Programme-delivery education cues for CP companion tags (not org "in school" creed).
 _EDUCATION_BODY_RE = re.compile(
-    r"\beducation\b|[ée]ducation|education in emergenc|\bEiE\b|"
-    r"\bTaRL\b|teaching at the right level|\bschool\b|\bcurricul",
+    r"education in emergenc|\bEiE\b|"
+    r"\bTaRL\b|teaching at the right level|"
+    r"school-based|\bclassroom\b|\bcurricul|"
+    r"\bteach(?:er|ing)\b|"
+    r"education activities|"
+    r"(?:coordinate|deliver|implement|provide|lead)\s+education|"
+    r"\beducation\b.{0,40}\bin schools\b",
     re.I,
 )
 _CHILD_PROTECTION_TITLE_RE = re.compile(r"child protection|protecci[oó]n.*ni[ñn]", re.I)
 _EDUCATION_TITLE_RE = re.compile(
     r"\beducation\b|[ée]ducation|\bschool\b|\bTaRL\b|\bteach",
+    re.I,
+)
+_HEALTH_TITLE_RE = re.compile(
+    r"\bpublic health\b|\bhealth\b|\bnurs|\bmedical\b|\bmaternal\b|\bmidwif|"
+    r"\bSRH\b|\bMHPSS\b|\bepidemiolog|\bdeworm",
+    re.I,
+)
+# Role-body health delivery (keeps mixed education+health programme seats).
+# Avoid bare "vaccin*" — foundation About blurbs use it without role duties.
+_HEALTH_ROLE_BODY_RE = re.compile(
+    r"\bmaternal\b|\bnewborn\b|"
+    r"\bnurs(?:e|ing)\b|\bclinical\b|\bprimary health\b|"
+    r"\bhealth care delivery\b|\bhealthcare delivery\b|"
+    r"\bSRH\b|\bMHPSS\b|psychosocial support|"
+    r"(?:lead|deliver|provide|implement).{0,48}"
+    r"(?:immuni[sz]ation|vaccin|public health|health care)",
+    re.I,
+)
+_MEAL_TITLE_HINT_RE = re.compile(
+    r"\bMEAL\b|\bMEL\b|\bM&E\b|\bevidence\b|\bevaluation\b|\bmonitoring\b",
+    re.I,
+)
+_EIE_TITLE_RE = re.compile(
+    r"education in emergenc|\bEiE\b|"
+    r"emergenc(?:y|ies).{0,24}education|education.{0,24}emergenc",
+    re.I,
+)
+_DISABILITY_SIGNAL_RE = re.compile(
+    r"disabilit(?:y|ies)|inclusive education|personnes? handicap|"
+    r"accessibility (?:and )?inclusion|disability inclusion|"
+    r"reasonable accommodation|assistive technolog",
     re.I,
 )
 
@@ -692,7 +733,10 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         snippet = (title_hits[0] if title_hits else body_hits[0]).group(0)
         matched.append(f"{domain}:{snippet}")
 
-    if _MEAL_ROLE_RE.search(title_l):
+    if _MEAL_ROLE_RE.search(title_l) or (
+        _AI_ACCESS_TITLE_RE.search(title_l)
+        and re.search(r"\bevidence\b", title_l, re.I)
+    ):
         scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = max(
             scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"],
             4.0,
@@ -729,9 +773,31 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
     # AI Access / incubator titles: do not invent Agriculture from partner About text.
     if _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l):
         scores["Agriculture & Livelihoods"] = 0.0
+    # AI Access strategy/expansion seats: MEAL only when the title is evidence/M&E.
+    if _AI_ACCESS_TITLE_RE.search(title_l) and not _MEAL_TITLE_HINT_RE.search(title_l):
+        scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = 0.0
 
-    # Child Protection titles: drop Education only when the role body also lacks it
-    # (About-us "in school" creed is already stripped when headings exist).
+    # Education titles: drop Public Health from foundation About, but keep role-body
+    # health delivery (e.g. Education Officer leading maternal health outreach).
+    if (
+        _EDUCATION_TITLE_RE.search(title_l)
+        and not _HEALTH_TITLE_RE.search(title_l)
+        and not _HEALTH_ROLE_BODY_RE.search(body_l)
+    ):
+        scores["Public Health & Primary Health Care"] = 0.0
+
+    # EiE is title-driven; org creed "education in emergencies" must not dual-tag.
+    if not _EIE_TITLE_RE.search(title_l):
+        scores["Education in Emergencies"] = 0.0
+
+    # Bare "Accessibility" titles need an explicit disability/inclusion signal.
+    if scores["Disability Inclusion & Accessibility"] > 0 and not (
+        _DISABILITY_SIGNAL_RE.search(title_l) or _DISABILITY_SIGNAL_RE.search(body_l)
+    ):
+        scores["Disability Inclusion & Accessibility"] = 0.0
+
+    # Child Protection titles: drop Education unless the role body delivers education
+    # (not org "in school and learning" creed).
     if (
         _CHILD_PROTECTION_TITLE_RE.search(title_l)
         and not _EDUCATION_TITLE_RE.search(title_l)
