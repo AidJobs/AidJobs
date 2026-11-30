@@ -284,3 +284,111 @@ def test_classify_job_never_returns_unknown_domains():
     )
     for domain in result["impact_domain"]:
         assert domain in CANONICAL_IMPACT_DOMAINS
+
+
+def test_museum_events_loyalty_social_get_no_health_sdg():
+    museum = classify_job(
+        "2027 Spring Admission/Museum Store Intern (Onsite)",
+        "About the Opportunity\nWe improve public health worldwide.\n"
+        "The role\nWork with the Museum and Admissions team.",
+    )
+    events = classify_job(
+        "2027 Spring Food, Beverage, and Events Intern (onsite)",
+        "About the Opportunity\nWe improve public health.\n"
+        "Core Responsibilities\nSchedule events and create invoices.",
+    )
+    loyalty = classify_job(
+        "Associate Director, Loyalty Giving",
+        "About MSF USA\nWe provide medical care in 70 countries.\n"
+        "ROLE OVERVIEW\nLead donor retention and loyalty giving.",
+    )
+    social = classify_job(
+        "Social Media Associate",
+        "About MSF USA\nWe provide medical humanitarian assistance.\n"
+        "The role\nRun social media channels for MSF USA.",
+    )
+    for result in (museum, events, loyalty, social):
+        assert result["impact_domain"] == [], result
+        assert result["sdgs"] == [], result
+
+
+def test_ai_access_expansion_is_not_agriculture():
+    result = classify_job(
+        "(Associate) Director, Expansion, AI Access Initiative (EAII)",
+        "About EAII\nEAII supports agriculture and deworming programmes.\n"
+        "About The AI Access Initiative\nScale AI for people in poverty.\n"
+        "What you will do\nExpand AI Access partnerships in India.",
+    )
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_child_protection_assistant_does_not_inherit_education_from_org():
+    result = classify_job(
+        "Child Protection Assistant (Service Contract)",
+        "About us\nStreet Child gets every child in school and learning.\n"
+        "The role\nSupport the case management team for child protection.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Education (Access & Quality)" not in result["impact_domain"]
+    assert 4 not in result["sdgs"]
+
+
+def test_bare_advocacy_specialist_is_non_programmatic_comms():
+    result = classify_job(
+        "Advocacy Specialist- 2025896",
+        "About us\nWorld Relief delivers humanitarian response.\n"
+        "The role\nAdvocate for immigrant justice in the United States.",
+    )
+    assert "Communications & Advocacy" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_nigeria_research_officer_not_migration_from_org_blurb():
+    result = classify_job(
+        "(Senior) Research Officer for Nigeria, Based in Dakar",
+        "BACKGROUND ON IMPACT & REACH\nREACH supports humanitarian decision making "
+        "including displacement contexts worldwide.\n"
+        "The role\nSupport REACH assessments for Nigeria from Dakar.",
+    )
+    assert "Migration, Refugees & Displacement" not in result["impact_domain"]
+    assert 10 not in result["sdgs"]
+
+
+def test_syria_durable_solutions_keeps_migration():
+    result = classify_job(
+        "Associate Research Manager for Syria",
+        "BACKGROUND ON IMPACT\nHumanitarian NGO.\n"
+        "The role\nLead Early Recovery, Markets, and Durable Solutions work in Syria "
+        "after large-scale displacement.",
+    )
+    assert "Migration, Refugees & Displacement" in result["impact_domain"]
+    assert 10 in result["sdgs"]
+
+
+def test_deworm_title_gets_disease_control():
+    result = classify_job(
+        "Associate Program, Deworm The World, Lagos",
+        "The role\nSupport National Deworming Day delivery with the state government.",
+    )
+    assert "Disease Control & Epidemiology" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_spanish_field_assistant_gets_agriculture():
+    result = classify_job(
+        "Ayudante de investigación general (Locally recruited)",
+        "Principales responsabilidades\n"
+        "Apoyar en la siembra de la semilla y la cosecha de maíz y trigo.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+
+
+def test_tarl_field_officers_get_education():
+    result = classify_job(
+        "Field Officers (3 postes)",
+        "The role\nDeliver Teaching at the Right Level (TaRL) catch-up classes in schools.",
+    )
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert 4 in result["sdgs"]
