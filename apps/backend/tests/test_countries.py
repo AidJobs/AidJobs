@@ -267,8 +267,8 @@ def test_place_job_counts_only_a_true_remote_flag():
 
 def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
     """Central normalisation: office prefixes, hyphen/city forms, ISO-3 Other cities."""
-    from crawler_v2.simple_crawler import place_job
     from contracts.countries import classify_location_scope
+    from crawler_v2.simple_crawler import place_job
 
     placed = {
         "HQ Amman": ("JO", "Amman"),
@@ -311,10 +311,12 @@ def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
     assert hq_leb.get("country_iso") == "LB"
 
     european = (
-        "Any European country, subject to One Acre Fund's ability to employ in the proposed location"
+        "Any European country, subject to One Acre Fund's ability "
+        "to employ in the proposed location"
     )
     assert classify_location_scope(european, country_iso=None) == "global_roster"
-    assert classify_location_scope("Flexible, Countries of Operations", country_iso=None) == "global_roster"
+    flexible = "Flexible, Countries of Operations"
+    assert classify_location_scope(flexible, country_iso=None) == "global_roster"
 
 
 class _Run:
