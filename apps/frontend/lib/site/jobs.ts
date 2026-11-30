@@ -1,5 +1,6 @@
 import { hasFlag } from 'country-flag-icons';
 import { countryName, isoFromName, nameKey } from './countries';
+import { ISO3_TO_ISO2 } from './iso3';
 import { formatDate } from '../dates';
 import type { Facts } from './facts';
 
@@ -43,8 +44,10 @@ const WORK_QUALIFIER =
 const REMOTE_RE = /\b(?:remote|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*|virtual|online|anywhere)\b/i;
 const TITLE_REMOTE_RE = /\b(?:remote(?!\s+sensing\b)|home[- ]based|work(?:ing)?\s+from\s+home|wfh|telecommut\w*)\b/i;
 const GLOBAL_LOCATION_RE =
-  /\b(?:global(?:ly)?|worldwide|international|multi[- ]?country|multiple\s+(?:locations?|countries|sites|duty\s+stations?)|various\s+(?:countries|contexts|locations?|sites)|roster|talent\s+pool|region(?:al)?|africa|asia|europe|americas|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr)\b/i;
+  /\b(?:global(?:ly)?|worldwide|international|multi[- ]?country|multiple\s+(?:locations?|countries|sites|duty\s+stations?)|various\s+(?:countries|contexts|locations?|sites)|roster|talent\s+pool|region(?:al)?|africa|asia|europe(?:an)?|americas|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr|countries?\s+of\s+operations?)\b/i;
 const TITLE_GLOBAL_ROSTER_RE = /\b(?:global\s+roster|roster|talent\s+pool|global\s+(?:field\s+)?deployment)\b/i;
+const OFFICE_PREFIX = /^(?:hq|fo|field\s+office|country\s+office|area\s+office)\s+/i;
+const ISO3_OTHER_CITIES = /^([A-Za-z]{3})\s*[-–—]\s*Other(?:\s+cities)?\s*$/i;
 const INVERTED_RE =
   /^(?:democratic|islamic|united|plurinational|bolivarian|federated|federal|people's|republic|kingdom|state|states|former)\b|\bof(?: the)?$/;
 const AMBIGUOUS_ALONE = new Set(['congo']);
@@ -75,6 +78,24 @@ const GEORGIA_US_CITIES = new Set([
 
 function stripQualifiers(text: string): string {
   return text.replace(WORK_QUALIFIER, ' ').replace(/^[\s\-–—,:/]+|[\s\-–—,:/]+$/g, '');
+}
+
+/** Mirror of backend `normalise_location_text`: office prefixes and ISO-3 Other cities. */
+export function normaliseLocationText(location: string): string {
+  let text = location.trim();
+  if (!text) return text;
+  while (true) {
+    const stripped = text.replace(OFFICE_PREFIX, '').trim();
+    if (stripped === text) break;
+    text = stripped;
+  }
+  const other = text.match(ISO3_OTHER_CITIES);
+  if (other) {
+    const iso2 = ISO3_TO_ISO2[other[1].toUpperCase()];
+    const named = iso2 ? countryName(iso2) : null;
+    if (named) return named;
+  }
+  return text;
 }
 
 function splitOutsideParens(text: string, seps: string): string[] {
@@ -212,7 +233,7 @@ export function countriesInLocation(location: string | null): string[] {
   if (MULTI_GLOBAL_CLAUSE.test(cleaned)) return [];
   const found: string[] = [];
   for (const entry of splitOutsideParens(cleaned, ';/|')) {
-    appendUnique(found, countriesInEntry(entry));
+    appendUnique(found, countriesInEntry(normaliseLocationText(entry)));
   }
   return found;
 }

@@ -13,6 +13,7 @@ import re
 import unicodedata
 
 from contracts.captured import CONTACT_REMOVED, clean_short_text
+from contracts.iso3 import ISO3_TO_ISO2
 from contracts.places import (
     GEORGIA_US_CITIES,
     GLOBAL_LOCATION_RE,
@@ -377,6 +378,16 @@ _QUALIFIER = re.compile(
 # Leading unambiguous country acronyms in unpunctuated strings: "DRC GOMA".
 _LEADING_COUNTRY_TOKEN = re.compile(r"^(DRC|USA|UK|UAE)\b", re.IGNORECASE)
 _CONJUNCTION_SPLIT = re.compile(r"\s+(?:and|or)\s+|\s*&\s*", re.IGNORECASE)
+# Duty-station / office prefixes used by UN and similar employers: "HQ Amman", "FO Syria".
+_OFFICE_PREFIX = re.compile(
+    r"^(?:hq|fo|field\s+office|country\s+office|area\s+office)\s+",
+    re.IGNORECASE,
+)
+# ISO-3166-1 alpha-3 (or UN feed tokens) with an "Other cities" remainder.
+_ISO3_OTHER_CITIES = re.compile(
+    r"^([A-Za-z]{3})\s*[-–—]\s*Other(?:\s+cities)?\s*$",
+    re.IGNORECASE,
+)
 _NEGATION_PREFIX = frozenset({
     "non", "ex", "anti", "outside", "pre", "post", "pan", "sub", "trans",
 })
@@ -467,6 +478,31 @@ def name_key(name: str) -> str:
     if text.startswith("the "):
         text = text[4:]
     return text.rstrip(".")
+
+
+def normalise_location_text(location: str) -> str:
+    """Central pre-parse for duty-station forms used on every crawl path.
+
+    Strips leading ``HQ`` / ``FO`` / field-office prefixes, then expands ``LEB - Other cities``
+    (ISO-3 / UN tokens) to the country English name, so ``HQ Amman``, ``FO West Bank``, and
+    ``HQ LEB - Other cities`` resolve. Does not change stored ``location_raw``.
+    """
+    text = location.strip()
+    if not text:
+        return text
+    while True:
+        stripped = _OFFICE_PREFIX.sub("", text, count=1).strip()
+        if stripped == text:
+            break
+        text = stripped
+    other = _ISO3_OTHER_CITIES.match(text)
+    if other:
+        iso2 = ISO3_TO_ISO2.get(other.group(1).upper())
+        if iso2:
+            named = country_name(iso2)
+            if named:
+                return named
+    return text
 
 
 _ISO_BY_NAME = {
@@ -707,7 +743,7 @@ def countries_named(location: str | None) -> list[str]:
         return []
     found: list[str] = []
     for entry in _split_outside_parens(cleaned, ";/|"):
-        _append_unique(found, _countries_in_entry(entry))
+        _append_unique(found, _countries_in_entry(normalise_location_text(entry)))
     return found
 
 
@@ -864,6 +900,7 @@ def read_city(
         if len(non_empty) > 1:
             return None
     iso = country_iso.strip().upper()
+    location = normalise_location_text(location)
     if any(sep in location for sep in _MULTI_PLACE_SEPS):
         return None
     if is_explicitly_multi_or_excluded(location) or _NON_CITY_LOCATION.search(location):
