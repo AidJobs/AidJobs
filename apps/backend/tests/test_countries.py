@@ -298,6 +298,18 @@ def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
         assert job.get("country_iso") is None, location
         assert classify_location_scope(location, country_iso=None) == "unlisted"
 
+    # Hyphenated ambiguous spellings must not fall through to another country.
+    alone = {"location_raw": "Saint-Georges", "title": "Officer"}
+    place_job(alone)
+    assert alone.get("country_iso") is None
+    quebec = {"location_raw": "Saint-Georges, Quebec", "title": "Officer"}
+    place_job(quebec)
+    assert quebec.get("country_iso") == "CA"
+
+    hq_leb = {"location_raw": "HQ LEB - Other cities", "title": "Officer"}
+    place_job(hq_leb)
+    assert hq_leb.get("country_iso") == "LB"
+
     european = (
         "Any European country, subject to One Acre Fund's ability to employ in the proposed location"
     )

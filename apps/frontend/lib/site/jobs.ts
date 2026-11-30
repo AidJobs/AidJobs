@@ -84,16 +84,16 @@ function stripQualifiers(text: string): string {
 export function normaliseLocationText(location: string): string {
   let text = location.trim();
   if (!text) return text;
+  while (true) {
+    const stripped = text.replace(OFFICE_PREFIX, '').trim();
+    if (stripped === text) break;
+    text = stripped;
+  }
   const other = text.match(ISO3_OTHER_CITIES);
   if (other) {
     const iso2 = ISO3_TO_ISO2[other[1].toUpperCase()];
     const named = iso2 ? countryName(iso2) : null;
     if (named) return named;
-  }
-  while (true) {
-    const stripped = text.replace(OFFICE_PREFIX, '').trim();
-    if (stripped === text) break;
-    text = stripped;
   }
   return text;
 }
@@ -229,12 +229,11 @@ function countriesInEntry(entry: string): string[] {
 /** Every distinct country ISO code named in a location string (matching backend W-37 rules). */
 export function countriesInLocation(location: string | null): string[] {
   if (!location || !location.trim()) return [];
-  const normalised = normaliseLocationText(location);
-  const cleaned = normalised.replace(EXCLUSION_PAREN, ' ');
+  const cleaned = location.replace(EXCLUSION_PAREN, ' ');
   if (MULTI_GLOBAL_CLAUSE.test(cleaned)) return [];
   const found: string[] = [];
   for (const entry of splitOutsideParens(cleaned, ';/|')) {
-    appendUnique(found, countriesInEntry(entry));
+    appendUnique(found, countriesInEntry(normaliseLocationText(entry)));
   }
   return found;
 }

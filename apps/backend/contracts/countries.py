@@ -483,13 +483,18 @@ def name_key(name: str) -> str:
 def normalise_location_text(location: str) -> str:
     """Central pre-parse for duty-station forms used on every crawl path.
 
-    Expands ``LEB - Other cities`` (ISO-3 / UN tokens) to the country English name, and strips
-    leading ``HQ`` / ``FO`` / field-office prefixes so ``HQ Amman`` and ``FO West Bank`` resolve
-    like ``Amman`` and ``West Bank``. Does not change stored ``location_raw``.
+    Strips leading ``HQ`` / ``FO`` / field-office prefixes, then expands ``LEB - Other cities``
+    (ISO-3 / UN tokens) to the country English name, so ``HQ Amman``, ``FO West Bank``, and
+    ``HQ LEB - Other cities`` resolve. Does not change stored ``location_raw``.
     """
     text = location.strip()
     if not text:
         return text
+    while True:
+        stripped = _OFFICE_PREFIX.sub("", text, count=1).strip()
+        if stripped == text:
+            break
+        text = stripped
     other = _ISO3_OTHER_CITIES.match(text)
     if other:
         iso2 = ISO3_TO_ISO2.get(other.group(1).upper())
@@ -497,11 +502,6 @@ def normalise_location_text(location: str) -> str:
             named = country_name(iso2)
             if named:
                 return named
-    while True:
-        stripped = _OFFICE_PREFIX.sub("", text, count=1).strip()
-        if stripped == text:
-            break
-        text = stripped
     return text
 
 
@@ -738,13 +738,12 @@ def countries_named(location: str | None) -> list[str]:
     """
     if not isinstance(location, str) or not location.strip():
         return []
-    location = normalise_location_text(location)
     cleaned = _EXCLUSION_PAREN.sub(" ", location)
     if _MULTI_GLOBAL_CLAUSE.search(cleaned):
         return []
     found: list[str] = []
     for entry in _split_outside_parens(cleaned, ";/|"):
-        _append_unique(found, _countries_in_entry(entry))
+        _append_unique(found, _countries_in_entry(normalise_location_text(entry)))
     return found
 
 

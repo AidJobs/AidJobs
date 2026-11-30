@@ -1243,7 +1243,7 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "yokohama": "JP",
     # Americas
     "anchorage": "US",
-    "apartado": "CO",
+    "apartado": "CO",  # municipality in Colombia (not the Spanish P.O. box sense)
     "arequipa": "PE",
     "asuncion": "PY",
     "atlanta": "US",
@@ -1458,12 +1458,16 @@ def place_key_variants(key: str) -> list[str]:
 
 
 def place_iso(key: str) -> str | None:
-    """Resolve a normalised place key (subdivision or unambiguous city) to an ISO-2 code."""
+    """Resolve a normalised place key (subdivision or unambiguous city) to an ISO-2 code.
+
+    If any spelling variant is ambiguous (for example ``saint-georges``), return None rather
+    than falling through to a different variant that names another country.
+    """
     if not key:
         return None
     for candidate in place_key_variants(key):
         if candidate in AMBIGUOUS_PLACES or candidate in WORLD_AMBIGUOUS:
-            continue
+            return None
         curated = SUBDIVISIONS.get(candidate) or UNAMBIGUOUS_CITIES.get(candidate)
         if curated:
             return curated
