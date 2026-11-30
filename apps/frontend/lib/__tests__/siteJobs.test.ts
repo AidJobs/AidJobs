@@ -156,6 +156,38 @@ describe('locations', () => {
     expect(onlineTitle.locationScope).toBe('unlisted');
     expect(sensingTitle.locationScope).toBe('unlisted');
   });
+
+  it('resolves office prefixes and ISO-3 Other cities, and treats flexible European strings as global_roster', () => {
+    expect(isoFromLocation('FO Syria')).toBe('SY');
+    expect(isoFromLocation('FO West Bank')).toBe('PS');
+    expect(isoFromLocation('FO Jordan')).toBe('JO');
+    expect(isoFromLocation('LEB - Other cities')).toBe('LB');
+    expect(isoFromLocation('ARG - Other cities')).toBe('AR');
+    expect(isoFromLocation('PAR - Other cities')).toBe('PY');
+    expect(isoFromLocation('HQ Amman')).toBeNull(); // city-only; backend stores country_iso
+    expect(isoFromLocation('SANTIAGO')).toBeNull();
+    expect(isoFromLocation('ABYEI')).toBeNull();
+    expect(isoFromLocation('OTHER')).toBeNull();
+
+    const [fo, european, flexible, other] = normaliseJobs(
+      [
+        raw('1', { location: 'FO Syria' }),
+        raw('2', {
+          location:
+            "Any European country, subject to One Acre Fund's ability to employ in the proposed location",
+        }),
+        raw('3', { location: 'Flexible, Countries of Operations' }),
+        raw('4', { location: 'OTHER' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(fo.iso).toBe('SY');
+    expect(fo.locationScope).toBe('country');
+    expect(european.locationScope).toBe('global_roster');
+    expect(flexible.locationScope).toBe('global_roster');
+    expect(other.locationScope).toBe('unlisted');
+  });
 });
 
 describe('Recommended order', () => {

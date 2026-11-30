@@ -743,6 +743,7 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "frankfurt am main": "DE",
     "galway": "IE",
     "gaziantep": "TR",
+    "gebze": "TR",
     "gdansk": "PL",
     "geneva": "CH",
     "geneve": "CH",
@@ -1089,6 +1090,8 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "mukalla": "YE",
     "muscat": "OM",
     "nablus": "PS",
+    "nahariya": "IL",
+    "nahariyya": "IL",
     "qamishli": "SY",
     "rafah": "PS",
     "ramallah": "PS",
@@ -1158,6 +1161,7 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "ho chi minh city": "VN",
     "hobart": "AU",
     "honiara": "SB",
+    "huzhou": "CN",
     "islamabad": "PK",
     "jaffna": "LK",
     "jaipur": "IN",
@@ -1239,11 +1243,13 @@ UNAMBIGUOUS_CITIES: dict[str, str] = {
     "yokohama": "JP",
     # Americas
     "anchorage": "US",
+    "apartado": "CO",
     "arequipa": "PE",
     "asuncion": "PY",
     "atlanta": "US",
     "austin": "US",
     "baltimore": "US",
+    "barrancabermeja": "CO",
     "barranquilla": "CO",
     "belize city": "BZ",
     "belmopan": "BZ",
@@ -1415,8 +1421,9 @@ GLOBAL_LOCATION_RE = re.compile(
     r"\b(?:global(?:ly)?|worldwide|international|multi[- ]?country"
     r"|multiple\s+(?:locations?|countries|sites|duty\s+stations?)"
     r"|various\s+(?:countries|contexts|locations?|sites)"
-    r"|roster|talent\s+pool|region(?:al)?|africa|asia|europe|americas"
-    r"|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr)\b",
+    r"|roster|talent\s+pool|region(?:al)?|africa|asia|europe(?:an)?"
+    r"|americas|middle\s+east|caribbean|pacific|latin\s+america"
+    r"|mena|esar|wcar|ecar|eapr|lacr|countries?\s+of\s+operations?)\b",
     re.IGNORECASE,
 )
 
@@ -1427,16 +1434,43 @@ TITLE_GLOBAL_ROSTER_RE = re.compile(
 )
 
 
+_TRAILING_CITY_WORD = re.compile(r"\s+(?:city|town)$")
+
+
+def place_key_variants(key: str) -> list[str]:
+    """Normalised place keys to try: hyphen as space, trailing city/town stripped."""
+    if not key:
+        return []
+    variants: list[str] = []
+
+    def add(value: str) -> None:
+        text = re.sub(r"\s+", " ", value).strip()
+        if text and text not in variants:
+            variants.append(text)
+
+    add(key)
+    add(key.replace("-", " "))
+    for base in list(variants):
+        stripped = _TRAILING_CITY_WORD.sub("", base)
+        if stripped != base:
+            add(stripped)
+    return variants
+
+
 def place_iso(key: str) -> str | None:
     """Resolve a normalised place key (subdivision or unambiguous city) to an ISO-2 code."""
-    if not key or key in AMBIGUOUS_PLACES:
+    if not key:
         return None
-    curated = SUBDIVISIONS.get(key) or UNAMBIGUOUS_CITIES.get(key)
-    if curated:
-        return curated
-    if key in WORLD_AMBIGUOUS:
-        return None
-    return WORLD_CAPITALS.get(key) or WORLD_REGIONS.get(key)
+    for candidate in place_key_variants(key):
+        if candidate in AMBIGUOUS_PLACES or candidate in WORLD_AMBIGUOUS:
+            continue
+        curated = SUBDIVISIONS.get(candidate) or UNAMBIGUOUS_CITIES.get(candidate)
+        if curated:
+            return curated
+        found = WORLD_CAPITALS.get(candidate) or WORLD_REGIONS.get(candidate)
+        if found:
+            return found
+    return None
 
 
 def us_state_pair_iso(
@@ -1593,16 +1627,19 @@ def verified_city(key: str, country_iso: str) -> str | None:
     if not key or not country_iso or key in NON_CITY_ALIASES:
         return None
     iso = country_iso.upper()
-    canonical = CITY_CANONICAL_DISPLAY.get((iso, key))
-    if canonical:
-        return canonical
-    world_display = WORLD_CITIES_BY_COUNTRY.get(iso, {}).get(key)
-    if world_display:
-        return world_display
-    if UNAMBIGUOUS_CITIES.get(key) == iso:
-        return _display_city_fallback(key)
-    if iso == "US" and key in US_PLACES:
-        return _display_city_fallback(key)
+    for candidate in place_key_variants(key):
+        if candidate in NON_CITY_ALIASES:
+            continue
+        canonical = CITY_CANONICAL_DISPLAY.get((iso, candidate))
+        if canonical:
+            return canonical
+        world_display = WORLD_CITIES_BY_COUNTRY.get(iso, {}).get(candidate)
+        if world_display:
+            return world_display
+        if UNAMBIGUOUS_CITIES.get(candidate) == iso:
+            return _display_city_fallback(candidate)
+        if iso == "US" and candidate in US_PLACES:
+            return _display_city_fallback(candidate)
     return None
 
 

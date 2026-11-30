@@ -265,6 +265,46 @@ def test_place_job_counts_only_a_true_remote_flag():
     assert job["is_remote"] is False
 
 
+def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
+    """Central normalisation: office prefixes, hyphen/city forms, ISO-3 Other cities."""
+    from crawler_v2.simple_crawler import place_job
+    from contracts.countries import classify_location_scope
+
+    placed = {
+        "HQ Amman": ("JO", "Amman"),
+        "FO Syria": ("SY", None),
+        "FO West Bank": ("PS", None),
+        "FO Jordan": ("JO", None),
+        "PHNOM-PENH": ("KH", "Phnom Penh"),
+        "INCHEON CITY": ("KR", "Incheon"),
+        "LEB - Other cities": ("LB", None),
+        "ARG - Other cities": ("AR", None),
+        "PAR - Other cities": ("PY", None),
+        "Gebze": ("TR", "Gebze"),
+        "Huzhou (Deqing)": ("CN", "Huzhou"),
+        "NAHARIYA": ("IL", "Nahariya"),
+        "APARTADO": ("CO", "Apartado"),
+        "BARRANCABERMEJA": ("CO", "Barrancabermeja"),
+    }
+    for location, (iso, city) in placed.items():
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert (job.get("country_iso"), job.get("city")) == (iso, city), location
+        assert classify_location_scope(location, country_iso=job.get("country_iso")) == "country"
+
+    for location in ("SANTIAGO", "VALENCIA", "ABYEI", "OTHER", "City, Country", "Jerusalem"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+        assert classify_location_scope(location, country_iso=None) == "unlisted"
+
+    european = (
+        "Any European country, subject to One Acre Fund's ability to employ in the proposed location"
+    )
+    assert classify_location_scope(european, country_iso=None) == "global_roster"
+    assert classify_location_scope("Flexible, Countries of Operations", country_iso=None) == "global_roster"
+
+
 class _Run:
     token = "run-1"
 

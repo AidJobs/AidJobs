@@ -109,7 +109,7 @@ The demo (UX-00) was built in twelve rounds on the branch `demo/ux-design` and a
 
 **Filters**
 
-- Pills above the list: Sector, Organisation, Country, Deadline. Every pill takes several choices, shows counts that follow the other filters, and offers a "not stated" choice where data is missing ("Sector not stated", "Location not listed"), so every job is reachable.
+- Pills above the list: Sector, Organisation, Country, Deadline. Every pill takes several choices, shows counts that follow the other filters, and offers a "not stated" choice where data is missing ("Sector not stated", "Country not listed"), so every job is reachable.
 - Sector, read from the title, each with its SDG where the link is clear: Education (SDG 4), Health (3), Child protection (16), Nutrition (2), WASH (6), Gender (5), Social protection (1), Climate and environment (13), Disability inclusion (10); Emergencies, Behaviour change, and Adolescents and youth without an SDG. About 89 of 206 jobs (43%) have a sector today; the rest are "Not stated". SDG and sector replace a separate SDG or function filter, because most jobs cannot yet be classified by function.
 - Title-fact filters, each with "Not stated": Contract (Consultancy, Fixed term, Temporary, Internship, Fellowship), Level (Entry, Mid-career, Senior, Leadership, Support staff), Open to (nationals of the country, international candidates), Work style (remote or home-based), Advert language. On desktop they are side-menu sections; on phones they are chips in one Filters sheet opened by a Filters pill that shows how many are on. These read titles, which is enrichment under §2 (**Scope change**, decided at UX-08).
 - Deadline groups that do not overlap: within 10 days, 11 to 30 days, more than 30 days, no deadline listed.
