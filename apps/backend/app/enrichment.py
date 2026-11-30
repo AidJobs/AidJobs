@@ -305,11 +305,19 @@ def validate_enrichment_response(enrichment_data: Dict[str, Any], job_id: str) -
         enrichment_data["impact_confidences"] = {}
         is_valid = False
     else:
-        for domain, conf in impact_confidences.items():
-            if not isinstance(conf, (int, float)) or conf < 0 or conf > 1:
-                logger.warning(f"[enrichment] Invalid impact_confidences['{domain}'] for job {job_id}: {conf} (must be 0-1)")
-                del impact_confidences[domain]
-                is_valid = False
+        # Collect keys first: deleting while iterating .items() raises RuntimeError.
+        invalid_impact = [
+            domain
+            for domain, conf in impact_confidences.items()
+            if not isinstance(conf, (int, float)) or conf < 0 or conf > 1
+        ]
+        for domain in invalid_impact:
+            logger.warning(
+                f"[enrichment] Invalid impact_confidences['{domain}'] for job {job_id}: "
+                f"{impact_confidences[domain]} (must be 0-1)"
+            )
+            del impact_confidences[domain]
+            is_valid = False
     
     # Validate functional_confidences
     functional_confidences = enrichment_data.get("functional_confidences", {})
@@ -318,11 +326,18 @@ def validate_enrichment_response(enrichment_data: Dict[str, Any], job_id: str) -
         enrichment_data["functional_confidences"] = {}
         is_valid = False
     else:
-        for role, conf in functional_confidences.items():
-            if not isinstance(conf, (int, float)) or conf < 0 or conf > 1:
-                logger.warning(f"[enrichment] Invalid functional_confidences['{role}'] for job {job_id}: {conf} (must be 0-1)")
-                del functional_confidences[role]
-                is_valid = False
+        invalid_functional = [
+            role
+            for role, conf in functional_confidences.items()
+            if not isinstance(conf, (int, float)) or conf < 0 or conf > 1
+        ]
+        for role in invalid_functional:
+            logger.warning(
+                f"[enrichment] Invalid functional_confidences['{role}'] for job {job_id}: "
+                f"{functional_confidences[role]} (must be 0-1)"
+            )
+            del functional_confidences[role]
+            is_valid = False
     
     return is_valid
 

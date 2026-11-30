@@ -72,6 +72,28 @@ def test_mel_is_not_education_sector():
     assert f["functions"] == ["M&E"]
 
 
+def test_mel_oxford_comma_titles_are_not_education():
+    # Commas between MEL terms used to leave "learning" for the Education sector rule.
+    for title in (
+        "Director, Monitoring, Learning, and Evaluation",
+        "Director, Monitoring, Evaluation, Accountability, and Learning",
+        "Monitoring, Evaluation, and Learning Specialist",
+    ):
+        f = facts_of(title)
+        assert f["sectors"] == [], title
+        assert "Education" not in f["sectors"], title
+        assert f["sdgs"] == [], title
+        assert f["functions"] == ["M&E"], title
+
+
+def test_batch_recruitment_prefix_is_not_hr():
+    f = facts_of("Batch recruitment: Social Policy & Economic Officer")
+    assert "HR" not in f["functions"]
+    assert f["functions"] == []
+    assert f["sectors"] == ["Social protection"]
+    assert [s["goal"] for s in f["sdgs"]] == [1]
+
+
 def test_driver_leaves_facts_empty():
     f = facts_of("Driver")
     assert f == {

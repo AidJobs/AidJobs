@@ -132,9 +132,12 @@ export const SECTOR_SDG: Record<string, Sdg | null> = Object.fromEntries(
   SECTOR_RULES.map((r) => [r.sector, r.sdg ? SDG[r.sdg] : null]),
 );
 
-/** "Monitoring, Evaluation and Learning" names a function, not education. */
+/** "Monitoring, Evaluation and Learning" names a function, not education. Commas between MEL terms are allowed (Oxford-comma titles). */
 function withoutMelLearning(t: string): string {
-  return t.replace(/(monitoring|evaluation|accountability|reporting)[^,#()]{0,25}\blearning\b|\blearning and reporting\b/gi, ' ');
+  return t.replace(
+    /(monitoring|evaluation|accountability|reporting)[^#()]{0,60}\blearning\b|\blearning and reporting\b|\blearning,?\s+and\s+evaluation\b/gi,
+    ' ',
+  );
 }
 
 function sectorsOf(t: string): string[] {
