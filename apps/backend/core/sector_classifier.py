@@ -491,7 +491,6 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
             r"\bcommunications?\b|\bcomms\b|media relations|public information|"
             r"\bsocial media\b|\bmedia (?:and|&) public affairs\b|"
             r"editorial(?:\s+and\s+production)?|"
-            r"(?<!gender equality )(?<!gender )(?<!human rights )(?<!policy )"
             r"\badvocacy (?:specialist|officer|manager|director|coordinator|associate)\b",
             re.I,
         ),
@@ -522,7 +521,7 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\bchauffeur\b|\bdriver\b|\bbookshop\b|\bretail\b|\breceptionist\b|"
             r"\bmuseum store\b|\bfood,? beverage\b|\bevents intern\b|"
-            r"admission/?museum|\badmissions?\b|"
+            r"admission/?museum|"
             r"\bcleaner\b|\bcook\b|\bgardener\b|\bguard\b(?!\s+force)",
             re.I,
         ),
@@ -530,7 +529,9 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     (
         "Customer success / commercial ops",
         re.compile(
-            r"\bcustomer success\b|\baccount manager\b|\bsales (?:manager|officer|associate)\b",
+            r"\bcustomer success\b|"
+            r"\b(?:customer|commercial|sales)\s+account manager\b|"
+            r"\bsales (?:manager|officer|associate)\b",
             re.I,
         ),
     ),
@@ -588,7 +589,12 @@ _ROLE_HEADING_RE = re.compile(
 # Titles that must not inherit Agriculture from org / incubator blurbs.
 _AI_ACCESS_TITLE_RE = re.compile(r"AI Access Initiative|\b2AI\b|\bEAII\b", re.I)
 _AGRI_TITLE_RE = re.compile(
-    r"\bagricultur|\bagronom|\bcrop\b|\bfarm|\bcash(?:ew)?\b|\blivelihood",
+    r"\bagricultur|\bagronom|\bcrop\b|\bfarm|\bcashew\b|\blivelihood",
+    re.I,
+)
+_EDUCATION_BODY_RE = re.compile(
+    r"\beducation\b|[ée]ducation|education in emergenc|\bEiE\b|"
+    r"\bTaRL\b|teaching at the right level|\bschool\b|\bcurricul",
     re.I,
 )
 _CHILD_PROTECTION_TITLE_RE = re.compile(r"child protection|protecci[oó]n.*ni[ñn]", re.I)
@@ -703,6 +709,14 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         )
         title_matched.add("Education (Access & Quality)")
 
+    # Title-only migration/displacement words (body pattern stays concrete).
+    if re.search(r"\bmigration\b|\bdisplacement\b", title_l, re.I):
+        scores["Migration, Refugees & Displacement"] = max(
+            scores["Migration, Refugees & Displacement"],
+            6.0,
+        )
+        title_matched.add("Migration, Refugees & Displacement")
+
     # Boilerplate negatives apply only when the domain was not already title-matched.
     # Searching body (not title) avoids crushing real CP / Gender / Disability roles
     # that mention safeguarding / equal opportunity / reasonable accommodation.
@@ -716,24 +730,37 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
     if _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l):
         scores["Agriculture & Livelihoods"] = 0.0
 
-    # Child Protection titles: do not attach Education from "in school" org creed.
-    if _CHILD_PROTECTION_TITLE_RE.search(title_l) and not _EDUCATION_TITLE_RE.search(
-        title_l
+    # Child Protection titles: drop Education only when the role body also lacks it
+    # (About-us "in school" creed is already stripped when headings exist).
+    if (
+        _CHILD_PROTECTION_TITLE_RE.search(title_l)
+        and not _EDUCATION_TITLE_RE.search(title_l)
+        and not _EDUCATION_BODY_RE.search(body_l)
     ):
         scores["Education (Access & Quality)"] = 0.0
         scores["Education in Emergencies"] = 0.0
-
-    # Public Health from body alone needs a delivery signal, not "improve public health"
-    # left in a half-stripped About block.
-    if "Public Health & Primary Health Care" not in title_matched:
-        if not re.search(
-            r"primary health|health care delivery|healthcare delivery|"
-            r"clinical|patient care|community health worker|\bCHW\b|"
-            r"sant[ée] (?:publique|communautaire)",
-            body_l,
-            re.I,
+    elif _CHILD_PROTECTION_TITLE_RE.search(title_l) and _EDUCATION_BODY_RE.search(
+        body_l
+    ):
+        # Role-body education must clear the confidence floor alongside CP.
+        for edu in (
+            "Education (Access & Quality)",
+            "Education in Emergencies",
         ):
-            scores["Public Health & Primary Health Care"] *= 0.2
+            if scores[edu] > 0:
+                scores[edu] = max(scores[edu], 4.0)
+
+    # University / school admissions titles (not museum retail).
+    if re.search(r"\badmissions?\b|\buniversity\b", title_l, re.I) and re.search(
+        r"\bschool\b|\buniversity\b|\beducation\b|\bstudent",
+        body_l,
+        re.I,
+    ):
+        scores["Education (Access & Quality)"] = max(
+            scores["Education (Access & Quality)"],
+            4.0,
+        )
+        title_matched.add("Education (Access & Quality)")
 
     return scores, matched
 
@@ -745,9 +772,27 @@ def _confidence_from_score(score: float) -> float:
     return round(min(0.95, score / (score + 2.0)), 3)
 
 
+_SECTOR_ADVOCACY_TITLE_RE = re.compile(
+    r"gender equality|\bgender\b|human rights|women.?s empowerment|\bpolicy\b",
+    re.I,
+)
+_COMMS_CORE_TITLE_RE = re.compile(
+    r"\bcommunications?\b|\bcomms\b|social media|media relations|public information|"
+    r"editorial",
+    re.I,
+)
+
+
 def _functional_roles(title: str) -> list[str]:
     clean = _title_for_match(title)
     roles = [name for name, pattern in _NON_PROGRAMMATIC_ROLES if pattern.search(clean)]
+    # "Advocacy Officer, Gender Equality" stays programmatic (not Communications).
+    if (
+        "Communications & Advocacy" in roles
+        and _SECTOR_ADVOCACY_TITLE_RE.search(clean)
+        and not _COMMS_CORE_TITLE_RE.search(clean)
+    ):
+        roles = [r for r in roles if r != "Communications & Advocacy"]
     if _MEAL_ROLE_RE.search(clean) and "MEAL / Research / Evidence" not in roles:
         # Label only; MEAL is programmatic for domain purposes but SDG-gated later.
         pass

@@ -392,3 +392,66 @@ def test_tarl_field_officers_get_education():
     )
     assert "Education (Access & Quality)" in result["impact_domain"]
     assert 4 in result["sdgs"]
+
+
+def test_body_only_public_health_still_classifies():
+    result = classify_job(
+        "Programme Coordinator",
+        "The role\nLead maternal and newborn medical care and primary health delivery.",
+    )
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_migration_and_displacement_titles_keep_migration():
+    migration = classify_job(
+        "Migration Officer",
+        "The role\nCoordinate with partners on migration governance.",
+    )
+    displacement = classify_job(
+        "Displacement Advisor",
+        "The role\nAdvise on displacement tracking and return.",
+    )
+    for result in (migration, displacement):
+        assert "Migration, Refugees & Displacement" in result["impact_domain"]
+        assert 10 in result["sdgs"]
+
+
+def test_programme_account_manager_is_not_wiped():
+    result = classify_job(
+        "Account Manager, Refugee Livelihoods",
+        "The role\nManage refugee livelihoods partnerships and cash grants.",
+    )
+    assert "Customer success / commercial ops" not in result["functional_role"]
+    assert "Migration, Refugees & Displacement" in result["impact_domain"] or (
+        "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    )
+
+
+def test_university_admissions_not_hospitality():
+    result = classify_job(
+        "University Admissions Officer",
+        "The role\nAdvise students on university admissions and school pathways.",
+    )
+    assert "Hospitality / Retail / Driver" not in result["functional_role"]
+    assert "Education (Access & Quality)" in result["impact_domain"]
+
+
+def test_child_protection_keeps_education_when_role_body_has_it():
+    result = classify_job(
+        "Child Protection Officer",
+        "The role\nDeliver education in emergencies and school-based child protection.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Education (Access & Quality)" in result["impact_domain"] or (
+        "Education in Emergencies" in result["impact_domain"]
+    )
+
+
+def test_advocacy_officer_gender_equality_stays_programmatic():
+    result = classify_job(
+        "Advocacy Officer, Gender Equality",
+        "The role\nAdvocate for gender equality legislation.",
+    )
+    assert "Communications & Advocacy" not in result["functional_role"]
+    assert "Gender Equality & Women's Empowerment" in result["impact_domain"]
