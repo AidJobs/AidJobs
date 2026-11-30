@@ -364,6 +364,10 @@ def test_validate_rejections_are_recorded_on_the_crawl():
         ("root_careers_page", {"title": TITLE, "apply_url": "https://example.org/careers"}),
         (
             "root_careers_page",
+            {"title": TITLE, "apply_url": "https://example.org/careers?utm_source=newsletter"},
+        ),
+        (
+            "root_careers_page",
             {"title": "Unicef default logo", "apply_url": "https://www.unicef.org/careers"},
         ),
         (
@@ -423,6 +427,11 @@ def test_validate_rejections_are_recorded_on_the_crawl():
         job_root + "596164/national-communication-and-advocacy-intern",
         job_root + "596152/consultoria-lineamientos-tecnicos",
         "https://www.linkedin.com/jobs/view/123456",
+        # Greenhouse custom-domain embed (One Acre Fund): root path + vacancy id query.
+        "https://oneacrefund.org/vacancies/?gh_jid=8267044",
+        "https://example.org/careers/?jid=99",
+        "https://example.org/jobs?job_id=1001",
+        "https://example.org/opportunities/?jobid=abc",
     ]
     for apply_url in vacancies:
         accepted_job = {"title": TITLE, "apply_url": apply_url, "quality_score": 0.4}
