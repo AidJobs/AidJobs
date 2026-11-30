@@ -9,7 +9,13 @@ from contracts.canary import (
     previous_kept_from_logs,
     previous_reader_from_logs,
 )
-from crawler_v2.readers import GeneralReader, PageUpReader, SitesReader, SuccessFactorsReader
+from crawler_v2.readers import (
+    GeneralReader,
+    IcimsReader,
+    PageUpReader,
+    SitesReader,
+    SuccessFactorsReader,
+)
 
 
 class _FakeCrawler:
@@ -19,7 +25,13 @@ class _FakeCrawler:
 @pytest.fixture
 def readers():
     c = _FakeCrawler()
-    return [PageUpReader(c), SitesReader(c), SuccessFactorsReader(c), GeneralReader(c)]
+    return [
+        PageUpReader(c),
+        SitesReader(c),
+        SuccessFactorsReader(c),
+        IcimsReader(c),
+        GeneralReader(c),
+    ]
 
 
 def test_pageup_marks_weaker_than_cards():
@@ -54,6 +66,15 @@ def test_successfactors_marks_its_tile_markers_alone():
         '<article class="job-search-results-card-col"></article>'
     )
     assert not SuccessFactorsReader(_FakeCrawler()).marks("<html>no marks</html>")
+
+
+def test_icims_marks_its_table_or_cdn_alone():
+    assert IcimsReader(_FakeCrawler()).marks('<ul class="iCIMS_JobsTable"></ul>')
+    assert IcimsReader(_FakeCrawler()).marks(
+        '<script src="https://cdn02.icims.com/content/x.js"></script>'
+    )
+    assert not IcimsReader(_FakeCrawler()).marks("<html>mentions icims only</html>")
+    assert not IcimsReader(_FakeCrawler()).marks("<html>no marks</html>")
 
 
 def test_general_marks_never():

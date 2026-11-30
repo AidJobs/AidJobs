@@ -320,6 +320,7 @@ _SITES_COMPLETE_STOP = 'no next-page link'
 _SUCCESSFACTORS_COMPLETE_STOP = 'all tiles read'
 # A SuccessFactors tile page shows 25 jobs (ICRC, 28 November 2026): 30 pages reach 750 jobs.
 _SUCCESSFACTORS_PAGE_CAP = 30
+_ICIMS_COMPLETE_STOP = 'all jobs read'
 
 
 # Stops that mean "cannot claim complete", not "we under-read the catalogue". Status stays ok so
@@ -399,6 +400,12 @@ def _successfactors_page_sync(html: str, page_url: str):
     from crawler.plugins.successfactors import SuccessFactorsListingReader
 
     return SuccessFactorsListingReader().read_page(html, page_url)
+
+
+def _icims_page_sync(html: str, page_url: str):
+    from crawler.plugins.icims import IcimsPlainListingReader
+
+    return IcimsPlainListingReader().read_page(html, page_url)
 
 
 class SimpleCrawler:
@@ -2615,6 +2622,46 @@ class SimpleCrawler:
             'pages': pages,
             'expected': expected,
             'complete': stop == _SUCCESSFACTORS_COMPLETE_STOP,
+            'stop': stop,
+        }
+        return jobs, report
+
+    async def _icims_listing_jobs(
+        self, first_html: str, careers_url: str, fetch=None
+    ) -> Tuple[List[Dict], Optional[Dict]]:
+        """A plain iCIMS jobs table on one of the two known hosts (growth step 6 side PR).
+
+        Single-page only: this walk never follows a next page and never calls `fetch`.
+        ([], None) when the URL is not eligible or the page has no job-shaped table links.
+        A multi-page or unclear catalogue keeps the jobs already read and reports incomplete.
+        """
+        del fetch  # no paging rule in this pull request; never request a second page
+        first = await asyncio.to_thread(_icims_page_sync, first_html, careers_url)
+        if not first.is_plain or first.link_count == 0:
+            return [], None
+        jobs = _first_row_per_link(first.jobs)
+        expected = first.link_count
+        pages = 1
+        stop = _ICIMS_COMPLETE_STOP
+        if first.page_of is None:
+            stop = f'page total unclear on {careers_url}'
+        elif first.page_of != (1, 1):
+            stop = (
+                f'paging not followed: page {first.page_of[0]} of {first.page_of[1]} '
+                f'on {careers_url}'
+            )
+        elif first.has_next:
+            stop = f'next-page control not followed on {careers_url}'
+        elif first.skipped or len(jobs) != expected:
+            stop = f'read {len(jobs)} of {expected} jobs'
+        logger.info(
+            "iCIMS listing: %s pages, %s jobs, expected %s, stopped: %s",
+            pages, len(jobs), expected, stop,
+        )
+        report = {
+            'pages': pages,
+            'expected': expected,
+            'complete': stop == _ICIMS_COMPLETE_STOP,
             'stop': stop,
         }
         return jobs, report

@@ -20,6 +20,7 @@ from crawler_v2.readers import (
     LISTING_READER,
     LISTING_STRATEGY,
     GeneralReader,
+    IcimsReader,
     PageUpReader,
     SitesReader,
     SuccessFactorsReader,
@@ -122,10 +123,10 @@ def test_a_reader_by_default_is_chosen_by_the_page_and_opens_no_job_page():
 
 def test_the_html_readers_in_todays_order():
     assert [reader.name for reader in html_readers(_crawler())] == [
-        "pageup", "sites-engine", "successfactors", "general"
+        "pageup", "sites-engine", "successfactors", "icims", "general"
     ]
     assert [type(reader) for reader in html_readers(_crawler())] == [
-        PageUpReader, SitesReader, SuccessFactorsReader, GeneralReader
+        PageUpReader, SitesReader, SuccessFactorsReader, IcimsReader, GeneralReader
     ]
 
 
