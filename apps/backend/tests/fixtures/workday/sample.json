@@ -1,0 +1,32 @@
+{
+  "total": 3,
+  "jobPostings": [
+    {
+      "title": "Teams Operations Specialist",
+      "externalPath": "/job/New-York-New-York/Teams-Operations-Specialist_JR104429",
+      "locationsText": "New York, New York",
+      "postedOn": "Posted Today",
+      "bulletFields": [
+        "JR104429"
+      ]
+    },
+    {
+      "title": "Conservation Officer (Indigenous Landscapes)",
+      "externalPath": "/job/Remote-Australia/Conservation-Officer--Indigenous-Landscapes-_JR104284",
+      "locationsText": "Remote, Australia",
+      "postedOn": "Posted Today",
+      "bulletFields": [
+        "JR104284"
+      ]
+    },
+    {
+      "title": "Conservation Analyst",
+      "externalPath": "/job/Remote-Chile/Conservation-Analyst_JR104359",
+      "locationsText": "Remote, Chile",
+      "postedOn": "Posted 4 Days Ago",
+      "bulletFields": [
+        "JR104359"
+      ]
+    }
+  ]
+}

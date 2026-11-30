@@ -1130,7 +1130,15 @@ async def simulate_extract(
             if feed_request and feed_request.accept:
                 headers["Accept"] = feed_request.accept
             answer = await api_crawler.fetch_api_response(
-                fetch_url_value, headers=headers or None, budget_group=group
+                fetch_url_value,
+                headers=headers or None,
+                budget_group=group,
+                method=(
+                    getattr(feed_request, "method", None) if feed_request else None
+                ) or "GET",
+                json_body=(
+                    getattr(feed_request, "json_body", None) if feed_request else None
+                ),
             )
             if answer.stop or answer.status != 200 or not answer.body:
                 return {

@@ -108,6 +108,8 @@ async def _read(url: str, db_url: str) -> Dict[str, Any]:
             feed_request.url,
             headers=headers,
             budget_group=getattr(chosen, "budget_group", None),
+            method=getattr(feed_request, "method", None) or "GET",
+            json_body=getattr(feed_request, "json_body", None),
         )
         if answer.stop or answer.status != 200 or not answer.body:
             # The feed's stop is a fixed word: a refusal or challenge label, a fixed fetch
