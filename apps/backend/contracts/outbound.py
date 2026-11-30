@@ -88,6 +88,9 @@ HOST_GROUP_LIMITS: dict[str, tuple[int, float]] = {
     "teamtailor": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     "lever": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     "personio": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
+    # Workday tenants share CDN infrastructure and 429 often; slower than documented feed ATS
+    # groups (growth plan §4.2; ledger Workday note, 28–30 November 2026).
+    "workday": (4, 120.0),
 }
 
 # RFC 9309: follow at least five redirects, parse at least 500 KiB, keep an answer up to 24 hours.

@@ -115,7 +115,8 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         2.2,
         re.compile(
             r"\bepidemiolog|\bdisease control\b|\bmalaria\b|\bHIV\b|\btuberculosis\b|"
-            r"\bTB\b|\bimmuni[sz]ation\b|\bvaccin|\bpolio\b|\boutbreak\b",
+            r"\bTB\b|\bimmuni[sz]ation\b|\bvaccin|\bpolio\b|\boutbreak\b|"
+            r"\bdeworm|\bNTD\b|neglected tropical",
             re.I,
         ),
     ),
@@ -150,7 +151,9 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         1.8,
         re.compile(
             r"\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
-            r"\bagribusiness\b|\bseed system",
+            r"\bagribusiness\b|\bseed system|"
+            r"\bsiembra\b|\bcosecha\b|\bpoliniz|\bsemilla\b|\bma[ií]z\b|\btrigo\b|"
+            r"ciencia agr[ií]cola",
             re.I,
         ),
     ),
@@ -177,6 +180,7 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         re.compile(
             r"\beducation\b|[ée]ducation|educaci[oó]n|\bschool\b|\bcurricul|"
             r"early childhood|\bECD\b|\bteach(?:er|ing)\b|"
+            r"\bTaRL\b|teaching at the right level|"
             # Bare "learning" invents Education on org-learning / KM roles.
             r"(?:school|classroom|student|pupil|teacher)\s+learning|"
             r"learning\s+(?:outcomes?|materials?|assessment|achievement)",
@@ -288,9 +292,12 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
     (
         "Migration, Refugees & Displacement",
         2.0,
+        # Prefer concrete displacement language; bare "migration" alone is weak.
         re.compile(
-            r"\brefugee|\bIDP\b|internally displaced|\bdisplacement\b|"
-            r"\bmigration\b|\basylum\b|r[ée]fugi[ée]s?",
+            r"\brefugee|\bIDP\b|internally displaced|"
+            r"durable solutions|forced displacement|large-scale displacement|"
+            r"\basylum\b|r[ée]fugi[ée]s?|asylum seeker|"
+            r"children on the move",
             re.I,
         ),
     ),
@@ -465,6 +472,7 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\bIT support\b|\bsystems administrator\b|\bDevOps\b|"
             r"\bAzure\b|\bAWS\b|software engineer|information technology|"
+            r"\bprincipal engineer\b|\bchief technology\b|\bCTO\b|"
             r"\bICT\b(?!\s*4D)",
             re.I,
         ),
@@ -478,9 +486,12 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "Communications & Advocacy",
-        # Leave bare "advocacy" for programmatic Policy / Gender / Human Rights titles.
+        # Bare advocacy titles are support/comms; sector advocacy stays programmatic.
         re.compile(
-            r"\bcommunications?\b|\bcomms\b|media relations|public information",
+            r"\bcommunications?\b|\bcomms\b|media relations|public information|"
+            r"\bsocial media\b|\bmedia (?:and|&) public affairs\b|"
+            r"editorial(?:\s+and\s+production)?|"
+            r"\badvocacy (?:specialist|officer|manager|director|coordinator|associate)\b",
             re.I,
         ),
     ),
@@ -488,7 +499,8 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         "Grants / Partnerships / Fundraising",
         re.compile(
             r"\bfundrais|\bphilanthropy\b|resource mobili[sz]ation|"
-            r"\bdonor relations\b|\bgrants? (?:manager|officer|coordinator)\b",
+            r"\bdonor relations\b|\bgrants? (?:manager|officer|coordinator)\b|"
+            r"\bloyalty giving\b|\bmajor gifts\b|\bgiving (?:officer|manager|director)\b",
             re.I,
         ),
     ),
@@ -508,7 +520,18 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         "Hospitality / Retail / Driver",
         re.compile(
             r"\bchauffeur\b|\bdriver\b|\bbookshop\b|\bretail\b|\breceptionist\b|"
+            r"\bmuseum store\b|\bfood,? beverage\b|\bevents intern\b|"
+            r"admission/?museum|"
             r"\bcleaner\b|\bcook\b|\bgardener\b|\bguard\b(?!\s+force)",
+            re.I,
+        ),
+    ),
+    (
+        "Customer success / commercial ops",
+        re.compile(
+            r"\bcustomer success\b|"
+            r"\b(?:customer|commercial|sales)\s+account manager\b|"
+            r"\bsales (?:manager|officer|associate)\b",
             re.I,
         ),
     ),
@@ -545,15 +568,39 @@ _MEL_LEARNING_RE = re.compile(
 
 # Opening "About us" / mission blocks (plain text after HTML strip).
 _ABOUT_HEADING_RE = re.compile(
-    r"(?im)^(?:about(?:\s+us|\s+the\s+(?:organisation|organization|agency|company))?|"
-    r"who we are|our mission|our vision|à propos|qui sommes[- ]nous|"
+    r"(?im)^(?:about(?:\s+us|\s+the\s+(?:opportunity|organisation|organization|"
+    r"agency|company|team|foundation|clinton foundation))?|"
+    # Named org blocks (not "About the role", which is a role heading).
+    r"about(?!\s+the\s+role)\s+[A-Z][\w&.\- ]{0,60}|"
+    r"who we are|our mission|our vision|organization summary|"
+    r"background on (?:impact|reach)|country profile|"
+    r"à propos|qui sommes[- ]nous|"
     r"sobre (?:nosotros|nosotros\/as)|nuestra misi[oó]n)\b.*$"
 )
 _ROLE_HEADING_RE = re.compile(
     r"(?im)^(?:the role|about the role|job description|key responsibilities|"
+    r"core responsibilities|role overview|what you will do|"
     r"responsibilities|what you.?ll do|duties|position summary|"
     r"description du poste|missions?|responsabilit[ée]s|"
-    r"funciones|descripci[oó]n del puesto)\b.*$"
+    r"funciones|descripci[oó]n del puesto|"
+    r"principales responsabilidades)\b.*$"
+)
+
+# Titles that must not inherit Agriculture from org / incubator blurbs.
+_AI_ACCESS_TITLE_RE = re.compile(r"AI Access Initiative|\b2AI\b|\bEAII\b", re.I)
+_AGRI_TITLE_RE = re.compile(
+    r"\bagricultur|\bagronom|\bcrop\b|\bfarm|\bcashew\b|\blivelihood",
+    re.I,
+)
+_EDUCATION_BODY_RE = re.compile(
+    r"\beducation\b|[ée]ducation|education in emergenc|\bEiE\b|"
+    r"\bTaRL\b|teaching at the right level|\bschool\b|\bcurricul",
+    re.I,
+)
+_CHILD_PROTECTION_TITLE_RE = re.compile(r"child protection|protecci[oó]n.*ni[ñn]", re.I)
+_EDUCATION_TITLE_RE = re.compile(
+    r"\beducation\b|[ée]ducation|\bschool\b|\bTaRL\b|\bteach",
+    re.I,
 )
 
 # Closing EEO / safeguarding / PSEA / anti-fraud footers.
@@ -654,6 +701,22 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             "Monitoring, Evaluation, Accountability & Learning (MEAL)"
         )
 
+    # TaRL / Teaching at the Right Level is a strong education programme signal.
+    if re.search(r"\bTaRL\b|teaching at the right level", f"{title_l}\n{body_l}", re.I):
+        scores["Education (Access & Quality)"] = max(
+            scores["Education (Access & Quality)"],
+            4.0,
+        )
+        title_matched.add("Education (Access & Quality)")
+
+    # Title-only migration/displacement words (body pattern stays concrete).
+    if re.search(r"\bmigration\b|\bdisplacement\b", title_l, re.I):
+        scores["Migration, Refugees & Displacement"] = max(
+            scores["Migration, Refugees & Displacement"],
+            6.0,
+        )
+        title_matched.add("Migration, Refugees & Displacement")
+
     # Boilerplate negatives apply only when the domain was not already title-matched.
     # Searching body (not title) avoids crushing real CP / Gender / Disability roles
     # that mention safeguarding / equal opportunity / reasonable accommodation.
@@ -662,6 +725,42 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             continue
         if pattern.search(body_l):
             scores[domain] *= _NEGATIVE_FACTOR
+
+    # AI Access / incubator titles: do not invent Agriculture from partner About text.
+    if _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l):
+        scores["Agriculture & Livelihoods"] = 0.0
+
+    # Child Protection titles: drop Education only when the role body also lacks it
+    # (About-us "in school" creed is already stripped when headings exist).
+    if (
+        _CHILD_PROTECTION_TITLE_RE.search(title_l)
+        and not _EDUCATION_TITLE_RE.search(title_l)
+        and not _EDUCATION_BODY_RE.search(body_l)
+    ):
+        scores["Education (Access & Quality)"] = 0.0
+        scores["Education in Emergencies"] = 0.0
+    elif _CHILD_PROTECTION_TITLE_RE.search(title_l) and _EDUCATION_BODY_RE.search(
+        body_l
+    ):
+        # Role-body education must clear the confidence floor alongside CP.
+        for edu in (
+            "Education (Access & Quality)",
+            "Education in Emergencies",
+        ):
+            if scores[edu] > 0:
+                scores[edu] = max(scores[edu], 4.0)
+
+    # University / school admissions titles (not museum retail).
+    if re.search(r"\badmissions?\b|\buniversity\b", title_l, re.I) and re.search(
+        r"\bschool\b|\buniversity\b|\beducation\b|\bstudent",
+        body_l,
+        re.I,
+    ):
+        scores["Education (Access & Quality)"] = max(
+            scores["Education (Access & Quality)"],
+            4.0,
+        )
+        title_matched.add("Education (Access & Quality)")
 
     return scores, matched
 
@@ -673,9 +772,27 @@ def _confidence_from_score(score: float) -> float:
     return round(min(0.95, score / (score + 2.0)), 3)
 
 
+_SECTOR_ADVOCACY_TITLE_RE = re.compile(
+    r"gender equality|\bgender\b|human rights|women.?s empowerment|\bpolicy\b",
+    re.I,
+)
+_COMMS_CORE_TITLE_RE = re.compile(
+    r"\bcommunications?\b|\bcomms\b|social media|media relations|public information|"
+    r"editorial",
+    re.I,
+)
+
+
 def _functional_roles(title: str) -> list[str]:
     clean = _title_for_match(title)
     roles = [name for name, pattern in _NON_PROGRAMMATIC_ROLES if pattern.search(clean)]
+    # "Advocacy Officer, Gender Equality" stays programmatic (not Communications).
+    if (
+        "Communications & Advocacy" in roles
+        and _SECTOR_ADVOCACY_TITLE_RE.search(clean)
+        and not _COMMS_CORE_TITLE_RE.search(clean)
+    ):
+        roles = [r for r in roles if r != "Communications & Advocacy"]
     if _MEAL_ROLE_RE.search(clean) and "MEAL / Research / Evidence" not in roles:
         # Label only; MEAL is programmatic for domain purposes but SDG-gated later.
         pass
@@ -792,3 +909,4 @@ def classify_job(
         "low_confidence_reason": "; ".join(reasons) if reasons else None,
         "enrichment_version": ENRICHMENT_VERSION,
     }
+

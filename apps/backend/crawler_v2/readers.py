@@ -17,6 +17,9 @@ the source's board address via `first_request` (contract §10 amendment), before
 reader. Teamtailor RSS and Personio XML are parsed here on the API path so board→feed rewrite
 works (the RSS crawler does not call `resolve_feed_request`).
 
+Workday (growth plan step 6): recognised from a `*.myworkdayjobs.com` board URL; `first_request`
+is the one approved search POST (contract §9). Paging uses offset POSTs through `fetch`.
+
 The UN careers site's job feed (W-41 part 1) is recognised by its address in the RSS path, ahead
 of the generic RSS reader; its dates are read month first, as the site writes them.
 
@@ -72,6 +75,14 @@ from crawler_v2.listing_completeness import (
     general_html_report,
     incomplete,
     rss_incomplete_report,
+)
+from crawler_v2.workday import (
+    WORKDAY_PAGE_CAP,
+    WORKDAY_PAGE_LIMIT,
+    jobs_from_workday_page,
+    looks_like_workday,
+    workday_page_report,
+    workday_request,
 )
 
 logger = logging.getLogger(__name__)
@@ -667,6 +678,133 @@ class PersonioFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class WorkdayReader(Reader):
+    """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
+
+    name = "workday"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "workday"
+    label = "Workday search reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        return workday_request(source.get("careers_url") or "")
+
+    def marks(self, page: str) -> bool:
+        return looks_like_workday(page)
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        base = source.get("careers_url") or ""
+        if workday_request(base) is None:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        page_jobs, expected, _raw_count = await asyncio.to_thread(
+            jobs_from_workday_page, first.body, base
+        )
+        if page_jobs is None:
+            # Recognised board but body is not Workday search JSON — stay on this reader.
+            return ListingResult.from_report(
+                self.name,
+                [],
+                incomplete("unparsed Workday search body", pages=1),
+            )
+        jobs = list(page_jobs)
+        seen = {str(job.get("reference") or job.get("apply_url") or "") for job in jobs}
+        pages = 1
+        stop: Optional[str] = None
+        if expected is None:
+            stop = "no stated total"
+        elif expected == 0 and not jobs:
+            report = workday_page_report(
+                jobs=jobs, expected=0, pages=1, stop="empty catalogue", complete=True
+            )
+            logger.info("Workday search reader found 0 jobs")
+            return ListingResult.from_report(self.name, jobs, report)
+        elif len(jobs) >= expected:
+            report = workday_page_report(
+                jobs=jobs, expected=expected, pages=1, stop=None, complete=True
+            )
+            logger.info("Workday search reader found %s jobs", len(jobs))
+            return ListingResult.from_report(self.name, jobs, report)
+        elif fetch is None:
+            stop = "first page only"
+        else:
+            offset = WORKDAY_PAGE_LIMIT
+            while len(jobs) < expected and pages < WORKDAY_PAGE_CAP:
+                request = workday_request(base, offset=offset)
+                if request is None:
+                    stop = "board address unreadable"
+                    break
+                answer = await fetch(request)
+                pages += 1
+                if answer.status in (401, 403, 429) or (
+                    answer.stop and answer.status != 200
+                ):
+                    stop = answer.stop or f"HTTP {answer.status}"
+                    break
+                if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    stop = answer.stop or (
+                        f"HTTP {answer.status}" if answer.status else "empty page"
+                    )
+                    break
+                more, page_total, _more_raw = await asyncio.to_thread(
+                    jobs_from_workday_page, answer.body, base
+                )
+                if more is None:
+                    stop = "unparsed Workday search body"
+                    break
+                if page_total is not None and expected is not None and page_total != expected:
+                    stop = f"total changed from {expected} to {page_total}"
+                    break
+                if not more:
+                    if len(jobs) >= expected:
+                        stop = None
+                    else:
+                        stop = f"empty page at offset {offset}"
+                    break
+                added = 0
+                for job in more:
+                    key = str(job.get("reference") or job.get("apply_url") or "")
+                    if key and key in seen:
+                        continue
+                    if key:
+                        seen.add(key)
+                    jobs.append(job)
+                    added += 1
+                if added == 0:
+                    stop = f"no new jobs at offset {offset}"
+                    break
+                offset += WORKDAY_PAGE_LIMIT
+            else:
+                if pages >= WORKDAY_PAGE_CAP and expected is not None and len(jobs) < expected:
+                    stop = f"page cap {WORKDAY_PAGE_CAP}"
+                elif expected is not None and len(jobs) < expected:
+                    stop = f"read {len(jobs)} of {expected}"
+                elif expected is not None and len(jobs) >= expected:
+                    stop = None
+
+        complete = (
+            expected is not None
+            and stop is None
+            and len(jobs) >= expected
+        )
+        if complete:
+            report = workday_page_report(
+                jobs=jobs, expected=expected, pages=pages, stop=None, complete=True
+            )
+        else:
+            report = workday_page_report(
+                jobs=jobs,
+                expected=expected if expected is not None else (len(jobs) or None),
+                pages=pages,
+                stop=stop or "incomplete",
+                complete=False,
+            )
+        logger.info("Workday search reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class UnCareersFeedReader(Reader):
     """The UN careers site's job feed (careers.un.org/jobfeed; growth plan step 6, W-41 part 1).
 
@@ -722,6 +860,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         TeamtailorFeedReader(),
         LeverFeedReader(),
         PersonioFeedReader(),
+        WorkdayReader(),
         JsonApiReader(),
     ]
 

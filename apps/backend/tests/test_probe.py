@@ -174,7 +174,7 @@ def test_a_recognised_system_is_read_from_its_feed_with_one_request(monkeypatch,
     feed_url = "https://apply.workable.com/api/v1/widget/accounts/example"
     seen = {}
 
-    async def feed(self, url, headers=None, budget_group=None):
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
         seen["url"] = url
         return Response(200, '{"jobs": []}', content_type="application/json")
 
@@ -281,7 +281,7 @@ def test_a_feed_that_does_not_answer_200_is_reported(monkeypatch, no_database):
     reader = SimpleNamespace(budget_group=None)
     request = SimpleNamespace(url="https://boards-api.greenhouse.io/v1/boards/x/jobs", accept=None)
 
-    async def feed(self, url, headers=None, budget_group=None):
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
         return Response(503, "", stop="HTTP 503")
 
     monkeypatch.setattr(probe, "resolve_feed_request", lambda readers, source: (reader, request))
@@ -354,7 +354,7 @@ def test_the_page_branch_writes_no_html_storage(monkeypatch, no_database):
 
 
 def test_a_feed_body_that_is_not_json_is_reported_not_raised(monkeypatch, no_database):
-    async def feed(self, url, headers=None, budget_group=None):
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
         return Response(200, "<html>maintenance</html>", content_type="text/html")
 
     async def simulate(body, careers_url, fetch=None):
