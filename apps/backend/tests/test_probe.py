@@ -200,6 +200,83 @@ def test_a_recognised_system_is_read_from_its_feed_with_one_request(monkeypatch,
     assert result["reader"] == "workable-feed"
 
 
+# RSS first_request readers (UN careers feed) -----------------------------------------------
+
+UN_FEED = "https://careers.un.org/jobfeed"
+OTHER_RSS = "https://example.org/jobs.rss"
+
+
+def test_the_un_careers_feed_is_read_as_rss_with_one_request(monkeypatch, no_database):
+    """Recognition uses the real UnCareersFeedReader.first_request; only the network is replaced."""
+    seen = {}
+
+    async def feed(self, url):
+        seen["url"] = url
+        return Response(200, "<rss><channel></channel></rss>", content_type="application/rss+xml")
+
+    async def simulate(body, careers_url):
+        seen["body"] = body
+        seen["careers_url"] = careers_url
+        return _summary(reader="un-careers-feed", strategy="feed", complete=False)
+
+    async def page(*args, **kwargs):
+        raise AssertionError("the UN careers feed must not be read as HTML")
+
+    from crawler_v2.rss_crawler import SimpleRSSCrawler
+    monkeypatch.setattr(SimpleRSSCrawler, "fetch_feed_response", feed)
+    monkeypatch.setattr(probe, "simulate_rss", simulate)
+    monkeypatch.setattr(probe, "fetch_url", page)
+
+    result = asyncio.run(probe.probe_address(UN_FEED))
+    assert seen["url"] == UN_FEED
+    assert seen["careers_url"] == UN_FEED
+    assert seen["body"].startswith("<rss")
+    assert result["ok"] is True
+    assert result["suggested_source_type"] == "rss"
+    assert result["reader"] == "un-careers-feed"
+
+
+def test_a_non_un_rss_url_falls_through_to_html(monkeypatch, no_database):
+    """Generic RSS has no first_request, so the probe must not claim the UN reader or RSS type."""
+    calls = []
+
+    async def fetch(url, **kwargs):
+        calls.append(url)
+        return Page(text="<html>listing</html>")
+
+    async def simulate(crawler, html, careers_url):
+        return _summary()
+
+    async def rss_feed(self, url):
+        raise AssertionError("a non-UN RSS address must not be fetched on the RSS probe branch")
+
+    from crawler_v2.rss_crawler import SimpleRSSCrawler
+    monkeypatch.setattr(SimpleRSSCrawler, "fetch_feed_response", rss_feed)
+    monkeypatch.setattr(probe, "fetch_url", fetch)
+    monkeypatch.setattr(probe, "simulate_html", simulate)
+
+    result = asyncio.run(probe.probe_address(OTHER_RSS))
+    assert calls == [OTHER_RSS]
+    assert result["ok"] is True
+    assert result["suggested_source_type"] == "html"
+    assert result["reader"] == "general"
+
+
+def test_an_rss_feed_that_does_not_answer_200_is_reported(monkeypatch, no_database):
+    async def feed(self, url):
+        return Response(503, "", stop="HTTP 503")
+
+    async def page(*args, **kwargs):
+        raise AssertionError("a recognised RSS feed must not fall through to HTML")
+
+    from crawler_v2.rss_crawler import SimpleRSSCrawler
+    monkeypatch.setattr(SimpleRSSCrawler, "fetch_feed_response", feed)
+    monkeypatch.setattr(probe, "fetch_url", page)
+
+    result = asyncio.run(probe.probe_address(UN_FEED))
+    assert result == {"ok": False, "error": "Refused: HTTP 503", "error_category": "runtime"}
+
+
 def test_a_feed_that_does_not_answer_200_is_reported(monkeypatch, no_database):
     reader = SimpleNamespace(budget_group=None)
     request = SimpleNamespace(url="https://boards-api.greenhouse.io/v1/boards/x/jobs", accept=None)
