@@ -379,6 +379,42 @@ def test_skipped_heading_makes_the_report_incomplete_with_expected_link_count():
     assert "read 0 of 1 jobs" in report["stop"]
 
 
+
+def test_heading_less_table_falls_through_on_read_listing_because_no_rows():
+    # Walk returns an incomplete empty report; read_listing only keeps a reader with rows, so
+    # the general reader still sees the page (should-fix from the independent code review).
+    html = _card_html().replace("<h3>Example Role</h3>", "")
+    crawler = _crawler()
+    result = asyncio.run(
+        read_listing(
+            html_readers(crawler),
+            Response(200, html),
+            {"careers_url": _CWS},
+        )
+    )
+    assert result is not None and result.reader == "general"
+
+
+def test_missing_page_header_keeps_jobs_and_stays_incomplete():
+    html = _card_html().replace(
+        '<h2 class="iCIMS_SubHeader_Jobs">Search Results Page 1 of 1</h2>',
+        "",
+    )
+    jobs, report = asyncio.run(_crawler()._icims_listing_jobs(html, _CWS))
+    assert len(jobs) == 1
+    assert report["complete"] is False and report["expected"] == 1
+    assert "page total unclear" in report["stop"]
+    crawler = _crawler()
+    result = asyncio.run(
+        read_listing(
+            html_readers(crawler),
+            Response(200, html),
+            {"careers_url": _CWS},
+        )
+    )
+    assert result is not None and result.reader == "icims" and result.complete is False
+
+
 def test_icims_marks_are_weaker_than_claim_and_ignore_bare_word():
     reader = IcimsReader(_crawler())
     assert reader.marks('<ul class="iCIMS_JobsTable"></ul>')

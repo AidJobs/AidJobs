@@ -2351,9 +2351,10 @@ class SimpleCrawler:
         self, html: str, careers_url: str
     ) -> Tuple[List[Dict], Optional[Dict]]:
         """(jobs, listing report), from the first of the HTML readers (crawler_v2/readers.py)
-        that reads rows: PageUp's job cards and the Sites engine's, page by page, each with a
-        report; any other page goes to the rule-based reader, which always reports (W-39).
-        The reader is chosen by what the page shows, never by its address.
+        that reads rows: PageUp, Sites, SuccessFactors, then the iCIMS plain-page reader
+        (two known hosts), each with a report; any other page goes to the rule-based reader,
+        which always reports (W-39). Chosen by what the page shows, never by organisation
+        name; the iCIMS reader is only allowed to look on its two hosts.
 
         The report is returned, never stored on the crawler: one instance serves concurrent
         crawls. The reader's name and strategy go to this crawl's own context.
