@@ -176,7 +176,10 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         1.8,
         re.compile(
             r"\beducation\b|[ée]ducation|educaci[oó]n|\bschool\b|\bcurricul|"
-            r"early childhood|\bECD\b|\bteach(?:er|ing)\b|\blearning\b",
+            r"early childhood|\bECD\b|\bteach(?:er|ing)\b|"
+            # Bare "learning" invents Education on org-learning / KM roles.
+            r"(?:school|classroom|student|pupil|teacher)\s+learning|"
+            r"learning\s+(?:outcomes?|materials?|assessment|achievement)",
             re.I,
         ),
     ),
@@ -221,8 +224,11 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         "Climate & Environment",
         1.8,
         re.compile(
-            r"\bclimate change\b|\benvironment(?:al)?\b|\bbiodiversity\b|"
-            r"environnement|\bcambio clim[aá]tico\b",
+            # Bare "environment(al)" invents Climate on "enabling/policy environment".
+            r"\bclimate change\b|\bclimate\b|"
+            r"environmental (?:protection|management|degradation|impact|policy)|"
+            r"natural environment|\benvironnement\b|\bbiodiversity\b|"
+            r"\bcambio clim[aá]tico\b",
             re.I,
         ),
     ),
@@ -433,8 +439,13 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     (
         "Finance, Accounting & Audit",
         re.compile(
-            r"\bfinance\b|\baccountant\b|\baudit(?:or|ing)?\b|\btreasury\b|"
-            r"\bbookkeep|\bcomptab",
+            # Role-like only: bare "finance" would suppress Climate Finance, etc.
+            r"(?<!climate )(?<!green )(?<!development )"
+            r"\b(?:chief\s+)?(?:finance|financial)"
+            r"(?:\s+(?:manager|officer|director|coordinator|assistant|"
+            r"analyst|controller|lead|partner))?\b|"
+            r"\baccountant\b|\bauditor\b|\bauditing\b|\btreasury\b|"
+            r"\bbookkeep|\bcomptab|\bcfo\b",
             re.I,
         ),
     ),
@@ -443,7 +454,8 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"human resources|\bHR\b|people operations|talent acquisition|"
             r"(?<!batch )\brecruitment\b|\brecruiter\b|\bcompensation\b|"
-            r"\bpayroll\b|\badmin(?:istrative|istration)?\b|"
+            r"\bpayroll\b|"
+            r"\badmin(?:istrative)?\s+(?:assistant|officer|manager|support|coordinator)\b|"
             r"office manager|administrative (?:assistant|support)",
             re.I,
         ),
@@ -466,9 +478,9 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "Communications & Advocacy",
+        # Leave bare "advocacy" for programmatic Policy / Gender / Human Rights titles.
         re.compile(
-            r"\bcommunications?\b|\bcomms\b|media relations|public information|"
-            r"(?<!policy )\badvocacy\b",
+            r"\bcommunications?\b|\bcomms\b|media relations|public information",
             re.I,
         ),
     ),
@@ -545,11 +557,13 @@ _ROLE_HEADING_RE = re.compile(
 )
 
 # Closing EEO / safeguarding / PSEA / anti-fraud footers.
+# Bare "inclusion" / "anti-corruption" are programme section headings — do not cut.
 _FOOTER_HEADING_RE = re.compile(
     r"(?im)^(?:equal opportunit(?:y|ies)?|eeo\b|diversity[, ]+equity|"
-    r"inclusion|safeguarding|child safeguarding|protection against|"
+    r"diversity and inclusion|inclusion statement|"
+    r"safeguarding|child safeguarding|protection against|"
     r"PSEA\b|prevention of sexual|code of conduct|anti-?fraud|"
-    r"anti-?corruption|whistleblow|how to apply|application process|"
+    r"whistleblow|how to apply|application process|"
     r"nous cultivons|igualdad de oportunidades|diversit[ée] et inclusion|"
     r"protection de l.enfance|pr[ée]vention de l.exploitation)\b.*$"
 )
@@ -606,6 +620,7 @@ def _title_for_match(title: str) -> str:
 def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
     scores: dict[str, float] = {d: 0.0 for d in CANONICAL_IMPACT_DOMAINS}
     matched: list[str] = []
+    title_matched: set[str] = set()
     title_l = title or ""
     # Strip MEL "learning" phrases so Education does not fire on M&E titles.
     title_for_education = _MEL_LEARNING_RE.sub(" ", title_l)
@@ -621,6 +636,8 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             body_hits = list(pattern.finditer(body_l))
         if not title_hits and not body_hits:
             continue
+        if title_hits:
+            title_matched.add(domain)
         score = weight * (
             _TITLE_WEIGHT * len(title_hits) + _BODY_WEIGHT * min(len(body_hits), 4)
         )
@@ -633,10 +650,17 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"],
             4.0,
         )
+        title_matched.add(
+            "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        )
 
-    combined = f"{title_l}\n{body_l}"
+    # Boilerplate negatives apply only when the domain was not already title-matched.
+    # Searching body (not title) avoids crushing real CP / Gender / Disability roles
+    # that mention safeguarding / equal opportunity / reasonable accommodation.
     for domain, pattern in _NEGATIVE_CONTEXT:
-        if pattern.search(combined):
+        if domain in title_matched:
+            continue
+        if pattern.search(body_l):
             scores[domain] *= _NEGATIVE_FACTOR
 
     return scores, matched

@@ -133,15 +133,16 @@ def test_talent_pool_has_no_sdgs():
 
 
 def test_eeo_footer_does_not_create_false_protection_or_gender_sdgs():
+    # Programmatic title so the test actually exercises footer stripping / negatives.
     description = (
-        "The role\nManage the country logistics fleet and warehouse.\n\n"
+        "The role\nCoordinate multi-sector field programmes with partners.\n\n"
         "Equal opportunity\nWe are an equal opportunity employer committed to "
         "diversity, equity and inclusion, disability accessibility, and gender equality.\n"
         "Safeguarding\nChild safeguarding and PSEA policies apply. Anti-fraud and "
         "anti-corruption rules are mandatory.\n"
         "Indigenous peoples and cultural rights are respected in our workplace."
     )
-    result = classify_job("Logistics Manager", description)
+    result = classify_job("Programme Officer", description)
     assert result["sdgs"] == []
     for domain in (
         "Child Protection & Early Childhood Development",
@@ -152,6 +153,87 @@ def test_eeo_footer_does_not_create_false_protection_or_gender_sdgs():
         "Indigenous Peoples & Cultural Rights",
     ):
         assert domain not in result["impact_domain"], domain
+
+
+def test_enabling_environment_does_not_invent_climate():
+    result = classify_job(
+        "Programme Officer",
+        "The role\nStrengthen the enabling environment and the policy environment "
+        "for social protection delivery.",
+    )
+    assert "Climate & Environment" not in result["impact_domain"]
+    assert 13 not in result["sdgs"]
+
+
+def test_real_protection_gender_disability_titles_survive_policy_language():
+    cp = classify_job(
+        "Child Protection Officer",
+        "The role\nManage safeguarding referrals and case management for children.",
+    )
+    gender = classify_job(
+        "Gender Equality Specialist",
+        "The role\nApply equal opportunity principles across programme design.",
+    )
+    disability = classify_job(
+        "Disability Inclusion Specialist",
+        "The role\nLead reasonable accommodation planning for disability inclusion.",
+    )
+    assert "Child Protection & Early Childhood Development" in cp["impact_domain"]
+    assert 16 in cp["sdgs"]
+    assert "Gender Equality & Women's Empowerment" in gender["impact_domain"]
+    assert 5 in gender["sdgs"]
+    assert "Disability Inclusion & Accessibility" in disability["impact_domain"]
+
+
+def test_programme_inclusion_heading_is_not_stripped_as_footer():
+    text = (
+        "The role\nKey responsibilities\n"
+        "Inclusion\nLead disability inclusion programming. Also deliver WASH in schools.\n"
+        "Equal opportunity\nWe welcome all applicants."
+    )
+    stripped = strip_boilerplate(text)
+    assert "Lead disability inclusion programming" in stripped
+    assert "Also deliver WASH in schools" in stripped
+    assert "We welcome all applicants" not in stripped
+
+    anti = (
+        "The role\nKey responsibilities\n"
+        "Anti-corruption\nDesign anti-corruption programmes with civil society.\n"
+        "Equal opportunity\nApply with confidence."
+    )
+    anti_stripped = strip_boilerplate(anti)
+    assert "Design anti-corruption programmes" in anti_stripped
+    result = classify_job("Programme Specialist", anti)
+    assert "Anti-Corruption & Transparency" in result["impact_domain"]
+
+
+def test_climate_finance_is_not_treated_as_non_programmatic_finance():
+    result = classify_job(
+        "Climate Finance Specialist",
+        "The role\nMobilize climate finance for adaptation programmes.",
+    )
+    assert "Finance, Accounting & Audit" not in result["functional_role"]
+    assert "Climate & Environment" in result["impact_domain"] or (
+        "Climate Adaptation & Resilience" in result["impact_domain"]
+    )
+
+
+def test_gender_advocacy_title_keeps_gender_domain():
+    result = classify_job(
+        "Gender Equality Advocacy Officer",
+        "The role\nAdvocate for gender equality legislation.",
+    )
+    assert "Communications & Advocacy" not in result["functional_role"]
+    assert "Gender Equality & Women's Empowerment" in result["impact_domain"]
+    assert 5 in result["sdgs"]
+
+
+def test_organizational_learning_is_not_education():
+    result = classify_job(
+        "Organizational Learning Officer",
+        "The role\nFacilitate organizational learning and knowledge management.",
+    )
+    assert "Education (Access & Quality)" not in result["impact_domain"]
 
 
 def test_strip_boilerplate_keeps_role_drops_about_and_footer():

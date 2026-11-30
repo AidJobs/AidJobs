@@ -28,6 +28,7 @@ from core.sector_classifier import classify_job  # noqa: E402
 
 DEFAULT_PER_SOURCE = 4
 DEFAULT_CAP = 65
+EXPECTED_ROLE = "aidjobs_readonly"
 
 
 def _get_db_url() -> str:
@@ -56,6 +57,11 @@ def _connect_readonly():
         conn.close()
         raise RuntimeError(
             f"Expected read-only session, got transaction_read_only={ro}"
+        )
+    if str(user) != EXPECTED_ROLE:
+        conn.close()
+        raise RuntimeError(
+            f"Expected role {EXPECTED_ROLE}, got current_user={user}"
         )
     return conn, str(user)
 
