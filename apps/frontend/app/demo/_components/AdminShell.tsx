@@ -59,7 +59,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         drawerOpen={drawerOpen}
         onCloseDrawer={() => setDrawerOpen(false)}
         homeHref="/demo/admin"
-        tag="admin"
+        tag="admin · Nov 2026"
       />
       <main className="dj-scroll min-w-0 flex-1">{children}</main>
       <div className="fixed bottom-4 left-4 z-30 lg:hidden">

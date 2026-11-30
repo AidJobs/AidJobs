@@ -67,7 +67,7 @@ export default function DemoAdminJobs() {
             Jobs
           </h1>
           <p className="dj-muted" style={{ margin: 0 }}>
-            {list.length} of {jobs.length} shown publicly · demo copy from 20 Oct 2026
+            {list.length} of {jobs.length} from the Oct public sample · admin figures elsewhere use 30 Nov 2026
           </p>
         </div>
         <div className="flex items-center gap-2">

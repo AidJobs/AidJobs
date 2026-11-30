@@ -17,7 +17,17 @@ import { useEffect, useRef, useState } from 'react';
 import Tip from '../../_components/Tip';
 import { Bar, Sparkline } from '../../_components/Charts';
 import { displayOrg, OrgMark } from '../../_components/PublicDemo';
-import { FOUND_HISTORY, RUNS, SOURCES, STAGES, type DemoSource } from '../../_lib/adminData';
+import {
+  DEMO_AS_OF_SHORT,
+  FOUND_HISTORY,
+  RUNS,
+  SOURCES,
+  STAGES,
+  TOTALS,
+  liveSources,
+  pausedSources,
+  type DemoSource,
+} from '../../_lib/adminData';
 
 const ACTIONS = [
   { label: 'Run crawl', icon: Play },
@@ -62,6 +72,15 @@ function ActionsMenu() {
 }
 
 function ResultChip({ s }: { s: DemoSource }) {
+  if (s.status === 'paused') {
+    return (
+      <Tip label={s.note}>
+        <span className="dj-chip" data-tone="amber">
+          Paused
+        </span>
+      </Tip>
+    );
+  }
   if (s.result === 'partial') {
     return (
       <Tip label={s.note}>
@@ -69,6 +88,20 @@ function ResultChip({ s }: { s: DemoSource }) {
           Partial {s.found}/{s.expected}
         </span>
       </Tip>
+    );
+  }
+  if (s.result === 'uncounted') {
+    return (
+      <Tip label={s.note}>
+        <span className="dj-chip">{s.found} found</span>
+      </Tip>
+    );
+  }
+  if (s.result === 'failed') {
+    return (
+      <span className="dj-chip" data-tone="red">
+        Failed
+      </span>
     );
   }
   return (
@@ -79,12 +112,14 @@ function ResultChip({ s }: { s: DemoSource }) {
 }
 
 function SourceDetail({ s }: { s: DemoSource }) {
-  const runs = RUNS.filter((r) => displayOrg(s.org).startsWith(r.source) || r.source === s.org).slice(0, 5);
+  const runs = RUNS.filter((r) => r.sourceId === s.id).slice(0, 5);
   const fields: Array<[string, string]> = [
     ['Type', s.type.toUpperCase()],
+    ['Reader', s.reader],
+    ['Status', s.status],
     ['Schedule', s.schedule],
     ['Last crawl', `${s.lastCrawl} UTC`],
-    ['Next crawl', s.nextCrawl ? `${s.nextCrawl} UTC` : 'Not read in the review'],
+    ['Next crawl', s.nextCrawl ? `${s.nextCrawl} UTC` : 'Not scheduled / paused'],
     ['Failures in a row', String(s.failures)],
     ['Health', `${s.health} / 100`],
   ];
@@ -118,11 +153,12 @@ function SourceDetail({ s }: { s: DemoSource }) {
         <div className="dj-section-label" style={{ padding: '0 0 6px' }}>
           Recent crawl runs
         </div>
-        {runs.map((r, i) => (
-          <div key={`${r.when}-${i}`} className="flex items-center gap-2 border-t py-2 dj-hair">
+        {runs.length === 0 && <div className="dj-faint py-2">No sample runs in this demo set.</div>}
+        {runs.map((r) => (
+          <div key={r.id} className="flex items-center gap-2 border-t py-2 dj-hair">
             <span className="w-[88px] shrink-0 dj-faint">{r.when}</span>
             <span className="min-w-0 flex-1 truncate">{r.message}</span>
-            <span className="dj-chip" data-tone={r.status === 'ok' ? 'sage' : r.status === 'partial' ? 'amber' : 'red'}>
+            <span className="dj-chip" data-tone={r.status === 'ok' ? 'sage' : r.status === 'failed' ? 'red' : 'amber'}>
               {r.status}
             </span>
           </div>
@@ -157,8 +193,10 @@ function SourceDetail({ s }: { s: DemoSource }) {
 
 export default function DemoAdminSources() {
   const [view, setView] = useState<'table' | 'stages'>('table');
-  const [selected, setSelected] = useState<string>('unicef');
+  const [selected, setSelected] = useState<string>('un-careers');
   const current = SOURCES.find((s) => s.id === selected) ?? SOURCES[0];
+  const live = liveSources().length;
+  const paused = pausedSources().length;
 
   return (
     <div className="mx-auto flex max-w-[1280px] flex-col gap-5 px-4 pb-24 pt-6 lg:px-8 lg:pb-8">
@@ -168,34 +206,42 @@ export default function DemoAdminSources() {
             Sources
           </h1>
           <p className="dj-muted" style={{ margin: 0 }}>
-            3 live · 6 proposed or checked offline
+            {live} live · {paused} paused · {TOTALS.sourcesTotal} total · demo {DEMO_AS_OF_SHORT}
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-full p-1" style={{ background: 'var(--surface-2)' }} role="tablist">
-          <button type="button" className="dj-pill" data-active={view === 'table'} style={{ height: 28 }} onClick={() => setView('table')} role="tab" aria-selected={view === 'table'}>
-            <Rows3 size={13} strokeWidth={1.8} /> Table
-          </button>
-          <button type="button" className="dj-pill" data-active={view === 'stages'} style={{ height: 28 }} onClick={() => setView('stages')} role="tab" aria-selected={view === 'stages'}>
-            <LayoutGrid size={13} strokeWidth={1.8} /> By stage
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Tip label="Demo: does nothing">
+            <button type="button" className="dj-pill" aria-disabled="true" title="Demo: does nothing" style={{ background: 'var(--ink)', color: 'var(--on-ink)', border: 'none' }}>
+              <ScanSearch size={13} strokeWidth={1.8} /> Probe listing URL
+            </button>
+          </Tip>
+          <div className="flex items-center gap-1 rounded-full p-1" style={{ background: 'var(--surface-2)' }} role="tablist">
+            <button type="button" className="dj-pill" data-active={view === 'table'} style={{ height: 28 }} onClick={() => setView('table')} role="tab" aria-selected={view === 'table'}>
+              <Rows3 size={13} strokeWidth={1.8} /> Table
+            </button>
+            <button type="button" className="dj-pill" data-active={view === 'stages'} style={{ height: 28 }} onClick={() => setView('stages')} role="tab" aria-selected={view === 'stages'}>
+              <LayoutGrid size={13} strokeWidth={1.8} /> By stage
+            </button>
+          </div>
         </div>
       </div>
 
       {view === 'table' ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="dj-card p-2">
-            <div className="dj-faint hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_120px_90px_80px_36px] gap-3 px-3 py-2 md:grid">
+            <div className="dj-faint hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_110px_100px_80px_70px_36px] gap-3 px-3 py-2 lg:grid">
               <span>Organisation</span>
               <span>Listing</span>
+              <span>Reader</span>
               <span>Result</span>
-              <span>Last crawl</span>
+              <span>Last</span>
               <span>Trend</span>
               <span />
             </div>
             {SOURCES.map((s) => (
               <div
                 key={s.id}
-                className="dj-row grid-cols-[minmax(0,1fr)_auto_36px] gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_120px_90px_80px_36px]"
+                className="dj-row grid-cols-[minmax(0,1fr)_auto_36px] gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_110px_100px_80px_70px_36px]"
                 style={{ display: 'grid' }}
                 data-active={s.id === selected}
                 onClick={() => setSelected(s.id)}
@@ -216,12 +262,13 @@ export default function DemoAdminSources() {
                     </div>
                   </div>
                 </div>
-                <span className="dj-muted hidden truncate md:block">{s.url.replace(/^https?:\/\//, '')}</span>
+                <span className="dj-muted hidden truncate lg:block">{s.url.replace(/^https?:\/\//, '')}</span>
+                <span className="dj-muted hidden truncate lg:block">{s.reader}</span>
                 <span>
                   <ResultChip s={s} />
                 </span>
-                <span className="dj-muted hidden md:block">{s.lastCrawl}</span>
-                <span className="hidden md:block">
+                <span className="dj-muted hidden lg:block">{s.lastCrawl}</span>
+                <span className="hidden lg:block">
                   <Sparkline values={FOUND_HISTORY[s.id] ?? []} width={72} height={22} label={`${displayOrg(s.org)}: jobs found per crawl`} />
                 </span>
                 <ActionsMenu />
