@@ -1,10 +1,11 @@
 """Admin probe of a careers address (ledger W-40, pull request 1).
 
 One read of the address, and nothing is written: no source row, no crawl run, no saved page.
-The recruitment system is recognised from the address by the ATS readers' own rules. If one
-matches, exactly one feed request is sent; Greenhouse's detail pages are not opened. Otherwise
-one page request is sent through the HTML readers. Later listing pages are refused, so a probe
-is one listing read. Every request goes through the fetch policy (contracts/outbound.fetch_url).
+The recruitment system is recognised from the address by the feed readers' own rules, in order:
+ATS / API readers (first_request), then RSS readers that declare first_request (the UN careers
+feed), then one HTML page request. If a feed matches, exactly one feed request is sent;
+Greenhouse's detail pages are not opened. Later listing pages are refused, so a probe is one
+listing read. Every request goes through the fetch policy (contracts/outbound.fetch_url).
 Admission's verdict per row is reported, as Simulate does.
 """
 from __future__ import annotations
@@ -15,8 +16,8 @@ from urllib.parse import urlsplit
 
 from contracts.outbound import FetchError, crawl_budget, fetch_message, fetch_url
 from contracts.refusal import refusal
-from crawler_v2.readers import api_readers, resolve_feed_request
-from crawler_v2.simulate import simulate_api, simulate_html
+from crawler_v2.readers import api_readers, resolve_feed_request, rss_readers
+from crawler_v2.simulate import simulate_api, simulate_html, simulate_rss
 
 # The whole probe, every hop included, and the requests it may send: robots.txt, the address,
 # and at most a few redirects.
@@ -95,10 +96,12 @@ def _report(summary: Dict[str, Any], suggested_type: str) -> Dict[str, Any]:
 
 async def _read(url: str, db_url: str) -> Dict[str, Any]:
     from crawler_v2.api_crawler import SimpleAPICrawler
+    from crawler_v2.rss_crawler import SimpleRSSCrawler
     from crawler_v2.simple_crawler import SimpleCrawler, _html_request_headers
 
+    source = {"careers_url": url}
     api_crawler = SimpleAPICrawler(db_url)
-    chosen, feed_request = resolve_feed_request(api_readers(api_crawler), {"careers_url": url})
+    chosen, feed_request = resolve_feed_request(api_readers(api_crawler), source)
     if chosen is not None and feed_request is not None:
         headers = {"Accept": feed_request.accept} if feed_request.accept else None
         answer = await api_crawler.fetch_api_response(
@@ -113,6 +116,17 @@ async def _read(url: str, db_url: str) -> Dict[str, Any]:
         try:
             # fetch=None: the reader does not open detail pages (Greenhouse) for a probe.
             return _report(await simulate_api(answer.body, url), "api")
+        except ValueError:
+            return _unreadable()
+
+    # RSS readers that declare first_request (UN careers feed). Same fetch as Simulate/crawl.
+    chosen, feed_request = resolve_feed_request(rss_readers(), source)
+    if chosen is not None and feed_request is not None:
+        answer = await SimpleRSSCrawler(db_url).fetch_feed_response(feed_request.url)
+        if answer.stop or answer.status != 200 or not answer.body:
+            return _refused(answer.stop, answer.status)
+        try:
+            return _report(await simulate_rss(answer.body, url), "rss")
         except ValueError:
             return _unreadable()
 
