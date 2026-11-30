@@ -453,7 +453,7 @@ function JobRow({
             <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           ) : null}
           <span className="min-w-0 truncate">
-            {job.country ?? job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : 'Location not listed')}
+            {job.country ?? job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : 'Country not listed')}
           </span>
           {job.facts.contract && (
             <>
@@ -1124,7 +1124,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
     ...(noCountry > 0 || countries.includes(NONE)
-      ? [{ key: NONE, label: 'Location not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
+      ? [{ key: NONE, label: 'Country not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
   ];
   for (const k of countries) {
@@ -1306,7 +1306,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         icon={<MapPin size={13} strokeWidth={1.8} />}
         value={summarise(
           countries,
-          (k) => (k === GLOBAL_ROSTER ? 'Global / Roster' : k === NONE ? 'Location not listed' : countryName(k) ?? k),
+          (k) => (k === GLOBAL_ROSTER ? 'Global / Roster' : k === NONE ? 'Country not listed' : countryName(k) ?? k),
           'countries',
         )}
         onClear={() => setCountries([])}
