@@ -448,6 +448,15 @@ def test_child_protection_keeps_education_when_role_body_has_it():
     )
 
 
+def test_child_protection_keeps_education_when_coordinating_school_activities():
+    result = classify_job(
+        "Child Protection Officer",
+        "The role\nCoordinate education activities in schools with case workers.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Education (Access & Quality)" in result["impact_domain"]
+
+
 def test_advocacy_officer_gender_equality_stays_programmatic():
     result = classify_job(
         "Advocacy Officer, Gender Equality",
@@ -468,6 +477,17 @@ def test_education_intern_does_not_inherit_public_health_from_foundation():
     assert "Public Health & Primary Health Care" not in result["impact_domain"]
     assert 3 not in result["sdgs"]
     assert 4 in result["sdgs"]
+
+
+def test_education_officer_keeps_role_body_public_health():
+    result = classify_job(
+        "Education Officer",
+        "About us\nWe improve public health worldwide.\n"
+        "The role\nLead primary health care and maternal health outreach in schools.",
+    )
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
 
 
 def test_ai_access_program_strategy_is_not_meal():
@@ -493,6 +513,18 @@ def test_ai_access_evidence_director_keeps_meal():
         in result["impact_domain"]
     )
     assert result["sdgs"] == []
+
+
+def test_nutrition_evidence_manager_is_not_forced_meal_from_title():
+    result = classify_job(
+        "Senior Evidence Manager, Nutrition",
+        "The role\nLead IYCF evidence reviews and malnutrition programme learning.",
+    )
+    assert "Food Security & Nutrition" in result["impact_domain"]
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        not in result["impact_domain"]
+    )
 
 
 def test_education_training_specialist_not_eie_from_org_creed():

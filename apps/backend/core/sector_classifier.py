@@ -602,7 +602,9 @@ _EDUCATION_BODY_RE = re.compile(
     r"\bTaRL\b|teaching at the right level|"
     r"school-based|\bclassroom\b|\bcurricul|"
     r"\bteach(?:er|ing)\b|"
-    r"(?:deliver|implement|provide|lead)\s+education",
+    r"education activities|"
+    r"(?:coordinate|deliver|implement|provide|lead)\s+education|"
+    r"\beducation\b.{0,40}\bin schools\b",
     re.I,
 )
 _CHILD_PROTECTION_TITLE_RE = re.compile(r"child protection|protecci[oó]n.*ni[ñn]", re.I)
@@ -613,6 +615,17 @@ _EDUCATION_TITLE_RE = re.compile(
 _HEALTH_TITLE_RE = re.compile(
     r"\bpublic health\b|\bhealth\b|\bnurs|\bmedical\b|\bmaternal\b|\bmidwif|"
     r"\bSRH\b|\bMHPSS\b|\bepidemiolog|\bdeworm",
+    re.I,
+)
+# Role-body health delivery (keeps mixed education+health programme seats).
+# Avoid bare "vaccin*" — foundation About blurbs use it without role duties.
+_HEALTH_ROLE_BODY_RE = re.compile(
+    r"\bmaternal\b|\bnewborn\b|"
+    r"\bnurs(?:e|ing)\b|\bclinical\b|\bprimary health\b|"
+    r"\bhealth care delivery\b|\bhealthcare delivery\b|"
+    r"\bSRH\b|\bMHPSS\b|psychosocial support|"
+    r"(?:lead|deliver|provide|implement).{0,48}"
+    r"(?:immuni[sz]ation|vaccin|public health|health care)",
     re.I,
 )
 _MEAL_TITLE_HINT_RE = re.compile(
@@ -720,7 +733,10 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         snippet = (title_hits[0] if title_hits else body_hits[0]).group(0)
         matched.append(f"{domain}:{snippet}")
 
-    if _MEAL_ROLE_RE.search(title_l) or re.search(r"\bevidence\b", title_l, re.I):
+    if _MEAL_ROLE_RE.search(title_l) or (
+        _AI_ACCESS_TITLE_RE.search(title_l)
+        and re.search(r"\bevidence\b", title_l, re.I)
+    ):
         scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = max(
             scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"],
             4.0,
@@ -761,8 +777,13 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
     if _AI_ACCESS_TITLE_RE.search(title_l) and not _MEAL_TITLE_HINT_RE.search(title_l):
         scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = 0.0
 
-    # Education programme titles: drop Public Health inherited from foundation About.
-    if _EDUCATION_TITLE_RE.search(title_l) and not _HEALTH_TITLE_RE.search(title_l):
+    # Education titles: drop Public Health from foundation About, but keep role-body
+    # health delivery (e.g. Education Officer leading maternal health outreach).
+    if (
+        _EDUCATION_TITLE_RE.search(title_l)
+        and not _HEALTH_TITLE_RE.search(title_l)
+        and not _HEALTH_ROLE_BODY_RE.search(body_l)
+    ):
         scores["Public Health & Primary Health Care"] = 0.0
 
     # EiE is title-driven; org creed "education in emergencies" must not dual-tag.
