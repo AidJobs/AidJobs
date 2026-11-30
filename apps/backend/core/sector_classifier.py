@@ -1,0 +1,794 @@
+"""Deterministic sector and SDG classification from title and description.
+
+No network, no database, no AI. Tier-1 only: weighted multilingual lexicon,
+section-aware boilerplate stripping, and credibility guardrails that suppress
+SDGs on non-programmatic roles. Organisation priors are intentionally omitted
+until a measured dry-run gate passes.
+
+Output shape matches the enrichment columns used later by apply_enrichment_rules:
+impact_domain, impact_confidences, functional_role, functional_confidences,
+sdgs, sdg_confidences, confidence_overall, low_confidence, low_confidence_reason,
+matched_keywords, enrichment_version.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Optional
+
+# Keep in lockstep with app.enrichment.CANONICAL_IMPACT_DOMAINS (32 entries).
+CANONICAL_IMPACT_DOMAINS: frozenset[str] = frozenset(
+    {
+        "Climate & Environment",
+        "Climate Adaptation & Resilience",
+        "Disaster Risk Reduction & Preparedness",
+        "Natural Resource Management & Biodiversity",
+        "Water, Sanitation & Hygiene (WASH)",
+        "Food Security & Nutrition",
+        "Agriculture & Livelihoods",
+        "Public Health & Primary Health Care",
+        "Disease Control & Epidemiology",
+        "Sexual & Reproductive Health (SRH)",
+        "Mental Health & Psychosocial Support (MHPSS)",
+        "Education (Access & Quality)",
+        "Education in Emergencies",
+        "Gender Equality & Women's Empowerment",
+        "Child Protection & Early Childhood Development",
+        "Gender-Based Violence (GBV) Prevention & Response",
+        "Shelter & CCCM",
+        "Migration, Refugees & Displacement",
+        "Humanitarian Response & Emergency Operations",
+        "Peacebuilding, Governance & Rule of Law",
+        "Social Protection & Safety Nets",
+        "Economic Recovery & Jobs / Livelihoods",
+        "Water Resource Management & Irrigation",
+        "Urban Resilience & Sustainable Cities",
+        "Digital Development & Data for Development",
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)",
+        "Human Rights & Advocacy",
+        "Anti-Corruption & Transparency",
+        "Energy Access & Renewable Energy",
+        "Disability Inclusion & Accessibility",
+        "Indigenous Peoples & Cultural Rights",
+        "Innovation & Human-Centred Design",
+    }
+)
+
+# Primary SDG per domain. Domains with no single clear goal map to None.
+DOMAIN_PRIMARY_SDG: dict[str, Optional[int]] = {
+    "Climate & Environment": 13,
+    "Climate Adaptation & Resilience": 13,
+    "Disaster Risk Reduction & Preparedness": 13,
+    "Natural Resource Management & Biodiversity": 15,
+    "Water, Sanitation & Hygiene (WASH)": 6,
+    "Food Security & Nutrition": 2,
+    "Agriculture & Livelihoods": 2,
+    "Public Health & Primary Health Care": 3,
+    "Disease Control & Epidemiology": 3,
+    "Sexual & Reproductive Health (SRH)": 3,
+    "Mental Health & Psychosocial Support (MHPSS)": 3,
+    "Education (Access & Quality)": 4,
+    "Education in Emergencies": 4,
+    "Gender Equality & Women's Empowerment": 5,
+    "Child Protection & Early Childhood Development": 16,
+    "Gender-Based Violence (GBV) Prevention & Response": 5,
+    "Shelter & CCCM": 11,
+    "Migration, Refugees & Displacement": 10,
+    "Humanitarian Response & Emergency Operations": None,
+    "Peacebuilding, Governance & Rule of Law": 16,
+    "Social Protection & Safety Nets": 1,
+    "Economic Recovery & Jobs / Livelihoods": 8,
+    "Water Resource Management & Irrigation": 6,
+    "Urban Resilience & Sustainable Cities": 11,
+    "Digital Development & Data for Development": 9,
+    "Monitoring, Evaluation, Accountability & Learning (MEAL)": None,
+    "Human Rights & Advocacy": 16,
+    "Anti-Corruption & Transparency": 16,
+    "Energy Access & Renewable Energy": 7,
+    "Disability Inclusion & Accessibility": 10,
+    "Indigenous Peoples & Cultural Rights": 10,
+    "Innovation & Human-Centred Design": None,
+}
+
+ENRICHMENT_VERSION = 2
+_DOMAIN_MIN = 0.65
+_SDG_MIN = 0.60
+_MAX_DOMAINS = 2
+_MAX_SDGS = 2
+_TITLE_WEIGHT = 3.0
+_BODY_WEIGHT = 1.0
+_NEGATIVE_FACTOR = 0.35
+
+# (domain, weight, pattern). Higher weight = stronger evidence.
+_DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
+    (
+        "Public Health & Primary Health Care",
+        2.0,
+        re.compile(
+            r"\bpublic health\b|\bprimary health\b|\bhealth care\b|\bhealthcare\b|"
+            r"\bnurs(?:e|ing)\b|\bmedical\b|\bmaternal\b|\bnewborn\b|\bmidwif|"
+            r"sant[ée] (?:publique|communautaire)|\bsalud\b",
+            re.I,
+        ),
+    ),
+    (
+        "Disease Control & Epidemiology",
+        2.2,
+        re.compile(
+            r"\bepidemiolog|\bdisease control\b|\bmalaria\b|\bHIV\b|\btuberculosis\b|"
+            r"\bTB\b|\bimmuni[sz]ation\b|\bvaccin|\bpolio\b|\boutbreak\b",
+            re.I,
+        ),
+    ),
+    (
+        "Sexual & Reproductive Health (SRH)",
+        2.2,
+        re.compile(
+            r"\bSRH\b|sexual and reproductive|reproductive health|"
+            r"family planning|\bcontracept",
+            re.I,
+        ),
+    ),
+    (
+        "Mental Health & Psychosocial Support (MHPSS)",
+        2.4,
+        re.compile(
+            r"\bMHPSS\b|mental health|psychosocial|\bPSS\b|psychological support",
+            re.I,
+        ),
+    ),
+    (
+        "Food Security & Nutrition",
+        2.0,
+        re.compile(
+            r"\bnutrition\b|\bmalnutrition\b|\bstunting\b|\bIYCF\b|\bBFHI\b|"
+            r"food security|s[ée]curit[ée] alimentaire|\bseguridad alimentaria\b",
+            re.I,
+        ),
+    ),
+    (
+        "Agriculture & Livelihoods",
+        1.8,
+        re.compile(
+            r"\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
+            r"\bagribusiness\b|\bseed system",
+            re.I,
+        ),
+    ),
+    (
+        "Water, Sanitation & Hygiene (WASH)",
+        2.2,
+        re.compile(
+            r"\bWASH\b|\bsanitation\b|\bhygiene\b|"
+            r"water,? sanitation|\beau et assainissement\b",
+            re.I,
+        ),
+    ),
+    (
+        "Water Resource Management & Irrigation",
+        2.0,
+        re.compile(
+            r"water resource|\birrigation\b|\bwatershed\b|integrated water",
+            re.I,
+        ),
+    ),
+    (
+        "Education (Access & Quality)",
+        1.8,
+        re.compile(
+            r"\beducation\b|[ée]ducation|educaci[oó]n|\bschool\b|\bcurricul|"
+            r"early childhood|\bECD\b|\bteach(?:er|ing)\b|"
+            # Bare "learning" invents Education on org-learning / KM roles.
+            r"(?:school|classroom|student|pupil|teacher)\s+learning|"
+            r"learning\s+(?:outcomes?|materials?|assessment|achievement)",
+            re.I,
+        ),
+    ),
+    (
+        "Education in Emergencies",
+        2.4,
+        re.compile(
+            r"education in emergenc|\bEiE\b|learning in (?:crisis|emergenc)",
+            re.I,
+        ),
+    ),
+    (
+        "Child Protection & Early Childhood Development",
+        2.2,
+        re.compile(
+            r"child protection|protecci[oó]n (?:de la )?ni[ñn]ez|"
+            r"protection de l.enfant|juvenile justice|"
+            r"violence against children|children on the move|"
+            r"early childhood development",
+            re.I,
+        ),
+    ),
+    (
+        "Gender-Based Violence (GBV) Prevention & Response",
+        2.4,
+        re.compile(
+            r"\bGBV\b|gender-based violence|violence based? on gender|"
+            r"violencia de g[eé]nero",
+            re.I,
+        ),
+    ),
+    (
+        "Gender Equality & Women's Empowerment",
+        1.8,
+        re.compile(
+            r"\bgender equality\b|women.?s empowerment|\bgender mainstream|"
+            r"[ée]galit[ée] (?:des |de )?genre|igualdad de g[eé]nero",
+            re.I,
+        ),
+    ),
+    (
+        "Climate & Environment",
+        1.8,
+        re.compile(
+            # Bare "environment(al)" invents Climate on "enabling/policy environment".
+            r"\bclimate change\b|\bclimate\b|"
+            r"environmental (?:protection|management|degradation|impact|policy)|"
+            r"natural environment|\benvironnement\b|\bbiodiversity\b|"
+            r"\bcambio clim[aá]tico\b",
+            re.I,
+        ),
+    ),
+    (
+        "Climate Adaptation & Resilience",
+        2.2,
+        re.compile(
+            r"climate adaptation|climate resilience|adaptaci[oó]n clim[aá]tica",
+            re.I,
+        ),
+    ),
+    (
+        "Disaster Risk Reduction & Preparedness",
+        2.2,
+        re.compile(
+            r"\bDRR\b|\bDRM\b|disaster risk|disaster preparedness|"
+            r"r[ée]duction des risques",
+            re.I,
+        ),
+    ),
+    (
+        "Natural Resource Management & Biodiversity",
+        2.0,
+        re.compile(
+            r"natural resource|biodiversity|\bconservation\b|\bforestry\b|"
+            r"\becosystem\b",
+            re.I,
+        ),
+    ),
+    (
+        "Energy Access & Renewable Energy",
+        2.0,
+        re.compile(
+            r"renewable energy|energy access|\bsolar\b|\bclean energy\b|"
+            r"[ée]nergies? renouvelables",
+            re.I,
+        ),
+    ),
+    (
+        "Social Protection & Safety Nets",
+        2.0,
+        re.compile(
+            r"social protection|social policy|cash transfer|safety net|"
+            r"protection sociale",
+            re.I,
+        ),
+    ),
+    (
+        "Economic Recovery & Jobs / Livelihoods",
+        1.8,
+        re.compile(
+            r"economic recovery|\blivelihoods?\b|job creation|"
+            r"income generat|microfinance",
+            re.I,
+        ),
+    ),
+    (
+        "Migration, Refugees & Displacement",
+        2.0,
+        re.compile(
+            r"\brefugee|\bIDP\b|internally displaced|\bdisplacement\b|"
+            r"\bmigration\b|\basylum\b|r[ée]fugi[ée]s?",
+            re.I,
+        ),
+    ),
+    (
+        "Shelter & CCCM",
+        2.2,
+        re.compile(r"\bCCCM\b|\bshelter\b|\bNFI\b|camp coordination", re.I),
+    ),
+    (
+        "Humanitarian Response & Emergency Operations",
+        1.6,
+        re.compile(
+            r"\bhumanitarian\b|\bemerge(?:ncy|ncias)\b|\bcrisis response\b|"
+            r"\bsurge\b|r[ée]ponse humanitaire",
+            re.I,
+        ),
+    ),
+    (
+        "Peacebuilding, Governance & Rule of Law",
+        1.8,
+        re.compile(
+            r"\bpeacebuilding\b|\bgovernance\b|rule of law|\bjustice sector\b|"
+            r"conflict prevention",
+            re.I,
+        ),
+    ),
+    (
+        "Human Rights & Advocacy",
+        1.8,
+        re.compile(r"human rights|droits? de l.homme|derechos? humanos", re.I),
+    ),
+    (
+        "Anti-Corruption & Transparency",
+        2.0,
+        re.compile(r"anti-?corruption|\btransparency\b|intégrité publique", re.I),
+    ),
+    (
+        "Disability Inclusion & Accessibility",
+        2.0,
+        re.compile(
+            r"disabilit(?:y|ies)|inclusive education|\baccessibility\b|"
+            r"personnes? handicap",
+            re.I,
+        ),
+    ),
+    (
+        "Indigenous Peoples & Cultural Rights",
+        2.0,
+        re.compile(
+            r"indigenous (?:people|peoples|rights)|peuples? autochtones|"
+            r"pueblos? ind[ií]genas",
+            re.I,
+        ),
+    ),
+    (
+        "Digital Development & Data for Development",
+        1.6,
+        re.compile(
+            r"digital development|data for development|\bICT4D\b|"
+            r"digital transformation",
+            re.I,
+        ),
+    ),
+    (
+        "Urban Resilience & Sustainable Cities",
+        1.8,
+        re.compile(
+            r"urban resilience|sustainable cities|\bSDG 11\b|urbanisme",
+            re.I,
+        ),
+    ),
+    (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)",
+        2.0,
+        re.compile(
+            r"\bMEAL\b|\bMEL\b|\bM&E\b|"
+            r"monitoring(?:[\s,]+(?:and\s+)?)?(?:evaluation|accountability|learning)|"
+            r"evaluation(?:[\s,]+(?:and\s+)?)?learning|"
+            r"suivi et [ée]valuation",
+            re.I,
+        ),
+    ),
+    (
+        "Innovation & Human-Centred Design",
+        1.6,
+        re.compile(
+            r"human-?centr(?:ed|ered) design|\binnovation hub\b|"
+            r"design thinking|\bprototype\b",
+            re.I,
+        ),
+    ),
+]
+
+# Terms that look like a domain hit but are usually org boilerplate or footers.
+_NEGATIVE_CONTEXT: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "Child Protection & Early Childhood Development",
+        re.compile(
+            r"safeguarding|child safeguarding|protection des enfants|"
+            r"duty of care|code of conduct",
+            re.I,
+        ),
+    ),
+    (
+        "Gender-Based Violence (GBV) Prevention & Response",
+        re.compile(r"\bPSEA\b|sexual exploitation and abuse|harassment policy", re.I),
+    ),
+    (
+        "Gender Equality & Women's Empowerment",
+        re.compile(
+            r"equal opportunit|diversity[, ]+equity|inclusion statement|"
+            r"non-?discrimination|égalit[ée] des chances",
+            re.I,
+        ),
+    ),
+    (
+        "Disability Inclusion & Accessibility",
+        re.compile(
+            r"reasonable accommodation|equal opportunit|diversity statement",
+            re.I,
+        ),
+    ),
+    (
+        "Anti-Corruption & Transparency",
+        re.compile(
+            r"anti-?fraud|fraud policy|whistleblow|conflict of interest policy",
+            re.I,
+        ),
+    ),
+    (
+        "Indigenous Peoples & Cultural Rights",
+        re.compile(r"equal opportunit|diversity[, ]+equity", re.I),
+    ),
+    (
+        "Public Health & Primary Health Care",
+        re.compile(
+            r"occupational health|health insurance|medical insurance|"
+            r"employee wellbeing",
+            re.I,
+        ),
+    ),
+]
+
+# Functional roles that must not receive SDGs (credibility guardrail).
+_NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "Finance, Accounting & Audit",
+        re.compile(
+            # Role-like only: bare "finance" would suppress Climate Finance, etc.
+            r"(?<!climate )(?<!green )(?<!development )"
+            r"\b(?:chief\s+)?(?:finance|financial)"
+            r"(?:\s+(?:manager|officer|director|coordinator|assistant|"
+            r"analyst|controller|lead|partner))?\b|"
+            r"\baccountant\b|\bauditor\b|\bauditing\b|\btreasury\b|"
+            r"\bbookkeep|\bcomptab|\bcfo\b",
+            re.I,
+        ),
+    ),
+    (
+        "HR, Admin & Ops",
+        re.compile(
+            r"human resources|\bHR\b|people operations|talent acquisition|"
+            r"(?<!batch )\brecruitment\b|\brecruiter\b|\bcompensation\b|"
+            r"\bpayroll\b|"
+            r"\badmin(?:istrative)?\s+(?:assistant|officer|manager|support|coordinator)\b|"
+            r"office manager|administrative (?:assistant|support)",
+            re.I,
+        ),
+    ),
+    (
+        "IT / Digital / Systems",
+        re.compile(
+            r"\bIT support\b|\bsystems administrator\b|\bDevOps\b|"
+            r"\bAzure\b|\bAWS\b|software engineer|information technology|"
+            r"\bICT\b(?!\s*4D)",
+            re.I,
+        ),
+    ),
+    (
+        "Logistics, Supply Chain & Procurement",
+        re.compile(
+            r"\blogistics\b|supply chain|\bprocurement\b|\bwarehouse\b",
+            re.I,
+        ),
+    ),
+    (
+        "Communications & Advocacy",
+        # Leave bare "advocacy" for programmatic Policy / Gender / Human Rights titles.
+        re.compile(
+            r"\bcommunications?\b|\bcomms\b|media relations|public information",
+            re.I,
+        ),
+    ),
+    (
+        "Grants / Partnerships / Fundraising",
+        re.compile(
+            r"\bfundrais|\bphilanthropy\b|resource mobili[sz]ation|"
+            r"\bdonor relations\b|\bgrants? (?:manager|officer|coordinator)\b",
+            re.I,
+        ),
+    ),
+    (
+        "Security & Safety",
+        re.compile(r"\bsecurity (?:manager|officer|advisor)\b|\bsafety officer\b", re.I),
+    ),
+    (
+        "Legal / Compliance / Donor Compliance",
+        re.compile(
+            r"\blegal (?:counsel|officer|advisor)\b|\battorney\b|\blawyer\b|"
+            r"compliance (?:officer|manager)|donor compliance",
+            re.I,
+        ),
+    ),
+    (
+        "Hospitality / Retail / Driver",
+        re.compile(
+            r"\bchauffeur\b|\bdriver\b|\bbookshop\b|\bretail\b|\breceptionist\b|"
+            r"\bcleaner\b|\bcook\b|\bgardener\b|\bguard\b(?!\s+force)",
+            re.I,
+        ),
+    ),
+    (
+        "Talent pool / Roster",
+        re.compile(
+            r"\btalent pool\b|\broster\b|\bexpression of interest\b|\bEOI\b|"
+            r"\bconsultant roster\b|\bbolsa de talento\b",
+            re.I,
+        ),
+    ),
+    (
+        "Interpreter / Language support",
+        re.compile(r"\binterpreter\b|\binterprete\b|\btranslator\b|\btraduct(?:eur|ora)\b", re.I),
+    ),
+]
+
+_MEAL_ROLE_RE = re.compile(
+    r"\bMEAL\b|\bMEL\b|\bM&E\b|"
+    r"monitoring(?:[\s,]+(?:and\s+)?)?(?:evaluation|accountability|learning)|"
+    r"evaluation(?:[\s,]+(?:and\s+)?)?learning|"
+    r"suivi et [ée]valuation",
+    re.I,
+)
+
+_BATCH_RECRUITMENT_RE = re.compile(r"(?i)^\s*batch\s+recruitment\s*:\s*")
+# Same intent as title_facts._MEL_LEARNING_RE: strip MEL phrases before Education.
+_MEL_LEARNING_RE = re.compile(
+    r"(monitoring|evaluation|accountability|reporting)[^#()]{0,60}\blearning\b|"
+    r"\blearning and reporting\b|"
+    r"\blearning,?\s+and\s+evaluation\b",
+    re.I,
+)
+
+# Opening "About us" / mission blocks (plain text after HTML strip).
+_ABOUT_HEADING_RE = re.compile(
+    r"(?im)^(?:about(?:\s+us|\s+the\s+(?:organisation|organization|agency|company))?|"
+    r"who we are|our mission|our vision|à propos|qui sommes[- ]nous|"
+    r"sobre (?:nosotros|nosotros\/as)|nuestra misi[oó]n)\b.*$"
+)
+_ROLE_HEADING_RE = re.compile(
+    r"(?im)^(?:the role|about the role|job description|key responsibilities|"
+    r"responsibilities|what you.?ll do|duties|position summary|"
+    r"description du poste|missions?|responsabilit[ée]s|"
+    r"funciones|descripci[oó]n del puesto)\b.*$"
+)
+
+# Closing EEO / safeguarding / PSEA / anti-fraud footers.
+# Bare "inclusion" / "anti-corruption" are programme section headings — do not cut.
+_FOOTER_HEADING_RE = re.compile(
+    r"(?im)^(?:equal opportunit(?:y|ies)?|eeo\b|diversity[, ]+equity|"
+    r"diversity and inclusion|inclusion statement|"
+    r"safeguarding|child safeguarding|protection against|"
+    r"PSEA\b|prevention of sexual|code of conduct|anti-?fraud|"
+    r"whistleblow|how to apply|application process|"
+    r"nous cultivons|igualdad de oportunidades|diversit[ée] et inclusion|"
+    r"protection de l.enfance|pr[ée]vention de l.exploitation)\b.*$"
+)
+
+_WS_RE = re.compile(r"\s+")
+
+
+def _norm(text: str) -> str:
+    return _WS_RE.sub(" ", (text or "").replace("\u00a0", " ")).strip()
+
+
+def strip_boilerplate(description: str) -> str:
+    """Keep role / project body; drop opening About-us and closing EEO footers.
+
+    Plain-text only (HTML is already stripped before storage). When headings are
+    missing, keep the full text — safer than guessing mid-paragraph cuts.
+    """
+    text = (description or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not text.strip():
+        return ""
+
+    lines = text.split("\n")
+    about_idx: Optional[int] = None
+    role_idx: Optional[int] = None
+    footer_idx: Optional[int] = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if about_idx is None and _ABOUT_HEADING_RE.match(stripped):
+            about_idx = i
+        if role_idx is None and _ROLE_HEADING_RE.match(stripped):
+            role_idx = i
+        # Footers sit after the role block (or deep in long adverts without headings).
+        if footer_idx is None and _FOOTER_HEADING_RE.match(stripped):
+            if role_idx is not None and i > role_idx:
+                footer_idx = i
+            elif role_idx is None and i > 8:
+                footer_idx = i
+
+    start = 0
+    if about_idx is not None and role_idx is not None and role_idx > about_idx:
+        start = role_idx
+    end = footer_idx if footer_idx is not None else len(lines)
+    if end <= start:
+        return _norm(text)
+    return _norm("\n".join(lines[start:end]))
+
+
+def _title_for_match(title: str) -> str:
+    return _BATCH_RECRUITMENT_RE.sub("", title or "")
+
+
+def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
+    scores: dict[str, float] = {d: 0.0 for d in CANONICAL_IMPACT_DOMAINS}
+    matched: list[str] = []
+    title_matched: set[str] = set()
+    title_l = title or ""
+    # Strip MEL "learning" phrases so Education does not fire on M&E titles.
+    title_for_education = _MEL_LEARNING_RE.sub(" ", title_l)
+    body_l = body or ""
+    body_for_education = _MEL_LEARNING_RE.sub(" ", body_l)
+
+    for domain, weight, pattern in _DOMAIN_TERMS:
+        if domain == "Education (Access & Quality)":
+            title_hits = list(pattern.finditer(title_for_education))
+            body_hits = list(pattern.finditer(body_for_education))
+        else:
+            title_hits = list(pattern.finditer(title_l))
+            body_hits = list(pattern.finditer(body_l))
+        if not title_hits and not body_hits:
+            continue
+        if title_hits:
+            title_matched.add(domain)
+        score = weight * (
+            _TITLE_WEIGHT * len(title_hits) + _BODY_WEIGHT * min(len(body_hits), 4)
+        )
+        scores[domain] += score
+        snippet = (title_hits[0] if title_hits else body_hits[0]).group(0)
+        matched.append(f"{domain}:{snippet}")
+
+    if _MEAL_ROLE_RE.search(title_l):
+        scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = max(
+            scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"],
+            4.0,
+        )
+        title_matched.add(
+            "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        )
+
+    # Boilerplate negatives apply only when the domain was not already title-matched.
+    # Searching body (not title) avoids crushing real CP / Gender / Disability roles
+    # that mention safeguarding / equal opportunity / reasonable accommodation.
+    for domain, pattern in _NEGATIVE_CONTEXT:
+        if domain in title_matched:
+            continue
+        if pattern.search(body_l):
+            scores[domain] *= _NEGATIVE_FACTOR
+
+    return scores, matched
+
+
+def _confidence_from_score(score: float) -> float:
+    if score <= 0:
+        return 0.0
+    # Soft saturation: 2 → ~0.66, 4 → ~0.80, 8 → ~0.89
+    return round(min(0.95, score / (score + 2.0)), 3)
+
+
+def _functional_roles(title: str) -> list[str]:
+    clean = _title_for_match(title)
+    roles = [name for name, pattern in _NON_PROGRAMMATIC_ROLES if pattern.search(clean)]
+    if _MEAL_ROLE_RE.search(clean) and "MEAL / Research / Evidence" not in roles:
+        # Label only; MEAL is programmatic for domain purposes but SDG-gated later.
+        pass
+    return roles
+
+
+def _is_non_programmatic(title: str, roles: list[str]) -> bool:
+    if roles:
+        return True
+    clean = _title_for_match(title)
+    return bool(
+        re.search(
+            r"\bchauffeur\b|\bdriver\b|\bbookshop\b|\bretail\b|\breceptionist\b|"
+            r"\btalent pool\b|\broster\b",
+            clean,
+            re.I,
+        )
+    )
+
+
+def classify_job(
+    title: str,
+    description: str = "",
+    *,
+    org_name: Optional[str] = None,
+) -> dict[str, Any]:
+    """Classify one job from title and description. Never raises on empty text.
+
+    org_name is accepted for API stability; priors are not applied in this tier.
+    """
+    del org_name  # priors deferred until the dry-run gate passes
+    title_clean = _title_for_match(title or "")
+    body = strip_boilerplate(description or "")
+    scores, matched = _score_domains(title_clean, body)
+    roles = _functional_roles(title_clean)
+    non_programmatic = _is_non_programmatic(title_clean, roles)
+
+    # Non-programmatic titles: do not attach domains or SDGs from org boilerplate.
+    kept_domains: list[str] = []
+    impact_confidences: dict[str, float] = {}
+    sdgs: list[int] = []
+    sdg_confidences: dict[str, float] = {}
+    if not non_programmatic:
+        ranked = sorted(
+            (
+                (domain, score, _confidence_from_score(score))
+                for domain, score in scores.items()
+                if score > 0
+            ),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+        for domain, _score, conf in ranked:
+            if conf < _DOMAIN_MIN:
+                continue
+            kept_domains.append(domain)
+            impact_confidences[domain] = conf
+            if len(kept_domains) >= _MAX_DOMAINS:
+                break
+
+        for domain in kept_domains:
+            # MEAL is a function-like domain: no SDG from the domain alone.
+            if domain == "Monitoring, Evaluation, Accountability & Learning (MEAL)":
+                continue
+            sdg = DOMAIN_PRIMARY_SDG.get(domain)
+            if sdg is None:
+                continue
+            conf = impact_confidences[domain]
+            if conf < _SDG_MIN:
+                continue
+            key = str(sdg)
+            if key in sdg_confidences:
+                sdg_confidences[key] = max(sdg_confidences[key], conf)
+            else:
+                sdgs.append(sdg)
+                sdg_confidences[key] = conf
+            if len(sdgs) >= _MAX_SDGS:
+                break
+
+    overall = 0.0
+    if impact_confidences:
+        overall = round(sum(impact_confidences.values()) / len(impact_confidences), 3)
+    elif title_clean.strip():
+        overall = 0.2
+
+    low_confidence = False
+    reasons: list[str] = []
+    if non_programmatic:
+        low_confidence = True
+        reasons.append("non-programmatic/support role")
+    if not kept_domains:
+        low_confidence = True
+        reasons.append("no domain above confidence threshold")
+    if overall < _DOMAIN_MIN:
+        low_confidence = True
+        reasons.append(f"overall confidence {overall:.2f} < {_DOMAIN_MIN:.2f}")
+    if not (description or "").strip():
+        low_confidence = True
+        reasons.append("title-only advert")
+
+    functional_confidences = {role: 0.85 for role in roles}
+
+    return {
+        "impact_domain": kept_domains,
+        "impact_confidences": impact_confidences,
+        "functional_role": roles,
+        "functional_confidences": functional_confidences,
+        "sdgs": sdgs,
+        "sdg_confidences": sdg_confidences,
+        "sdg_explanation": None,
+        "matched_keywords": matched[:12],
+        "confidence_overall": overall,
+        "low_confidence": low_confidence,
+        "low_confidence_reason": "; ".join(reasons) if reasons else None,
+        "enrichment_version": ENRICHMENT_VERSION,
+    }
