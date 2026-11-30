@@ -72,6 +72,14 @@ describe('facts read from job titles', () => {
     expect(factsOf('Monitoring, Evaluation and Learning Officer').sectors).toEqual([]);
   });
 
+  it('does not read Oxford-comma MEL titles as education', () => {
+    expect(factsOf('Director, Monitoring, Learning, and Evaluation').sectors).toEqual([]);
+    expect(
+      factsOf('Director, Monitoring, Evaluation, Accountability, and Learning').sectors,
+    ).toEqual([]);
+    expect(factsOf('Monitoring, Evaluation, and Learning Specialist').sectors).toEqual([]);
+  });
+
   it('says "not stated" by leaving a fact empty', () => {
     expect(factsOf('Driver')).toMatchObject({ contract: null, grade: null, level: null, openTo: null, sectors: [], remote: false });
   });

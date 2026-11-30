@@ -275,11 +275,17 @@ _DURATION_MONTH_RE = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(months?|mois|meses)\b",
     re.I,
 )
+# Commas between MEL terms are allowed (Oxford-comma titles). Parentheses and
+# '#' still bound the span so a long title cannot bridge unrelated words.
 _MEL_LEARNING_RE = re.compile(
-    r"(monitoring|evaluation|accountability|reporting)[^,#()]{0,25}\blearning\b|"
-    r"\blearning and reporting\b",
+    r"(monitoring|evaluation|accountability|reporting)[^#()]{0,60}\blearning\b|"
+    r"\blearning and reporting\b|"
+    r"\blearning,?\s+and\s+evaluation\b",
     re.I,
 )
+# Listing prefixes such as "Batch recruitment:" name how the post is advertised,
+# not the role's function.
+_BATCH_RECRUITMENT_RE = re.compile(r"(?i)^\s*batch\s+recruitment\s*:\s*")
 
 # Stored employer text → demo contract union. Unmapped values leave the title result.
 # Intern uses a word boundary so "International …" is not Internship (must-fix review).
@@ -331,7 +337,8 @@ def _sectors_of(title: str) -> list[str]:
 
 
 def _functions_of(title: str) -> list[str]:
-    return [name for name, pattern in _FUNCTION_RULES if pattern.search(title)]
+    clean = _BATCH_RECRUITMENT_RE.sub("", title)
+    return [name for name, pattern in _FUNCTION_RULES if pattern.search(clean)]
 
 
 def _sdgs_of(sectors: list[str]) -> list[dict[str, Any]]:
