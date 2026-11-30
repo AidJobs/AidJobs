@@ -265,6 +265,60 @@ def test_place_job_counts_only_a_true_remote_flag():
     assert job["is_remote"] is False
 
 
+def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
+    """Central normalisation: office prefixes, hyphen/city forms, ISO-3 Other cities."""
+    from contracts.countries import classify_location_scope
+    from crawler_v2.simple_crawler import place_job
+
+    placed = {
+        "HQ Amman": ("JO", "Amman"),
+        "FO Syria": ("SY", None),
+        "FO West Bank": ("PS", None),
+        "FO Jordan": ("JO", None),
+        "PHNOM-PENH": ("KH", "Phnom Penh"),
+        "INCHEON CITY": ("KR", "Incheon"),
+        "LEB - Other cities": ("LB", None),
+        "ARG - Other cities": ("AR", None),
+        "PAR - Other cities": ("PY", None),
+        "Gebze": ("TR", "Gebze"),
+        "Huzhou (Deqing)": ("CN", "Huzhou"),
+        "NAHARIYA": ("IL", "Nahariya"),
+        "APARTADO": ("CO", "Apartado"),
+        "BARRANCABERMEJA": ("CO", "Barrancabermeja"),
+    }
+    for location, (iso, city) in placed.items():
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert (job.get("country_iso"), job.get("city")) == (iso, city), location
+        assert classify_location_scope(location, country_iso=job.get("country_iso")) == "country"
+
+    for location in ("SANTIAGO", "VALENCIA", "ABYEI", "OTHER", "City, Country", "Jerusalem"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+        assert classify_location_scope(location, country_iso=None) == "unlisted"
+
+    # Hyphenated ambiguous spellings must not fall through to another country.
+    alone = {"location_raw": "Saint-Georges", "title": "Officer"}
+    place_job(alone)
+    assert alone.get("country_iso") is None
+    quebec = {"location_raw": "Saint-Georges, Quebec", "title": "Officer"}
+    place_job(quebec)
+    assert quebec.get("country_iso") == "CA"
+
+    hq_leb = {"location_raw": "HQ LEB - Other cities", "title": "Officer"}
+    place_job(hq_leb)
+    assert hq_leb.get("country_iso") == "LB"
+
+    european = (
+        "Any European country, subject to One Acre Fund's ability "
+        "to employ in the proposed location"
+    )
+    assert classify_location_scope(european, country_iso=None) == "global_roster"
+    flexible = "Flexible, Countries of Operations"
+    assert classify_location_scope(flexible, country_iso=None) == "global_roster"
+
+
 class _Run:
     token = "run-1"
 
