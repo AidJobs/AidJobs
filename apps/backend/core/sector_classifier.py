@@ -486,7 +486,7 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "Communications & Advocacy",
-        # Bare "Advocacy Specialist" is support/comms; keep Gender/Human Rights advocacy programmatic.
+        # Bare advocacy titles are support/comms; sector advocacy stays programmatic.
         re.compile(
             r"\bcommunications?\b|\bcomms\b|media relations|public information|"
             r"\bsocial media\b|\bmedia (?:and|&) public affairs\b|"
