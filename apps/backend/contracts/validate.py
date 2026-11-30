@@ -1,11 +1,14 @@
 """Reject candidates before any authoritative write."""
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from contracts.models import CrawlRun
 
 _SEARCH = re.compile(r"[?&](q=|page=|search=|filter=)", re.IGNORECASE)
 _ROOT_PATHS = frozenset({"", "/careers", "/jobs", "/job", "/vacancies", "/opportunities"})
+# Greenhouse (and similar) embeds put the vacancy id in the query on a root careers path
+# (e.g. /vacancies/?gh_jid=8267044). That is a real vacancy, not the careers home page.
+_VACANCY_ID_QUERY_KEYS = frozenset({"gh_jid", "jid", "job_id", "jobid"})
 _PLACEHOLDER_PREFIX = "https://placeholder.missing-url/"
 _QUALITY_FLOOR = 0.25
 _PROFILE_HOSTS = frozenset({"twitter.com", "mobile.twitter.com", "x.com"})
@@ -62,9 +65,17 @@ def destination_rejection(job: dict) -> str | None:
         return "placeholder"
     if _SEARCH.search(apply_url):
         return "search_or_pagination"
-    path = urlparse(apply_url).path.rstrip("/")
+    parsed = urlparse(apply_url)
+    path = parsed.path.rstrip("/")
     if path in _ROOT_PATHS:
-        return "root_careers_page"
+        params = parse_qs(parsed.query, keep_blank_values=False)
+        has_vacancy_id = any(
+            (values and str(values[0]).strip())
+            for key, values in params.items()
+            if key.lower() in _VACANCY_ID_QUERY_KEYS
+        )
+        if not has_vacancy_id:
+            return "root_careers_page"
     return _non_vacancy_destination(apply_url)
 
 
