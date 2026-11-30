@@ -129,8 +129,14 @@ class SimpleAPICrawler:
         headers: Optional[Dict] = None,
         *,
         budget_group: Optional[str] = None,
+        method: str = "GET",
+        json_body: Optional[Dict] = None,
     ) -> Response:
-        """Fetch the JSON body as a reader Response (stop set on refusal)."""
+        """Fetch the JSON body as a reader Response (stop set on refusal).
+
+        `method` and `json_body` are forwarded to the fetch policy so Workday's approved
+        search POST (contract §9) can run; the policy still refuses any other POST.
+        """
         try:
             request_headers = {
                 key: value
@@ -140,8 +146,10 @@ class SimpleAPICrawler:
             with host_group(budget_group):
                 result = await fetch_url(
                     url,
+                    method=method or "GET",
                     headers=request_headers,
                     timeout=float(self.timeout.connect or 30.0),
+                    json_body=json_body,
                 )
             refused = refusal(
                 result.status_code, result.headers, result.text
@@ -176,14 +184,18 @@ class SimpleAPICrawler:
             return Response(0, "", stop="fetch failed")
 
     def _reader_fetch(self, budget_group: Optional[str] = None) -> Fetch:
-        """Fetch callback for ATS readers (Greenhouse single-job) through the shared policy."""
+        """Fetch callback for ATS readers (Greenhouse detail GET, Workday paging POST)."""
 
         async def fetch(request: Request) -> Response:
             headers = {}
             if request.accept:
                 headers["Accept"] = request.accept
             return await self.fetch_api_response(
-                request.url, headers=headers or None, budget_group=budget_group
+                request.url,
+                headers=headers or None,
+                budget_group=budget_group,
+                method=request.method or "GET",
+                json_body=request.json_body,
             )
 
         return fetch
@@ -247,7 +259,15 @@ class SimpleAPICrawler:
             if feed_request and feed_request.accept:
                 headers["Accept"] = feed_request.accept
             first = await self.fetch_api_response(
-                fetch_url_value, headers=headers or None, budget_group=group
+                fetch_url_value,
+                headers=headers or None,
+                budget_group=group,
+                method=(
+                    getattr(feed_request, "method", None) if feed_request else None
+                ) or "GET",
+                json_body=(
+                    getattr(feed_request, "json_body", None) if feed_request else None
+                ),
             )
             if first.stop or first.status != 200 or not first.body:
                 budget = current_budget()

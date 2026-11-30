@@ -25,6 +25,7 @@ from crawler_v2.readers import (
     PersonioFeedReader,
     TeamtailorFeedReader,
     WorkableFeedReader,
+    WorkdayReader,
     api_readers,
     read_listing,
     resolve_feed_request,
@@ -54,6 +55,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "teamtailor-feed",
         "lever-feed",
         "personio-feed",
+        "workday",
         "json-api",
     ]
     assert [type(r) for r in api_readers()] == [
@@ -62,6 +64,7 @@ def test_api_readers_order_puts_ats_before_generic():
         TeamtailorFeedReader,
         LeverFeedReader,
         PersonioFeedReader,
+        WorkdayReader,
         JsonApiReader,
     ]
 
@@ -286,6 +289,7 @@ def test_greenhouse_detail_cap_constant():
     assert HOST_GROUP_LIMITS["teamtailor"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["lever"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["personio"] == (12, 60.0)
+    assert HOST_GROUP_LIMITS["workday"] == (4, 120.0)
 
 
 def test_greenhouse_jobs_admit_with_location():
