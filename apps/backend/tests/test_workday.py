@@ -8,10 +8,12 @@ import pytest
 
 from contracts.outbound import HOST_GROUP_LIMITS
 from contracts.reader import Request, Response
-from crawler_v2.readers import WorkdayReader, api_readers, resolve_feed_request
+from crawler_v2.readers import WorkdayReader, api_readers, read_listing, resolve_feed_request
 from crawler_v2.workday import (
     WORKDAY_PAGE_LIMIT,
+    job_from_workday_item,
     jobs_from_workday_page,
+    looks_like_workday,
     workday_board,
     workday_request,
 )
@@ -163,6 +165,43 @@ async def test_recognised_empty_does_not_fall_through():
     assert result is not None
     assert result.jobs == []
     assert result.report()["complete"] is True
+
+
+def test_apply_url_rejects_off_host_paths():
+    host = "path.wd1.myworkdayjobs.com"
+    assert job_from_workday_item(
+        {
+            "title": "X",
+            "externalPath": "https://evil.example/job/1",
+            "locationsText": "Nairobi",
+        },
+        host,
+    ) is None
+    assert job_from_workday_item(
+        {
+            "title": "X",
+            "externalPath": "//evil.example/job/1",
+            "locationsText": "Nairobi",
+        },
+        host,
+    ) is None
+
+
+def test_marks_workday_json_not_generic_html():
+    assert looks_like_workday(_body("sample.json"))
+    assert not looks_like_workday("<html><body>careers</body></html>")
+
+
+@pytest.mark.asyncio
+async def test_unparsed_body_stays_on_workday_in_read_listing():
+    result = await read_listing(
+        api_readers(),
+        Response(200, "<html>not json</html>", content_type="text/html"),
+        {"careers_url": BOARD},
+    )
+    assert result.reader == "workday"
+    assert result.jobs == []
+    assert result.report()["complete"] is False
 
 
 @pytest.mark.asyncio

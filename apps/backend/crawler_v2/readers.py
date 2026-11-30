@@ -673,7 +673,7 @@ class WorkdayReader(Reader):
             return None
         if first.stop or first.status != 200 or not (first.body or "").strip():
             return ListingResult(self.name)
-        page_jobs, expected, raw_count = await asyncio.to_thread(
+        page_jobs, expected, _raw_count = await asyncio.to_thread(
             jobs_from_workday_page, first.body, base
         )
         if page_jobs is None:
@@ -689,8 +689,6 @@ class WorkdayReader(Reader):
         stop: Optional[str] = None
         if expected is None:
             stop = "no stated total"
-        elif raw_count < len(page_jobs):
-            stop = "more candidates than raw items"
         elif expected == 0 and not jobs:
             report = workday_page_report(
                 jobs=jobs, expected=0, pages=1, stop="empty catalogue", complete=True
