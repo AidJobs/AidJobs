@@ -1,20 +1,34 @@
 /**
  * @jest-environment node
  */
-import robots from '../../app/robots';
-import sitemap from '../../app/sitemap';
 
 describe('search engine files', () => {
-  it('lets every crawler in except Bytespider, skips the API, and names the sitemap', () => {
-    const r = robots();
-    expect(r.rules).toEqual([
-      { userAgent: 'Bytespider', disallow: '/' },
-      { userAgent: '*', allow: '/', disallow: '/api/' },
-    ]);
-    expect(r.sitemap).toBe('https://aid-jobs-frontend.vercel.app/sitemap.xml');
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_SITE_INDEXABLE;
+    jest.resetModules();
   });
 
-  it('lists the home page at the site address', () => {
-    expect(sitemap().map((e) => e.url)).toEqual(['https://aid-jobs-frontend.vercel.app/v2']);
+  it('blocks every crawler while the site is not indexable', async () => {
+    delete process.env.NEXT_PUBLIC_SITE_INDEXABLE;
+    jest.resetModules();
+    const robots = (await import('../../app/robots')).default;
+    expect(robots()).toEqual({
+      rules: [{ userAgent: '*', disallow: '/' }],
+    });
+  });
+
+  it('when indexable, lets crawlers in except Bytespider, skips API and admin, and names the sitemap', async () => {
+    process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    jest.resetModules();
+    const robots = (await import('../../app/robots')).default;
+    const sitemap = (await import('../../app/sitemap')).default;
+    expect(robots()).toEqual({
+      rules: [
+        { userAgent: 'Bytespider', disallow: '/' },
+        { userAgent: '*', allow: '/', disallow: ['/api/', '/admin/'] },
+      ],
+      sitemap: 'https://aid-jobs-frontend.vercel.app/sitemap.xml',
+    });
+    expect(sitemap().map((e) => e.url)).toEqual(['https://aid-jobs-frontend.vercel.app/']);
   });
 });

@@ -1081,7 +1081,7 @@ def schema_document() -> dict:
     """JSON Schema document committed as library/schema.json (family + index shapes)."""
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://aidjobs.app/role-survey/library/schema.json",
+        "$id": "https://www.aidjobs.co/role-survey/library/schema.json",
         "title": "AidJobs role library (wave 1a)",
         "description": (
             "Family files use $defs.family; index.json uses $defs.index. "

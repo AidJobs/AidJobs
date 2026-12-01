@@ -133,8 +133,8 @@ async def error_masking_middleware(request: Request, call_next):
 def _cors_origins() -> list[str]:
     origins = [
         "http://localhost:5000",
-        "https://aidjobs.app",
-        "https://www.aidjobs.app",
+        "https://www.aidjobs.co",
+        "https://aidjobs.co",
     ]
     extra = os.getenv("AIDJOBS_CORS_ORIGINS", "")
     for item in extra.split(","):

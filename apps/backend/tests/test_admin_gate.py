@@ -165,17 +165,25 @@ def test_a_streamed_oversized_body_is_cut_off(app, monkeypatch):
 
 def test_a_preflight_is_answered_by_cors_before_the_gate(app):
     status, _answer, headers, reads = _call(app, "OPTIONS", "/api/admin/jobs/delete-bulk", [
-        ("Origin", "https://aidjobs.app"), ("Access-Control-Request-Method", "POST")])
+        ("Origin", "https://www.aidjobs.co"), ("Access-Control-Request-Method", "POST")])
     assert status == 200
-    assert headers["access-control-allow-origin"] == "https://aidjobs.app"
+    assert headers["access-control-allow-origin"] == "https://www.aidjobs.co"
+    assert reads == 0
+
+
+def test_expired_aidjobs_app_origin_is_not_allowed_by_default(app):
+    _status, _answer, headers, reads = _call(app, "OPTIONS", "/api/admin/jobs/delete-bulk", [
+        ("Origin", "https://www.aidjobs.app"), ("Access-Control-Request-Method", "POST")])
+    assert headers.get("access-control-allow-origin") != "https://www.aidjobs.app"
+    assert "aidjobs.app" not in (headers.get("access-control-allow-origin") or "")
     assert reads == 0
 
 
 def test_the_gates_answers_carry_cors_headers(app):
     status, _answer, headers, _reads = _call(
-        app, "POST", "/api/admin/jobs/delete-bulk", [("Origin", "https://aidjobs.app")])
+        app, "POST", "/api/admin/jobs/delete-bulk", [("Origin", "https://www.aidjobs.co")])
     assert status == 401
-    assert headers["access-control-allow-origin"] == "https://aidjobs.app"
+    assert headers["access-control-allow-origin"] == "https://www.aidjobs.co"
 
 
 @pytest.mark.parametrize("path", ["/api/healthz", "/api/db/status"])

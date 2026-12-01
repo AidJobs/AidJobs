@@ -130,7 +130,7 @@ class AIService:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://aidjobs.app",
+            "HTTP-Referer": "https://www.aidjobs.co",
             "X-Title": "AidJobs Trinity Search",
         }
         

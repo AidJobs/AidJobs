@@ -241,7 +241,7 @@ function AdminLoginForm() {
             {/* Go to AidJobs Link */}
             <div>
               <Link
-                href="https://aidjobs.app"
+                href="https://www.aidjobs.co"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-xs text-gray-500 hover:text-gray-700 transition-colors font-light"

@@ -144,7 +144,7 @@ def check_openrouter():
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://aidjobs.app",
+            "HTTP-Referer": "https://www.aidjobs.co",
             "X-Title": "AidJobs Trinity Search",
         }
         

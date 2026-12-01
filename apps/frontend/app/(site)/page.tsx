@@ -16,7 +16,7 @@ export default async function SitePage() {
     // Throwing during a background rebuild keeps the cached page. During a deploy there is no page to keep,
     // so the deploy ships the frame and the browser loads the jobs.
     if (!building) throw error;
-    console.warn(`Building /v2 without jobs: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`Building / without jobs: ${error instanceof Error ? error.message : String(error)}`);
   }
   // A server page rendered once per rebuild; the date it was built on is the point.
   // eslint-disable-next-line react-hooks/purity
