@@ -24,7 +24,7 @@ The user approved the look of the design demo (UX-00) on their phone on 21 Octob
 2. **Public fixes to the current site are dropped.** UX-01 (PR #19), UX-02, UX-03, and the public parts of UX-07 repair code that the switch (UX-29) deletes, and no visitor sees the current site while `aidjobs.app` is down. PR #19 is closed without merging, with the user's approval. The admin keeps its fixes: UX-04, UX-05, UX-06, and the admin parts of UX-07.
 3. **Build beside, then switch.** Stage B builds the new public site on `main` at a hidden address (working name `/v2`), marked `noindex` and linked from nowhere, in small pull requests. The current site keeps running until one switch pull request (UX-29) moves the new site to `/`, deletes the old public code, and redirects the old addresses. Production is never half old and half new, and every deletion is reviewed in one place.
 4. **Public site first, admin after.** The admin is separate code used only by the user. The old admin keeps the old shared styles until Stage C; they are in use, not stale. New design tokens are built once (UX-09) so the admin reuses them.
-5. **Domain.** `aidjobs.app` has expired and `www.aidjobs.app` does not resolve (observed by the user, 20 October 2026). Nothing in Stage B needs the domain. Until it returns: the "Live" check in step 6 of the method uses the Vercel production address; the site tells search engines not to index it; the site address is one setting, so connecting the domain later changes one value. Search-engine registration, the sitemap address, and canonical links wait for the domain (UX-18).
+5. **Domain.** `aidjobs.app` expired (observed 20 October 2026). On 1 December 2026 the user chose `aidjobs.co` (canonical `www.aidjobs.co`). Early website go-live connects that domain and turns on host-scoped indexing with the UX-29 switch; the marketing launch check (UX-18) comes later. Until the cutover lands, live checks may still use `aid-jobs-frontend.vercel.app`.
 6. **Clean code.** Every step removes what it replaces. The switch removes the old public site entirely and runs a dead-code check. Stage C ends by removing the old shared styles.
 7. **The demo is the specification** (decided by the user, 21 October 2026: "The website should be exactly as we finalised in the demo"). The public site's look and behaviour are those of the tag `ux-demo-approved-2026-10-21`. Nothing is added, removed, or restyled unless the user approves that difference. Where any step, acceptance criterion, or the direction's earlier text disagrees with the demo, the demo wins.
 
@@ -99,6 +99,15 @@ From `growth-and-seo-plan.md`, which holds the reasons. The launch timing is the
 
 **Pages never wait for the backend.** Job pages and landing pages are built and cached ahead of time and refreshed after crawls, like the list (UX-08 item 5).
 
+## Revision of 1 December 2026
+
+From the user's early-public-launch decisions (domain `aidjobs.co`, canonical `www`, website go-live now for SEO runway; marketing launch later at ~2,000 jobs). Where this revision and earlier revisions disagree, this one applies for launch timing only.
+
+- **UX-29** is brought forward now: new site at `/`, old public UI deleted, `/v2` and old public paths redirect to `/`. Dependencies on UX-17, UX-26, UX-27, and UX-28 are waived for this early cutover; those steps continue after go-live.
+- **Website go-live** also connects `www.aidjobs.co`, sets `NEXT_PUBLIC_SITE_URL`, enables host-scoped indexing (`SITE_INDEXABLE` only for the canonical host; `/admin` and non-canonical hosts stay `noindex`), and submits the homepage sitemap to Search Console and Bing.
+- **UX-18** becomes the **marketing launch check** later (real-device fidelity, speed/a11y audit, logo/favicon if not already fitted, announce readiness). Domain connect and first indexing move into the early cutover above.
+- After go-live, resume Stage B and growth step 6 toward marketing launch: UX-11, UX-24, UX-25, UX-27, then UX-18.
+
 ## How every step is run
 
 1. **Plan.** Read the step, re-check the code and the live site, and write a short plan: files, exact change, tests, risks. Stop for the user's approval.
@@ -106,7 +115,7 @@ From `growth-and-seo-plan.md`, which holds the reasons. The launch timing is the
 3. **Test.** Frontend: `npm run test --workspace=@aidjobs/frontend` and `npx tsc --noEmit -p apps/frontend`. Backend changes: the CI Ruff and pytest lists in `.github/workflows/ci.yml`, with new tests added to them. CI must pass.
 4. **Preview.** Check every acceptance criterion on the pull request's Vercel preview, at 390px and 1366px, and record the measurements in the pull request. The preview's address is the `environment_url` of the commit's GitHub deployment. Previews stay behind the Vercel login; the agent sends the `x-vercel-protection-bypass` header with the key from the SecretStore vault (`VERCEL_AUTOMATION_BYPASS_SECRET`, set for one command by `scripts/with-secret.ps1`; README, "Secrets on this machine"; out of the Windows environment since 13 November 2026, security plan stage 6), never written to the repository, a log, or the chat. Vercel attaches the key to a preview when it is built, so a preview built before the key existed rejects it. Vercel's preview toolbar keeps the network busy, so browser checks wait for the page and the job rows, not for an idle network. The user sees previews by signing in to Vercel.
 5. **Merge.** Only with the user's explicit merge approval for that pull request.
-6. **Live.** After the deploy, check the acceptance criteria again on `aid-jobs-frontend.vercel.app` until the domain is connected (UX-18).
+6. **Live.** After the deploy, check the acceptance criteria again on `www.aidjobs.co` once connected; until then on `aid-jobs-frontend.vercel.app`.
 7. **Record.** Update this step's status line and the ledger. A step is **Done** only after the live check; merged code alone is not done.
 
 Admin pages, on a preview or live:
@@ -500,13 +509,13 @@ Approved plan, 23 October 2026:
 - **Acceptance:** first load on a cold backend within the target set at UX-08; a phone audit's Largest Contentful Paint under 2.5 seconds.
 - **Verify:** preview and live measurements.
 
-### UX-18. Launch check
+### UX-18. Marketing launch check
 
-**Status:** Not started.
+**Status:** Not started. Renamed and narrowed 1 December 2026: domain connect and first indexing move into the early public cutover with UX-29.
 
-- **Scope:** connect the domain and set the site address; allow indexing; repeat the W-26 review method on the preview at 390px and 1366px, public pages; the fidelity check on the whole site; checks on real devices: iPhone Safari, Android Chrome, Samsung Internet, and desktop Safari, Firefox, Chrome, and Edge, covering the bottom sheets, the keyboard with the search field and sheet search, the brand bar folding, the day strip swipe, share, and calendar (the demo was checked only in Chrome, and iPhone Safari handles the keyboard and screen height differently); the full frontend test suite and type check; a speed, accessibility, and search-engine audit; the user verifies the domain in Google Search Console and Bing Webmaster Tools and submits the sitemap.
-- **Depends on:** UX-29; the domain (UX-08 item 9); the user's logo (UX-08 item 3), fitted here with the favicon and app icon.
-- **Acceptance:** no open finding above Low; the user approves the launch.
+- **Scope:** after website go-live and further Stage B / source growth: repeat the W-26 review method at 390px and 1366px; the fidelity check on the whole site; checks on real devices: iPhone Safari, Android Chrome, Samsung Internet, and desktop Safari, Firefox, Chrome, and Edge, covering the bottom sheets, the keyboard with the search field and sheet search, the brand bar folding, the day strip swipe, share, and calendar; the full frontend test suite and type check; a speed, accessibility, and search-engine audit; confirm Search Console / Bing health; fit the logo, favicon, and app icon if not already done; the user approves the marketing launch (“tell people”).
+- **Depends on:** early UX-29 cutover live on `www.aidjobs.co`; remaining Stage B agreed for announce (at least UX-24/25 path in progress or done per growth plan 7b); about 2,000 open jobs (growth plan decision 6); the user's logo (UX-08 item 3) unless waived again.
+- **Acceptance:** no open finding above Low; the user approves the marketing launch.
 - **Verify:** recorded results.
 
 ### UX-26. Phone-flow tests in the repository
@@ -536,14 +545,14 @@ Approved plan, 23 October 2026:
 - **Acceptance:** a test error from the preview appears in the service.
 - **Verify:** preview.
 
-### UX-29. The switch
+### UX-29. The switch (early public cutover)
 
-**Status:** Not started. Added 21 October 2026.
+**Status:** In progress (plan approved 1 December 2026). Brought forward for early website go-live; former dependencies on UX-17, UX-26, UX-27, and UX-28 waived for this cutover.
 
-- **Scope:** one pull request that moves the new site from the hidden address to `/`, and deletes the old public code in the same change: `app/HomeClient.tsx`, `components/TrinitySearchBar.tsx`, `app/api/search/parse`, `app/api/search/autocomplete`, `app/collections/`, `components/CollectionsNav.tsx`, `lib/collections.ts`, `app/saved/`, `components/SavedJobsPanel.tsx`, the tests that cover only them (`app/__tests__/search-ux.test.tsx`, `lib/__tests__/collections.test.ts`), and any old public style or helper left without a user. Each is confirmed unused by the new site before deletion. Old addresses (`/collections/…`, `/saved`) redirect to `/`. A dead-code check (for example `knip`) runs before merge and reports nothing unused in the public site. Shared code the old admin still uses stays until UX-30.
-- **Depends on:** UX-17, UX-26, UX-27, UX-28; W-06 if the user moved it ahead at UX-08.
-- **Acceptance:** `/` serves the new site; the old addresses redirect; the dead-code check is clean for the public site; the admin is unchanged.
-- **Verify:** preview at both widths; admin with the guard; raw HTML fetch of `/`.
+- **Scope:** one pull request that moves the new site from `/v2` to `/`, and deletes the old public code in the same change: `app/HomeClient.tsx`, `components/TrinitySearchBar.tsx`, `app/api/search/parse`, `app/api/search/autocomplete`, `app/collections/`, `components/CollectionsNav.tsx`, `lib/collections.ts`, `app/saved/`, `components/SavedJobsPanel.tsx`, the tests that cover only them (`app/__tests__/search-ux.test.tsx`, `lib/__tests__/collections.test.ts`), and any old public style or helper left without a user. Each is confirmed unused by the new site before deletion. Old addresses (`/v2`, `/collections/…`, `/saved`) redirect to `/` (preserve `?job=`). Host-scoped indexing: only `www.aidjobs.co` may be indexed when `SITE_INDEXABLE` is true; `/admin` and non-canonical hosts stay `noindex`. CORS defaults move to `.co`; remove `.app`. Update product strings (`SITE_URL` default path, calendar UID, admin “Go to AidJobs”, OpenRouter referers, schema `$id`s). A dead-code check runs before merge for the public site. Shared admin styles stay until UX-30. Domain DNS and Vercel `NEXT_PUBLIC_*` env are the user's follow-on steps after merge.
+- **Depends on:** early-public-launch plan approval (1 December 2026). W-06 already live.
+- **Acceptance:** `/` serves the new site; old addresses redirect; public site dead-code check clean; admin unchanged; with production env set, only www is indexable.
+- **Verify:** preview at both widths; admin with the guard; raw HTML fetch of `/`; after DNS/env, live checks on `www.aidjobs.co`.
 
 ## Repository and clean-up
 

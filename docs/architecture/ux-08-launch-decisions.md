@@ -1,6 +1,6 @@
 # AidJobs — UX-08 launch decisions
 
-**Status:** Decided 21 October 2026. Assessed read-only from `main` at `fbcfffe`; the user's decisions are recorded in each item. Item 9 (domain) stayed open by the user's choice until 30 October 2026, when the user chose `aidjobs.app`. Items 4, 5, 9, 10, 11, and 12 were changed or updated on 30 October 2026 by `growth-and-seo-plan.md`; each change is noted in its item. Nothing here is decided until the user records it in the "Decision" line of each item. Once all thirteen are recorded, UX-08 is Done and Stage B of `ux-build-plan.md` can start.
+**Status:** Decided 21 October 2026. Assessed read-only from `main` at `fbcfffe`; the user's decisions are recorded in each item. Item 9 (domain) stayed open by the user's choice until 30 October 2026, when the user chose `aidjobs.app`; on 1 December 2026 the user replaced that with `aidjobs.co`. Items 4, 5, 9, 10, 11, and 12 were changed or updated on 30 October 2026 by `growth-and-seo-plan.md`; item 4 and item 9 were changed again on 1 December 2026 (early website go-live). Nothing here is decided until the user records it in the "Decision" line of each item. Once all thirteen are recorded, UX-08 is Done and Stage B of `ux-build-plan.md` can start.
 
 Already decided by the user on 21 October 2026, and assumed throughout: the public site is exactly the approved demo (`ux-build-plan.md`, revision item 7). Every recommendation below keeps the demo's look and behaviour; none adds a feature the demo does not have.
 
@@ -15,12 +15,12 @@ Every recommendation below was approved by the user on 21 October 2026, except w
 | 1 | Direction | Approve `public-ux-direction.md` with the demo section |
 | 2 | Contract | Approve the five amendments in item 2 |
 | 3 | Logo | **Decided:** placeholder now, logo at the end with the domain |
-| 4 | Launch date | Set when the domain is settled and Stage B is half done. **Changed 30 October 2026:** launch after the crawler foundation, with thousands of jobs (`growth-and-seo-plan.md`, decision 6). **Changed 3 November 2026:** with about 2,000 open jobs, then growing |
+| 4 | Launch date | Set when the domain is settled and Stage B is half done. **Changed 30 October 2026:** launch after the crawler foundation, with thousands of jobs (`growth-and-seo-plan.md`, decision 6). **Changed 3 November 2026:** with about 2,000 open jobs, then growing. **Changed 1 December 2026:** website go-live now on `www.aidjobs.co`; marketing launch still at about 2,000 jobs |
 | 5 | Slow first load | **Decided:** cached server-rendered page. Paid instance deferred (budget); keep-alive skipped until after launch. **Updated 30 October 2026:** code built for an always-on instance; paid plan when a recorded signal appears |
 | 6 | AI crawlers | **Decided:** allow search, user-triggered, and training crawlers; block only `Bytespider` |
 | 7 | Server rendering | Cached page with every open job, refreshed every 10 minutes |
 | 8 | Deployment | **Decided:** no ads or payments at launch, free Vercel plan fits; Netlify production locked, "do not index" on Netlify at UX-10 |
-| 9 | Domain | **Decided 30 October 2026:** `aidjobs.app`, treated as owned, connected at the launch check (`growth-and-seo-plan.md`, decision 1) |
+| 9 | Domain | **Decided 1 December 2026:** `aidjobs.co`; canonical `https://www.aidjobs.co` (apex → www). Replaces 30 October 2026’s `aidjobs.app` (`growth-and-seo-plan.md`, decision 1) |
 | 10 | Filtering | In the browser for launch, with a threshold to move to the server. **Updated 30 October 2026:** the launch passes the threshold, so server-side search comes before launch |
 | 11 | Title facts | Read when the page is built, with the demo's code; store later if needed. **Amended 30 October 2026:** worked out when read, on the server, in one shared module; not stored |
 | 12 | W-06 | Move ahead, before launch. **Changed 30 October 2026:** still before the switch, at the growth plan's step 4.6, after the work it depends on |
@@ -63,6 +63,7 @@ The launch needs the domain (item 9), Stage B, the switch (UX-29), and W-06 if i
 - **Decision:** 21 October 2026, the user approved the recommendation: the date is set when the domain is settled and Stage B is about half done.
 - **Changed 30 October 2026:** the launch comes after the crawler foundation, the admin's add-source flow, and gradual source growth, with thousands of jobs (`growth-and-seo-plan.md`, decision 6 and section 7).
 - **Changed 3 November 2026** (the user): the launch comes at about 2,000 open jobs, and sources keep being added after it (`growth-and-seo-plan.md`, decision 6).
+- **Changed 1 December 2026** (the user): **website go-live** now (new site on `/` at `www.aidjobs.co`, indexable) for SEO runway and feedback; **marketing launch** (“tell people”) stays at about 2,000 open jobs with the remaining Stage B work. Logo may stay the placeholder through website go-live and arrive for the marketing launch check.
 
 ## 5. Slow first load
 
@@ -144,6 +145,7 @@ Established 21 October 2026:
 - **Recommendation:** if you want `aidjobs.app`, renew it now, even though launch is weeks away; connect it at UX-18. If you move Vercel to Pro anyway (item 8), its free first-year `.app` domain could cover a new registration, but not necessarily a renewal of a name held at another registrar; check before relying on it.
 - **Decision:** open, 21 October 2026. The user is unsure about renewing `aidjobs.app` and is looking at an `.org` domain, which suits a non-profit job site better. Nothing before UX-18 depends on the choice: the site address is one setting, and search engines are kept out until the domain is connected. If the name itself changes, not only the ending, the brand text in the menu and the phone brand bar changes with it. Vercel Pro's free domain does not cover `.org`.
 - **Decided 30 October 2026:** `aidjobs.app`. The user treats it as owned and not yet in use; it stays in the code and the backend's trusted origins, and is connected at UX-18. Until then the crawler's contact is `aidjobz@gmail.com` (`growth-and-seo-plan.md`, decisions 1 and 2).
+- **Decided 1 December 2026:** `aidjobs.co` replaces `aidjobs.app`. Canonical host `www.aidjobs.co`; apex redirects to www. Connected in the early public cutover (UX-29 brought forward + domain/DNS), not deferred to the later marketing launch check. Crawler contact stays `aidjobz@gmail.com` until mail on `.co` works. Hardcoded CORS trust for `.app` is removed in that cutover.
 
 ## 10. Filtering approach
 
