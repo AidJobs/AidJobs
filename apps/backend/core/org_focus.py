@@ -1,0 +1,528 @@
+"""Organisation focus library (sector coverage plan §3.2 / Package 2).
+
+Fixed lists in code (contract §5). Keyed by stable sources.id first, else a
+normalised organisation / source display name. No database columns; no AI.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from core.browse_sectors import BROWSE_SECTOR_SET, normalise_sector_token
+
+_WS_RE = re.compile(r"\s+")
+_PUNCT_RE = re.compile(r"[^\w\s&]+", re.UNICODE)
+
+
+@dataclass(frozen=True)
+class OrgFocusProfile:
+    """One employer / careers-site focus profile."""
+
+    org_sectors: tuple[str, ...]  # browse labels and/or fine domains (1–3)
+    org_sdgs: tuple[int, ...]  # 0–3
+    evidence: str
+    confidence: str  # high | medium
+    # Optional stable sources.id; lookup also indexes normalised names.
+    source_id: Optional[str] = None
+    names: tuple[str, ...] = ()
+
+
+def normalise_org_key(name: str) -> str:
+    """Stable key for name fallback lookup."""
+    text = (name or "").casefold().replace("\u2019", "'")
+    text = _PUNCT_RE.sub(" ", text)
+    text = _WS_RE.sub(" ", text).strip()
+    # Drop common legal / branding noise after first meaningful tokens.
+    for suffix in (
+        " international",
+        " worldwide",
+        " foundation",
+        " inc",
+        " ltd",
+        " limited",
+        " gmbh",
+        " org",
+        " the",
+    ):
+        if text.endswith(suffix) and len(text) > len(suffix) + 2:
+            # Keep "clinton foundation" etc.; only strip trailing "inc/ltd".
+            if suffix.strip() in {"inc", "ltd", "limited", "gmbh"}:
+                text = text[: -len(suffix)].strip()
+    if text.startswith("the "):
+        text = text[4:]
+    return text
+
+
+def _validate_profile(profile: OrgFocusProfile) -> OrgFocusProfile:
+    if profile.confidence not in ("high", "medium"):
+        raise ValueError(f"bad confidence: {profile.confidence}")
+    sectors = tuple(profile.org_sectors)
+    if not (1 <= len(sectors) <= 3):
+        raise ValueError(f"org_sectors must be 1–3, got {len(sectors)}")
+    for token in sectors:
+        if normalise_sector_token(token) is None and token not in BROWSE_SECTOR_SET:
+            raise ValueError(f"unknown org sector token: {token}")
+    if len(profile.org_sdgs) > 3:
+        raise ValueError("org_sdgs cap is 3")
+    for n in profile.org_sdgs:
+        if not isinstance(n, int) or n < 1 or n > 17:
+            raise ValueError(f"bad SDG number: {n}")
+    if not (profile.evidence or "").strip():
+        raise ValueError("evidence required for maintainers")
+    return profile
+
+
+def _p(
+    *sectors: str,
+    sdgs: tuple[int, ...] = (),
+    evidence: str,
+    confidence: str = "high",
+    source_id: Optional[str] = None,
+    names: tuple[str, ...] = (),
+) -> OrgFocusProfile:
+    return _validate_profile(
+        OrgFocusProfile(
+            org_sectors=sectors,
+            org_sdgs=sdgs,
+            evidence=evidence,
+            confidence=confidence,
+            source_id=source_id,
+            names=names,
+        )
+    )
+
+
+# Live sources as of Package 2 (39: ledger Live sources / read-only list 2 Dec 2026).
+# Prefer browse-level for multi-mandate INGOs; commercial/mixed stay education/cultural.
+_PROFILES: tuple[OrgFocusProfile, ...] = (
+    _p(
+        "Education",
+        "Protection",
+        "Humanitarian",
+        sdgs=(4, 5, 16),
+        evidence="unicef.org mission: children — education, protection, humanitarian response",
+        source_id="9a421c9b-04f3-4928-9890-797cfdf8efd5",
+        names=("UNICEF", "United Nations Children's Fund"),
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Health",
+        sdgs=(16, 3),
+        evidence="icrc.org: impartial humanitarian protection and assistance in armed conflict",
+        source_id="cdfe04d1-7de6-48af-bd08-51667a85b6bd",
+        names=(
+            "ICRC",
+            "ICRC (or International Committee of the Red Cross)",
+            "International Committee of the Red Cross",
+        ),
+    ),
+    _p(
+        "Humanitarian",
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(1, 2, 13),
+        evidence="oxfam.org.uk: fight poverty and injustice; humanitarian programmes",
+        source_id="8c331b1e-7ce0-4bfe-95a6-58772857fbf4",
+        names=("Oxfam GB", "Oxfam"),
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 13),
+        evidence="iita.org: agricultural research for food security in Africa",
+        source_id="36620934-af59-4a8b-9663-874f1072712b",
+        names=(
+            "International Institute of Tropical Agriculture (IITA)",
+            "IITA",
+        ),
+    ),
+    _p(
+        "Health",
+        "Food & agriculture",
+        "WASH & water",
+        sdgs=(3, 6, 2),
+        evidence="evidenceaction.org: deworming, safe water, agriculture evidence (EAII)",
+        source_id="7a4f7997-b35f-4955-97dc-867f5dc34679",
+        names=("Evidence Action", "EAII"),
+    ),
+    _p(
+        "Humanitarian",
+        "Evidence & learning",
+        sdgs=(),
+        evidence="impact-initiatives.org: REACH / humanitarian assessment and evidence",
+        source_id="2377f432-5b46-4728-802a-cd0367b52385",
+        names=("IMPACT Initiatives", "IMPACT"),
+    ),
+    _p(
+        "Peace & governance",
+        "Humanitarian",
+        "Protection",
+        sdgs=(16, 5),
+        evidence="careers.un.org / UN Charter pillars: peace, human rights, development",
+        source_id="9fb94e5b-cd64-4425-8ba4-c08494897051",
+        names=("United Nations", "UN"),
+        confidence="medium",
+    ),
+    _p(
+        "Food & agriculture",
+        "Economic opportunity",
+        sdgs=(2, 8),
+        evidence="oneacrefund.org: smallholder agriculture and farmer livelihoods in Africa",
+        source_id="066d1ffa-f6bf-4499-b987-ae3399585cb8",
+        names=("One Acre Fund",),
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Food & agriculture",
+        sdgs=(1, 2, 16),
+        evidence="worldrelief.org: disaster response, refugees, community development",
+        source_id="751a3e33-1426-49da-9e69-aaa1d5347f3c",
+        names=("World Relief",),
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 13),
+        evidence="cimmyt.org: maize and wheat research for food security",
+        source_id="e78f8a6a-d4e0-4279-b1e2-af19d50cd46d",
+        names=(
+            "CIMMYT (International Maize and Wheat Improvement Center)",
+            "CIMMYT",
+        ),
+    ),
+    _p(
+        "Education",
+        "Protection",
+        "Humanitarian",
+        sdgs=(4, 16),
+        evidence="street-child.org: education and protection for children in crisis",
+        source_id="761cb33c-871e-49df-b809-4bf8ab5c1388",
+        names=("Street Child",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        sdgs=(1, 8),
+        evidence="givedirectly.org: unconditional cash transfers to people in poverty",
+        source_id="c7c6f46f-4aa0-449f-a5bc-363d21b77d9d",
+        names=("GiveDirectly",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Health",
+        "Education",
+        sdgs=(1, 3, 4),
+        evidence="clintonfoundation.org: health, economic opportunity, and education initiatives",
+        source_id="206267ce-57b3-44bc-acd0-048411207cb1",
+        names=("Clinton Foundation",),
+        confidence="medium",
+    ),
+    _p(
+        "Evidence & learning",
+        "Economic opportunity",
+        "Peace & governance",
+        sdgs=(),
+        evidence="technopolis-group.com: policy research and evaluation for innovation and society",
+        source_id="45def3de-16cf-40d5-98d1-18b5d21b3387",
+        names=("Technopolis Group",),
+        confidence="medium",
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        "Economic opportunity",
+        sdgs=(2, 13, 8),
+        evidence="winrock.org: agriculture, environment, and economic opportunity programmes",
+        source_id="f6aeae20-fab8-4719-9cd1-8bb056891322",
+        names=("Winrock International", "Winrock"),
+    ),
+    _p(
+        "Health",
+        "Evidence & learning",
+        sdgs=(3,),
+        evidence="givewell.org: evidence-based charity evaluation focused on global health",
+        source_id="7593b7e8-6f75-4d96-a3f1-9253b1b7bb9a",
+        names=("GiveWell",),
+    ),
+    _p(
+        "Health",
+        "Humanitarian",
+        sdgs=(3,),
+        evidence="doctorswithoutborders.org / MSF USA: medical humanitarian action",
+        source_id="f7ceb529-3a35-45e8-8958-c6753c4deefb",
+        names=(
+            "Médecins Sans Frontières USA (MSF USA)",
+            "MSF USA",
+            "Médecins Sans Frontières USA",
+            "Doctors Without Borders",
+        ),
+    ),
+    _p(
+        "Climate & nature",
+        "Evidence & learning",
+        sdgs=(13, 12),
+        evidence="cdp.net: environmental disclosure and climate data for markets and policy",
+        source_id="be57b823-e7b4-49c4-8ca7-a985e676c4ad",
+        names=("CDP Worldwide", "CDP"),
+    ),
+    _p(
+        "WASH & water",
+        "Health",
+        sdgs=(6, 3),
+        evidence="wateraid.org: water, sanitation and hygiene for the poorest communities",
+        source_id="c04b8ac0-db05-4826-bd2e-2defcd5bdf2b",
+        names=("WaterAid",),
+    ),
+    _p(
+        "Health",
+        "Humanitarian",
+        sdgs=(3,),
+        evidence="villagereach.org: health supply chains and last-mile delivery systems",
+        source_id="9ac64e0b-2301-486c-adb2-2e574fb0c0ef",
+        names=("VillageReach",),
+    ),
+    _p(
+        "Food & agriculture",
+        "Humanitarian",
+        sdgs=(2,),
+        evidence="wck.org: meals in response to humanitarian crises",
+        source_id="471d373e-b57e-4f6a-86ca-1f1c46e58e11",
+        names=("World Central Kitchen",),
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 14),
+        evidence="worldfishcenter.org: aquatic food systems and fisheries research",
+        source_id="ea96cef8-d2fa-4ff7-80b5-4fed10da8953",
+        names=("WorldFish",),
+    ),
+    _p(
+        "Humanitarian",
+        "Peace & governance",
+        sdgs=(16,),
+        evidence="halotrust.org: mine clearance and weapons & ammunition management",
+        source_id="0de1dc80-27b3-4cc9-9dec-182062b4746e",
+        names=("The Halo Trust", "HALO Trust"),
+    ),
+    _p(
+        "Health",
+        "Education",
+        "Evidence & learning",
+        sdgs=(3, 4),
+        evidence="chanzuckerberg.com: science, education, and community health initiatives",
+        source_id="4dd687dc-9e36-4a83-8b72-5fde37bd31af",
+        names=("Chan Zuckerberg Initiative", "CZI"),
+        confidence="medium",
+    ),
+    _p(
+        "Protection",
+        "Peace & governance",
+        sdgs=(16, 5),
+        evidence="hrw.org: investigate and report on human rights abuses worldwide",
+        source_id="f4d73850-d8bb-4be9-b57c-4616f3af64a8",
+        names=("Human Rights Watch", "HRW"),
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 12),
+        evidence="enveritas.org: verify sustainable coffee/cocoa production and farmer livelihoods",
+        source_id="038bf486-c057-4d46-8970-7b02748a55d6",
+        names=("Enveritas",),
+    ),
+    _p(
+        "Health",
+        sdgs=(3,),
+        evidence="resolvetosavelives.org: prevent epidemics and cardiovascular disease",
+        source_id="aec476c0-caca-4fb6-ace5-6406de421e92",
+        names=("Resolve to Save Lives",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(8, 16),
+        evidence="omidyar.com: equity-oriented investment and governance / tech & society",
+        source_id="16c0b349-0c8e-44d4-85c8-d69df1726fb3",
+        names=("Omidyar Network",),
+        confidence="medium",
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Food & agriculture",
+        sdgs=(1, 2, 16),
+        evidence="trocaire.org: overseas development and humanitarian justice programmes",
+        source_id="02d2399f-0f50-4b62-a67a-8793f373fccd",
+        names=("Trócaire", "Trocaire"),
+    ),
+    _p(
+        "Climate & nature",
+        "Food & agriculture",
+        sdgs=(13, 15, 14),
+        evidence="nature.org: conserve lands and waters; climate and biodiversity",
+        source_id="f9c7b2f3-388e-4fd3-a5ea-601f3453b340",
+        names=("Nature Conservancy", "The Nature Conservancy", "TNC"),
+    ),
+    _p(
+        "Climate & nature",
+        "Economic opportunity",
+        "Evidence & learning",
+        sdgs=(13, 7, 11),
+        evidence="wri.org: research and solutions for climate, energy, cities, and forests",
+        source_id="6f6fcfe8-fdff-4407-a905-d522e660903e",
+        names=("World Resources Institute", "WRI"),
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Food & agriculture",
+        sdgs=(1, 2, 16),
+        evidence="cwsglobal.org: refugees, disaster response, and development",
+        source_id="e9b86c44-5ed2-4a61-9065-c9f901e44bfc",
+        names=("Church World Service", "CWS"),
+    ),
+    _p(
+        "Protection",
+        "Education",
+        "Humanitarian",
+        sdgs=(1, 4, 16),
+        evidence="sos-childrensvillages.org: care and education for children without parental care",
+        source_id="f3e90402-b0a4-4c73-8fa8-e75c05aa17c8",
+        names=("SOS Children's Villages", "SOS Children's Villages International"),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        "Education",
+        sdgs=(8, 9, 4),
+        evidence="isdb.org: multilateral development finance for member countries",
+        source_id="8a9babaa-b251-4e38-8929-445a47d58ffe",
+        names=("Islamic Development Bank", "IsDB"),
+    ),
+    _p(
+        "Education",
+        sdgs=(4,),
+        evidence="britishcouncil.org: cultural relations and education (no invented SDGs)",
+        source_id="a2a7dcea-2353-4434-8bf8-3b5bacd562bd",
+        names=("British Council",),
+    ),
+    _p(
+        "Protection",
+        "Education",
+        "Humanitarian",
+        sdgs=(5, 4, 16),
+        evidence="plancanada.ca / Plan International: girls' rights, education, protection",
+        source_id="ca8b42eb-c84d-42b0-ac34-687b68e18fc8",
+        names=("Plan International Canada Inc.", "Plan International Canada"),
+    ),
+    _p(
+        "Protection",
+        "Education",
+        "Humanitarian",
+        sdgs=(5, 4, 16),
+        evidence="plan-international.org: advance children's rights and equality for girls",
+        source_id="f6a5a300-dac3-4377-a952-66cbbcb7b543",
+        names=("Plan International",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        "Climate & nature",
+        sdgs=(8, 9, 13),
+        evidence="ebrd.com: development bank for market economies and sustainable transition",
+        source_id="f8a45a26-aaa6-480f-8f4d-17a14eceb433",
+        names=(
+            "European Bank for Reconstruction and Development",
+            "EBRD",
+        ),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        "Climate & nature",
+        sdgs=(8, 11, 13),
+        evidence="coebank.org: CEB — social and sustainable investment",
+        source_id="f64f096f-e297-47db-8c6d-b4399a170b5e",
+        names=(
+            "Council of Europe Development Bank",
+            "CEB",
+        ),
+    ),
+)
+
+
+def _build_indexes(
+    profiles: tuple[OrgFocusProfile, ...],
+) -> tuple[dict[str, OrgFocusProfile], dict[str, OrgFocusProfile]]:
+    by_id: dict[str, OrgFocusProfile] = {}
+    by_name: dict[str, OrgFocusProfile] = {}
+    for profile in profiles:
+        if profile.source_id:
+            key = profile.source_id.casefold()
+            if key in by_id:
+                raise ValueError(f"duplicate source_id in org focus library: {key}")
+            by_id[key] = profile
+        for name in profile.names:
+            nkey = normalise_org_key(name)
+            if not nkey:
+                continue
+            # First wins; aliases must not collide across orgs.
+            existing = by_name.get(nkey)
+            if existing is not None and existing is not profile:
+                raise ValueError(f"duplicate org name key {nkey!r}")
+            by_name[nkey] = profile
+    return by_id, by_name
+
+
+_BY_SOURCE_ID, _BY_NAME = _build_indexes(_PROFILES)
+
+# Known live source IDs at library build time (Package 2).
+LIVE_SOURCE_IDS: frozenset[str] = frozenset(
+    p.source_id for p in _PROFILES if p.source_id
+)
+
+
+def lookup_org_focus(
+    *,
+    source_id: Optional[str] = None,
+    org_name: Optional[str] = None,
+) -> Optional[OrgFocusProfile]:
+    """Resolve an org profile. Prefer source_id; fall back to normalised name."""
+    if source_id:
+        hit = _BY_SOURCE_ID.get(str(source_id).casefold())
+        if hit is not None:
+            return hit
+    if org_name:
+        hit = _BY_NAME.get(normalise_org_key(org_name))
+        if hit is not None:
+            return hit
+    return None
+
+
+def org_browse_sectors(profile: OrgFocusProfile) -> list[str]:
+    """Browse labels for a profile, capped at 3, stable order from BROWSE_SECTORS."""
+    from core.browse_sectors import BROWSE_SECTORS
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for token in profile.org_sectors:
+        browse = normalise_sector_token(token)
+        if not browse or browse in seen:
+            continue
+        seen.add(browse)
+        out.append(browse)
+        if len(out) >= 3:
+            break
+    # Stable public order when presenting multiple.
+    order = {name: i for i, name in enumerate(BROWSE_SECTORS)}
+    out.sort(key=lambda s: order.get(s, 99))
+    return out
+
+
+def all_profiles() -> tuple[OrgFocusProfile, ...]:
+    return _PROFILES

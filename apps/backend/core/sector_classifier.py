@@ -793,7 +793,9 @@ def _title_for_match(title: str) -> str:
     return _BATCH_RECRUITMENT_RE.sub("", title or "")
 
 
-def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
+def _score_domains(
+    title: str, body: str
+) -> tuple[dict[str, float], list[str], set[str]]:
     scores: dict[str, float] = {d: 0.0 for d in CANONICAL_IMPACT_DOMAINS}
     matched: list[str] = []
     title_matched: set[str] = set()
@@ -983,7 +985,9 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         )
         title_matched.add("Education (Access & Quality)")
 
-    return scores, matched
+    # Drop title_matched entries zeroed by the post-rules above.
+    title_matched = {d for d in title_matched if scores.get(d, 0.0) > 0}
+    return scores, matched, title_matched
 
 
 def _confidence_from_score(score: float) -> float:
@@ -1051,36 +1055,40 @@ def classify_job(
 
     org_name is accepted for API stability; priors are not applied in this tier.
     """
-    del org_name  # priors deferred until the dry-run gate passes
+    del org_name  # org focus is merged in app.title_facts (Package 2), not here
     title_clean = _title_for_match(title or "")
     body = strip_boilerplate(description or "")
-    scores, matched = _score_domains(title_clean, body)
+    scores, matched, title_matched = _score_domains(title_clean, body)
     roles = _functional_roles(title_clean)
     non_programmatic = _is_non_programmatic(title_clean, roles)
 
-    # Non-programmatic titles: do not attach domains or SDGs from org boilerplate.
+    # Support wipe: drop body/boilerplate domains on non-programmatic titles, but
+    # keep title-anchored programme homes (e.g. WASH Logistics Officer).
     kept_domains: list[str] = []
     impact_confidences: dict[str, float] = {}
     sdgs: list[int] = []
     sdg_confidences: dict[str, float] = {}
-    if not non_programmatic:
-        ranked = sorted(
-            (
-                (domain, score, _confidence_from_score(score))
-                for domain, score in scores.items()
-                if score > 0
-            ),
-            key=lambda item: item[1],
-            reverse=True,
-        )
-        for domain, _score, conf in ranked:
-            if conf < _DOMAIN_MIN:
-                continue
-            kept_domains.append(domain)
-            impact_confidences[domain] = conf
-            if len(kept_domains) >= _MAX_DOMAINS:
-                break
+    ranked = sorted(
+        (
+            (domain, score, _confidence_from_score(score))
+            for domain, score in scores.items()
+            if score > 0
+        ),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    for domain, _score, conf in ranked:
+        if conf < _DOMAIN_MIN:
+            continue
+        if non_programmatic and domain not in title_matched:
+            continue
+        kept_domains.append(domain)
+        impact_confidences[domain] = conf
+        if len(kept_domains) >= _MAX_DOMAINS:
+            break
 
+    # SDGs only for programmatic delivery seats — never invent for support roles.
+    if not non_programmatic:
         for domain in kept_domains:
             # MEAL is a function-like domain: no SDG from the domain alone.
             if domain == "Monitoring, Evaluation, Accountability & Learning (MEAL)":

@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 (records + UX/direction amendments) ship in the docs PR that carries this file; Package 2 (org library + facts merge + frontend) starts in a **new chat** after that PR merges at a named head. Approving the plan covered building Packages 0–2 and review fixes; each merge still names a head commit. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged to `main` as `e064049` (PR #284, 1 December 2026 21:12:13 UTC). **Package 2 in progress** (org library + facts merge + frontend) on branch `sector-coverage/package-2-org-focus`. Approving the plan covered building Packages 0–2 and review fixes; each merge still names a head commit. Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 

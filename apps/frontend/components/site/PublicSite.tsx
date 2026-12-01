@@ -65,7 +65,18 @@ import {
 } from '@/lib/site/jobs';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
-import { CONTRACT_HINT, EMPTY_FACTS, gradeHint, LEVEL_HINT, LEVELS, SECTOR_SDG, typicalExperience, type Contract, type Facts } from '@/lib/site/facts';
+import {
+  CONTRACT_HINT,
+  EMPTY_FACTS,
+  gradeHint,
+  LEVEL_HINT,
+  LEVELS,
+  SECTOR_SDG,
+  sectorProvenanceHint,
+  typicalExperience,
+  type Contract,
+  type Facts,
+} from '@/lib/site/facts';
 
 type JobF = Job & { facts: Facts };
 type View = 'all' | 'saved';
@@ -466,20 +477,42 @@ function JobRow({
           <span className="min-w-0 truncate">
             {job.country ?? job.place ?? scopeFallbackLabel(job.locationScope)}
           </span>
+          {job.facts.sectors[0] && (
+            <>
+              <span className="aj-faint">·</span>
+              <Tip
+                label={sectorProvenanceHint(
+                  job.facts.sector_primary[0]?.provenance ?? job.facts.sector_provenance,
+                )}
+              >
+                <span className="shrink-0" tabIndex={0}>
+                  {job.facts.sectors[0]}
+                </span>
+              </Tip>
+            </>
+          )}
           {job.facts.contract && (
             <>
               <span className="aj-faint">·</span>
               <span className="shrink-0">{job.facts.contract}</span>
             </>
           )}
-          {job.facts.sdgs.slice(0, 1).map((s) => (
-            <Tip key={s.goal} label={`SDG ${s.goal}: ${s.name}${job.facts.sdgs.length > 1 ? ` (and ${job.facts.sdgs.length - 1} more)` : ''}, read from the job title`}>
-              <span className="aj-sdg" tabIndex={0}>
-                <span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />
-                SDG {s.goal}
-              </span>
-            </Tip>
-          ))}
+          {job.facts.sdgs.slice(0, 1).map((s) => {
+            const more = job.facts.sdgs.length > 1 ? ` (and ${job.facts.sdgs.length - 1} more)` : '';
+            const base = `SDG ${s.goal}: ${s.name}${more}`;
+            const sdgProv =
+              job.facts.sdg_primary.find((x) => x.goal === s.goal)?.provenance ??
+              job.facts.sdg_primary[0]?.provenance;
+            const tip = sdgProv ? `${base}. ${sectorProvenanceHint(sdgProv)}` : base;
+            return (
+              <Tip key={s.goal} label={tip}>
+                <span className="aj-sdg" tabIndex={0}>
+                  <span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />
+                  SDG {s.goal}
+                </span>
+              </Tip>
+            );
+          })}
         </div>
       </div>
       {job.seenDaysAgo !== null && job.seenDaysAgo > OLD_DAYS && (
@@ -582,7 +615,30 @@ function JobDetail({
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
     `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
-  const hasFacts = f.sectors.length > 0 || f.contract || f.grade || f.duration || f.openTo || f.remote || f.language !== 'English';
+  const sectorChips =
+    f.sector_primary.length > 0
+      ? f.sector_primary.map((row) => ({
+          key: row.id,
+          label: row.browse || row.label,
+          provenance: row.provenance,
+        }))
+      : f.sectors.map((s) => ({
+          key: s,
+          label: s,
+          provenance: f.sector_provenance,
+        }));
+  const sdgChips = f.sdg_primary.length > 0 ? f.sdg_primary : f.sdgs;
+  const hasFacts =
+    sectorChips.length > 0 ||
+    sdgChips.length > 0 ||
+    f.roles.length > 0 ||
+    f.contract ||
+    f.level ||
+    f.grade ||
+    f.duration ||
+    f.openTo ||
+    f.remote ||
+    f.language !== 'English';
 
   return (
     <div className="flex flex-col gap-4">
@@ -637,17 +693,29 @@ function JobDetail({
 
       {hasFacts && (
         <div className="flex flex-wrap gap-1.5">
-          {f.sectors.map((s) => {
-            const sdg = SECTOR_SDG[s];
+          {sectorChips.map((s) => (
+            <FactChip
+              key={s.key}
+              icon={<Target size={12} />}
+              label={s.label}
+              hint={sectorProvenanceHint(s.provenance)}
+            />
+          ))}
+          {sdgChips.map((s) => {
+            const prov =
+              f.sdg_primary.find((x) => x.goal === s.goal)?.provenance ?? f.sector_provenance;
             return (
               <FactChip
-                key={s}
-                icon={sdg ? <span className="aj-sdg-dot" style={{ background: sdg.colour }} aria-hidden /> : <Target size={12} />}
-                label={sdg ? `${s} · SDG ${sdg.goal}` : s}
-                hint={sdg ? `Sector: ${s}. SDG ${sdg.goal}: ${sdg.name}. Read from the job title.` : `Sector: ${s}, read from the job title. No single SDG applies.`}
+                key={`sdg-${s.goal}`}
+                icon={<span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />}
+                label={`SDG ${s.goal}`}
+                hint={`SDG ${s.goal}: ${s.name}. ${sectorProvenanceHint(prov)}`}
               />
             );
           })}
+          {f.roles.map((role) => (
+            <FactChip key={role} icon={<Briefcase size={12} />} label={role} hint={`Function: ${role}`} />
+          ))}
           {f.contract && <FactChip icon={<FileSignature size={12} />} label={f.contract} hint={CONTRACT_HINT[f.contract]} />}
           {f.level && <FactChip icon={<Layers size={12} />} label={f.level} hint={`Level: ${LEVEL_HINT[f.level]}`} />}
           {f.grade && (
@@ -1120,7 +1188,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   type Skip = PopoverKey | Facet | 'day';
   const matches = (j: JobF, skip?: Skip) =>
     (view !== 'saved' || saved.includes(j.id)) &&
-    (skip === 'sector' || sectors.length === 0 || (j.facts.sectors.length ? j.facts.sectors.some((s) => sectors.includes(s)) : sectors.includes(NONE))) &&
+    (skip === 'sector' || sectors.length === 0 || j.facts.sectors.some((s) => sectors.includes(s))) &&
     (skip === 'org' || orgs.length === 0 || orgs.includes(j.org)) &&
     (skip === 'country' || countries.length === 0 || countries.includes(countryFilterKey(j))) &&
     (skip === 'deadline' || deadlines.length === 0 || deadlines.some((d) => matchesDeadline(j, d))) &&
@@ -1298,23 +1366,20 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const sectorPool = jobs.filter((j) => matches(j, 'sector'));
   const sectorCounts = new Map<string, number>();
   for (const j of sectorPool) {
-    for (const s of j.facts.sectors.length ? j.facts.sectors : [NONE]) sectorCounts.set(s, (sectorCounts.get(s) ?? 0) + 1);
+    for (const s of j.facts.sectors) sectorCounts.set(s, (sectorCounts.get(s) ?? 0) + 1);
   }
   for (const s of sectors) if (!sectorCounts.has(s)) sectorCounts.set(s, 0);
   const sectorOptions = [...sectorCounts.entries()]
-    .sort((a, b) => Number(a[0] === NONE) - Number(b[0] === NONE) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([s, n]) => {
-      const sdg = s === NONE ? null : SECTOR_SDG[s];
+      const sdg = SECTOR_SDG[s];
       return {
         key: s,
-        label: s === NONE ? 'Not stated' : sdg ? `${s} · SDG ${sdg.goal}` : s,
+        label: sdg ? `${s} · SDG ${sdg.goal}` : s,
         count: n,
-        lead:
-          s === NONE ? (
-            <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" />
-          ) : (
-            <span className="aj-sdg-dot" style={{ background: sdg ? sdg.colour : 'var(--hair)', width: 10, height: 10 }} aria-hidden />
-          ),
+        lead: (
+          <span className="aj-sdg-dot" style={{ background: sdg ? sdg.colour : 'var(--hair)', width: 10, height: 10 }} aria-hidden />
+        ),
       };
     });
   const summarise = (keys: string[], nameOf: (k: string) => string, plural: string) =>
@@ -1350,11 +1415,14 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       <FilterPill
         label="Sector"
         icon={<Target size={13} strokeWidth={1.8} />}
-        value={summarise(sectors, (s) => (s === NONE ? 'Sector not stated' : s), 'sectors')}
+        value={summarise(sectors, (s) => s, 'sectors')}
         onClear={() => setSectors([])}
         tall
         {...pillProps('sector')}
       >
+        <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
+          Browse sectors from the role or the organisation&rsquo;s focus. Jobs without a sector are not listed here.
+        </p>
         <OptionList options={sectorOptions} selected={sectors} searchable placeholder="Find a sector" onPick={toggler(setSectors)} />
       </FilterPill>
       <FilterPill

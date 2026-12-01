@@ -1,17 +1,21 @@
 """
 Title facts worked out when read (W-42; growth plan decision 14; UX-08 item 11).
 
-Fixed lists in code with tests. Nothing is stored on job rows. Sectors and
-functions are title-only. A capped description prefix may fill only high-precision
-gaps (grade, contract, duration, remote, open-to). French, Spanish and Portuguese
-function rules are deferred; English function rules only in W-42.
+Fixed lists in code with tests. Nothing is stored on job rows. Sectors come from
+the Package 2 merge of the job sector classifier and the organisation-focus
+library (browse sectors + provenance). Title function rules remain for the
+legacy ``functions`` field; classifier roles ship as ``roles``. A capped
+description prefix may fill only high-precision gaps (grade, contract,
+duration, remote, open-to).
 """
 from __future__ import annotations
 
 import re
 from typing import Any, Optional
 
+from app.sector_facts import merge_sector_facts
 from contracts.deadline_text import is_rolling_deadline
+from core.browse_sectors import BROWSE_SECTORS
 
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
 DESCRIPTION_PREFIX_LIMIT = 500
@@ -43,13 +47,33 @@ SDG: dict[int, dict[str, Any]] = {
     4: {"goal": 4, "name": "Quality education", "colour": "#C5192D"},
     5: {"goal": 5, "name": "Gender equality", "colour": "#FF3A21"},
     6: {"goal": 6, "name": "Clean water and sanitation", "colour": "#26BDE2"},
+    7: {"goal": 7, "name": "Affordable and clean energy", "colour": "#FCC30B"},
+    8: {"goal": 8, "name": "Decent work and economic growth", "colour": "#A21942"},
+    9: {
+        "goal": 9,
+        "name": "Industry, innovation and infrastructure",
+        "colour": "#FD6925",
+    },
     10: {"goal": 10, "name": "Reduced inequalities", "colour": "#DD1367"},
+    11: {
+        "goal": 11,
+        "name": "Sustainable cities and communities",
+        "colour": "#FD9D24",
+    },
+    12: {
+        "goal": 12,
+        "name": "Responsible consumption and production",
+        "colour": "#BF8B2E",
+    },
     13: {"goal": 13, "name": "Climate action", "colour": "#3F7E44"},
+    14: {"goal": 14, "name": "Life below water", "colour": "#0A97D9"},
+    15: {"goal": 15, "name": "Life on land", "colour": "#56C02B"},
     16: {
         "goal": 16,
         "name": "Peace, justice and strong institutions",
         "colour": "#00689D",
     },
+    17: {"goal": 17, "name": "Partnerships for the goals", "colour": "#19486A"},
 }
 
 _SECTOR_RULES: list[tuple[str, Optional[int], re.Pattern[str]]] = [
@@ -148,10 +172,29 @@ _SECTOR_RULES: list[tuple[str, Optional[int], re.Pattern[str]]] = [
     ),
 ]
 
-SECTORS: tuple[str, ...] = tuple(name for name, _, _ in _SECTOR_RULES)
-SECTOR_SDG: dict[str, Optional[dict[str, Any]]] = {
-    name: (SDG[sdg] if sdg is not None else None) for name, sdg, _ in _SECTOR_RULES
+# Public Sector filter labels (Package 2 browse map). Legacy title-only
+# _SECTOR_RULES remain for reference; facts_of uses the classifier+org merge.
+SECTORS: tuple[str, ...] = BROWSE_SECTORS
+
+_BROWSE_DEFAULT_SDG: dict[str, Optional[int]] = {
+    "Health": 3,
+    "Education": 4,
+    "Protection": 16,
+    "WASH & water": 6,
+    "Food & agriculture": 2,
+    "Climate & nature": 13,
+    "Humanitarian": None,
+    "Peace & governance": 16,
+    "Economic opportunity": 8,
+    "Evidence & learning": None,
 }
+SECTOR_SDG: dict[str, Optional[dict[str, Any]]] = {
+    name: (SDG[n] if n is not None and n in SDG else None)
+    for name, n in _BROWSE_DEFAULT_SDG.items()
+}
+# Ensure every browse label is present even when SDG meta is incomplete.
+for _browse in SECTORS:
+    SECTOR_SDG.setdefault(_browse, None)
 
 # English-only in W-42. FR/ES/PT function rules come later.
 # "Programme management" is narrow: manager/management/head of, not "Programme Officer".
@@ -620,22 +663,30 @@ def facts_of(
     advert_language: Optional[str] = None,
     has_deadline: bool = False,
     rolling_text: Optional[str] = None,
+    source_id: Optional[str] = None,
+    org_name: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Work out title facts for one job.
 
-    Sectors and functions are title-only. Description (capped) may fill grade,
-    contract, duration, remote, and open-to when still empty. Stored capture
-    fields override only when they map into the fixed lists; unmapped values
-    leave the title/description result. is_remote overrides only when True.
-    rolling is True only when the job has no fixed deadline and its description
-    explicitly states rolling review or open-until-filled.
+    Sectors/SDGs/roles come from sector_classifier + org focus merge. Legacy
+    title function rules still fill ``functions``. Description (capped) may fill
+    grade, contract, duration, remote, and open-to when still empty. Stored
+    capture fields override only when they map into the fixed lists; unmapped
+    values leave the title/description result. is_remote overrides only when
+    True. rolling is True only when the job has no fixed deadline and its
+    description explicitly states rolling review or open-until-filled.
     """
     title = title or ""
     grade = _grade_of(title)
     contract = _contract_of(title)
-    sectors = _sectors_of(title)
     functions = _functions_of(title)
+    sector = merge_sector_facts(
+        title,
+        description,
+        source_id=source_id,
+        org_name=org_name,
+    )
     rolling_source = rolling_text if rolling_text is not None else description
     facts: dict[str, Any] = {
         "contract": contract,
@@ -644,10 +695,16 @@ def facts_of(
         "openTo": _open_to_of(title, grade),
         "remote": _remote_of(title),
         "language": _language_of(title),
-        "sectors": sectors,
-        "sdgs": _sdgs_of(sectors),
+        "sectors": list(sector["sectors"]),
+        "sdgs": list(sector["sdgs"]),
         "level": None,  # set after overrides
         "functions": functions,
+        "roles": list(sector["roles"]),
+        "sector_primary": list(sector["sector_primary"]),
+        "sdg_primary": list(sector["sdg_primary"]),
+        "sector_job": list(sector["sector_job"]),
+        "sector_org": list(sector["sector_org"]),
+        "sector_provenance": sector["sector_provenance"],
         "rolling": False if has_deadline else is_rolling_deadline(rolling_source),
     }
 
@@ -671,7 +728,6 @@ def facts_of(
         facts["openTo"] = _open_to_of("", facts["grade"])
 
     facts["level"] = _level_of(title, facts["grade"], facts["contract"])
-    facts["sdgs"] = _sdgs_of(facts["sectors"])
     return facts
 
 
