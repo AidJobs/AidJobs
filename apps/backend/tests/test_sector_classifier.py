@@ -582,6 +582,16 @@ def test_chief_development_officer_is_fundraising_not_human_rights():
     assert result["sdgs"] == []
 
 
+def test_community_development_and_outreach_stays_programmatic():
+    result = classify_job(
+        "Community Development and Outreach Officer",
+        "The Role\nLead crop trials, farming extension, and agriculture livelihoods "
+        "with smallholder partners.",
+    )
+    assert "Grants / Partnerships / Fundraising" not in result["functional_role"]
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+
+
 def test_programs_policy_digital_coalitions_not_public_health_from_about():
     result = classify_job(
         "Principal, Programs and Policy (Coalitions)",
@@ -590,6 +600,16 @@ def test_programs_policy_digital_coalitions_not_public_health_from_about():
         "About the Programs and Policy team\n"
         "Focus on governance of digital tech.\n"
         "The Role\nLead coalitions on digital technology policy.",
+    )
+    assert "Public Health & Primary Health Care" not in result["impact_domain"]
+    assert 3 not in result["sdgs"]
+
+
+def test_headingless_mission_health_care_blurb_not_public_health():
+    result = classify_job(
+        "Principal, Programs and Policy (Political Economy of AI)",
+        "We improve health care for communities worldwide through digital tools. "
+        "Lead work on the political economy of AI, labour, and markets.",
     )
     assert "Public Health & Primary Health Care" not in result["impact_domain"]
     assert 3 not in result["sdgs"]
@@ -604,6 +624,17 @@ def test_philanthropic_partnerships_not_nrm_or_health_from_ecosystem():
     assert "Grants / Partnerships / Fundraising" in result["functional_role"]
     assert result["impact_domain"] == []
     assert result["sdgs"] == []
+
+
+def test_philanthropic_programme_officer_climate_stays_programmatic():
+    result = classify_job(
+        "Philanthropic Programme Officer, Climate",
+        "The Role\nLead climate change adaptation grants with community partners.",
+    )
+    assert "Grants / Partnerships / Fundraising" not in result["functional_role"]
+    assert "Climate & Environment" in result["impact_domain"] or (
+        "Climate Adaptation & Resilience" in result["impact_domain"]
+    )
 
 
 def test_political_economy_of_ai_not_public_health_from_about():
@@ -628,17 +659,48 @@ def test_senior_ops_manager_is_support_not_agriculture():
     assert result["sdgs"] == []
 
 
+def test_operations_manager_is_support_not_wash():
+    result = classify_job(
+        "Senior Operations Manager",
+        "The Role\nRun country operations, budgets, and hiring across WASH partner "
+        "sites with sanitation and hygiene vendors.",
+    )
+    assert "HR, Admin & Ops" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_humanitarian_operations_manager_stays_programmatic():
+    result = classify_job(
+        "Humanitarian Operations Manager",
+        "The Role\nLead emergency humanitarian response operations in conflict.",
+    )
+    assert "HR, Admin & Ops" not in result["functional_role"]
+    assert "Humanitarian Response & Emergency Operations" in result["impact_domain"]
+
+
 def test_child_protection_assistant_not_mhpss_from_referral():
     result = classify_job(
         "Child Protection Assistant (Service Contract)",
         "About us\nEducation, child protection and livelihood support.\n"
         "The Role\nCase management under CPMS and CAAFAG. Refer children to "
-        "Mental Health and healthcare services when needed.",
+        "Mental Health services and healthcare when needed. "
+        "Referrals to Mental Health services are routine.",
     )
     assert "Child Protection & Early Childhood Development" in result["impact_domain"]
     assert 16 in result["sdgs"]
     assert "Mental Health & Psychosocial Support (MHPSS)" not in result["impact_domain"]
     assert 3 not in result["sdgs"]
+
+
+def test_child_protection_officer_keeps_pss_delivery_without_mhpss_title():
+    result = classify_job(
+        "Child Protection Officer",
+        "The Role\nDeliver PSS activities and psychological support for children. "
+        "PSS is central to case management under CPMS.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]
 
 
 def test_child_protection_mhpss_officer_keeps_mhpss_delivery():
@@ -661,10 +723,50 @@ def test_biodiversity_officer_still_classifies_nrm():
     assert 15 in result["sdgs"]
 
 
+def test_ecosystem_specialist_title_classifies_nrm():
+    result = classify_job(
+        "Ecosystem Specialist",
+        "The Role\nLead marine ecosystem monitoring and ecosystem-based adaptation "
+        "with coastal communities.",
+    )
+    assert "Natural Resource Management & Biodiversity" in result["impact_domain"]
+    assert 15 in result["sdgs"]
+
+
 def test_public_health_officer_still_classifies():
     result = classify_job(
         "Public Health Officer",
         "The Role\nDeliver primary health care and maternal health outreach.",
+    )
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_programme_coordinator_healthcare_delivery_keeps_public_health():
+    result = classify_job(
+        "Programme Coordinator",
+        "The Role\nCoordinate healthcare services across clinics and health care "
+        "facilities with district partners.",
+    )
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_project_officer_midwifery_keeps_public_health():
+    result = classify_job(
+        "Project Officer",
+        "The Role\nSupport midwives and midwifery mentoring in primary facilities. "
+        "Train midwife supervisors on maternal care.",
+    )
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]
+
+
+def test_french_sante_publique_keeps_public_health():
+    result = classify_job(
+        "Chargé de projet",
+        "The Role\nCoordonner les activités de santé publique et santé "
+        "communautaire avec les partenaires.",
     )
     assert "Public Health & Primary Health Care" in result["impact_domain"]
     assert 3 in result["sdgs"]
