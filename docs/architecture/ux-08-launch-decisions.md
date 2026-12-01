@@ -175,6 +175,7 @@ Established 21 October 2026:
 - **Recommendation:** A for launch. Move to C together with server filtering (item 10) or landing pages (UX-25), whichever comes first.
 - **Decision:** 21 October 2026, the user approved the recommendation: A, read when the page is built, with the demo's code and its new tests; move to C with server filtering or landing pages.
 - **Amended 30 October 2026** (`growth-and-seo-plan.md`, decision 14; the user delegated the choice to the agent; effective when the user explicitly approves merging that record): option C is withdrawn, because storing facts on existing jobs would be a historical normalisation rewrite, which the contract does not authorise (§4) and which would need its own approval. Facts are worked out when read, on the server, in one shared Python module (option B), from titles and, once stored, descriptions; used by search, job pages, landing pages, and the admin; kept in an in-memory cache rebuilt after each crawl, not in a database table. The demo's rules and their tests move into it, and it handles more than English as the market widens (ledger W-42).
+- **Amended 2 December 2026** (`sector-coverage-plan.md`, approved by the user): thematic placement may use **organisation focus** (fixed library in code) when the job layer is unclear, plus **role** chips; Sector filter drops “Not stated” (rule 15 / `public-ux-direction.md`); facts remain unstored on `jobs`. Package 2 builds the library and merge.
 
 ## 12. W-06 before launch
 
