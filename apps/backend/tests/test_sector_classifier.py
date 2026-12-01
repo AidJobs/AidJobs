@@ -685,7 +685,9 @@ def test_child_protection_assistant_not_mhpss_from_referral():
         "About us\nEducation, child protection and livelihood support.\n"
         "The Role\nCase management under CPMS and CAAFAG. Refer children to "
         "Mental Health services and healthcare when needed. "
-        "Referrals to Mental Health services are routine.",
+        "Referrals to Mental Health services are routine. "
+        "Refer them again to mental health providers and mental health teams. "
+        "Children are referred to psychosocial support.",
     )
     assert "Child Protection & Early Childhood Development" in result["impact_domain"]
     assert 16 in result["sdgs"]
@@ -698,6 +700,16 @@ def test_child_protection_officer_keeps_pss_delivery_without_mhpss_title():
         "Child Protection Officer",
         "The Role\nDeliver PSS activities and psychological support for children. "
         "PSS is central to case management under CPMS.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]
+
+
+def test_child_protection_keeps_pss_when_other_referral_nearby():
+    result = classify_job(
+        "Child Protection Officer",
+        "The Role\nDeliver PSS activities and refer survivors to health services. "
+        "Provide psychosocial support to families. Refer them to cash assistance.",
     )
     assert "Child Protection & Early Childhood Development" in result["impact_domain"]
     assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]

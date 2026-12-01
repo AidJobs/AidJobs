@@ -643,7 +643,7 @@ _HEALTH_ROLE_BODY_RE = re.compile(
     r"\bhealth care delivery\b|\bhealthcare delivery\b|"
     r"sant[ée] (?:publique|communautaire)|\bsalud (?:p[uú]blica|comunitaria)\b|"
     r"\bSRH\b|\bMHPSS\b|psychosocial support|"
-    r"(?:lead|deliver|provide|implement|manage|coordinate|oversee|supervise)"
+    r"\b(?:lead|deliver|provide|implement|manage|coordinate|oversee|supervise)\b"
     r".{0,48}"
     r"(?:immuni[sz]ation|vaccin|public health|health care|healthcare|medical|"
     r"sant[ée]|salud)",
@@ -660,21 +660,21 @@ _MHPSS_TITLE_RE = re.compile(
     r"\bMHPSS\b|mental health|psychosocial|\bPSS\b",
     re.I,
 )
-# Referral to MHPSS is not programme delivery (strip before delivery check).
+# Referral TO MHPSS is not programme delivery (strip before delivery check).
+# Only the "refer … to mental health/PSS" direction — not "deliver PSS … refer to cash".
 _MHPSS_REFERRAL_RE = re.compile(
-    r"\b(?:refer(?:ral|ring|rals)?|referring)\b.{0,80}"
-    r"(?:mental health|psychosocial|MHPSS|\bPSS\b)|"
-    r"(?:mental health|psychosocial|MHPSS|\bPSS\b).{0,40}"
-    r"\b(?:refer(?:ral|ring|rals)?|referring)\b",
+    r"\b(?:refer(?:ral|rals|ring|red)?|referring)\b.{0,80}"
+    r"(?:mental health|psychosocial|MHPSS|\bPSS\b)",
     re.I,
 )
 # CP companion: require delivery, not "refer to Mental Health / healthcare".
+# Duty verbs use word boundaries so "providers" does not match "provide".
 _MHPSS_ROLE_BODY_RE = re.compile(
     r"\bMHPSS\b|"
     r"\bPSS\b|"
     r"psychological support|"
     r"psychosocial (?:support|counsell|counsel|care|services|activities|sessions)|"
-    r"(?:provide|lead|deliver|implement|coordinate|conduct).{0,48}"
+    r"\b(?:provide|lead|deliver|implement|coordinate|conduct)\b.{0,48}"
     r"(?:psychosocial|mental health|MHPSS|\bPSS\b|psychological support)",
     re.I,
 )
