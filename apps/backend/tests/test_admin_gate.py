@@ -171,6 +171,14 @@ def test_a_preflight_is_answered_by_cors_before_the_gate(app):
     assert reads == 0
 
 
+def test_expired_aidjobs_app_origin_is_not_allowed_by_default(app):
+    _status, _answer, headers, reads = _call(app, "OPTIONS", "/api/admin/jobs/delete-bulk", [
+        ("Origin", "https://www.aidjobs.app"), ("Access-Control-Request-Method", "POST")])
+    assert headers.get("access-control-allow-origin") != "https://www.aidjobs.app"
+    assert "aidjobs.app" not in (headers.get("access-control-allow-origin") or "")
+    assert reads == 0
+
+
 def test_the_gates_answers_carry_cors_headers(app):
     status, _answer, headers, _reads = _call(
         app, "POST", "/api/admin/jobs/delete-bulk", [("Origin", "https://www.aidjobs.co")])
