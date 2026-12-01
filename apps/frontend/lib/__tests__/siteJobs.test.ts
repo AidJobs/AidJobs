@@ -202,7 +202,9 @@ describe('locations', () => {
     expect(isoFromLocation('GW-Bissau')).toBe('GW');
     expect(isoFromLocation('ET')).toBe('ET');
     expect(isoFromLocation('SA')).toBe('SA');
-    expect(isoFromLocation('Jeddah HQ, SA')).toBe('SA');
+    // Trailing SA is not whole-location bare ISO2; Jeddah resolves via stored iso / backend.
+    expect(isoFromLocation('Jeddah HQ, SA')).toBeNull();
+    expect(isoFromLocation('Pristina, GB')).toBeNull(); // city+code; client has no place table
     expect(isoFromLocation('US-VA-Harrisonburg')).toBe('US');
     expect(isoFromLocation('US-DE-Berlin')).toBe('US');
     // City+state without a US- prefix still needs the backend place table.
