@@ -103,7 +103,7 @@ From `growth-and-seo-plan.md`, which holds the reasons. The launch timing is the
 
 From the user's early-public-launch decisions (domain `aidjobs.co`, canonical `www`, website go-live now for SEO runway; marketing launch later at ~2,000 jobs). Where this revision and earlier revisions disagree, this one applies for launch timing only.
 
-- **UX-29** is brought forward now: new site at `/`, old public UI deleted, `/v2` and old public paths redirect to `/`. Dependencies on UX-17, UX-26, UX-27, and UX-28 are waived for this early cutover; those steps continue after go-live.
+- **UX-29** is brought forward now: new site at `/`, old public UI deleted, `/v2` and old public paths redirect to `/`. Dependencies on UX-17, UX-26, UX-27, and UX-28 are waived for this early cutover; those steps continue after go-live. **Done 1–2 December 2026** (PR #271 + Package 3 DNS/env/Search Console/Bing; see UX-29 status).
 - **Website go-live** also connects `www.aidjobs.co`, sets `NEXT_PUBLIC_SITE_URL`, enables host-scoped indexing (`SITE_INDEXABLE` only for the canonical host; `/admin` and non-canonical hosts stay `noindex`), and submits the homepage sitemap to Search Console and Bing.
 - **UX-18** becomes the **marketing launch check** later (real-device fidelity, speed/a11y audit, logo/favicon if not already fitted, announce readiness). Domain connect and first indexing move into the early cutover above.
 - After go-live, resume Stage B and growth step 6 toward marketing launch: UX-11, UX-24, UX-25, UX-27, then UX-18.
@@ -511,7 +511,7 @@ Approved plan, 23 October 2026:
 
 ### UX-18. Marketing launch check
 
-**Status:** Not started. Renamed and narrowed 1 December 2026: domain connect and first indexing move into the early public cutover with UX-29.
+**Status:** Not started. Renamed and narrowed 1 December 2026: domain connect and first indexing move into the early public cutover with UX-29 (that cutover is Done; see UX-29).
 
 - **Scope:** after website go-live and further Stage B / source growth: repeat the W-26 review method at 390px and 1366px; the fidelity check on the whole site; checks on real devices: iPhone Safari, Android Chrome, Samsung Internet, and desktop Safari, Firefox, Chrome, and Edge, covering the bottom sheets, the keyboard with the search field and sheet search, the brand bar folding, the day strip swipe, share, and calendar; the full frontend test suite and type check; a speed, accessibility, and search-engine audit; confirm Search Console / Bing health; fit the logo, favicon, and app icon if not already done; the user approves the marketing launch (“tell people”).
 - **Depends on:** early UX-29 cutover live on `www.aidjobs.co`; remaining Stage B agreed for announce (at least UX-24/25 path in progress or done per growth plan 7b); about 2,000 open jobs (growth plan decision 6); the user's logo (UX-08 item 3) unless waived again.
@@ -547,12 +547,12 @@ Approved plan, 23 October 2026:
 
 ### UX-29. The switch (early public cutover)
 
-**Status:** In progress (plan approved 1 December 2026). Brought forward for early website go-live; former dependencies on UX-17, UX-26, UX-27, and UX-28 waived for this cutover.
+**Status:** Done, 1–2 December 2026. Brought forward for early website go-live; former dependencies on UX-17, UX-26, UX-27, and UX-28 waived for this cutover. Code cutover merged as PR #271 (`f29d6ee`). Package 3 (DNS, Vercel/Render env, Search Console, Bing, retire Vercel `.app` domains) completed by the user with the agent on 1–2 December 2026; live on `www.aidjobs.co` (Verified).
 
-- **Scope:** one pull request that moves the new site from `/v2` to `/`, and deletes the old public code in the same change: `app/HomeClient.tsx`, `components/TrinitySearchBar.tsx`, `app/api/search/parse`, `app/api/search/autocomplete`, `app/collections/`, `components/CollectionsNav.tsx`, `lib/collections.ts`, `app/saved/`, `components/SavedJobsPanel.tsx`, the tests that cover only them (`app/__tests__/search-ux.test.tsx`, `lib/__tests__/collections.test.ts`), and any old public style or helper left without a user. Each is confirmed unused by the new site before deletion. Old addresses (`/v2`, `/collections/…`, `/saved`) redirect to `/` (preserve `?job=`). Host-scoped indexing: only `www.aidjobs.co` may be indexed when `SITE_INDEXABLE` is true; `/admin` and non-canonical hosts stay `noindex`. CORS defaults move to `.co`; remove `.app`. Update product strings (`SITE_URL` default path, calendar UID, admin “Go to AidJobs”, OpenRouter referers, schema `$id`s). A dead-code check runs before merge for the public site. Shared admin styles stay until UX-30. Domain DNS and Vercel `NEXT_PUBLIC_*` env are the user's follow-on steps after merge.
+- **Scope:** one pull request that moves the new site from `/v2` to `/`, and deletes the old public code in the same change: `app/HomeClient.tsx`, `components/TrinitySearchBar.tsx`, `app/api/search/parse`, `app/api/search/autocomplete`, `app/collections/`, `components/CollectionsNav.tsx`, `lib/collections.ts`, `app/saved/`, `components/SavedJobsPanel.tsx`, the tests that cover only them (`app/__tests__/search-ux.test.tsx`, `lib/__tests__/collections.test.ts`), and any old public style or helper left without a user. Each is confirmed unused by the new site before deletion. Old addresses (`/v2`, `/collections/…`, `/saved`) redirect to `/` (preserve `?job=`). Host-scoped indexing: only `www.aidjobs.co` may be indexed when `SITE_INDEXABLE` is true; `/admin` and non-canonical hosts stay `noindex`. CORS defaults move to `.co`; remove `.app`. Update product strings (`SITE_URL` default path, calendar UID, admin “Go to AidJobs”, OpenRouter referers, schema `$id`s). A dead-code check runs before merge for the public site. Shared admin styles stay until UX-30. Domain DNS and Vercel `NEXT_PUBLIC_*` env are the user's follow-on steps after merge (done 1–2 December 2026).
 - **Depends on:** early-public-launch plan approval (1 December 2026). W-06 already live.
 - **Acceptance:** `/` serves the new site; old addresses redirect; public site dead-code check clean; admin unchanged; with production env set, only www is indexable.
-- **Verify:** preview at both widths; admin with the guard; raw HTML fetch of `/`; after DNS/env, live checks on `www.aidjobs.co`.
+- **Verify:** preview at both widths; admin with the guard; raw HTML fetch of `/`; after DNS/env, live checks on `www.aidjobs.co` (live: www `200` with `index,follow` and canonical `https://www.aidjobs.co`; apex `308` → www; robots/sitemap 200; GSC Domain `aidjobs.co` verified with homepage sitemap Success; Bing imported from GSC with sitemap Processing; Vercel `.app` domains removed).
 
 ## Repository and clean-up
 
