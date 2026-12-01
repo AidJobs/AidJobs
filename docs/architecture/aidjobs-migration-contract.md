@@ -87,6 +87,8 @@ Amended by the user on 21 October 2026 (`ux-08-launch-decisions.md`, item 2): th
 
 Amended on 30 October 2026 (`growth-and-seo-plan.md`, sections 3 and 6), effective when the user explicitly approves merging that record. Decided by the user: the market includes domestic nonprofit and charity jobs in the US, UK, Australia, Canada, and Europe, beside international aid and development; no advertising. Delegated by the user to the agent: the public site may have a permanent page per job and landing pages built from real data (per organisation, country, and hub; sector, function, contract, grade, and job-title pages above a minimum job count); facts are read from job titles and descriptions by fixed rules without AI, worked out when read, on the server, in one shared module, and not stored on the jobs. Employer submissions, alerts, and user accounts stay out of scope until their own decisions; "Users do not submit career sources" still holds.
 
+Amended on 2 December 2026 (`docs/architecture/sector-coverage-plan.md`, approved by the user): when job title/description do not earn a sector or SDG, the shared facts module may attach **organisation focus** (sectors and optional SDGs from a fixed library in code, keyed by source or organisation name) and **role** chips, with provenance so job-level claims stay distinct from employer focus. Still no AI, no taxonomy editor, and no storage of these facts on `jobs` rows (§4 / §5 unchanged). Public Sector UX must not present thematic “Not stated” / empty unclassified labels (rule 15; direction in `public-ux-direction.md`).
+
 ---
 
 ## 3. Target flow

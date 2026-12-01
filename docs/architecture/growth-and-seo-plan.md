@@ -322,6 +322,7 @@ A keep-alive monitor every 5 minutes (UX-08 item 5) was skipped by the user unti
 ## 9. Measurement
 
 - **Coverage:** employers covered against the survey list; jobs per employer against the employer's own count and UNjobs' count; time for a new job to appear and a closed job to leave; field fill rates per source.
+- **Sector placement** (added 2 December 2026, `sector-coverage-plan.md`, approved by the user): share of open jobs with a primary sector (job or organisation provenance), share with a role chip, share with any thematic placement (sector or role); job-layer sector precision and SDG precision gated separately (plan §7–§8). Target after org library for live sources: ≥85% primary sector, ≥95% sector or role; no public “Not stated” sector UX.
 - **Search:** pages indexed, impressions and clicks, job-listing appearances, positions for a fixed set of target searches checked monthly, Core Web Vitals, referring domains (Search Console and Bing Webmaster Tools, from launch).
 - **Product:** clicks through to employers, returning visitors, and after launch, submissions and alert subscribers.
 
