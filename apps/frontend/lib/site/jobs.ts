@@ -4,7 +4,13 @@ import { ISO3_TO_ISO2 } from './iso3';
 import { formatDate } from '../dates';
 import type { Facts } from './facts';
 
-export type LocationScope = 'country' | 'global_roster' | 'unlisted';
+/** Where a job sits in the Country filter when it has no single country ISO. */
+export type LocationScope =
+  | 'country'
+  | 'remote'
+  | 'global_roster'
+  | 'other_places'
+  | 'unlisted';
 
 export type RawJob = {
   id: string;
@@ -258,7 +264,28 @@ export function isoFromLocation(location: string | null): string | null {
   return named[0];
 }
 
-/** Classify a job's location scope: placed country, global/roster/remote/multi-country, or unlisted. */
+/** Blank or non-place tokens that must not sit in "Other places". */
+export function isBlankOrJunkLocation(location: string | null | undefined): boolean {
+  const text = (location ?? '').trim();
+  if (!text) return true;
+  const key = text.toLowerCase().replace(/\s+/g, ' ');
+  return (
+    key === 'other' ||
+    key === 'n/a' ||
+    key === 'na' ||
+    key === 'tbd' ||
+    key === 'unknown' ||
+    key === 'city, country' ||
+    key === 'location' ||
+    key === 'locations'
+  );
+}
+
+/**
+ * Classify a job for the Country filter.
+ * Remote is its own bucket (sought-after), separate from multi-country / global / roster.
+ * Place text without a trusted country is "other_places"; blank/junk is "unlisted".
+ */
 export function classifyLocationScope(
   location: string | null,
   title: string,
@@ -267,13 +294,17 @@ export function classifyLocationScope(
 ): LocationScope {
   if (iso) return 'country';
   const text = (location ?? '').trim();
+  const remoteSignal =
+    isRemote || (!!text && REMOTE_RE.test(text)) || (!text && TITLE_REMOTE_RE.test(title));
+  if (remoteSignal) return 'remote';
   if (text) {
     if (countriesInLocation(text).length >= 2) return 'global_roster';
     if (semicolonEntries(text).length >= 2) return 'global_roster';
-    if (GLOBAL_LOCATION_RE.test(text) || REMOTE_RE.test(text)) return 'global_roster';
+    if (GLOBAL_LOCATION_RE.test(text)) return 'global_roster';
+    if (!isBlankOrJunkLocation(text)) return 'other_places';
+    return 'unlisted';
   }
-  if (isRemote) return 'global_roster';
-  if (!text && (TITLE_GLOBAL_ROSTER_RE.test(title) || TITLE_REMOTE_RE.test(title))) return 'global_roster';
+  if (TITLE_GLOBAL_ROSTER_RE.test(title)) return 'global_roster';
   return 'unlisted';
 }
 

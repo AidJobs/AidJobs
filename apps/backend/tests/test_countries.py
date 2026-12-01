@@ -292,7 +292,13 @@ def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
         assert (job.get("country_iso"), job.get("city")) == (iso, city), location
         assert classify_location_scope(location, country_iso=job.get("country_iso")) == "country"
 
-    for location in ("SANTIAGO", "VALENCIA", "ABYEI", "OTHER", "City, Country", "Jerusalem"):
+    for location in ("SANTIAGO", "VALENCIA", "ABYEI", "Jerusalem"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+        assert classify_location_scope(location, country_iso=None) == "other_places"
+
+    for location in ("OTHER", "City, Country"):
         job = {"location_raw": location, "title": "Officer"}
         place_job(job)
         assert job.get("country_iso") is None, location
@@ -874,14 +880,17 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
         ("South Africa", "Officer", False, "ZA", "country"),
         ("Frankfurt; Berlin; Austria", "Consultant", False, None, "global_roster"),
         ("Somalia / Nairobi, Kenya", "Adviser", False, None, "global_roster"),
-        ("United States + International (Remote)", "Analyst", True, None, "global_roster"),
-        ("Remote", "Engineer", True, None, "global_roster"),
+        ("United States + International (Remote)", "Analyst", True, None, "remote"),
+        ("Remote", "Engineer", True, None, "remote"),
         ("Global Deployment Option", "Coordinator", False, None, "global_roster"),
         ("West Africa, various contexts", "Delegate", False, None, "global_roster"),
         (None, "Global Roster: Child Protection Consultants, Remote-based", True, None,
-         "global_roster"),
-        ("Clinton Presidential Center", "Guide", False, None, "unlisted"),
-        ("Arctik", "Consultant", False, None, "unlisted"),
+         "remote"),
+        (None, "Global Roster: Child Protection Consultants", False, None, "global_roster"),
+        ("Clinton Presidential Center", "Guide", False, None, "other_places"),
+        ("Arctik", "Consultant", False, None, "other_places"),
+        ("SANTIAGO", "Officer", False, None, "other_places"),
+        ("OTHER", "Officer", False, None, "unlisted"),
         (None, "Programme Officer", False, None, "unlisted"),
     ],
 )

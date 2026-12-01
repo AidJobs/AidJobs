@@ -1083,6 +1083,28 @@ def read_location_fallback(
     return None
 
 
+_JUNK_LOCATION_KEYS = frozenset(
+    {
+        "other",
+        "n/a",
+        "na",
+        "tbd",
+        "unknown",
+        "city, country",
+        "location",
+        "locations",
+    }
+)
+
+
+def is_blank_or_junk_location(location_raw: str | None) -> bool:
+    """True when location text is empty or a non-place token (not "Other places")."""
+    if not isinstance(location_raw, str):
+        return True
+    text = " ".join(location_raw.strip().lower().split())
+    return not text or text in _JUNK_LOCATION_KEYS
+
+
 def classify_location_scope(
     location_raw: str | None,
     title: str | None = None,
@@ -1090,18 +1112,30 @@ def classify_location_scope(
     is_remote: bool = False,
     country_iso: str | None = None,
 ) -> str:
-    """Classify a job's location scope as 'country', 'global_roster', or 'unlisted'."""
+    """Classify a job for filters: country, remote, global_roster, other_places, or unlisted.
+
+    Remote is its own bucket (separate from multi-country / global / roster). Place text
+    without a trusted country is other_places; blank or junk tokens are unlisted.
+    """
     if country_iso:
         return "country"
     text = location_raw.strip() if isinstance(location_raw, str) else ""
+    title_text = title.strip() if isinstance(title, str) else ""
+    remote_signal = bool(
+        is_remote
+        or (text and _REMOTE.search(text))
+        or (not text and title_text and _TITLE_REMOTE.search(title_text))
+    )
+    if remote_signal:
+        return "remote"
     if text:
         if len(countries_named(text)) >= 2:
             return "global_roster"
-        if GLOBAL_LOCATION_RE.search(text) or _REMOTE.search(text):
+        if GLOBAL_LOCATION_RE.search(text):
             return "global_roster"
-    if is_remote:
+        if not is_blank_or_junk_location(text):
+            return "other_places"
+        return "unlisted"
+    if title_text and TITLE_GLOBAL_ROSTER_RE.search(title_text):
         return "global_roster"
-    if not text and isinstance(title, str) and title.strip():
-        if TITLE_GLOBAL_ROSTER_RE.search(title) or _TITLE_REMOTE.search(title):
-            return "global_roster"
     return "unlisted"
