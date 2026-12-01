@@ -130,31 +130,38 @@ describe('locations', () => {
     expect(cdpJapan.place).toBe('CDP Worldwide-Japan');
   });
 
-  it('classifies global, remote, multi-country, and roster jobs as global_roster, and venues or domain-only titles as unlisted', () => {
-    const [remote, multi, parenMulti, semiMulti, roster, venue, placed, onlineTitle, sensingTitle] = normaliseJobs(
-      [
-        raw('1', { location: 'Remote', is_remote: true }),
-        raw('2', { location: 'Somalia / Nairobi, Kenya' }),
-        raw('3', { location: 'Nairobi, Kenya (or Kampala, Uganda)' }),
-        raw('4', { location: 'Frankfurt; Berlin; Austria' }),
-        raw('5', { location: null, title: 'Global Roster: Child Protection Consultants, Remote-based', is_remote: true }),
-        raw('6', { location: 'Clinton Presidential Center' }),
-        raw('7', { location: 'South Africa', country_iso: 'ZA' }),
-        raw('8', { location: null, title: 'Online Communications Specialist' }),
-        raw('9', { location: null, title: 'Remote Sensing Specialist' }),
-      ],
-      TODAY,
-      utcDay,
-    );
-    expect(remote.locationScope).toBe('global_roster');
+  it('keeps remote separate from global/roster, and place text without a country as other_places', () => {
+    const [remote, multi, parenMulti, semiMulti, roster, venue, placed, onlineTitle, sensingTitle, junk] =
+      normaliseJobs(
+        [
+          raw('1', { location: 'Remote', is_remote: true }),
+          raw('2', { location: 'Somalia / Nairobi, Kenya' }),
+          raw('3', { location: 'Nairobi, Kenya (or Kampala, Uganda)' }),
+          raw('4', { location: 'Frankfurt; Berlin; Austria' }),
+          raw('5', {
+            location: null,
+            title: 'Global Roster: Child Protection Consultants, Remote-based',
+            is_remote: true,
+          }),
+          raw('6', { location: 'Clinton Presidential Center' }),
+          raw('7', { location: 'South Africa', country_iso: 'ZA' }),
+          raw('8', { location: null, title: 'Online Communications Specialist' }),
+          raw('9', { location: null, title: 'Remote Sensing Specialist' }),
+          raw('10', { location: 'OTHER' }),
+        ],
+        TODAY,
+        utcDay,
+      );
+    expect(remote.locationScope).toBe('remote');
     expect(multi.locationScope).toBe('global_roster');
     expect(parenMulti.locationScope).toBe('global_roster');
     expect(semiMulti.locationScope).toBe('global_roster');
-    expect(roster.locationScope).toBe('global_roster');
-    expect(venue.locationScope).toBe('unlisted');
+    expect(roster.locationScope).toBe('remote');
+    expect(venue.locationScope).toBe('other_places');
     expect(placed.locationScope).toBe('country');
     expect(onlineTitle.locationScope).toBe('unlisted');
     expect(sensingTitle.locationScope).toBe('unlisted');
+    expect(junk.locationScope).toBe('unlisted');
   });
 
   it('resolves office prefixes and ISO-3 Other cities, and treats flexible European strings as global_roster', () => {

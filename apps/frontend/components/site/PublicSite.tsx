@@ -240,7 +240,14 @@ function similarJobs(job: JobF, all: JobF[]): Similar[] {
 function matchesText(job: Job, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const scopeText = job.locationScope === 'global_roster' ? 'global roster' : '';
+  const scopeText =
+    job.locationScope === 'remote'
+      ? 'remote'
+      : job.locationScope === 'global_roster'
+        ? 'global roster'
+        : job.locationScope === 'other_places'
+          ? 'other places'
+          : '';
   const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText}`.toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
@@ -449,11 +456,15 @@ function JobRow({
           <span className="aj-faint">·</span>
           {job.iso ? (
             <Flag iso={job.iso} title={job.country} />
+          ) : job.locationScope === 'remote' ? (
+            <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           ) : job.locationScope === 'global_roster' ? (
             <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+          ) : job.locationScope === 'other_places' ? (
+            <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           ) : null}
           <span className="min-w-0 truncate">
-            {job.country ?? job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : 'Country not listed')}
+            {job.country ?? job.place ?? scopeFallbackLabel(job.locationScope)}
           </span>
           {job.facts.contract && (
             <>
@@ -563,7 +574,11 @@ function JobDetail({
     setTimeout(() => URL.revokeObjectURL(href), 60_000);
     onToast('Calendar file downloaded');
   };
-  const mailtoPlace = job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : '');
+  const mailtoPlace =
+    job.place ??
+    (job.locationScope === 'remote' || job.locationScope === 'global_roster'
+      ? scopeFallbackLabel(job.locationScope)
+      : '');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
     `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
@@ -588,10 +603,19 @@ function JobDetail({
           <MapPin size={14} strokeWidth={1.8} className="aj-faint shrink-0" />
           {job.iso ? (
             <Flag iso={job.iso} title={job.country} />
+          ) : job.locationScope === 'remote' ? (
+            <House size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           ) : job.locationScope === 'global_roster' ? (
             <Globe size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+          ) : job.locationScope === 'other_places' ? (
+            <MapPin size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           ) : null}
-          <span>{job.place ?? (job.locationScope === 'global_roster' ? 'Global / Roster' : `Location on the ${org} vacancy page`)}</span>
+          <span>
+            {job.place ??
+              (job.locationScope === 'remote' || job.locationScope === 'global_roster'
+                ? scopeFallbackLabel(job.locationScope)
+                : `Location on the ${org} vacancy page`)}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <Clock size={14} strokeWidth={1.8} className="aj-faint" />
@@ -689,7 +713,11 @@ function JobDetail({
                 </span>
                 <span className="aj-muted block truncate">
                   {displayOrg(s.job.org)}
-                  {s.job.country ? ` · ${s.job.country}` : s.job.locationScope === 'global_roster' ? ' · Global / Roster' : ''}
+                  {s.job.country
+                    ? ` · ${s.job.country}`
+                    : s.job.locationScope === 'remote' || s.job.locationScope === 'global_roster'
+                      ? ` · ${scopeFallbackLabel(s.job.locationScope)}`
+                      : ''}
                 </span>
                 <span className="aj-faint block truncate">Shared: {s.why}</span>
               </span>
@@ -784,10 +812,20 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
                       <span className="shrink-0">{displayOrg(j.org)}</span>
                       {j.iso ? (
                         <Flag iso={j.iso} title={j.country} />
+                      ) : j.locationScope === 'remote' ? (
+                        <House size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
                       ) : j.locationScope === 'global_roster' ? (
                         <Globe size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+                      ) : j.locationScope === 'other_places' ? (
+                        <MapPin size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
                       ) : null}
-                      <span className="truncate">{j.country ?? j.place ?? (j.locationScope === 'global_roster' ? 'Global / Roster' : '')}</span>
+                      <span className="truncate">
+                        {j.country ??
+                          j.place ??
+                          (j.locationScope === 'remote' || j.locationScope === 'global_roster'
+                            ? scopeFallbackLabel(j.locationScope)
+                            : '')}
+                      </span>
                     </span>
                   </span>
                 </button>
@@ -813,12 +851,26 @@ const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
 /** Value for jobs whose title says nothing on a facet, so every job is reachable through some choice. */
 const NONE = '__none';
-/** Country filter bucket for remote-only, multi-country, regional, and global roster roles. */
+/** Country filter: multi-country / regional / roster (never remote — remote has its own key). */
 const GLOBAL_ROSTER = '__global';
+/** Country filter: remote / home-based with no single country. */
+const REMOTE_ONLY = '__remote';
+/** Country filter: real place text without a trusted country. */
+const OTHER_PLACES = '__other_places';
 
 function countryFilterKey(j: JobF): string {
   if (j.iso) return j.iso;
-  return j.locationScope === 'global_roster' ? GLOBAL_ROSTER : NONE;
+  if (j.locationScope === 'remote') return REMOTE_ONLY;
+  if (j.locationScope === 'global_roster') return GLOBAL_ROSTER;
+  if (j.locationScope === 'other_places') return OTHER_PLACES;
+  return NONE;
+}
+
+function scopeFallbackLabel(scope: JobF['locationScope']): string {
+  if (scope === 'remote') return 'Remote';
+  if (scope === 'global_roster') return 'Global / Roster';
+  if (scope === 'other_places') return 'Other places';
+  return 'Country not listed';
 }
 
 function facetValue(j: JobF, f: Facet): string {
@@ -1111,7 +1163,9 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({ key: k, label: displayOrg(k), count: n, lead: <OrgMark name={k} size={18} /> }));
   for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
   const countryPool = jobs.filter((j) => matches(j, 'country'));
+  const remoteCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'remote').length;
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
+  const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
   const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
   const countryOptions = [
     ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
@@ -1120,15 +1174,27 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       count: n,
       lead: <Flag iso={k} title={countryName(k)} />,
     })),
+    ...(remoteCount > 0 || countries.includes(REMOTE_ONLY)
+      ? [{ key: REMOTE_ONLY, label: 'Remote', count: remoteCount, lead: <House size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
+      : []),
     ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
       ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
+      : []),
+    ...(otherPlacesCount > 0 || countries.includes(OTHER_PLACES)
+      ? [{ key: OTHER_PLACES, label: 'Other places', count: otherPlacesCount, lead: <MapPin size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
     ...(noCountry > 0 || countries.includes(NONE)
       ? [{ key: NONE, label: 'Country not listed', count: noCountry, lead: <CircleDashed size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
   ];
   for (const k of countries) {
-    if (k !== NONE && k !== GLOBAL_ROSTER && !countryOptions.some((o) => o.key === k)) {
+    if (
+      k !== NONE &&
+      k !== GLOBAL_ROSTER &&
+      k !== REMOTE_ONLY &&
+      k !== OTHER_PLACES &&
+      !countryOptions.some((o) => o.key === k)
+    ) {
       countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
     }
   }
@@ -1306,7 +1372,16 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         icon={<MapPin size={13} strokeWidth={1.8} />}
         value={summarise(
           countries,
-          (k) => (k === GLOBAL_ROSTER ? 'Global / Roster' : k === NONE ? 'Country not listed' : countryName(k) ?? k),
+          (k) =>
+            k === REMOTE_ONLY
+              ? 'Remote'
+              : k === GLOBAL_ROSTER
+                ? 'Global / Roster'
+                : k === OTHER_PLACES
+                  ? 'Other places'
+                  : k === NONE
+                    ? 'Country not listed'
+                    : countryName(k) ?? k,
           'countries',
         )}
         onClear={() => setCountries([])}

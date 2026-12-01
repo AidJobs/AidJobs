@@ -222,7 +222,7 @@ def print_report(rows: list[dict[str, Any]], changes: list[dict[str, Any]], scop
     for reason, count in sorted(by_reason.items()):
         out(f"  {reason}: {count}")
     out("post-backfill location scopes:")
-    for scope in ("country", "global_roster", "unlisted"):
+    for scope in ("country", "remote", "global_roster", "other_places", "unlisted"):
         out(f"  {scope}: {scopes.get(scope, 0)}")
 
     grouped: Counter = Counter()
