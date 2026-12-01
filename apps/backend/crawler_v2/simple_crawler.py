@@ -2537,20 +2537,21 @@ class SimpleCrawler:
     async def _successfactors_listing_jobs(
         self, first_html: str, careers_url: str, fetch=None
     ) -> Tuple[List[Dict], Optional[Dict]]:
-        """A SuccessFactors career site's job tiles (growth plan, step 6): page one's tiles, then
-        the site's own next-page link, or else its tile endpoint at the next start row, one GET at
-        a time. ([], None) when the page shows no job tiles; no request is made then.
+        """A SuccessFactors career site's job tiles or table rows (growth plan, step 6): page
+        one's rows, then the site's own next-page link, else its tile endpoint at the next start
+        row, else the listing URL with `startrow` (table catalogues), one GET at a time.
+        ([], None) when the page shows no tiles and no table rows; no request is made then.
 
         A failed or refused page keeps the jobs already read and ends the walk as partial. A later
         page must state the same total (or none), and must add new jobs. Only a walk that reads
         exactly the stated total is complete; no stated total is partial. Later pages come from
         `fetch` (url -> (status, html, stop)), or this crawler's `_fetch_listing_page` when None.
         """
-        from crawler.plugins.successfactors import tile_endpoint_url
+        from crawler.plugins.successfactors import listing_startrow_url, tile_endpoint_url
 
         fetch_page = fetch or self._fetch_listing_page
         first = await asyncio.to_thread(_successfactors_page_sync, first_html, careers_url)
-        if not first.is_tiles or not first.jobs:
+        if not (first.is_tiles or first.is_table) or not first.jobs:
             return [], None
         jobs = _first_row_per_link(first.jobs)
         seen = {job.get('apply_url') for job in jobs}
@@ -2562,7 +2563,7 @@ class SimpleCrawler:
         if first.total_conflict:
             stop = f'stated totals disagree on {careers_url}'
         elif first.next_refused and expected is not None and len(jobs) < expected:
-            # A link off the site matters only when more tiles are needed to reach the total.
+            # A link off the site matters only when more rows are needed to reach the total.
             stop = f'next-page link not followed on {careers_url}'
         while (
             stop == _SUCCESSFACTORS_COMPLETE_STOP
@@ -2573,6 +2574,9 @@ class SimpleCrawler:
                 target = page.next_url
             else:
                 target = tile_endpoint_url(endpoint, careers_url, rows_read)
+                # Table catalogues have no tile endpoint; fall back to listing ?startrow=.
+                if target is None and page.is_table:
+                    target = listing_startrow_url(careers_url, rows_read)
                 if target is None:
                     stop = f'no next-page address on {careers_url}'
                     break
@@ -2588,8 +2592,8 @@ class SimpleCrawler:
                 break
             pages += 1
             page = await asyncio.to_thread(_successfactors_page_sync, page_html, target)
-            if not page.is_tiles:
-                stop = f'{target} shows no job tiles'
+            if not (page.is_tiles or page.is_table):
+                stop = f'{target} shows no SuccessFactors jobs'
                 break
             if page.total_conflict:
                 stop = f'stated totals disagree on {target}'
