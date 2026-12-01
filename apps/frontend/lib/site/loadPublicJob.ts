@@ -1,0 +1,111 @@
+import { EMPTY_FACTS, parseFacts, type Facts } from './facts';
+import { backendOrigin } from './loadJobs';
+
+export type PublicJobLifecycle = 'open' | 'closed';
+
+export type PublicJob = {
+  id: string;
+  title: string;
+  org: string;
+  location: string | null;
+  country_iso: string | null;
+  is_remote: boolean;
+  locations: string[];
+  deadline: string | null;
+  apply_url: string;
+  last_seen_at: string | null;
+  posted_on: string | null;
+  created_at: string | null;
+  description: string | null;
+  contract_type: string | null;
+  work_modality: string | null;
+  salary_range_text: string | null;
+  facts: Facts;
+};
+
+export type PublicJobResult =
+  | { kind: 'ok'; lifecycle: PublicJobLifecycle; job: PublicJob }
+  | { kind: 'gone' }
+  | { kind: 'missing' }
+  | { kind: 'error'; message: string };
+
+type PublicBody = {
+  status?: unknown;
+  lifecycle?: unknown;
+  data?: Record<string, unknown> | null;
+};
+
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+
+function mapJob(data: Record<string, unknown>): PublicJob | null {
+  const id = text(data.id);
+  const title = text(data.title);
+  const org = text(data.org_name);
+  const applyUrl = text(data.apply_url);
+  if (!id || !title || !org || !applyUrl) return null;
+  const locations = Array.isArray(data.locations)
+    ? data.locations.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+    : [];
+  return {
+    id,
+    title,
+    org,
+    location: text(data.location_raw),
+    country_iso: text(data.country_iso),
+    is_remote: data.is_remote === true,
+    locations,
+    deadline: text(data.deadline)?.slice(0, 10) ?? null,
+    apply_url: applyUrl,
+    last_seen_at: text(data.last_seen_at),
+    posted_on: text(data.posted_on)?.slice(0, 10) ?? null,
+    created_at: text(data.created_at),
+    description: text(data.description),
+    contract_type: text(data.contract_type),
+    work_modality: text(data.work_modality),
+    salary_range_text: text(data.salary_range_text),
+    facts: parseFacts(data.facts) ?? EMPTY_FACTS,
+  };
+}
+
+/** Honest short description when the crawler has not stored a full description. */
+export function factualDescription(job: Pick<PublicJob, 'title' | 'org' | 'location' | 'is_remote'>): string {
+  const place = job.is_remote ? 'Remote' : job.location?.trim() || null;
+  if (place) return `${job.title} at ${job.org} (${place}). Apply on the employer’s vacancy page.`;
+  return `${job.title} at ${job.org}. Apply on the employer’s vacancy page.`;
+}
+
+export async function loadPublicJob(
+  id: string,
+  options?: { origin?: string; timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<PublicJobResult> {
+  const origin = options?.origin ?? backendOrigin();
+  const timeoutMs = options?.timeoutMs ?? 20_000;
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const signal =
+    typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+  try {
+    const res = await fetchImpl(`${origin}/api/jobs/${encodeURIComponent(id)}/public`, {
+      signal,
+      headers: { accept: 'application/json' },
+    });
+    if (res.status === 404) return { kind: 'missing' };
+    if (res.status === 410) return { kind: 'gone' };
+    if (!res.ok) return { kind: 'error', message: `public job answered ${res.status}` };
+    const body = (await res.json()) as PublicBody;
+    if (body.status !== 'ok') return { kind: 'error', message: 'public job returned no data' };
+    if (body.lifecycle === 'gone') return { kind: 'gone' };
+    if (body.lifecycle !== 'open' && body.lifecycle !== 'closed') {
+      return { kind: 'error', message: 'public job missing lifecycle' };
+    }
+    if (!body.data || typeof body.data !== 'object') {
+      return { kind: 'error', message: 'public job missing data' };
+    }
+    const job = mapJob(body.data);
+    if (!job) return { kind: 'error', message: 'public job incomplete' };
+    return { kind: 'ok', lifecycle: body.lifecycle, job };
+  } catch (error) {
+    return { kind: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
+}

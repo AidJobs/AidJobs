@@ -380,6 +380,17 @@ async def autocomplete_suggestions(
         }
 
 
+@app.get("/api/jobs/{job_id}/public")
+async def get_public_job_by_id(job_id: str):
+    """Public job page (UX-24): open or recently closed only; 410 after the grace window."""
+    result = await search_service.get_public_job_by_id(job_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if result.get("lifecycle") == "gone":
+        raise HTTPException(status_code=410, detail="Job gone")
+    return result
+
+
 @app.get("/api/jobs/{job_id}")
 async def get_job_by_id(job_id: str):
     """Get a single job by ID from database (preferred) or Meilisearch fallback."""
