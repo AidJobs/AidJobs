@@ -19,6 +19,7 @@ from contracts.reader import CANDIDATE_FIELDS, Response
 from crawler.plugins.successfactors import (
     SuccessFactorsListingReader,
     _place,
+    listing_startrow_url,
     parse_day,
     tile_endpoint_url,
 )
@@ -326,11 +327,11 @@ def test_a_tile_whose_title_link_leaves_the_listing_by_a_scheme_is_not_read():
 
 
 # ---------------------------------------------------------------------------------------------
-# Recognition: a page is this reader's only when it shows job tiles.
+# Recognition: a page is this reader's only when it shows job tiles or table rows.
 # ---------------------------------------------------------------------------------------------
 
 
-def test_a_page_without_tiles_is_not_this_readers_page():
+def test_a_page_without_tiles_or_table_rows_is_not_this_readers_page():
     html = "<html><body><p>x</p></body></html>"
     assert asyncio.run(_crawler()._successfactors_listing_jobs(html, _OTHER)) == ([], None)
 
@@ -702,3 +703,222 @@ def test_successfactors_tile_city_emits_published_place_and_validates():
     enrich_jobs([small, bad])
     assert (small["country_iso"], small["city"]) == ("CH", "Frick")
     assert (bad["country_iso"], bad["city"]) == ("KE", None)
+
+
+# ---------------------------------------------------------------------------------------------
+# Table view (Plan International / EBRD / CEB shape): rows, Results label, startrow paging.
+# Markup matches Phase 0 catalogue captures; fixtures are small excerpts, not live fetches.
+# ---------------------------------------------------------------------------------------------
+
+_PLAN = "https://jobs.plan-international.org/search/?q="
+_EBRD = "https://jobs.ebrd.com/search/?q=&locationsearch="
+_CEB = "https://jobs.coebank.org/search/"
+
+
+def _table_row(job_id, title, location=None, facility=None, posted=None, path_prefix="Cairo"):
+    """One SF table data-row with desktop + phone title links (same href), as on live catalogues."""
+    href = f"/job/{path_prefix}-{title.replace(' ', '-')}/{job_id}/"
+    phone_extra = ""
+    if facility:
+        phone_extra += f'<span class="jobFacility visible-phone">{facility}</span>'
+    if location:
+        phone_extra += (
+            f'<span class="jobLocation visible-phone"><span class="jobLocation">'
+            f"{location}</span></span>"
+        )
+    if posted:
+        phone_extra += f'<span class="jobDate visible-phone">{posted}</span>'
+    facility_td = (
+        f'<td class="colFacility hidden-phone" headers="hdrFacility">'
+        f'<span class="jobFacility">{facility}</span></td>'
+        if facility is not None else ""
+    )
+    location_td = (
+        f'<td class="colLocation hidden-phone" headers="hdrLocation">'
+        f'<span class="jobLocation">{location}</span></td>'
+        if location is not None else ""
+    )
+    date_td = (
+        f'<td class="colDate hidden-phone" headers="hdrDate" nowrap="nowrap">'
+        f'<span class="jobDate">{posted}</span></td>'
+        if posted is not None else ""
+    )
+    return (
+        f'<tr class="data-row">'
+        f'<td class="colTitle" headers="hdrTitle">'
+        f'<span class="jobTitle hidden-phone">'
+        f'<a class="jobTitle-link" href="{href}">{title}</a></span>'
+        f'<div class="jobdetail-phone visible-phone">'
+        f'<span class="jobTitle visible-phone">'
+        f'<a class="jobTitle-link" href="{href}">{title}</a></span>'
+        f"{phone_extra}</div></td>"
+        f"{facility_td}{location_td}{date_td}"
+        f'<td class="hidden-phone"></td></tr>'
+    )
+
+
+def _table_listing(rows, total, start=1, end=None, next_startrow=None, base_query="?q="):
+    end = end if end is not None else start + len(rows) - 1
+    label = (
+        f'<div class="pagination-label-row">'
+        f'<span class="paginationLabel">Results <b>{start} – {end}</b> of <b>{total}</b></span>'
+        f"</div>"
+    )
+    pager = ""
+    if next_startrow is not None:
+        pager = (
+            '<ul class="pagination">'
+            f'<a class="paginationItemFirst" href="{base_query}">«</a>'
+            f'<a class="current-page" href="{base_query}">1</a>'
+            f'<a href="{base_query}&sortColumn=referencedate&sortDirection=desc'
+            f'&startrow={next_startrow}">2</a>'
+            f'<a class="paginationItemLast" href="{base_query}&sortColumn=referencedate'
+            f'&sortDirection=desc&startrow={next_startrow}">»</a>'
+            "</ul>"
+        )
+    return (
+        '<html><body><script src="https://cdn.rmkcdn.successfactors.com/x.js"></script>'
+        f'{label}<table class="searchResults full table table-striped table-hover">'
+        f"<tbody>{''.join(rows)}</tbody></table>{pager}</body></html>"
+    )
+
+
+def test_a_plan_shaped_table_page_reads_unique_rows_region_and_total():
+    html = _table_listing(
+        [
+            _table_row(1, "Psychologist", facility="Middle East, Eastern and Southern Africa"),
+            _table_row(2, "Child Protection Officer", facility="Asia Pacific"),
+        ],
+        total=42,
+        end=2,
+        next_startrow=25,
+    )
+    page = _read(html, _PLAN)
+    assert page.is_table and not page.is_tiles and page.tiles == 2
+    assert page.total == 42 and page.shown == (1, 2, 42)
+    assert [job["title"] for job in page.jobs] == ["Psychologist", "Child Protection Officer"]
+    assert page.jobs[0]["location_raw"] == "Middle East, Eastern and Southern Africa"
+    assert page.jobs[0]["record_class"] == "reader_card"
+    assert "deadline" not in page.jobs[0]
+    assert page.next_url == (
+        f"{_PLAN}&sortColumn=referencedate&sortDirection=desc&startrow=25"
+    )
+
+
+def test_an_ebrd_shaped_table_row_reads_location_and_posting_date():
+    html = _table_listing(
+        [_table_row(10, "Associate Banker", location="London, GB", posted="1 Dec 2026",
+                    path_prefix="London")],
+        total=37,
+        end=1,
+        next_startrow=25,
+        base_query="?q=&locationsearch=",
+    )
+    page = _read(html, _EBRD)
+    assert page.is_table and page.total == 37
+    job = page.jobs[0]
+    assert job["location_raw"] == "London, GB"
+    assert job["posted_on"] == "2026-12-01"
+
+
+def test_a_ceb_shaped_single_page_table_is_complete_with_no_request():
+    html = _table_listing(
+        [
+            _table_row(1, "Director of Finance", location="Paris, FR", path_prefix="Paris"),
+            _table_row(2, "Compliance Officer", location="Paris, FR", path_prefix="Paris"),
+            _table_row(3, "Benefits Specialist", location="Paris, FR", path_prefix="Paris"),
+        ],
+        total=3,
+        end=3,
+    )
+    jobs, report, asked = _walk(html, {}, careers_url=_CEB)
+    assert asked == []
+    assert len(jobs) == 3
+    assert report == {"pages": 1, "expected": 3, "complete": True, "stop": "all tiles read"}
+    admitted, rejected = admit_batch([dict(job) for job in jobs], "html")
+    assert len(admitted) == 3 and rejected == []
+
+
+def test_a_table_walk_follows_the_pagination_startrow_link():
+    first = _table_listing(
+        [_table_row(n, f"Role {n}", facility=f"Region {n}") for n in range(1, 3)],
+        total=4,
+        end=2,
+        next_startrow=2,
+    )
+    second = _table_listing(
+        [_table_row(n, f"Role {n}", facility=f"Region {n}") for n in range(3, 5)],
+        total=4,
+        start=3,
+        end=4,
+    )
+    next_url = f"{_PLAN}&sortColumn=referencedate&sortDirection=desc&startrow=2"
+    jobs, report, asked = _walk(first, {next_url: (200, second, "")}, careers_url=_PLAN)
+    assert asked == [next_url]
+    assert [job["title"] for job in jobs] == [f"Role {n}" for n in range(1, 5)]
+    assert report == {"pages": 2, "expected": 4, "complete": True, "stop": "all tiles read"}
+
+
+def test_a_table_walk_falls_back_to_listing_startrow_without_a_pager_link():
+    first = _table_listing(
+        [_table_row(1, "Role 1", location="Nairobi, KE")],
+        total=2,
+        end=1,
+    )
+    second = _table_listing(
+        [_table_row(2, "Role 2", location="Kampala, UG")],
+        total=2,
+        start=2,
+        end=2,
+    )
+    target = listing_startrow_url(_PLAN, 1)
+    assert target == f"{_PLAN}&startrow=1" or target.endswith("startrow=1")
+    jobs, report, asked = _walk(first, {target: (200, second, "")}, careers_url=_PLAN)
+    assert asked == [target]
+    assert len(jobs) == 2
+    assert report["complete"] is True
+
+
+def test_tiles_are_preferred_when_a_page_also_has_a_search_results_table():
+    tile = _job_tile(1)
+    table_row = _table_row(99, "Table Only", location="X")
+    suffix = (
+        f'<table class="searchResults"><tbody>{table_row}</tbody></table>'
+        "</body></html>"
+    )
+    html = _listing([tile], label="Showing 1 to 1 of 1 Jobs").replace(
+        "</body></html>", suffix
+    )
+    page = _read(html, _OTHER)
+    assert page.is_tiles and not page.is_table
+    assert [job["title"] for job in page.jobs] == ["Role 1"]
+
+
+def test_table_marks_fire_on_searchresults_markup():
+    html = _table_listing([_table_row(1, "Role 1", location="Paris, FR")], total=1, end=1)
+    assert SuccessFactorsReader(None).marks(html) is True
+
+
+def test_listing_startrow_keeps_search_and_sort_parameters():
+    url = listing_startrow_url(
+        "https://jobs.example.org/search/?q=&locationsearch=&sortColumn=referencedate"
+        "&sortDirection=desc&utm_source=mail",
+        25,
+    )
+    assert url == (
+        "https://jobs.example.org/search/?q=&locationsearch=&sortColumn=referencedate"
+        "&sortDirection=desc&startrow=25"
+    )
+
+
+def test_the_listing_step_names_successfactors_for_a_table_page():
+    html = _table_listing(
+        [_table_row(1, "Director", location="Paris, FR", path_prefix="Paris")],
+        total=1,
+        end=1,
+    )
+    result = asyncio.run(
+        read_listing(html_readers(_crawler()), Response(200, html), {"careers_url": _CEB})
+    )
+    assert result.reader == "successfactors"
+    assert len(result.jobs) == 1

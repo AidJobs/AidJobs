@@ -1,17 +1,22 @@
-"""SuccessFactors career-site listing reader (growth plan, step 6, pull request 1).
+"""SuccessFactors career-site listing reader (growth plan, step 6).
 
-Chosen by what the listing page shows, never by its address or the organisation: job tiles
-(`li.job-tile`) that each hold a title link (`a.jobTitle-link`). Employers on SuccessFactors'
-Career Site Builder (ICRC, Plan International, EBRD and others) render each tile up to three
-times, once for desktop, tablet and phone; the reader reads one copy, the first present.
+Chosen by what the listing page shows, never by its address or the organisation: either job
+tiles (`li.job-tile` with `a.jobTitle-link`) or the Career Site Builder table view
+(`table.searchResults tr.data-row` with `a.jobTitle-link`). Employers on SuccessFactors'
+Career Site Builder render each tile up to three times, once for desktop, tablet and phone;
+the reader reads one copy, the first present. Table rows render a desktop and a phone title
+link for the same job; the reader takes the desktop link.
 
-Fields are read by their visible label (`.section-label`), never by CSS class: employers reuse
-the slot classes (ICRC puts Country in `.dept`, Location in `.customfield4` and the application
-deadline in `.travel`). A field the page does not show is left out, never guessed.
+Tile fields are read by their visible label (`.section-label`), never by CSS class: employers
+reuse the slot classes (ICRC puts Country in `.dept`, Location in `.customfield4` and the
+application deadline in `.travel`). Table fields use the desktop cells' semantic spans
+(`.jobLocation`, `.jobFacility`, `.jobDate`). A field the page does not show is left out,
+never guessed.
 
 The paging walk lives in `crawler_v2/simple_crawler.py`; this module only reads one page and
-builds the one GET address the walk may ask for next (the site's own tile endpoint, at the next
-start row). Nothing here makes a request.
+builds the one GET address the walk may ask for next (the site's own next-page link, its tile
+endpoint at the next start row, or the listing URL with `startrow` for table catalogues).
+Nothing here makes a request.
 """
 from __future__ import annotations
 
@@ -28,12 +33,18 @@ from core.extraction_heuristics import normalize_url
 _SHOWING = re.compile(
     r"Showing\s+(\d[\d,]*)\s+to\s+(\d[\d,]*)\s+of\s+(\d[\d,]*)\s+Jobs?\b", re.IGNORECASE
 )
+# Table catalogues write "Results 1 – 25 of 42" (en-dash or hyphen).
+_RESULTS = re.compile(
+    r"Results\s+(\d[\d,]*)\s*[–-]\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)", re.IGNORECASE
+)
 _LABEL_IDS = "#tile-search-results-label, #searchresultslabel"
 _INIT_CALL = re.compile(r"j2w\.SearchResults\.init\(\s*\{(.*?)\}\s*\)", re.DOTALL)
 _INIT_PAIR = re.compile(r'(\w+)\s*:\s*(?:parseInt\(\s*"(\d+)"\s*\)|"([^"\n]*)")')
 _ENDPOINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\-]*(?:/[A-Za-z0-9_.\-]+)*")
-# Query parameters a later tile request keeps from the listing address: the search and filters.
-_KEPT_QUERY = re.compile(r"^(?:q|locationsearch|locale|optionsFacetsDD\w*)$")
+# Query parameters a later tile or table startrow request keeps from the listing address.
+_KEPT_QUERY = re.compile(
+    r"^(?:q|locationsearch|locale|optionsFacetsDD\w*|sortColumn|sortDirection)$"
+)
 _SECTIONS = (".sub-section-desktop", ".sub-section-tablet", ".sub-section-mobile")
 
 # Visible labels the reader maps; any other label is not read.
@@ -93,12 +104,12 @@ _TIME = re.compile(r"\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?(?:\s+[A-Za-z]
 
 @dataclass
 class TilePage:
-    """One page of tiles (or one tile response) as the reader sees it."""
+    """One page of tiles or table rows (or one tile response) as the reader sees it."""
 
-    # Tiles that hold a title link, copies of one job counted once each: the rows the site served.
+    # Rows the site served on this page (tile cards, or table data-rows with a title link).
     tiles: int = 0
     jobs: List[Dict] = field(default_factory=list)
-    # The stated range from "Showing 1 to 12 of 12 Jobs", and the stated total.
+    # The stated range from "Showing …" or "Results …", and the stated total.
     shown: Optional[Tuple[int, int, int]] = None
     total: Optional[int] = None
     # The label and the page's own script state a different total.
@@ -110,6 +121,7 @@ class TilePage:
     # A next-page link that leaves the site: found, but not to be followed.
     next_refused: bool = False
     is_tiles: bool = False
+    is_table: bool = False
 
 
 def _clean(text: str) -> str:
@@ -145,11 +157,15 @@ def _shown_range(soup: BeautifulSoup) -> Optional[Tuple[int, int, int]]:
         match = _SHOWING.search(_clean(label.get_text(" ")))
         if match:
             return tuple(_number(part) for part in match.groups())
+    for label in soup.select(".paginationLabel"):
+        match = _RESULTS.search(_clean(label.get_text(" ")))
+        if match:
+            return tuple(_number(part) for part in match.groups())
     return None
 
 
 def _apply_url(href: Optional[str], page_url: str) -> Optional[str]:
-    """The tile's job address as the general reader stores it (`normalize_url`), or None for a
+    """The job address as the general reader stores it (`normalize_url`), or None for a
     link that is not a job on this site."""
     href = (href or "").strip()
     if not href or href.startswith("#"):
@@ -199,6 +215,42 @@ def _tile_fields(section) -> Dict[str, str]:
         text = _clean(box.get_text(" ")) if box is not None else ""
         if text:
             values[name] = text
+    return values
+
+
+def _table_title_link(row):
+    """The desktop title link for one table row, else None when the row is ambiguous."""
+    desktop = row.select("td.colTitle span.jobTitle.hidden-phone a.jobTitle-link[href]")
+    if len(desktop) == 1:
+        return desktop[0]
+    # Phone-only rows are rare; take a single title link only when every link shares one href.
+    links = row.select("a.jobTitle-link[href]")
+    if not links:
+        return None
+    hrefs = {(link.get("href") or "").strip() for link in links}
+    if len(hrefs) != 1:
+        return None
+    return links[0]
+
+
+def _table_fields(row) -> Dict[str, str]:
+    """Desktop table cells only: location, region/facility, posting date."""
+    values: Dict[str, str] = {}
+    location = row.select_one("td.colLocation span.jobLocation")
+    if location is not None:
+        text = _clean(location.get_text(" "))
+        if text:
+            values["location"] = text
+    facility = row.select_one("td.colFacility span.jobFacility")
+    if facility is not None and "location" not in values:
+        text = _clean(facility.get_text(" "))
+        if text:
+            values["location"] = text
+    posted = row.select_one("td.colDate span.jobDate")
+    if posted is not None:
+        text = _clean(posted.get_text(" "))
+        if text:
+            values["posted"] = text
     return values
 
 
@@ -286,8 +338,25 @@ def tile_endpoint_url(endpoint: Optional[str], listing_url: str, start_row: int)
     return urlunparse(target._replace(query=urlencode(kept), fragment=""))
 
 
+def listing_startrow_url(listing_url: str, start_row: int) -> Optional[str]:
+    """The listing's own search path at one start row, GET only (table-view paging fallback).
+
+    Keeps the listing's search, filter, and sort parameters. None when the listing has no host.
+    """
+    base = urlparse(listing_url)
+    if not base.hostname or base.scheme not in ("http", "https"):
+        return None
+    kept = [
+        (name, value)
+        for name, value in parse_qsl(base.query, keep_blank_values=True)
+        if _KEPT_QUERY.fullmatch(name)
+    ]
+    kept.append(("startrow", str(start_row)))
+    return urlunparse(base._replace(query=urlencode(kept), fragment=""))
+
+
 class SuccessFactorsListingReader:
-    """Reads the tiles, the stated total, and the paging links of one listing page."""
+    """Reads the tiles or table rows, the stated total, and the paging links of one listing."""
 
     name = "successfactors"
 
@@ -300,9 +369,18 @@ class SuccessFactorsListingReader:
             tile for tile in soup.select("li.job-tile")
             if tile.select_one("a.jobTitle-link[href]") is not None
         ]
-        page = TilePage(tiles=len(tiles), is_tiles=bool(tiles))
-        if not tiles:
-            return page
+        if tiles:
+            return self._read_tiles(soup, html, page_url, tiles)
+        rows = [
+            row for row in soup.select("table.searchResults tr.data-row")
+            if _table_title_link(row) is not None
+        ]
+        if rows:
+            return self._read_table(soup, page_url, rows)
+        return TilePage()
+
+    def _read_tiles(self, soup, html: str, page_url: str, tiles) -> TilePage:
+        page = TilePage(tiles=len(tiles), is_tiles=True)
         seen = set()
         for tile in tiles:
             section = _tile_section(tile)
@@ -315,9 +393,30 @@ class SuccessFactorsListingReader:
                 continue
             seen.add(apply_url)
             page.jobs.append(self._job(title, apply_url, _tile_fields(section)))
+        self._fill_totals_and_paging(page, soup, html, page_url)
+        return page
 
+    def _read_table(self, soup, page_url: str, rows) -> TilePage:
+        page = TilePage(tiles=len(rows), is_table=True)
+        seen = set()
+        for row in rows:
+            link = _table_title_link(row)
+            if link is None:
+                continue
+            apply_url = _apply_url(link.get("href"), page_url)
+            title = _clean(link.get_text(" "))
+            if apply_url is None or not title or apply_url in seen:
+                continue
+            seen.add(apply_url)
+            page.jobs.append(self._job(title, apply_url, _table_fields(row)))
+        self._fill_totals_and_paging(page, soup, "", page_url)
+        return page
+
+    def _fill_totals_and_paging(
+        self, page: TilePage, soup: BeautifulSoup, html: str, page_url: str
+    ) -> None:
         page.shown = _shown_range(soup)
-        config = _init_config(html)
+        config = _init_config(html) if html else {}
         script_total = config.get("jobRecordsFound")
         label_total = page.shown[2] if page.shown else None
         if (
@@ -333,7 +432,6 @@ class SuccessFactorsListingReader:
         endpoint = config.get("apiEndpoint")
         page.endpoint = endpoint if isinstance(endpoint, str) and endpoint else None
         page.next_url, page.next_refused = self._next_link(soup, page_url)
-        return page
 
     @staticmethod
     def _job(title: str, apply_url: str, values: Dict[str, str]) -> Dict:
@@ -364,6 +462,8 @@ class SuccessFactorsListingReader:
             'a[rel="next"][href], a.paginationItemNext[href], li.next:not(.disabled) a[href]'
         )
         if link is None:
+            link = SuccessFactorsListingReader._table_next_link(soup)
+        if link is None:
             return None, False
         href = (link.get("href") or "").strip()
         # A script or empty control is not a link to follow: the tile endpoint is the way on.
@@ -373,3 +473,25 @@ class SuccessFactorsListingReader:
         if not _same_site(target, page_url):
             return None, True
         return target, False
+
+    @staticmethod
+    def _table_next_link(soup: BeautifulSoup):
+        """The next numbered page after `.current-page` in a table pager (not Last alone)."""
+        for pager in soup.select("ul.pagination"):
+            current = pager.select_one("a.current-page")
+            if current is None:
+                continue
+            following = False
+            for anchor in pager.select("a[href]"):
+                classes = set(anchor.get("class") or [])
+                if "current-page" in classes:
+                    following = True
+                    continue
+                if not following:
+                    continue
+                if "paginationItemFirst" in classes:
+                    continue
+                # Prefer the next page number; paginationItemLast is only used when it is that
+                # next hop (two-page catalogues), never to skip middle pages.
+                return anchor
+        return None

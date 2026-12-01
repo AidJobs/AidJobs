@@ -1,7 +1,7 @@
 """The readers of a listing, in the order they are tried (ledger W-35, W-38).
 
 HTML: chosen by what the fetched page shows, never by organisation name: the PageUp career-site
-reader, then the "Sites" engine reader, then the SuccessFactors tile reader, then the iCIMS
+reader, then the "Sites" engine reader, then the SuccessFactors tile/table reader, then the iCIMS
 plain-page reader (bound to two known hosts; the page is claimed only when its jobs table has
 job links), then the general rule-based reader. A reader that fails or reads no rows passes the
 page to the next; the general reader's own failure fails the crawl.
@@ -274,15 +274,16 @@ def general_vacancy_count(jobs) -> int:
 
 
 class SuccessFactorsReader(_WalkReader):
-    """SuccessFactors Career Site Builder tile listings (growth plan, step 6). Chosen by the job
-    tiles the page shows (`li.job-tile` with a title link), never by its address."""
+    """SuccessFactors Career Site Builder listings (growth plan, step 6). Chosen by the job tiles
+    (`li.job-tile` with a title link) or table rows (`table.searchResults tr.data-row`) the page
+    shows, never by its address."""
 
     name = "successfactors"
     walk = "_successfactors_listing_jobs"
     label = "SuccessFactors career-site reader"
 
     def marks(self, page: str) -> bool:
-        # Weaker than acceptance (tiles with title links): the system's own asset or tile markers.
+        # Weaker than acceptance (tiles or table rows with title links): system assets / markers.
         if not page:
             return False
         lower = page.lower()
@@ -296,6 +297,10 @@ class SuccessFactorsReader(_WalkReader):
                 'id="job-tile-list"',
                 "id='job-tile-list'",
                 "tile-search-results",
+                'class="searchresults',
+                "class='searchresults",
+                'class="data-row"',
+                "class='data-row'",
             )
         )
 
