@@ -684,16 +684,25 @@ _OPS_MANAGER_TITLE_RE = re.compile(
 )
 _PROGRAMME_OPS_TITLE_RE = re.compile(r"\b(?:humanitarian|emergency)\b", re.I)
 # Farm/crop programme evidence — not bare "livelihoods" alone.
+# Avoid "off-farm" / "non-farm" (hyphen or space); plurals: farmers, crops, etc.
 _AGRI_PROGRAMME_RE = re.compile(
-    r"\bagricultur|\bagronom|\bcrop\b|\bfarm(?:er|ing)?\b|\bsmallholder\b|"
-    r"\blivestock\b|\bseed system|\bcoffee\b|\bcocoa\b|\bcashew\b|"
+    r"\bagricultur|\bagronom|"
+    r"\bcrops?\b|"
+    # Fixed-width lookbehinds: not off-farm / non-farm (hyphen or space).
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarms?\b|"
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarmers?\b|"
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarming\b|"
+    r"\bsmallholders?\b|\blivestock\b|\bseed system|"
+    r"\bcoffee\b|\bcocoa\b|\bcashews?\b|"
     r"precision agriculture|ciencia agr[ií]cola|"
     r"\bsiembra\b|\bcosecha\b|\bsemilla\b|\bma[ií]z\b|\btrigo\b",
     re.I,
 )
 # Strong Economic Recovery / Jobs signals (not farmer-livelihoods / microfinance alone).
 _ECONOMIC_RECOVERY_STRONG_RE = re.compile(
-    r"economic recovery|\bjob creation\b|income generat|"
+    r"economic recovery|income generat|"
+    r"\bjob[- ]?creation\b|\bcreating jobs\b|\bemployment creation\b|"
+    r"\bemployment opportunities\b|\bself[- ]employment\b|"
     r"\bdecent work\b|\bemployment (?:programme|program|scheme)\b|"
     r"\bcash[- ]for[- ]work\b|\bCfW\b|\byouth employment\b|"
     r"\bjobs? (?:programme|program|scheme)\b",
@@ -879,13 +888,34 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
 
     # Agri programme seats: "farmer livelihoods" / microfinance must not beat
     # Agriculture with Economic Recovery (Impact Analyst–style posts).
+    # Do not undo the AI Access agriculture wipe above.
     combined_agri_er = f"{title_l}\n{body_l}"
+    ai_access_no_agri_title = bool(
+        _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l)
+    )
+    strong_er = bool(_ECONOMIC_RECOVERY_STRONG_RE.search(combined_agri_er))
+    if strong_er and scores["Economic Recovery & Jobs / Livelihoods"] > 0:
+        scores["Economic Recovery & Jobs / Livelihoods"] = max(
+            scores["Economic Recovery & Jobs / Livelihoods"],
+            4.0,
+        )
     if (
-        _AGRI_PROGRAMME_RE.search(combined_agri_er)
+        not ai_access_no_agri_title
+        and _AGRI_PROGRAMME_RE.search(combined_agri_er)
         and scores["Economic Recovery & Jobs / Livelihoods"] > 0
-        and not _ECONOMIC_RECOVERY_STRONG_RE.search(combined_agri_er)
+        and not strong_er
     ):
         scores["Economic Recovery & Jobs / Livelihoods"] = 0.0
+        scores["Agriculture & Livelihoods"] = max(
+            scores["Agriculture & Livelihoods"],
+            4.0,
+        )
+    elif (
+        not ai_access_no_agri_title
+        and _AGRI_PROGRAMME_RE.search(combined_agri_er)
+        and strong_er
+    ):
+        # Dual agri + jobs: keep both above the confidence floor.
         scores["Agriculture & Livelihoods"] = max(
             scores["Agriculture & Livelihoods"],
             4.0,

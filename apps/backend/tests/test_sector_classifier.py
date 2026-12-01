@@ -802,16 +802,48 @@ def test_french_sante_publique_keeps_public_health():
 def test_agri_impact_analyst_not_economic_recovery_from_livelihoods():
     result = classify_job(
         "Senior Impact Analyst",
-        "About us\nWe make smallholder agriculture more sustainable and improve "
-        "farmer livelihoods.\n"
-        "The Role\nDesign interventions across precision agriculture, sustainable "
-        "livelihoods, carbon sequestration, and microfinance for coffee and cocoa "
-        "smallholders.",
+        "The Role\nWork with farmers and smallholders. Improve livelihoods, "
+        "livelihoods programming, and microfinance for coffee and cocoa "
+        "producers. Sustainable livelihoods across origin communities.",
     )
     assert "Agriculture & Livelihoods" in result["impact_domain"]
     assert 2 in result["sdgs"]
     assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
     assert 8 not in result["sdgs"]
+
+
+def test_agri_plus_job_creation_keeps_economic_recovery():
+    result = classify_job(
+        "Senior Impact Analyst",
+        "The Role\nWork with smallholder farmers on agriculture and farming. "
+        "Lead job creation and decent work pathways alongside crop programmes.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert 8 in result["sdgs"]
+
+
+def test_off_farm_livelihoods_stays_economic_recovery():
+    result = classify_job(
+        "Senior Livelihoods Advisor",
+        "The Role\nExpand off-farm livelihoods and non-farm microfinance for "
+        "rural households. Promote livelihoods, livelihoods diversification, "
+        "and microfinance access.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+
+
+def test_ai_access_agriculture_livelihoods_not_forced_agriculture():
+    result = classify_job(
+        "(Associate) Director, Expansion, AI Access Initiative (EAII)",
+        "Scale AI for people in poverty. Partner stories mention agriculture "
+        "livelihoods and microfinance in the portfolio narrative.",
+    )
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
 
 
 def test_job_creation_livelihoods_officer_keeps_economic_recovery():
