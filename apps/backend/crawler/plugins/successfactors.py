@@ -35,14 +35,16 @@ _SHOWING = re.compile(
 )
 # Table catalogues write "Results 1 – 25 of 42" (en-dash or hyphen).
 _RESULTS = re.compile(
-    r"Results\s+(\d[\d,]*)\s*[–-]\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)", re.IGNORECASE
+    r"Results\s+(\d[\d,]*)\s*[–—-]\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)", re.IGNORECASE
 )
 _LABEL_IDS = "#tile-search-results-label, #searchresultslabel"
 _INIT_CALL = re.compile(r"j2w\.SearchResults\.init\(\s*\{(.*?)\}\s*\)", re.DOTALL)
 _INIT_PAIR = re.compile(r'(\w+)\s*:\s*(?:parseInt\(\s*"(\d+)"\s*\)|"([^"\n]*)")')
 _ENDPOINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\-]*(?:/[A-Za-z0-9_.\-]+)*")
-# Query parameters a later tile or table startrow request keeps from the listing address.
-_KEPT_QUERY = re.compile(
+# Query parameters a later tile request keeps from the listing address.
+_TILE_KEPT_QUERY = re.compile(r"^(?:q|locationsearch|locale|optionsFacetsDD\w*)$")
+# Table listing startrow also keeps the site's own sort controls.
+_TABLE_KEPT_QUERY = re.compile(
     r"^(?:q|locationsearch|locale|optionsFacetsDD\w*|sortColumn|sortDirection)$"
 )
 _SECTIONS = (".sub-section-desktop", ".sub-section-tablet", ".sub-section-mobile")
@@ -332,7 +334,7 @@ def tile_endpoint_url(endpoint: Optional[str], listing_url: str, start_row: int)
     kept = [
         (name, value)
         for name, value in parse_qsl(base.query, keep_blank_values=True)
-        if _KEPT_QUERY.fullmatch(name)
+        if _TILE_KEPT_QUERY.fullmatch(name)
     ]
     kept.append(("startrow", str(start_row)))
     return urlunparse(target._replace(query=urlencode(kept), fragment=""))
@@ -349,7 +351,7 @@ def listing_startrow_url(listing_url: str, start_row: int) -> Optional[str]:
     kept = [
         (name, value)
         for name, value in parse_qsl(base.query, keep_blank_values=True)
-        if _KEPT_QUERY.fullmatch(name)
+        if _TABLE_KEPT_QUERY.fullmatch(name)
     ]
     kept.append(("startrow", str(start_row)))
     return urlunparse(base._replace(query=urlencode(kept), fragment=""))
@@ -376,7 +378,7 @@ class SuccessFactorsListingReader:
             if _table_title_link(row) is not None
         ]
         if rows:
-            return self._read_table(soup, page_url, rows)
+            return self._read_table(soup, html, page_url, rows)
         return TilePage()
 
     def _read_tiles(self, soup, html: str, page_url: str, tiles) -> TilePage:
@@ -396,7 +398,7 @@ class SuccessFactorsListingReader:
         self._fill_totals_and_paging(page, soup, html, page_url)
         return page
 
-    def _read_table(self, soup, page_url: str, rows) -> TilePage:
+    def _read_table(self, soup, html: str, page_url: str, rows) -> TilePage:
         page = TilePage(tiles=len(rows), is_table=True)
         seen = set()
         for row in rows:
@@ -409,7 +411,9 @@ class SuccessFactorsListingReader:
                 continue
             seen.add(apply_url)
             page.jobs.append(self._job(title, apply_url, _table_fields(row)))
-        self._fill_totals_and_paging(page, soup, "", page_url)
+        self._fill_totals_and_paging(page, soup, html, page_url)
+        # Table catalogues page with listing ?startrow=; never the tile fragment endpoint.
+        page.endpoint = None
         return page
 
     def _fill_totals_and_paging(
@@ -461,14 +465,24 @@ class SuccessFactorsListingReader:
         link = soup.select_one(
             'a[rel="next"][href], a.paginationItemNext[href], li.next:not(.disabled) a[href]'
         )
-        if link is None:
+        href = (link.get("href") or "").strip() if link is not None else ""
+        # A script or empty control is not a link: try the table pager's numbered page next.
+        if (
+            link is None
+            or not href
+            or href.startswith("#")
+            or href.lower().startswith(("javascript:", "mailto:"))
+        ):
             link = SuccessFactorsListingReader._table_next_link(soup)
-        if link is None:
-            return None, False
-        href = (link.get("href") or "").strip()
-        # A script or empty control is not a link to follow: the tile endpoint is the way on.
-        if not href or href.startswith("#") or href.lower().startswith(("javascript:", "mailto:")):
-            return None, False
+            if link is None:
+                return None, False
+            href = (link.get("href") or "").strip()
+            if (
+                not href
+                or href.startswith("#")
+                or href.lower().startswith(("javascript:", "mailto:"))
+            ):
+                return None, False
         target = urljoin(page_url, href)
         if not _same_site(target, page_url):
             return None, True
@@ -482,6 +496,7 @@ class SuccessFactorsListingReader:
             if current is None:
                 continue
             following = False
+            last = None
             for anchor in pager.select("a[href]"):
                 classes = set(anchor.get("class") or [])
                 if "current-page" in classes:
@@ -491,7 +506,11 @@ class SuccessFactorsListingReader:
                     continue
                 if "paginationItemFirst" in classes:
                     continue
-                # Prefer the next page number; paginationItemLast is only used when it is that
-                # next hop (two-page catalogues), never to skip middle pages.
+                if "paginationItemLast" in classes:
+                    # Prefer a numbered page when both exist; Last alone is fine on 2-page boards.
+                    last = anchor
+                    continue
                 return anchor
+            if last is not None:
+                return last
         return None

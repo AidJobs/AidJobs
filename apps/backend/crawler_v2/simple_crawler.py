@@ -2593,7 +2593,7 @@ class SimpleCrawler:
             pages += 1
             page = await asyncio.to_thread(_successfactors_page_sync, page_html, target)
             if not (page.is_tiles or page.is_table):
-                stop = f'{target} shows no job tiles'
+                stop = f'{target} shows no SuccessFactors jobs'
                 break
             if page.total_conflict:
                 stop = f'stated totals disagree on {target}'

@@ -297,10 +297,11 @@ class SuccessFactorsReader(_WalkReader):
                 'id="job-tile-list"',
                 "id='job-tile-list'",
                 "tile-search-results",
-                'class="searchresults',
-                "class='searchresults",
-                'class="data-row"',
-                "class='data-row'",
+                # Table catalogues: class token searchResults (CSB), not bare data-row.
+                'class="searchresults ',
+                "class='searchresults ",
+                'class="searchresults"',
+                "class='searchresults'",
             )
         )
 

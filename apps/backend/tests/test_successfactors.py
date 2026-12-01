@@ -519,7 +519,7 @@ def test_a_page_that_is_not_tiles_stops_the_walk():
         first, {f"{_ENDPOINT_URL}?startrow=1": (200, "<html>Service unavailable</html>", "")}
     )
     assert len(jobs) == 1
-    assert report["stop"] == f"{_ENDPOINT_URL}?startrow=1 shows no job tiles"
+    assert report["stop"] == f"{_ENDPOINT_URL}?startrow=1 shows no SuccessFactors jobs"
     assert report["complete"] is False
 
 
@@ -766,6 +766,8 @@ def _table_listing(rows, total, start=1, end=None, next_startrow=None, base_quer
     )
     pager = ""
     if next_startrow is not None:
+        # Last jumps further than page 2 so the walk must not follow Last alone.
+        last_startrow = next_startrow * 2
         pager = (
             '<ul class="pagination">'
             f'<a class="paginationItemFirst" href="{base_query}">«</a>'
@@ -773,7 +775,7 @@ def _table_listing(rows, total, start=1, end=None, next_startrow=None, base_quer
             f'<a href="{base_query}&sortColumn=referencedate&sortDirection=desc'
             f'&startrow={next_startrow}">2</a>'
             f'<a class="paginationItemLast" href="{base_query}&sortColumn=referencedate'
-            f'&sortDirection=desc&startrow={next_startrow}">»</a>'
+            f'&sortDirection=desc&startrow={last_startrow}">»</a>'
             "</ul>"
         )
     return (
@@ -872,7 +874,7 @@ def test_a_table_walk_falls_back_to_listing_startrow_without_a_pager_link():
         end=2,
     )
     target = listing_startrow_url(_PLAN, 1)
-    assert target == f"{_PLAN}&startrow=1" or target.endswith("startrow=1")
+    assert target == "https://jobs.plan-international.org/search/?q=&startrow=1"
     jobs, report, asked = _walk(first, {target: (200, second, "")}, careers_url=_PLAN)
     assert asked == [target]
     assert len(jobs) == 2
@@ -894,9 +896,27 @@ def test_tiles_are_preferred_when_a_page_also_has_a_search_results_table():
     assert [job["title"] for job in page.jobs] == ["Role 1"]
 
 
-def test_table_marks_fire_on_searchresults_markup():
-    html = _table_listing([_table_row(1, "Role 1", location="Paris, FR")], total=1, end=1)
+def test_table_marks_fire_on_searchresults_class_without_cdn():
+    html = (
+        '<html><body><table class="searchResults full table">'
+        f"<tbody>{_table_row(1, 'Role 1', location='Paris, FR')}</tbody></table>"
+        "</body></html>"
+    )
     assert SuccessFactorsReader(None).marks(html) is True
+
+
+def test_a_bare_data_row_without_searchresults_is_not_marked():
+    html = (
+        '<html><body><table><tr class="data-row">'
+        '<td><a class="jobTitle-link" href="/job/1/">X</a></td></tr></table></body></html>'
+    )
+    assert SuccessFactorsReader(None).marks(html) is False
+
+
+def test_searchresults_prefix_alone_on_another_class_is_not_enough():
+    # Marker requires a space or end-quote after searchresults, not SearchResultsAnything.
+    html = '<html><body><div class="searchResultsAnything"></div></body></html>'
+    assert SuccessFactorsReader(None).marks(html) is False
 
 
 def test_listing_startrow_keeps_search_and_sort_parameters():
@@ -922,3 +942,18 @@ def test_the_listing_step_names_successfactors_for_a_table_page():
     )
     assert result.reader == "successfactors"
     assert len(result.jobs) == 1
+
+def test_a_script_next_control_falls_through_to_the_table_page_link():
+    rows = [_table_row(1, "Role 1", facility="Region 1")]
+    html = _table_listing(rows, total=2, end=1, next_startrow=1)
+    # Prepend a script-only "next" that must not block the numbered pager.
+    html = html.replace(
+        '<ul class="pagination">',
+        '<a rel="next" href="javascript:void(0)">Next</a><ul class="pagination">',
+        1,
+    )
+    page = _read(html, _PLAN)
+    assert page.next_url == (
+        f"{_PLAN}&sortColumn=referencedate&sortDirection=desc&startrow=1"
+    )
+
