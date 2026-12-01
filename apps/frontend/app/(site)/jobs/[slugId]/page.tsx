@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
+import type { ReactElement } from 'react';
 import JobPageView from '@/components/site/JobPageView';
 import { jobPath, parseJobSlugId, slugifyJobTitle } from '@/lib/site/jobPath';
 import { buildJobPostingJsonLd } from '@/lib/site/jobPostingJsonLd';
@@ -11,6 +12,13 @@ export const revalidate = 600;
 export const maxDuration = 60;
 
 type PageProps = { params: Promise<{ slugId: string }> };
+
+/** Next.js access-fallback digest for HTTP 410 (same mechanism as notFound()'s 404). */
+function gone(): never {
+  const error = new Error('NEXT_HTTP_ERROR_FALLBACK;410') as Error & { digest?: string };
+  error.digest = 'NEXT_HTTP_ERROR_FALLBACK;410';
+  throw error;
+}
 
 async function loadForParams(slugId: string) {
   const parsed = parseJobSlugId(slugId);
@@ -25,7 +33,19 @@ async function loadForParams(slugId: string) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slugId } = await params;
   const { parsed, result } = await loadForParams(slugId);
-  if (!parsed || !result || result.kind !== 'ok') {
+  if (!parsed || !result || result.kind === 'missing') {
+    return {
+      title: 'Job | AidJobs',
+      robots: { index: false, follow: false },
+    };
+  }
+  if (result.kind === 'gone') {
+    return {
+      title: 'Job gone | AidJobs',
+      robots: { index: false, follow: false, nocache: true },
+    };
+  }
+  if (result.kind !== 'ok') {
     return {
       title: 'Job | AidJobs',
       robots: { index: false, follow: false },
@@ -54,21 +74,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function JobPage({ params }: PageProps) {
+export default async function JobPage({ params }: PageProps): Promise<ReactElement> {
   const { slugId } = await params;
   const { parsed, result } = await loadForParams(slugId);
 
   if (!parsed) notFound();
   if (!result || result.kind === 'missing') notFound();
-  if (result.kind === 'gone') {
-    return new Response('This job listing is gone.', {
-      status: 410,
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Robots-Tag': 'noindex, nofollow',
-      },
-    });
-  }
+  if (result.kind === 'gone') gone();
   if (result.kind === 'error') {
     throw new Error(result.message);
   }

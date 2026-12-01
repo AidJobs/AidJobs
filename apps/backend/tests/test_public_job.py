@@ -87,8 +87,9 @@ def test_public_job_http_lifecycle(monkeypatch):
     """HTTP shape for /api/jobs/{id}/public (open / closed / gone / missing)."""
     from datetime import datetime, timedelta, timezone
 
-    import main as main_module
     from fastapi.testclient import TestClient
+
+    import main as main_module
 
     now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
     open_job = {
