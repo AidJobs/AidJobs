@@ -797,3 +797,143 @@ def test_french_sante_publique_keeps_public_health():
     )
     assert "Public Health & Primary Health Care" in result["impact_domain"]
     assert 3 in result["sdgs"]
+
+
+def test_agri_impact_analyst_not_economic_recovery_from_livelihoods():
+    result = classify_job(
+        "Senior Impact Analyst",
+        "The Role\nWork with farmers and smallholders. Improve livelihoods, "
+        "livelihoods programming, and microfinance for coffee and cocoa "
+        "producers. Sustainable livelihoods across origin communities.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
+    assert 8 not in result["sdgs"]
+
+
+def test_agri_plus_job_creation_keeps_economic_recovery():
+    result = classify_job(
+        "Senior Impact Analyst",
+        "The Role\nWork with smallholder farmers on agriculture and farming. "
+        "Lead job creation and decent work pathways alongside crop programmes.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert 8 in result["sdgs"]
+
+
+def test_off_farm_livelihoods_stays_economic_recovery():
+    result = classify_job(
+        "Senior Livelihoods Advisor",
+        "The Role\nExpand off-farm livelihoods and non-farm microfinance for "
+        "rural households. Promote livelihoods, livelihoods diversification, "
+        "and microfinance access.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+
+
+def test_non_agricultural_livelihoods_not_agriculture():
+    result = classify_job(
+        "Non-Agricultural Livelihoods Advisor",
+        "The Role\nLead non-agricultural livelihoods and non agriculture "
+        "microfinance for rural households. Promote livelihoods, livelihoods "
+        "diversification, and microfinance access.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_non_farming_title_stays_economic_recovery():
+    result = classify_job(
+        "Non-Farming Livelihoods Advisor",
+        "The Role\nPromote livelihoods, livelihoods diversification, and "
+        "microfinance access for rural households.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_non_crop_livelihoods_not_agriculture():
+    result = classify_job(
+        "Livelihoods Advisor",
+        "The Role\nLead non-crop livelihoods and microfinance for rural "
+        "households. Promote livelihoods and livelihoods diversification.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_incidental_coffee_does_not_wipe_livelihoods():
+    result = classify_job(
+        "Senior Livelihoods Advisor",
+        "The Role\nPromote livelihoods and microfinance access for rural youth. "
+        "The team meets over coffee.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_creating_jobs_with_smallholders_keeps_both():
+    # Strong ER paraphrase only ("creating jobs") — lexicon may leave ER at 0
+    # until the dual agri floor; must still keep both domains + SDGs 2 and 8.
+    result = classify_job(
+        "Programme Officer",
+        "The Role\nSupport smallholders while creating jobs and self-employment "
+        "pathways in origin communities.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert 8 in result["sdgs"]
+
+
+def test_creating_jobs_alone_does_not_invent_economic_recovery():
+    result = classify_job(
+        "Programme Officer",
+        "The Role\nCoordinate partner workshops while creating jobs narratives "
+        "in the annual report.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
+    assert 8 not in result["sdgs"]
+
+
+def test_ai_access_agriculture_livelihoods_not_forced_agriculture():
+    result = classify_job(
+        "(Associate) Director, Expansion, AI Access Initiative (EAII)",
+        "Scale AI for people in poverty. Partner stories mention agriculture "
+        "livelihoods and microfinance in the portfolio narrative.",
+    )
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_job_creation_livelihoods_officer_keeps_economic_recovery():
+    result = classify_job(
+        "Livelihoods and Job Creation Officer",
+        "The Role\nLead economic recovery and job creation programmes, income "
+        "generation schemes, and decent work for youth.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+
+
+def test_one_acre_agronomist_still_agriculture():
+    result = classify_job(
+        "Agronomist Consultant, High Value Crop (HVC) Production",
+        "The Role\nLead crop trials, seed systems, and farming extension with "
+        "smallholder partners.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]

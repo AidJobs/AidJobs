@@ -89,7 +89,7 @@ DOMAIN_PRIMARY_SDG: dict[str, Optional[int]] = {
     "Innovation & Human-Centred Design": None,
 }
 
-ENRICHMENT_VERSION = 4
+ENRICHMENT_VERSION = 5
 _DOMAIN_MIN = 0.65
 _SDG_MIN = 0.60
 _MAX_DOMAINS = 2
@@ -150,7 +150,11 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         "Agriculture & Livelihoods",
         1.8,
         re.compile(
-            r"\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
+            # Not non-agricultural / non-crop / non-farming / off-farming.
+            r"(?<!non-)(?<!non )\bagricultur|\bagronom|"
+            r"(?<!non-)(?<!non )\bcrop\b|"
+            r"\blivestock\b|"
+            r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarming\b|"
             r"\bagribusiness\b|\bseed system|"
             r"\bsiembra\b|\bcosecha\b|\bpoliniz|\bsemilla\b|\bma[ií]z\b|\btrigo\b|"
             r"ciencia agr[ií]cola",
@@ -683,6 +687,35 @@ _OPS_MANAGER_TITLE_RE = re.compile(
     re.I,
 )
 _PROGRAMME_OPS_TITLE_RE = re.compile(r"\b(?:humanitarian|emergency)\b", re.I)
+# Farm/crop programme evidence — not bare "livelihoods" alone.
+# Avoid "off-farm" / "non-farm" (hyphen or space); plurals: farmers, crops, etc.
+_AGRI_PROGRAMME_RE = re.compile(
+    # Not non-agricultural / non agriculture / non-crop (hyphen or space).
+    r"(?<!non-)(?<!non )\bagricultur|\bagronom|"
+    r"(?<!non-)(?<!non )\bcrops?\b|"
+    # Fixed-width lookbehinds: not off-farm / non-farm (hyphen or space).
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarms?\b|"
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarmers?\b|"
+    r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarming\b|"
+    r"\bsmallholders?\b|\blivestock\b|\bseed system|"
+    # Commodity only with a value-chain cue (not "meets over coffee").
+    r"\b(?:coffee|cocoa|cashews?)(?:\s+and\s+(?:coffee|cocoa|cashews?))?\s+"
+    r"(?:farmers?|producers?|production|growers?|value[- ]chains?)\b|"
+    r"precision agriculture|ciencia agr[ií]cola|"
+    r"\bsiembra\b|\bcosecha\b|\bsemilla\b|\bma[ií]z\b|\btrigo\b",
+    re.I,
+)
+# Strong Economic Recovery / Jobs signals (not farmer-livelihoods / microfinance alone).
+_ECONOMIC_RECOVERY_STRONG_RE = re.compile(
+    r"economic recovery|income[- ]?generat|"
+    r"\bjob[- ]?creation\b|\bjobs creation\b|"
+    r"\bcreat(?:e|es|ed|ing) jobs\b|\bemployment creation\b|"
+    r"\bemployment opportunities\b|\bself[- ]employ(?:ment|ed)\b|"
+    r"\bdecent work\b|\bemployment (?:programme|program|scheme)\b|"
+    r"\bcash[- ]for[- ]work\b|\bCfW\b|\byouth employment\b|"
+    r"\bjobs? (?:programme|program|scheme)\b",
+    re.I,
+)
 _MEAL_TITLE_HINT_RE = re.compile(
     r"\bMEAL\b|\bMEL\b|\bM&E\b|\bevidence\b|\bevaluation\b|\bmonitoring\b",
     re.I,
@@ -860,6 +893,38 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             4.0,
         )
         title_matched.add("Natural Resource Management & Biodiversity")
+
+    # Agri programme seats: "farmer livelihoods" / microfinance must not beat
+    # Agriculture with Economic Recovery (Impact Analyst–style posts).
+    # Do not undo the AI Access agriculture wipe above.
+    combined_agri_er = f"{title_l}\n{body_l}"
+    ai_access_no_agri_title = bool(
+        _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l)
+    )
+    strong_er = bool(_ECONOMIC_RECOVERY_STRONG_RE.search(combined_agri_er))
+    agri_programme = bool(_AGRI_PROGRAMME_RE.search(combined_agri_er))
+    if (
+        not ai_access_no_agri_title
+        and agri_programme
+        and scores["Economic Recovery & Jobs / Livelihoods"] > 0
+        and not strong_er
+    ):
+        scores["Economic Recovery & Jobs / Livelihoods"] = 0.0
+        scores["Agriculture & Livelihoods"] = max(
+            scores["Agriculture & Livelihoods"],
+            4.0,
+        )
+    elif not ai_access_no_agri_title and agri_programme and strong_er:
+        # Dual agri + jobs: keep both above the confidence floor (ER may be 0
+        # when only paraphrases like "creating jobs" matched the strong regex).
+        scores["Agriculture & Livelihoods"] = max(
+            scores["Agriculture & Livelihoods"],
+            4.0,
+        )
+        scores["Economic Recovery & Jobs / Livelihoods"] = max(
+            scores["Economic Recovery & Jobs / Livelihoods"],
+            4.0,
+        )
 
     # EiE is title-driven; org creed "education in emergencies" must not dual-tag.
     if not _EIE_TITLE_RE.search(title_l):
