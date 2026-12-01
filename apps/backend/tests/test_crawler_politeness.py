@@ -156,10 +156,10 @@ def test_every_request_carries_the_one_identity_and_contact(slept):
 
 
 def test_the_contact_setting_changes_only_the_address(monkeypatch, caplog):
-    monkeypatch.setenv("AIDJOBS_CONTACT_EMAIL", "crawler@aidjobs.app")
+    monkeypatch.setenv("AIDJOBS_CONTACT_EMAIL", "crawler@example.com")
     monkeypatch.setenv("AIDJOBS_CRAWLER_UA", "Mozilla/5.0 (Windows NT 10.0) Chrome/120")
-    assert outbound.user_agent() == "AidJobsBot/1.0 (+mailto:crawler@aidjobs.app)"
-    assert outbound._identity_headers("crawler")["From"] == "crawler@aidjobs.app"
+    assert outbound.user_agent() == "AidJobsBot/1.0 (+mailto:crawler@example.com)"
+    assert outbound._identity_headers("crawler")["From"] == "crawler@example.com"
     monkeypatch.setattr(outbound, "_contact_warned", False)
     monkeypatch.setenv("AIDJOBS_CONTACT_EMAIL", "Mozilla/5.0 <x@y.org>")
     with caplog.at_level(logging.WARNING, logger="contracts.outbound"):
