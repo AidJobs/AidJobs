@@ -568,3 +568,103 @@ def test_individual_giving_specialist_is_fundraising_not_health():
     assert "Grants / Partnerships / Fundraising" in result["functional_role"]
     assert result["impact_domain"] == []
     assert result["sdgs"] == []
+
+
+def test_chief_development_officer_is_fundraising_not_human_rights():
+    result = classify_job(
+        "Chief Development Officer",
+        "About us\nWe take on human rights abuses around the world.\n"
+        "The Role\nLead fundraising, marketing, and donor engagement. "
+        "Shape the fundraising strategy and inspire donors.",
+    )
+    assert "Grants / Partnerships / Fundraising" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_programs_policy_digital_coalitions_not_public_health_from_about():
+    result = classify_job(
+        "Principal, Programs and Policy (Coalitions)",
+        "About Example Network\n"
+        "We fund digital technology and mention health care access.\n"
+        "About the Programs and Policy team\n"
+        "Focus on governance of digital tech.\n"
+        "The Role\nLead coalitions on digital technology policy.",
+    )
+    assert "Public Health & Primary Health Care" not in result["impact_domain"]
+    assert 3 not in result["sdgs"]
+
+
+def test_philanthropic_partnerships_not_nrm_or_health_from_ecosystem():
+    result = classify_job(
+        "Principal, Programs and Policy (Philanthropic Partnerships)",
+        "About us\nGrow the philanthropic ecosystem and health care partnerships.\n"
+        "The Role\nPartner with funders on AI and digital technology.",
+    )
+    assert "Grants / Partnerships / Fundraising" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_political_economy_of_ai_not_public_health_from_about():
+    result = classify_job(
+        "Principal, Programs and Policy (Political Economy of AI)",
+        "About us\nDigital technology and health care in our mission.\n"
+        "The Role\nLead work on the political economy of AI, labour, and markets.",
+    )
+    assert "Public Health & Primary Health Care" not in result["impact_domain"]
+    assert 3 not in result["sdgs"]
+
+
+def test_senior_ops_manager_is_support_not_agriculture():
+    result = classify_job(
+        "Senior Ops Manager - Asia",
+        "The Role\nLead country operations: teams, vendors, logistics, contracts, "
+        "budgets, and hiring. Represent the organisation to growers and agriculture "
+        "industry partners.",
+    )
+    assert "HR, Admin & Ops" in result["functional_role"]
+    assert result["impact_domain"] == []
+    assert result["sdgs"] == []
+
+
+def test_child_protection_assistant_not_mhpss_from_referral():
+    result = classify_job(
+        "Child Protection Assistant (Service Contract)",
+        "About us\nEducation, child protection and livelihood support.\n"
+        "The Role\nCase management under CPMS and CAAFAG. Refer children to "
+        "Mental Health and healthcare services when needed.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert 16 in result["sdgs"]
+    assert "Mental Health & Psychosocial Support (MHPSS)" not in result["impact_domain"]
+    assert 3 not in result["sdgs"]
+
+
+def test_child_protection_mhpss_officer_keeps_mhpss_delivery():
+    result = classify_job(
+        "Child Protection and MHPSS Officer",
+        "The Role\nProvide psychosocial support and lead MHPSS activities for "
+        "children alongside child protection case management.",
+    )
+    assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+    assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]
+
+
+def test_biodiversity_officer_still_classifies_nrm():
+    result = classify_job(
+        "Biodiversity Conservation Officer",
+        "The Role\nLead biodiversity conservation and natural resource management "
+        "with community forestry partners.",
+    )
+    assert "Natural Resource Management & Biodiversity" in result["impact_domain"]
+    assert 15 in result["sdgs"]
+
+
+def test_public_health_officer_still_classifies():
+    result = classify_job(
+        "Public Health Officer",
+        "The Role\nDeliver primary health care and maternal health outreach.",
+    )
+    assert "Public Health & Primary Health Care" in result["impact_domain"]
+    assert 3 in result["sdgs"]

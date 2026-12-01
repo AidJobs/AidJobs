@@ -89,7 +89,7 @@ DOMAIN_PRIMARY_SDG: dict[str, Optional[int]] = {
     "Innovation & Human-Centred Design": None,
 }
 
-ENRICHMENT_VERSION = 3
+ENRICHMENT_VERSION = 4
 _DOMAIN_MIN = 0.65
 _SDG_MIN = 0.60
 _MAX_DOMAINS = 2
@@ -258,7 +258,8 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         2.0,
         re.compile(
             r"natural resource|biodiversity|\bconservation\b|\bforestry\b|"
-            r"\becosystem\b",
+            # Bare "ecosystem" invents NRM on "philanthropic/innovation ecosystem".
+            r"ecosystem (?:restoration|conservation|services|management|health)",
             re.I,
         ),
     ),
@@ -466,7 +467,9 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
             r"(?<!batch )\brecruitment\b|\brecruiter\b|\bcompensation\b|"
             r"\bpayroll\b|"
             r"\badmin(?:istrative)?\s+(?:assistant|officer|manager|support|coordinator)\b|"
-            r"office manager|administrative (?:assistant|support)",
+            r"office manager|administrative (?:assistant|support)|"
+            # Country/regional ops managers — not "Humanitarian Operations Officer".
+            r"\b(?:senior\s+)?ops(?:erations)?\s+manager\b",
             re.I,
         ),
     ),
@@ -501,10 +504,12 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
     (
         "Grants / Partnerships / Fundraising",
         re.compile(
-            r"\bfundrais|\bphilanthropy\b|resource mobili[sz]ation|"
+            r"\bfundrais|\bphilanthropy\b|\bphilanthropic\b|resource mobili[sz]ation|"
             r"\bdonor relations\b|\bgrants? (?:manager|officer|coordinator)\b|"
             r"\bloyalty giving\b|\bmajor gifts\b|\bindividual giving\b|"
-            r"\bgiving (?:officer|manager|director|specialist)\b",
+            r"\bgiving (?:officer|manager|director|specialist)\b|"
+            # Not bare "Development Officer" (programme-development seats).
+            r"\bchief development officer\b|\bdevelopment and outreach\b",
             re.I,
         ),
     ),
@@ -574,6 +579,8 @@ _MEL_LEARNING_RE = re.compile(
 _ABOUT_HEADING_RE = re.compile(
     r"(?im)^(?:about(?:\s+us|\s+the\s+(?:opportunity|organisation|organization|"
     r"agency|company|team|foundation|clinton foundation))?|"
+    # "About the Programs and Policy team" / similar team blurbs.
+    r"about\s+the\s+[\w&.,\- ]{0,50}\bteam\b|"
     # Named org blocks (not "About the role", which is a role heading).
     r"about(?!\s+the\s+role)\s+[A-Z][\w&.\- ]{0,60}|"
     r"who we are|our mission|our vision|organization summary|"
@@ -626,6 +633,27 @@ _HEALTH_ROLE_BODY_RE = re.compile(
     r"\bSRH\b|\bMHPSS\b|psychosocial support|"
     r"(?:lead|deliver|provide|implement).{0,48}"
     r"(?:immuni[sz]ation|vaccin|public health|health care)",
+    re.I,
+)
+# NRM delivery — not "philanthropic ecosystem" or org mission blurbs alone.
+_NRM_ROLE_BODY_RE = re.compile(
+    r"natural resource|biodiversity|\bconservation\b|\bforestry\b|"
+    r"ecosystem (?:restoration|conservation|services|management|health)|"
+    r"(?:lead|deliver|implement|manage|restore).{0,40}"
+    r"(?:conservation|forestry|biodiversity|natural resource)",
+    re.I,
+)
+_MHPSS_TITLE_RE = re.compile(
+    r"\bMHPSS\b|mental health|psychosocial|\bPSS\b",
+    re.I,
+)
+# CP companion: require delivery, not "refer to Mental Health / healthcare".
+_MHPSS_ROLE_BODY_RE = re.compile(
+    r"\bMHPSS\b|"
+    r"psychosocial (?:support|counsell|counsel|care|services)|"
+    r"mental health (?:and psychosocial|support|services|programme|program)|"
+    r"(?:provide|lead|deliver|implement|coordinate).{0,48}"
+    r"(?:psychosocial|mental health|MHPSS)",
     re.I,
 )
 _MEAL_TITLE_HINT_RE = re.compile(
@@ -786,6 +814,22 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
     ):
         scores["Public Health & Primary Health Care"] = 0.0
 
+    # Body-only Public Health from About blurbs ("health care") on non-health seats.
+    if (
+        "Public Health & Primary Health Care" not in title_matched
+        and not _HEALTH_TITLE_RE.search(title_l)
+        and not _HEALTH_ROLE_BODY_RE.search(body_l)
+    ):
+        scores["Public Health & Primary Health Care"] = 0.0
+
+    # Body-only NRM from metaphor "ecosystem" / mission blurbs.
+    if (
+        "Natural Resource Management & Biodiversity" not in title_matched
+        and not _NRM_ROLE_BODY_RE.search(body_l)
+        and not _NRM_ROLE_BODY_RE.search(title_l)
+    ):
+        scores["Natural Resource Management & Biodiversity"] = 0.0
+
     # EiE is title-driven; org creed "education in emergencies" must not dual-tag.
     if not _EIE_TITLE_RE.search(title_l):
         scores["Education in Emergencies"] = 0.0
@@ -815,6 +859,15 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         ):
             if scores[edu] > 0:
                 scores[edu] = max(scores[edu], 4.0)
+
+    # Child Protection titles: drop MHPSS unless title or role body delivers it
+    # (not "refer to Mental Health / healthcare").
+    if (
+        _CHILD_PROTECTION_TITLE_RE.search(title_l)
+        and not _MHPSS_TITLE_RE.search(title_l)
+        and not _MHPSS_ROLE_BODY_RE.search(body_l)
+    ):
+        scores["Mental Health & Psychosocial Support (MHPSS)"] = 0.0
 
     # University / school admissions titles (not museum retail).
     if re.search(r"\badmissions?\b|\buniversity\b", title_l, re.I) and re.search(
