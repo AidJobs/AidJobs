@@ -431,7 +431,7 @@ Rule, agreed 19 October 2026: do not edit a source's URL to work around one site
 | Central duty-station country placement | [PR #263](https://github.com/AidJobs/AidJobs/pull/263), `650d9b9` | 30 Nov 2026 | Merged 30 November 2026 at 20:27:57 UTC |
 | Records: iCIMS plain-page reader PR #261 and Render Live on `ab3a71e` (docs only) | [PR #267](https://github.com/AidJobs/AidJobs/pull/267), `cd12f09` | 30 Nov 2026 | Merged 30 November 2026 at 20:30:07 UTC; docs only |
 | Records: W-40 Batch 5 onboard (11 existing-reader sources, +46 jobs) (docs only) | [PR #268](https://github.com/AidJobs/AidJobs/pull/268), `9a23d0f` | 1 Dec 2026 | Merged; docs only; branch deleted |
-| Records: Workday W-40 Wave A onboard (Nature Conservancy + WRI, +40 jobs; Wave B MSF/PATH robots skipped) (docs only) | [PR #TBD](https://github.com/AidJobs/AidJobs/pull/TBD) | 1 Dec 2026 | Docs only; merge approval names the head |
+| Records: Workday W-40 Wave A onboard (Nature Conservancy + WRI, +40 jobs; Wave B MSF/PATH robots skipped) (docs only) | [PR #272](https://github.com/AidJobs/AidJobs/pull/272) | 1 Dec 2026 | Docs only; merge approval names the head |
 PR #7 introduced a regression: from 15 October, every UNICEF job was rejected as `thin_vacancy`, and three crawls (15, 17, 18 October) saved nothing. PR #11 fixed it. The C3 analysis had not been checked against the live UNICEF source.
 
 ## Gate status
