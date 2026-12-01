@@ -892,13 +892,19 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
                 scores[edu] = max(scores[edu], 4.0)
 
     # Child Protection titles: drop MHPSS unless title or role body delivers it
-    # (not "refer to Mental Health / healthcare").
+    # (not "refer to Mental Health / healthcare"). One delivery hit scores ~0.55
+    # under the domain floor — boost like CP+education when delivery is real.
     if _CHILD_PROTECTION_TITLE_RE.search(title_l) and not _MHPSS_TITLE_RE.search(
         title_l
     ):
         mhpss_body = _MHPSS_REFERRAL_RE.sub(" ", body_l)
         if not _MHPSS_ROLE_BODY_RE.search(mhpss_body):
             scores["Mental Health & Psychosocial Support (MHPSS)"] = 0.0
+        elif scores["Mental Health & Psychosocial Support (MHPSS)"] > 0:
+            scores["Mental Health & Psychosocial Support (MHPSS)"] = max(
+                scores["Mental Health & Psychosocial Support (MHPSS)"],
+                4.0,
+            )
 
     # University / school admissions titles (not museum retail).
     if re.search(r"\badmissions?\b|\buniversity\b", title_l, re.I) and re.search(

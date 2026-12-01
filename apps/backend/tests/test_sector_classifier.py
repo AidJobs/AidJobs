@@ -705,6 +705,21 @@ def test_child_protection_officer_keeps_pss_delivery_without_mhpss_title():
     assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]
 
 
+def test_child_protection_keeps_isolated_pss_delivery():
+    isolated_pss = classify_job(
+        "Child Protection Officer",
+        "The Role\nDeliver PSS activities for children under CPMS.",
+    )
+    isolated_activities = classify_job(
+        "Child Protection Officer",
+        "The Role\nConduct psychosocial activities with caregivers.",
+    )
+    for result in (isolated_pss, isolated_activities):
+        assert "Child Protection & Early Childhood Development" in result["impact_domain"]
+        assert "Mental Health & Psychosocial Support (MHPSS)" in result["impact_domain"]
+        assert 3 in result["sdgs"]
+
+
 def test_child_protection_keeps_pss_when_other_referral_nearby():
     result = classify_job(
         "Child Protection Officer",
