@@ -849,6 +849,42 @@ def test_non_agricultural_livelihoods_not_agriculture():
     assert 2 not in result["sdgs"]
 
 
+def test_non_farming_title_stays_economic_recovery():
+    result = classify_job(
+        "Non-Farming Livelihoods Advisor",
+        "The Role\nPromote livelihoods, livelihoods diversification, and "
+        "microfinance access for rural households.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_non_crop_livelihoods_not_agriculture():
+    result = classify_job(
+        "Livelihoods Advisor",
+        "The Role\nLead non-crop livelihoods and microfinance for rural "
+        "households. Promote livelihoods and livelihoods diversification.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_incidental_coffee_does_not_wipe_livelihoods():
+    result = classify_job(
+        "Senior Livelihoods Advisor",
+        "The Role\nPromote livelihoods and microfinance access for rural youth. "
+        "The team meets over coffee.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
 def test_creating_jobs_with_smallholders_keeps_both():
     # Strong ER paraphrase only ("creating jobs") — lexicon may leave ER at 0
     # until the dual agri floor; must still keep both domains + SDGs 2 and 8.
@@ -861,6 +897,16 @@ def test_creating_jobs_with_smallholders_keeps_both():
     assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
     assert 2 in result["sdgs"]
     assert 8 in result["sdgs"]
+
+
+def test_creating_jobs_alone_does_not_invent_economic_recovery():
+    result = classify_job(
+        "Programme Officer",
+        "The Role\nCoordinate partner workshops while creating jobs narratives "
+        "in the annual report.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
+    assert 8 not in result["sdgs"]
 
 
 def test_ai_access_agriculture_livelihoods_not_forced_agriculture():

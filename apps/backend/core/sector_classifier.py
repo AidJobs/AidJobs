@@ -150,8 +150,11 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         "Agriculture & Livelihoods",
         1.8,
         re.compile(
-            # Not non-agricultural / non agriculture (hyphen or space).
-            r"(?<!non-)(?<!non )\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
+            # Not non-agricultural / non-crop / non-farming / off-farming.
+            r"(?<!non-)(?<!non )\bagricultur|\bagronom|"
+            r"(?<!non-)(?<!non )\bcrop\b|"
+            r"\blivestock\b|"
+            r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarming\b|"
             r"\bagribusiness\b|\bseed system|"
             r"\bsiembra\b|\bcosecha\b|\bpoliniz|\bsemilla\b|\bma[ií]z\b|\btrigo\b|"
             r"ciencia agr[ií]cola",
@@ -687,24 +690,26 @@ _PROGRAMME_OPS_TITLE_RE = re.compile(r"\b(?:humanitarian|emergency)\b", re.I)
 # Farm/crop programme evidence — not bare "livelihoods" alone.
 # Avoid "off-farm" / "non-farm" (hyphen or space); plurals: farmers, crops, etc.
 _AGRI_PROGRAMME_RE = re.compile(
-    # Not non-agricultural / non agriculture (hyphen or space).
+    # Not non-agricultural / non agriculture / non-crop (hyphen or space).
     r"(?<!non-)(?<!non )\bagricultur|\bagronom|"
-    r"\bcrops?\b|"
+    r"(?<!non-)(?<!non )\bcrops?\b|"
     # Fixed-width lookbehinds: not off-farm / non-farm (hyphen or space).
     r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarms?\b|"
     r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarmers?\b|"
     r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarming\b|"
     r"\bsmallholders?\b|\blivestock\b|\bseed system|"
-    r"\bcoffee\b|\bcocoa\b|\bcashews?\b|"
+    # Commodity only with a value-chain cue (not "meets over coffee").
+    r"\b(?:coffee|cocoa|cashews?)(?:\s+and\s+(?:coffee|cocoa|cashews?))?\s+"
+    r"(?:farmers?|producers?|production|growers?|value[- ]chains?)\b|"
     r"precision agriculture|ciencia agr[ií]cola|"
     r"\bsiembra\b|\bcosecha\b|\bsemilla\b|\bma[ií]z\b|\btrigo\b",
     re.I,
 )
 # Strong Economic Recovery / Jobs signals (not farmer-livelihoods / microfinance alone).
 _ECONOMIC_RECOVERY_STRONG_RE = re.compile(
-    r"economic recovery|income generat|"
+    r"economic recovery|income[- ]?generat|"
     r"\bjob[- ]?creation\b|\bjobs creation\b|"
-    r"\bcreat(?:e|es|ing) jobs\b|\bemployment creation\b|"
+    r"\bcreat(?:e|es|ed|ing) jobs\b|\bemployment creation\b|"
     r"\bemployment opportunities\b|\bself[- ]employ(?:ment|ed)\b|"
     r"\bdecent work\b|\bemployment (?:programme|program|scheme)\b|"
     r"\bcash[- ]for[- ]work\b|\bCfW\b|\byouth employment\b|"
