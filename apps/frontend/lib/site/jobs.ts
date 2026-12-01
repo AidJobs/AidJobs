@@ -1,5 +1,5 @@
 import { hasFlag } from 'country-flag-icons';
-import { countryName, isoFromName, nameKey } from './countries';
+import { COUNTRY_NAMES, countryName, isoFromName, nameKey } from './countries';
 import { ISO3_TO_ISO2 } from './iso3';
 import { formatDate } from '../dates';
 import type { Facts } from './facts';
@@ -52,8 +52,20 @@ const TITLE_REMOTE_RE = /\b(?:remote(?!\s+sensing\b)|home[- ]based|work(?:ing)?\
 const GLOBAL_LOCATION_RE =
   /\b(?:global(?:ly)?|worldwide|international|multi[- ]?country|multiple\s+(?:locations?|countries|sites|duty\s+stations?)|various\s+(?:countries|contexts|locations?|sites)|roster|talent\s+pool|region(?:al)?|africa|asia|europe(?:an)?|americas|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr|countries?\s+of\s+operations?)\b/i;
 const TITLE_GLOBAL_ROSTER_RE = /\b(?:global\s+roster|roster|talent\s+pool|global\s+(?:field\s+)?deployment)\b/i;
-const OFFICE_PREFIX = /^(?:hq|fo|field\s+office|country\s+office|area\s+office)\s+/i;
+const OFFICE_PREFIX = /^(?:(?:hq|fo)(?:\s+|-)|(?:field\s+office|country\s+office|area\s+office)\s+)/i;
+const OFFICE_SUFFIX = /\s+(?:hq|head\s+office)\s*$/i;
+const US_ATS_CITY = /^US-([A-Z]{2})-(.+)$/;
+const ISO2_CITY = /^([A-Z]{2})-([A-Z][a-z]+(?:[ '][A-Za-z][a-z]*)*)$/;
 const ISO3_OTHER_CITIES = /^([A-Za-z]{3})\s*[-–—]\s*Other(?:\s+cities)?\s*$/i;
+/** US state postal codes — bare ISO-2 must not resolve when it collides with these. */
+const US_STATE_CODES = new Set([
+  'AK', 'AL', 'AR', 'AZ', 'CA', 'CO', 'CT', 'DC', 'DE', 'FL', 'GA', 'HI', 'IA', 'ID', 'IL', 'IN',
+  'KS', 'KY', 'LA', 'MA', 'MD', 'ME', 'MI', 'MN', 'MO', 'MS', 'MT', 'NC', 'ND', 'NE', 'NH', 'NJ',
+  'NM', 'NV', 'NY', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VA', 'VT', 'WA',
+  'WI', 'WV', 'WY',
+]);
+/** Office tokens / Saint-Arabic prefixes that are also ISO-2; never bare / ISO2-City. */
+const ISO2_CITY_BLOCKED = new Set(['FO', 'ST', 'AD', 'AS', 'AT', 'NA']);
 const INVERTED_RE =
   /^(?:democratic|islamic|united|plurinational|bolivarian|federated|federal|people's|republic|kingdom|state|states|former)\b|\bof(?: the)?$/;
 const AMBIGUOUS_ALONE = new Set(['congo']);
@@ -86,7 +98,46 @@ function stripQualifiers(text: string): string {
   return text.replace(WORK_QUALIFIER, ' ').replace(/^[\s\-–—,:/]+|[\s\-–—,:/]+$/g, '');
 }
 
-/** Mirror of backend `normalise_location_text`: office prefixes and ISO-3 Other cities. */
+function stripOfficeSuffixes(text: string): string {
+  const parts = text
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return text;
+  return parts
+    .map((part) => {
+      const stripped = part.replace(OFFICE_SUFFIX, '').trim();
+      return stripped || part;
+    })
+    .join(', ');
+}
+
+function expandCodeFormSegment(segment: string): string {
+  const text = segment.trim();
+  if (!text) return text;
+  const usAts = text.match(US_ATS_CITY);
+  if (usAts && US_STATE_CODES.has(usAts[1])) {
+    const city = usAts[2].trim();
+    if (city) return `${city}, ${usAts[1]}, United States`;
+  }
+  const iso2City = text.match(ISO2_CITY);
+  if (iso2City) {
+    const code = iso2City[1];
+    const city = iso2City[2].trim();
+    if (
+      city
+      && code in COUNTRY_NAMES
+      && !US_STATE_CODES.has(code)
+      && !ISO2_CITY_BLOCKED.has(code)
+    ) {
+      const named = countryName(code);
+      if (named) return `${city}, ${named}`;
+    }
+  }
+  return text;
+}
+
+/** Mirror of backend `normalise_location_text`: office prefixes/suffixes, ATS and ISO-2 city forms, ISO-3 Other cities. */
 export function normaliseLocationText(location: string): string {
   let text = location.trim();
   if (!text) return text;
@@ -95,13 +146,21 @@ export function normaliseLocationText(location: string): string {
     if (stripped === text) break;
     text = stripped;
   }
+  const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 0) {
+    const placeLike = parts.filter((part) => stripQualifiers(part));
+    text =
+      placeLike.length <= 1
+        ? parts.map(expandCodeFormSegment).join(', ')
+        : parts.join(', ');
+  }
   const other = text.match(ISO3_OTHER_CITIES);
   if (other) {
     const iso2 = ISO3_TO_ISO2[other[1].toUpperCase()];
     const named = iso2 ? countryName(iso2) : null;
     if (named) return named;
   }
-  return text;
+  return stripOfficeSuffixes(text);
 }
 
 function splitOutsideParens(text: string, seps: string): string[] {
@@ -150,6 +209,26 @@ function matchSegmentIsos(part: string): string[] {
     const byStripped = isoFromName(stripped);
     if (byStripped) return [byStripped];
   }
+  // Bare uppercase ISO-2 when it cannot be a US state postal code (never AL/CA/GA alone)
+  // and is not an office token (never bare FO → Faroe Islands).
+  if (
+    /^[A-Z]{2}$/.test(trimmed)
+    && trimmed in COUNTRY_NAMES
+    && !US_STATE_CODES.has(trimmed)
+    && !ISO2_CITY_BLOCKED.has(trimmed)
+  ) {
+    return [trimmed];
+  }
+  if (
+    stripped
+    && stripped !== trimmed
+    && /^[A-Z]{2}$/.test(stripped)
+    && stripped in COUNTRY_NAMES
+    && !US_STATE_CODES.has(stripped)
+    && !ISO2_CITY_BLOCKED.has(stripped)
+  ) {
+    return [stripped];
+  }
   const dashIdx = trimmed.lastIndexOf('-');
   if (dashIdx > 0) {
     const head = trimmed.slice(0, dashIdx);
@@ -177,6 +256,13 @@ function countriesInPlainEntry(entry: string): string[] {
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length === 0) return [];
+  const placeLike = parts.filter((part) => stripQualifiers(part));
+  if (
+    placeLike.length > 1
+    && parts.some((part) => US_ATS_CITY.test(part) || ISO2_CITY.test(part))
+  ) {
+    return [];
+  }
   const hasExplicitUs = parts.some((p) => {
     const isos = matchSegmentIsos(p);
     return isos.length === 1 && isos[0] === 'US';
@@ -214,11 +300,15 @@ function countriesInEntry(entry: string): string[] {
   if (direct) return [direct];
   const inners = [...text.matchAll(PAREN_GROUP)].map((m) => m[1].trim()).filter(Boolean);
   if (inners.length === 0) return countriesInPlainEntry(text);
-  const outer = text.replace(PAREN_GROUP, ' ').trim();
+  const outerRaw = text.replace(PAREN_GROUP, ' ').trim();
+  const outerWasCode = US_ATS_CITY.test(outerRaw) || ISO2_CITY.test(outerRaw);
+  const outer = expandCodeFormSegment(outerRaw);
   const innerIsos: string[] = [];
+  let innerPlaceLike = false;
   for (const inner of inners) {
     for (const sub of splitOutsideParens(inner, ';/|')) {
-      appendUnique(innerIsos, countriesInPlainEntry(sub));
+      if (stripQualifiers(sub)) innerPlaceLike = true;
+      appendUnique(innerIsos, countriesInPlainEntry(expandCodeFormSegment(sub.trim())));
     }
   }
   if (nameKey(outer) === 'georgia' && innerIsos.length === 1 && innerIsos[0] === 'US') {
@@ -227,6 +317,15 @@ function countriesInEntry(entry: string): string[] {
   const found: string[] = [];
   for (const sub of splitOutsideParens(outer, ';/|')) {
     appendUnique(found, countriesInPlainEntry(sub));
+  }
+  // Without a place table, unresolved paren places beside a code form must not collapse
+  // to the code-form country alone (e.g. "ET-Gode (Nairobi)").
+  if (
+    outerWasCode
+    && innerPlaceLike
+    && (found.length !== 1 || innerIsos.some((iso) => iso !== found[0]) || innerIsos.length === 0)
+  ) {
+    return [];
   }
   appendUnique(found, innerIsos);
   return found;

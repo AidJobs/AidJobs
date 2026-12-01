@@ -195,6 +195,41 @@ describe('locations', () => {
     expect(flexible.locationScope).toBe('global_roster');
     expect(other.locationScope).toBe('unlisted');
   });
+
+  it('resolves ATS ISO2-city and bare non-colliding ISO2, and leaves ambiguous places unplaced', () => {
+    expect(isoFromLocation('ET-Gode')).toBe('ET');
+    expect(isoFromLocation('GQ-Bata')).toBe('GQ');
+    expect(isoFromLocation('GW-Bissau')).toBe('GW');
+    expect(isoFromLocation('ET')).toBe('ET');
+    expect(isoFromLocation('SA')).toBe('SA');
+    expect(isoFromLocation('Jeddah HQ, SA')).toBe('SA');
+    expect(isoFromLocation('US-VA-Harrisonburg')).toBe('US');
+    expect(isoFromLocation('US-DE-Berlin')).toBe('US');
+    // City+state without a US- prefix still needs the backend place table.
+    expect(isoFromLocation('Redwood City, CA (Hybrid)')).toBeNull();
+    expect(isoFromLocation('AL')).toBeNull();
+    expect(isoFromLocation('CA')).toBeNull();
+    expect(isoFromLocation('GA')).toBeNull();
+    expect(isoFromLocation('FO')).toBeNull();
+    expect(isoFromLocation('NA')).toBeNull();
+    expect(isoFromLocation('ST-LOUIS')).toBeNull(); // all-caps Saint form; not Title-Case ISO2-City
+    expect(isoFromLocation('AD-DAMAZIN')).toBeNull();
+    expect(isoFromLocation('Georgia Office')).toBeNull();
+    expect(isoFromLocation('Nairobi Office')).toBeNull();
+    expect(isoFromLocation('FO-Amman')).toBeNull(); // prefix stripped to city-only
+    expect(isoFromLocation('ET-Gode, Nairobi')).toBeNull();
+    expect(isoFromLocation('ET-Gode (Nairobi)')).toBeNull();
+    expect(isoFromLocation('SANTIAGO')).toBeNull();
+    expect(isoFromLocation('VALENCIA')).toBeNull();
+    expect(isoFromLocation('ABYEI')).toBeNull();
+    expect(isoFromLocation('KINGSTON')).toBeNull();
+    expect(isoFromLocation('Jerusalem')).toBeNull();
+    expect(isoFromLocation('East Jerusalem')).toBeNull();
+    expect(isoFromLocation('La Paz')).toBeNull();
+    expect(isoFromLocation('2 Locations')).toBeNull();
+    expect(isoFromLocation('PHNOM-PENH')).toBeNull(); // hyphenated city; not ISO2-City
+    expect(isoFromLocation('FO-Syria')).toBe('SY');
+  });
 });
 
 describe('Recommended order', () => {

@@ -304,6 +304,118 @@ def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
         assert job.get("country_iso") is None, location
         assert classify_location_scope(location, country_iso=None) == "unlisted"
 
+
+def test_place_job_resolves_ats_code_forms_and_keeps_ambiguous_unplaced():
+    """US-ST-City, unambiguous ISO2-City, bare non-colliding ISO2, office suffix, Redwood City."""
+    from contracts.countries import classify_location_scope, normalise_location_text
+    from crawler_v2.simple_crawler import place_job
+
+    placed = {
+        "US-VA-Harrisonburg": ("US", "Harrisonburg"),
+        "US-NJ-Jersey City": ("US", "Jersey City"),
+        "US-NY-New York": ("US", "New York City"),
+        "US-TX-Houston": ("US", "Houston"),
+        "ET-Gode": ("ET", "Gode"),
+        "GQ-Bata": ("GQ", "Bata"),
+        "GW-Bissau": ("GW", "Bissau"),
+        "ET": ("ET", None),
+        "SA": ("SA", None),
+        "Jeddah HQ, SA": ("SA", "Jeddah"),
+        "Redwood City, CA (Hybrid)": ("US", "Redwood City"),
+    }
+    for location, (iso, city) in placed.items():
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert (job.get("country_iso"), job.get("city")) == (iso, city), location
+        assert classify_location_scope(location, country_iso=job.get("country_iso")) == "country"
+
+    assert normalise_location_text("US-VA-Harrisonburg") == "Harrisonburg, VA, United States"
+    assert normalise_location_text("ET-Gode") == "Gode, Ethiopia"
+    assert normalise_location_text("Jeddah HQ, SA") == "Jeddah, SA"
+    # Hyphenated city names must not be mistaken for ISO2-City.
+    assert normalise_location_text("PHNOM-PENH") == "PHNOM-PENH"
+
+    for location in ("AL", "CA", "GA", "FO", "NA"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+
+    # Must not invent countries from Saint/Arabic hyphen forms, colliding US-ST cities,
+    # office-only labels, or FO-as-Faroe. Known hyphenated cities keep their prior country.
+    restored = {
+        "ST-LOUIS": "US",
+        "AD-DAMAZIN": "SD",
+        "AS-SULAYMANIYAH": "IQ",
+        "AT-TA'MIM": "IQ",
+    }
+    for location, iso in restored.items():
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") == iso, location
+
+    for location in ("US-DE-Berlin", "US-CA-Toronto", "US-IL-Tel Aviv"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") == "US", location
+
+    for location in (
+        "SANTIAGO",
+        "VALENCIA",
+        "ABYEI",
+        "KINGSTON",
+        "Jerusalem",
+        "East Jerusalem",
+        "La Paz",
+        "2 Locations",
+        "4 Locations",
+        "Clinton Presidential Center",
+        "Arlington Office",
+        "Georgia Office",
+        "Nairobi Office",
+        "ST-GEORGES",
+        "FO",
+    ):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+        assert classify_location_scope(location, country_iso=None) in {
+            "other_places",
+            "unlisted",
+        }, location
+
+    # Hyphenated FO strips like the spaced form (not Faroe Islands).
+    for location, iso, city in (
+        ("FO-Syria", "SY", None),
+        ("FO-Amman", "JO", "Amman"),
+    ):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert (job.get("country_iso"), job.get("city")) == (iso, city), location
+
+    # Title-case Saint/Arabic prefixes must not become São Tomé / Andorra / Austria.
+    for location in ("AT-Ta'mim", "AD-Damir", "AT-Bashi", "ST-Augustin"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") not in {"AT", "AD", "ST"}, location
+
+    # Comma/paren-joined code forms must not collapse to a single country.
+    for location in (
+        "US-NY-Rochester, ET-Gode",
+        "ET-Gode, Nairobi",
+        "Nairobi, ET-Gode",
+        "ET-Gode (Nairobi)",
+        "US-NY-Rochester (ET-Gode)",
+    ):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") is None, location
+
+    # City belonging to another country must not take the leading ISO2.
+    for location in ("ES-Salt", "ER-Riyadh", "ET-Nairobi"):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") not in {"ES", "ER", "ET"}, location
+
     # Hyphenated ambiguous spellings must not fall through to another country.
     alone = {"location_raw": "Saint-Georges", "title": "Officer"}
     place_job(alone)

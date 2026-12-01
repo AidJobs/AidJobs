@@ -15,6 +15,7 @@ import unicodedata
 from contracts.captured import CONTACT_REMOVED, clean_short_text
 from contracts.iso3 import ISO3_TO_ISO2
 from contracts.places import (
+    AMBIGUOUS_PLACES,
     GEORGIA_US_CITIES,
     GLOBAL_LOCATION_RE,
     NON_CITY_ALIASES,
@@ -378,11 +379,26 @@ _QUALIFIER = re.compile(
 # Leading unambiguous country acronyms in unpunctuated strings: "DRC GOMA".
 _LEADING_COUNTRY_TOKEN = re.compile(r"^(DRC|USA|UK|UAE)\b", re.IGNORECASE)
 _CONJUNCTION_SPLIT = re.compile(r"\s+(?:and|or)\s+|\s*&\s*", re.IGNORECASE)
-# Duty-station / office prefixes used by UN and similar employers: "HQ Amman", "FO Syria".
+# Duty-station / office prefixes used by UN and similar employers: "HQ Amman", "FO Syria",
+# and hyphenated "FO-Syria" (must not be read as Faroe Islands + city).
 _OFFICE_PREFIX = re.compile(
-    r"^(?:hq|fo|field\s+office|country\s+office|area\s+office)\s+",
+    r"^(?:(?:hq|fo)(?:\s+|-)|(?:field\s+office|country\s+office|area\s+office)\s+)",
     re.IGNORECASE,
 )
+# Trailing HQ / Head Office on a place token (only when another comma segment is present —
+# see _strip_office_suffixes). Bare "Office" is omitted so "Post Office, Ghana" is untouched.
+_OFFICE_SUFFIX = re.compile(
+    r"\s+(?:hq|head\s+office)\s*$",
+    re.IGNORECASE,
+)
+# ATS form "US-VA-Harrisonburg" / "US-NJ-Jersey City" (one comma segment; city has no comma).
+_US_ATS_CITY = re.compile(r"^US-([A-Z]{2})-(.+)$")
+# Unambiguous country-code city form "ET-Gode". City must be Title Case and must not contain
+# hyphens (so "PHNOM-PENH", "ST-LOUIS", "AD-DAMAZIN" stay for place_iso / stay unplaced).
+_ISO2_CITY = re.compile(r"^([A-Z]{2})-([A-Z][a-z]+(?:[ '][A-Za-z][a-z]*)*)$")
+# ISO-2 codes that are office tokens or common Saint/Arabic place-name prefixes; never used
+# as bare ISO2 or ISO2-City (FO field-office; ST/AD/AS/AT as St-/Ad-/As-/At-).
+_ISO2_CITY_BLOCKED = frozenset({"FO", "ST", "AD", "AS", "AT", "NA"})
 # ISO-3166-1 alpha-3 (or UN feed tokens) with an "Other cities" remainder.
 _ISO3_OTHER_CITIES = re.compile(
     r"^([A-Za-z]{3})\s*[-–—]\s*Other(?:\s+cities)?\s*$",
@@ -480,12 +496,74 @@ def name_key(name: str) -> str:
     return text.rstrip(".")
 
 
-def normalise_location_text(location: str) -> str:
-    """Central pre-parse for duty-station forms used on every crawl path.
+def _strip_office_suffixes(text: str) -> str:
+    """Strip trailing HQ / Head Office only when another comma segment can name a country.
 
-    Strips leading ``HQ`` / ``FO`` / field-office prefixes, then expands ``LEB - Other cities``
-    (ISO-3 / UN tokens) to the country English name, so ``HQ Amman``, ``FO West Bank``, and
-    ``HQ LEB - Other cities`` resolve. Does not change stored ``location_raw``.
+    Alone, office-only labels stay as written; ``Jeddah HQ, SA`` strips to ``Jeddah, SA``.
+    """
+    parts = [part.strip() for part in text.split(",") if part.strip()]
+    if len(parts) < 2:
+        return text
+    rewritten: list[str] = []
+    for part in parts:
+        stripped = _OFFICE_SUFFIX.sub("", part).strip()
+        rewritten.append(stripped or part)
+    return ", ".join(rewritten)
+
+
+def _iso2_city_safe(code: str, original: str) -> bool:
+    """True when ``{ISO2}-{City}`` should expand; false for place names / office codes."""
+    if code not in COUNTRY_NAMES or code in US_STATE_CODES or code in _ISO2_CITY_BLOCKED:
+        return False
+    spaced = name_key(original.replace("-", " "))
+    if spaced in AMBIGUOUS_PLACES:
+        return False
+    if place_iso(spaced) is not None:
+        return False
+    # Also try the hyphenated key (country-scoped tables often store "at-ta'mim").
+    hyphen_key = name_key(original)
+    if hyphen_key != spaced and place_iso(hyphen_key) is not None:
+        return False
+    # Refuse when the city alone is an unambiguous place in a different country
+    # (e.g. ET-Nairobi, ES-Salt, ER-Riyadh).
+    city_match = _ISO2_CITY.match(original.strip())
+    if city_match:
+        city_iso = place_iso(name_key(city_match.group(2)))
+        if city_iso and city_iso != code:
+            return False
+    return True
+
+
+def _expand_code_form_segment(segment: str) -> str:
+    """Expand US-ST-City or unambiguous ISO2-City within one comma segment."""
+    text = segment.strip()
+    if not text:
+        return text
+    us_ats = _US_ATS_CITY.match(text)
+    if us_ats and us_ats.group(1) in US_STATE_CODES:
+        city = us_ats.group(2).strip()
+        if city:
+            # Keep the US- prefix meaning even when the city collides (Berlin/DE, Toronto/CA).
+            return f"{city}, {us_ats.group(1)}, United States"
+    iso2_city = _ISO2_CITY.match(text)
+    if iso2_city:
+        code = iso2_city.group(1)
+        city = iso2_city.group(2).strip()
+        if city and _iso2_city_safe(code, text):
+            named = country_name(code)
+            if named:
+                return f"{city}, {named}"
+    return text
+
+
+def normalise_location_text(location: str) -> str:
+    """Central pre-parse for duty-station and ATS code forms used on every crawl path.
+
+    Strips leading ``HQ`` / ``FO`` / field-office prefixes and trailing HQ suffixes when a
+    country signal shares the string, expands ``US-VA-Harrisonburg`` (forced US) and
+    unambiguous Title-Case ``ET-Gode`` hyphen forms per comma segment, then expands
+    ``LEB - Other cities`` (ISO-3 / UN tokens) to the country English name. Does not change
+    stored ``location_raw``.
     """
     text = location.strip()
     if not text:
@@ -495,6 +573,15 @@ def normalise_location_text(location: str) -> str:
         if stripped == text:
             break
         text = stripped
+    parts = [part.strip() for part in text.split(",") if part.strip()]
+    if parts:
+        # Expand code forms only when a single place-like segment remains (qualifiers such as
+        # Remote/Hybrid may share the string). Multi-place rows stay multi / unplaced.
+        place_like = [part for part in parts if _strip_qualifiers(part)]
+        if len(place_like) <= 1:
+            text = ", ".join(_expand_code_form_segment(part) for part in parts)
+        else:
+            text = ", ".join(parts)
     other = _ISO3_OTHER_CITIES.match(text)
     if other:
         iso2 = ISO3_TO_ISO2.get(other.group(1).upper())
@@ -502,7 +589,7 @@ def normalise_location_text(location: str) -> str:
             named = country_name(iso2)
             if named:
                 return named
-    return text
+    return _strip_office_suffixes(text)
 
 
 _ISO_BY_NAME = {
@@ -576,6 +663,23 @@ def _country_isos_for_segment(text: str) -> list[str]:
         by_clean = iso_from_name(cleaned)
         if by_clean:
             return [by_clean]
+    # Bare uppercase ISO-2 when it cannot be a US state postal code (never AL/CA/GA alone)
+    # and is not an office token (never bare FO → Faroe Islands).
+    bare = text.strip()
+    if (
+        re.fullmatch(r"[A-Z]{2}", bare)
+        and bare in COUNTRY_NAMES
+        and bare not in US_STATE_CODES
+        and bare not in _ISO2_CITY_BLOCKED
+    ):
+        return [bare]
+    if cleaned and cleaned != bare and re.fullmatch(r"[A-Z]{2}", cleaned):
+        if (
+            cleaned in COUNTRY_NAMES
+            and cleaned not in US_STATE_CODES
+            and cleaned not in _ISO2_CITY_BLOCKED
+        ):
+            return [cleaned]
     if "-" in text and place_iso(name_key(text)) is None:
         head, tail = text.rsplit("-", 1)
         head_key = name_key(head)
@@ -633,6 +737,13 @@ def _countries_in_plain_entry(entry: str) -> list[str]:
 
     parts = [part.strip() for part in text.split(",") if part.strip()]
     if not parts:
+        return []
+
+    # A code form beside another place (e.g. "ET-Gode, Nairobi") must not collapse to one country.
+    place_like = [part for part in parts if _strip_qualifiers(part)]
+    if len(place_like) > 1 and any(
+        _US_ATS_CITY.match(part) or _ISO2_CITY.match(part) for part in parts
+    ):
         return []
 
     # Check if any later part explicitly names US, so "Georgia, USA" resolves as US, not GE+US.
@@ -715,11 +826,15 @@ def _countries_in_entry(entry: str) -> list[str]:
     inner_chunks = [m.strip() for m in _PAREN_GROUP.findall(text) if m.strip()]
     if not inner_chunks:
         return _countries_in_plain_entry(text)
-    outer = _PAREN_GROUP.sub(" ", text).strip()
+    outer = _expand_code_form_segment(_PAREN_GROUP.sub(" ", text).strip())
     inner_isos: list[str] = []
     for chunk in inner_chunks:
         for sub in _split_outside_parens(chunk, ";/|"):
-            _append_unique(inner_isos, _countries_in_plain_entry(sub))
+            # Expand code forms inside parentheses too (e.g. "US-NY-Rochester (ET-Gode)").
+            _append_unique(
+                inner_isos,
+                _countries_in_plain_entry(_expand_code_form_segment(sub.strip())),
+            )
     if name_key(outer) == "georgia" and inner_isos == ["US"]:
         return ["US"]
     found: list[str] = []
