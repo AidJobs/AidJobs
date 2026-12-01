@@ -55,6 +55,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           },
@@ -82,6 +88,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           }
@@ -166,6 +178,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           },
@@ -193,6 +211,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           }
@@ -260,6 +284,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           },
@@ -287,6 +317,12 @@
               "sdgs": [],
               "level": null,
               "functions": [],
+              "roles": [],
+              "sector_primary": [],
+              "sdg_primary": [],
+              "sector_job": [],
+              "sector_org": [],
+              "sector_provenance": null,
               "rolling": false
             }
           }
