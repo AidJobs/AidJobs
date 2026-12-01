@@ -797,3 +797,38 @@ def test_french_sante_publique_keeps_public_health():
     )
     assert "Public Health & Primary Health Care" in result["impact_domain"]
     assert 3 in result["sdgs"]
+
+
+def test_agri_impact_analyst_not_economic_recovery_from_livelihoods():
+    result = classify_job(
+        "Senior Impact Analyst",
+        "About us\nWe make smallholder agriculture more sustainable and improve "
+        "farmer livelihoods.\n"
+        "The Role\nDesign interventions across precision agriculture, sustainable "
+        "livelihoods, carbon sequestration, and microfinance for coffee and cocoa "
+        "smallholders.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
+    assert 8 not in result["sdgs"]
+
+
+def test_job_creation_livelihoods_officer_keeps_economic_recovery():
+    result = classify_job(
+        "Livelihoods and Job Creation Officer",
+        "The Role\nLead economic recovery and job creation programmes, income "
+        "generation schemes, and decent work for youth.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+
+
+def test_one_acre_agronomist_still_agriculture():
+    result = classify_job(
+        "Agronomist Consultant, High Value Crop (HVC) Production",
+        "The Role\nLead crop trials, seed systems, and farming extension with "
+        "smallholder partners.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
