@@ -6,7 +6,7 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import { ADMIN_SESSION_HEADER } from '@/lib/adminSession';
 
-// Security plan, stage 4, pull request 1: the four public proxy routes call the backend only
+// Security plan, stage 4, pull request 1: the remaining public proxy routes call the backend only
 // through lib/backendProxy, so neither Node's error text nor raw backend text reaches a visitor.
 process.env.NEXT_PUBLIC_API_URL = 'http://backend.test/api';
 
@@ -28,10 +28,6 @@ const ROUTES: Route[] = [
     errorShape: { status: 'error' } },
   { module: 'search/status', method: 'GET', url: '/api/search/status', backendPath: '/api/search/status',
     errorShape: { status: 'error' } },
-  { module: 'search/parse', method: 'POST', url: '/api/search/parse', backendPath: '/api/search/parse',
-    body: JSON.stringify({ query: `water ${PLANTED}` }), errorShape: { status: 'error', data: null } },
-  { module: 'search/autocomplete', method: 'GET', url: `/api/search/autocomplete?q=wat${PLANTED}`,
-    backendPath: `/api/search/autocomplete?q=wat${PLANTED}`, errorShape: { status: 'error', data: [] } },
 ];
 
 const fetchMock = jest.fn();
@@ -146,47 +142,7 @@ describe('GET db/status', () => {
   });
 });
 
-describe('POST search/parse', () => {
-  const parse = ROUTES[2];
-
-  it('sends only the query, as JSON', async () => {
-    fetchMock.mockResolvedValue(new Response('{"status":"ok","data":{}}', { status: 200 }));
-    await call({ ...parse, body: JSON.stringify({ query: 'nurse', extra: PLANTED }) });
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.body).toBe(JSON.stringify({ query: 'nurse' }));
-    expect(new Headers(init.headers).get('content-type')).toBe('application/json');
-  });
-
-  it.each([[{ a: 1 }], [['x']], [42], [null]])('sends an empty query when the query is not text (%j)', async (query) => {
-    fetchMock.mockResolvedValue(new Response('{"status":"ok","data":{}}', { status: 200 }));
-    await call({ ...parse, body: JSON.stringify({ query }) });
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.body).toBe(JSON.stringify({ query: '' }));
-  });
-
-  it('answers 400 with fixed text for a body that is not JSON, without calling the backend', async () => {
-    const response = await call({ ...parse, body: `{not json ${PLANTED}` });
-    expect(response.status).toBe(400);
-    const text = await response.text();
-    expect(JSON.parse(text)).toEqual({ status: 'error', data: null, error: 'The request body is not valid JSON.' });
-    expect(text).not.toContain(PLANTED);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('GET search/autocomplete', () => {
-  it('encodes the query, so it cannot add or cut backend parameters', async () => {
-    fetchMock.mockResolvedValue(new Response('{"status":"ok","data":[]}', { status: 200 }));
-    const q = 'a&size=999#/../admin?%';
-    await call({ ...ROUTES[3], url: `/api/search/autocomplete?q=${encodeURIComponent(q)}` });
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toBe(`http://backend.test/api/search/autocomplete?q=${encodeURIComponent(q)}`);
-    expect(new URL(url).searchParams.get('q')).toBe(q);
-    expect([...new URL(url).searchParams.keys()]).toEqual(['q']);
-  });
-});
-
-describe('the four public route files', () => {
+describe('the remaining public proxy route files', () => {
   const files = ROUTES.map((r) => path.join(API_ROOT, r.module, 'route.ts'));
 
   it.each(files.map((f) => [path.relative(API_ROOT, f), f]))(

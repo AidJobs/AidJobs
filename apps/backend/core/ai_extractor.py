@@ -300,7 +300,7 @@ Return ONLY valid JSON, no other text, no markdown, no code blocks."""
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
                         "Content-Type": "application/json",
-                        "HTTP-Referer": "https://aidjobs.app",
+                        "HTTP-Referer": "https://www.aidjobs.co",
                         "X-Title": "AidJobs Crawler"
                     },
                     json={

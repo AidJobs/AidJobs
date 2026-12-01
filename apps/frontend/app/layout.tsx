@@ -5,7 +5,7 @@ import { SITE_INDEXABLE } from '@/lib/site/siteUrl';
 
 export const metadata: Metadata = {
   title: 'AidJobs',
-  description: 'AI-powered job search for NGOs/INGOs',
+  description: 'NGO, humanitarian and development jobs',
   robots: SITE_INDEXABLE ? undefined : { index: false, follow: false },
 };
 

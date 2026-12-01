@@ -257,7 +257,7 @@ function icsFor(job: Job): string {
     'VERSION:2.0',
     'PRODID:-//AidJobs//AidJobs//EN',
     'BEGIN:VEVENT',
-    `UID:${job.id}@aidjobs.app`,
+    `UID:${job.id}@aidjobs.co`,
     `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${day}`,
     `DTEND;VALUE=DATE:${end}`,

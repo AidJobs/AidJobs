@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Manrope } from 'next/font/google';
 import type { ReactNode } from 'react';
 import SiteRoot from '@/components/site/SiteRoot';
-import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
+import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 import '@/components/site/site.css';
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope', display: 'swap' });
@@ -17,7 +17,10 @@ export const metadata: Metadata = {
   alternates: { canonical: HOME_PATH },
   openGraph: { type: 'website', siteName: 'AidJobs', title: TITLE, description: DESCRIPTION, url: HOME_PATH },
   twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
-  robots: { index: false, follow: false, nocache: true },
+  // Host scoping is enforced by middleware X-Robots-Tag; meta follows SITE_INDEXABLE for the canonical build.
+  robots: SITE_INDEXABLE
+    ? { index: true, follow: true }
+    : { index: false, follow: false, nocache: true },
 };
 
 export const viewport: Viewport = {

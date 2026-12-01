@@ -4,9 +4,19 @@ const nextConfig = {
     agentUpgrade: 'security',
   },
   async headers() {
-    // Same setting as SITE_INDEXABLE in lib/site/siteUrl.ts. Netlify never sets it, so its copies stay unindexed.
+    // When SITE_INDEXABLE is not true, block indexing on every host.
+    // When it is true, middleware applies host-scoped X-Robots-Tag (canonical www only).
     if (process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true') return [];
     return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
+  },
+  async redirects() {
+    return [
+      { source: '/v2', destination: '/', permanent: true },
+      { source: '/v2/:path*', destination: '/', permanent: true },
+      { source: '/saved', destination: '/', permanent: true },
+      { source: '/collections', destination: '/', permanent: true },
+      { source: '/collections/:slug', destination: '/', permanent: true },
+    ];
   },
   async rewrites() {
     const api = process.env.NEXT_PUBLIC_API_URL;
