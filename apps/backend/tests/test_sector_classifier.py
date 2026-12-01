@@ -836,6 +836,33 @@ def test_off_farm_livelihoods_stays_economic_recovery():
     assert "Agriculture & Livelihoods" not in result["impact_domain"]
 
 
+def test_non_agricultural_livelihoods_not_agriculture():
+    result = classify_job(
+        "Non-Agricultural Livelihoods Advisor",
+        "The Role\nLead non-agricultural livelihoods and non agriculture "
+        "microfinance for rural households. Promote livelihoods, livelihoods "
+        "diversification, and microfinance access.",
+    )
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 8 in result["sdgs"]
+    assert "Agriculture & Livelihoods" not in result["impact_domain"]
+    assert 2 not in result["sdgs"]
+
+
+def test_creating_jobs_with_smallholders_keeps_both():
+    # Strong ER paraphrase only ("creating jobs") — lexicon may leave ER at 0
+    # until the dual agri floor; must still keep both domains + SDGs 2 and 8.
+    result = classify_job(
+        "Programme Officer",
+        "The Role\nSupport smallholders while creating jobs and self-employment "
+        "pathways in origin communities.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert "Economic Recovery & Jobs / Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert 8 in result["sdgs"]
+
+
 def test_ai_access_agriculture_livelihoods_not_forced_agriculture():
     result = classify_job(
         "(Associate) Director, Expansion, AI Access Initiative (EAII)",

@@ -150,7 +150,8 @@ _DOMAIN_TERMS: list[tuple[str, float, re.Pattern[str]]] = [
         "Agriculture & Livelihoods",
         1.8,
         re.compile(
-            r"\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
+            # Not non-agricultural / non agriculture (hyphen or space).
+            r"(?<!non-)(?<!non )\bagricultur|\bagronom|\bcrop\b|\blivestock\b|\bfarming\b|"
             r"\bagribusiness\b|\bseed system|"
             r"\bsiembra\b|\bcosecha\b|\bpoliniz|\bsemilla\b|\bma[ií]z\b|\btrigo\b|"
             r"ciencia agr[ií]cola",
@@ -686,7 +687,8 @@ _PROGRAMME_OPS_TITLE_RE = re.compile(r"\b(?:humanitarian|emergency)\b", re.I)
 # Farm/crop programme evidence — not bare "livelihoods" alone.
 # Avoid "off-farm" / "non-farm" (hyphen or space); plurals: farmers, crops, etc.
 _AGRI_PROGRAMME_RE = re.compile(
-    r"\bagricultur|\bagronom|"
+    # Not non-agricultural / non agriculture (hyphen or space).
+    r"(?<!non-)(?<!non )\bagricultur|\bagronom|"
     r"\bcrops?\b|"
     # Fixed-width lookbehinds: not off-farm / non-farm (hyphen or space).
     r"(?<!off-)(?<!off )(?<!non-)(?<!non )\bfarms?\b|"
@@ -701,8 +703,9 @@ _AGRI_PROGRAMME_RE = re.compile(
 # Strong Economic Recovery / Jobs signals (not farmer-livelihoods / microfinance alone).
 _ECONOMIC_RECOVERY_STRONG_RE = re.compile(
     r"economic recovery|income generat|"
-    r"\bjob[- ]?creation\b|\bcreating jobs\b|\bemployment creation\b|"
-    r"\bemployment opportunities\b|\bself[- ]employment\b|"
+    r"\bjob[- ]?creation\b|\bjobs creation\b|"
+    r"\bcreat(?:e|es|ing) jobs\b|\bemployment creation\b|"
+    r"\bemployment opportunities\b|\bself[- ]employ(?:ment|ed)\b|"
     r"\bdecent work\b|\bemployment (?:programme|program|scheme)\b|"
     r"\bcash[- ]for[- ]work\b|\bCfW\b|\byouth employment\b|"
     r"\bjobs? (?:programme|program|scheme)\b",
@@ -894,14 +897,10 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
         _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l)
     )
     strong_er = bool(_ECONOMIC_RECOVERY_STRONG_RE.search(combined_agri_er))
-    if strong_er and scores["Economic Recovery & Jobs / Livelihoods"] > 0:
-        scores["Economic Recovery & Jobs / Livelihoods"] = max(
-            scores["Economic Recovery & Jobs / Livelihoods"],
-            4.0,
-        )
+    agri_programme = bool(_AGRI_PROGRAMME_RE.search(combined_agri_er))
     if (
         not ai_access_no_agri_title
-        and _AGRI_PROGRAMME_RE.search(combined_agri_er)
+        and agri_programme
         and scores["Economic Recovery & Jobs / Livelihoods"] > 0
         and not strong_er
     ):
@@ -910,14 +909,15 @@ def _score_domains(title: str, body: str) -> tuple[dict[str, float], list[str]]:
             scores["Agriculture & Livelihoods"],
             4.0,
         )
-    elif (
-        not ai_access_no_agri_title
-        and _AGRI_PROGRAMME_RE.search(combined_agri_er)
-        and strong_er
-    ):
-        # Dual agri + jobs: keep both above the confidence floor.
+    elif not ai_access_no_agri_title and agri_programme and strong_er:
+        # Dual agri + jobs: keep both above the confidence floor (ER may be 0
+        # when only paraphrases like "creating jobs" matched the strong regex).
         scores["Agriculture & Livelihoods"] = max(
             scores["Agriculture & Livelihoods"],
+            4.0,
+        )
+        scores["Economic Recovery & Jobs / Livelihoods"] = max(
+            scores["Economic Recovery & Jobs / Livelihoods"],
             4.0,
         )
 
