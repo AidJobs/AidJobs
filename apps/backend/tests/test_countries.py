@@ -416,6 +416,21 @@ def test_place_job_resolves_ats_code_forms_and_keeps_ambiguous_unplaced():
         place_job(job)
         assert job.get("country_iso") not in {"ES", "ER", "ET"}, location
 
+    # Trailing bare ISO2 must not override a city's country (feed noise like ", GB").
+    for location, iso in (("Pristina, GB", "XK"), ("Tashkent, GB", "UZ")):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") == iso, location
+
+    # Region + matching country code stays the prior single country (not multi-clear).
+    for location, iso in (
+        ("Bucharest, European Union, RO", "EU"),
+        ("Madrid, European Union, ES", "EU"),
+    ):
+        job = {"location_raw": location, "title": "Officer"}
+        place_job(job)
+        assert job.get("country_iso") == iso, location
+
     # Hyphenated ambiguous spellings must not fall through to another country.
     alone = {"location_raw": "Saint-Georges", "title": "Officer"}
     place_job(alone)

@@ -663,23 +663,8 @@ def _country_isos_for_segment(text: str) -> list[str]:
         by_clean = iso_from_name(cleaned)
         if by_clean:
             return [by_clean]
-    # Bare uppercase ISO-2 when it cannot be a US state postal code (never AL/CA/GA alone)
-    # and is not an office token (never bare FO → Faroe Islands).
-    bare = text.strip()
-    if (
-        re.fullmatch(r"[A-Z]{2}", bare)
-        and bare in COUNTRY_NAMES
-        and bare not in US_STATE_CODES
-        and bare not in _ISO2_CITY_BLOCKED
-    ):
-        return [bare]
-    if cleaned and cleaned != bare and re.fullmatch(r"[A-Z]{2}", cleaned):
-        if (
-            cleaned in COUNTRY_NAMES
-            and cleaned not in US_STATE_CODES
-            and cleaned not in _ISO2_CITY_BLOCKED
-        ):
-            return [cleaned]
+    # Bare ISO-2 is handled only for whole-location tokens in `_countries_in_plain_entry`
+    # (never as a trailing segment: "Pristina, GB" must not become the United Kingdom).
     if "-" in text and place_iso(name_key(text)) is None:
         head, tail = text.rsplit("-", 1)
         head_key = name_key(head)
@@ -738,6 +723,17 @@ def _countries_in_plain_entry(entry: str) -> list[str]:
     parts = [part.strip() for part in text.split(",") if part.strip()]
     if not parts:
         return []
+
+    # Whole-location bare uppercase ISO-2 only (e.g. "ET", "SA"). Never AL/CA/GA/FO/NA/…
+    if len(parts) == 1:
+        bare = _strip_qualifiers(parts[0]) or parts[0].strip()
+        if (
+            re.fullmatch(r"[A-Z]{2}", bare)
+            and bare in COUNTRY_NAMES
+            and bare not in US_STATE_CODES
+            and bare not in _ISO2_CITY_BLOCKED
+        ):
+            return [bare]
 
     # A code form beside another place (e.g. "ET-Gode, Nairobi") must not collapse to one country.
     place_like = [part for part in parts if _strip_qualifiers(part)]

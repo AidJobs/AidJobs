@@ -209,26 +209,7 @@ function matchSegmentIsos(part: string): string[] {
     const byStripped = isoFromName(stripped);
     if (byStripped) return [byStripped];
   }
-  // Bare uppercase ISO-2 when it cannot be a US state postal code (never AL/CA/GA alone)
-  // and is not an office token (never bare FO → Faroe Islands).
-  if (
-    /^[A-Z]{2}$/.test(trimmed)
-    && trimmed in COUNTRY_NAMES
-    && !US_STATE_CODES.has(trimmed)
-    && !ISO2_CITY_BLOCKED.has(trimmed)
-  ) {
-    return [trimmed];
-  }
-  if (
-    stripped
-    && stripped !== trimmed
-    && /^[A-Z]{2}$/.test(stripped)
-    && stripped in COUNTRY_NAMES
-    && !US_STATE_CODES.has(stripped)
-    && !ISO2_CITY_BLOCKED.has(stripped)
-  ) {
-    return [stripped];
-  }
+  // Bare ISO-2 is handled only for whole-location tokens in countriesInPlainEntry.
   const dashIdx = trimmed.lastIndexOf('-');
   if (dashIdx > 0) {
     const head = trimmed.slice(0, dashIdx);
@@ -256,6 +237,18 @@ function countriesInPlainEntry(entry: string): string[] {
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length === 0) return [];
+  // Whole-location bare uppercase ISO-2 only (e.g. "ET", "SA"). Never AL/CA/GA/FO/NA/…
+  if (parts.length === 1) {
+    const bare = stripQualifiers(parts[0]) || parts[0].trim();
+    if (
+      /^[A-Z]{2}$/.test(bare)
+      && bare in COUNTRY_NAMES
+      && !US_STATE_CODES.has(bare)
+      && !ISO2_CITY_BLOCKED.has(bare)
+    ) {
+      return [bare];
+    }
+  }
   const placeLike = parts.filter((part) => stripQualifiers(part));
   if (
     placeLike.length > 1
