@@ -10,6 +10,8 @@ from typing import Any, Optional
 
 CLOSED_GRACE_DAYS = 30
 
+# Whitelist for the public page JSON only. Lifecycle (open/closed/gone) is in the
+# response envelope, not in these fields — do not expose status/expired_at here.
 _PUBLIC_FIELDS = (
     "id",
     "org_name",
@@ -24,15 +26,10 @@ _PUBLIC_FIELDS = (
     "posted_on",
     "created_at",
     "description",
-    "description_snippet",
     "contract_type",
     "work_modality",
     "salary_range_text",
-    "advert_language",
-    "org_type",
     "facts",
-    "status",
-    "expired_at",
 )
 
 
