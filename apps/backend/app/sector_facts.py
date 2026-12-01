@@ -123,8 +123,7 @@ def merge_sector_facts(
             sdg_primary.append(_sdg_row(n, "job"))
     elif provenance == "org" and org_sdgs:
         for n in org_sdgs[:_MAX_SDGS]:
-            if n in SDG_META or True:
-                sdg_primary.append(_sdg_row(n, "org"))
+            sdg_primary.append(_sdg_row(n, "org"))
 
     # Backward-compatible flat lists used by existing clients.
     sectors = [row["browse"] for row in sector_primary]

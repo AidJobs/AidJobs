@@ -32,7 +32,8 @@ def test_generic_hr_falls_back_to_wateraid_org():
         org_name="WaterAid",
     )
     assert m["sector_provenance"] == "org"
-    assert "WASH & water" in m["sectors"] or "Health" in m["sectors"]
+    assert m["sectors"][0] == "WASH & water"
+    assert "Health" in m["sectors"]
     assert "HR, Admin & Ops" in m["roles"]
     assert all(s["provenance"] == "org" for s in m["sector_primary"])
     assert m["sdg_primary"] and all(s["provenance"] == "org" for s in m["sdg_primary"])
@@ -97,7 +98,8 @@ def test_isdb_corporate_uses_org_not_job_peacebuilding():
         org_name="Islamic Development Bank",
     )
     assert m["sector_provenance"] == "org"
-    assert "Economic opportunity" in m["sectors"] or "Peace & governance" in m["sectors"]
+    assert m["sectors"][0] == "Economic opportunity"
+    assert "Peace & governance" in m["sectors"]
     fines = [r.get("fine") for r in m["sector_job"]]
     assert "Peacebuilding, Governance & Rule of Law" not in fines
     assert "HR, Admin & Ops" in m["roles"]

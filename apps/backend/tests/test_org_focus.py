@@ -109,6 +109,13 @@ def test_british_council_is_education_only_no_invented_humanitarian_sdgs():
     assert bc.org_sdgs == (4,)
 
 
+def test_org_browse_keeps_profile_mandate_order():
+    wateraid = lookup_org_focus(source_id="c04b8ac0-db05-4826-bd2e-2defcd5bdf2b")
+    assert org_browse_sectors(wateraid)[:2] == ["WASH & water", "Health"]
+    isdb = lookup_org_focus(source_id="8a9babaa-b251-4e38-8929-445a47d58ffe")
+    assert org_browse_sectors(isdb)[0] == "Economic opportunity"
+
+
 def test_browse_map_covers_all_fine_domains():
     assert set(CANONICAL_IMPACT_DOMAINS)
     for domain in CANONICAL_IMPACT_DOMAINS:

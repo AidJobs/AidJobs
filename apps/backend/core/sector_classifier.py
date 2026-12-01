@@ -836,12 +836,15 @@ def _score_domains(
         )
 
     # TaRL / Teaching at the Right Level is a strong education programme signal.
+    # Body may boost score for programmatic roles; only title hits are title_matched
+    # (Package 2 support wipe must not keep body-only TaRL as a job sector).
     if re.search(r"\bTaRL\b|teaching at the right level", f"{title_l}\n{body_l}", re.I):
         scores["Education (Access & Quality)"] = max(
             scores["Education (Access & Quality)"],
             4.0,
         )
-        title_matched.add("Education (Access & Quality)")
+        if re.search(r"\bTaRL\b|teaching at the right level", title_l, re.I):
+            title_matched.add("Education (Access & Quality)")
 
     # Title-only migration/displacement words (body pattern stays concrete).
     if re.search(r"\bmigration\b|\bdisplacement\b", title_l, re.I):

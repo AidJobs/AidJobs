@@ -958,3 +958,14 @@ def test_education_hr_partner_keeps_title_education_without_sdg():
     assert "HR, Admin & Ops" in result["functional_role"]
     assert "Education (Access & Quality)" in result["impact_domain"]
     assert result["sdgs"] == []
+
+
+def test_support_role_does_not_keep_body_only_tarl_as_job_education():
+    result = classify_job(
+        "HR Manager",
+        "The Role\nLead people operations. Partner teams use Teaching at the "
+        "Right Level (TaRL) methods in schools.",
+    )
+    assert "HR, Admin & Ops" in result["functional_role"]
+    assert "Education (Access & Quality)" not in result["impact_domain"]
+    assert result["sdgs"] == []

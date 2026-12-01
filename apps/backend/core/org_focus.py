@@ -505,9 +505,11 @@ def lookup_org_focus(
 
 
 def org_browse_sectors(profile: OrgFocusProfile) -> list[str]:
-    """Browse labels for a profile, capped at 3, stable order from BROWSE_SECTORS."""
-    from core.browse_sectors import BROWSE_SECTORS
+    """Browse labels for a profile, capped at 3, in curated profile order.
 
+    Do not re-sort by the public browse list: primary chips take the first two
+    after merge, so profile order is the mandate priority.
+    """
     seen: set[str] = set()
     out: list[str] = []
     for token in profile.org_sectors:
@@ -518,9 +520,6 @@ def org_browse_sectors(profile: OrgFocusProfile) -> list[str]:
         out.append(browse)
         if len(out) >= 3:
             break
-    # Stable public order when presenting multiple.
-    order = {name: i for i, name in enumerate(BROWSE_SECTORS)}
-    out.sort(key=lambda s: order.get(s, 99))
     return out
 
 
