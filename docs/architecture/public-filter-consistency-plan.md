@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). Sequence **A→E** stands; Package A is PR #295. Come back only for merge approval (named head) or if a later package’s plan must change.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. Branch `ux/filter-remote-integrity-package-r`. Come back only for merge approval (named head), the optional backfill **apply** step, or if a later package’s plan must change.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -109,7 +109,7 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 ## 5. Fix order (approved)
 
-### Package A — Single Remote — **building (PR #295)**
+### Package A — Single Remote — **Done** (PR #295, `67e5bdd`)
 
 **Decided (D2, then reshaped 2 December 2026):** **One Remote number** = work modality (`isRemoteModality`). Country is place only.
 
@@ -119,11 +119,53 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 4. Hints: Country = place; Work style = the site’s one Remote count.
 5. Helpers: `isRemoteModality`, `WORK_STYLE_REMOTE_LABEL`, `REMOTE_PLACE_MARK`.
 
-**Out of scope:** crawler `is_remote` fill rates.
+**Live check (Verified, 2 December 2026):** one Remote only; Country has no Remote row; option counts sum to open roles.
 
-**Acceptance:** Exactly one Remote control/count; Country options sum to open jobs with no Remote row; unit tests for modality+country and remote→unlisted; live check after merge.
+### Package R — Remote integrity (full-JD + centralised at save) — **building** (approved 2 December 2026)
 
-### Package B — Advert language honesty — next after A
+**Why (Verified same day after A):** Work style Remote swung ~133 → ~105 while open jobs rose. Root cause: public Remote depended on a **warm** in-memory title-facts cache (description prefix → `facts.remote`). Cold miss = **title-only** and `attach_facts` did not pass row `is_remote`. Homepage ISR (`revalidate = 600`) freezes that weak snapshot because the client does not refetch when `initialJobs` is present. Stored `is_remote` (~64) lagged text evidence. Credibility risk: the filter number moves without the catalogue changing.
+
+**Product rules (user, 2 December 2026):**
+
+1. Catch remote / home-based **anywhere in the job description**, not only the title or a 500-character prefix.
+2. **Centralise** so every **future** job is covered automatically (one detector, one save path).
+3. Prefer **precision** over recall: hardship prose (“remote area / communities / field sites”, remote sensing) must not mark modality; false office→remote hurts trust more than a miss.
+4. Keep **one** public Remote (Package A). Do not revive Country Remote. Do not use LLMs for modality.
+
+**Architecture**
+
+| Layer | Role |
+| --- | --- |
+| `contracts/remote_modality.py` | **Single detector:** title + location text + **full** description (HTML stripped) → modality evidence. Shared regexes; hardship guards. |
+| `persist_candidate` | **Single write gate** (all crawlers already save only here): OR `is_remote = True` when the detector finds evidence; **never clears** True → False. |
+| Title-facts | `facts.remote` uses the **same** detector for description (full text for remote only; other precision gaps stay on the 500-char prefix). Rebuild and miss path both apply row `is_remote`. |
+| Cache | Acceleration only — not the source of truth for public Remote. |
+| Homepage | Soft-revalidate: with `initialJobs`, still refresh once in the background without wiping the UI. |
+| Backfill | `scripts/backfill_remote_modality.py` (mirror locations harness): default dry-run as `aidjobs_readonly`; `--apply` only after explicit user approval + `pg_dump`. |
+
+**Build steps (this PR)**
+
+1. Add `contracts/remote_modality.py` + unit tests (positives deep in JD; “remote area” / sensing negatives; OR-true; no clear).
+2. Call `apply_remote_modality` in `persist_candidate` **before** `upsert` so updates are detected.
+3. Point `title_facts` description-remote fill at the shared detector (full JD); keep grade/contract/duration/open-to on the 500-char prefix.
+4. `attach_facts` / `facts_for_row` miss path: pass `is_remote`, `contract_type`, `advert_language` from the search row (no extra description query).
+5. `PublicSite`: soft-revalidate when `initialJobs` is present.
+6. Add dry-run backfill script; **do not apply** in this PR.
+7. Hint copy: Work style says advert/listing data, not “title only”.
+8. Docs: this section; ledger “building”; Package A Done line.
+
+**Out of this PR (separate approvals):** production `--apply` backfill; writing `work_modality` column; Package D Not stated removal (still after C unless bundled later); Packages B/C/E.
+
+**Acceptance**
+
+- Unit tests prove full-JD hit, hardship miss, persist OR-true, attach miss applies `is_remote`.
+- After merge + Render Live: a new crawl that saves a JD with late “home-based” sets `is_remote` without relying on cache warmth.
+- Live Work style Remote stays within ~1 of warm API `isRemoteModality` after soft-revalidate (re-measure open total).
+- No Country Remote; no production write from the PR itself.
+
+**Independent review:** yes before merge (crawl persist write path + backfill script that can bulk-update `is_remote`).
+
+### Package B — Advert language honesty — next after R
 
 Null/unknown language; no inflated English; tighten cues with tests.
 
@@ -144,9 +186,12 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ## 6. What not to do
 
 - Do not crawl production, write jobs, or reindex for these packages unless a named data step is approved.
+- Do not run `backfill_remote_modality.py --apply` without a separate user approval and a verified `pg_dump` of `jobs`.
 - Do not merge “Not stated” back into Sector.
 - Do not use old `international_eligible` / `level_norm` / `mission_tags` in the public UI.
 - Do not force Country Remote to equal Work style Remote by clearing `country_iso` on remote-with-travel jobs.
+- Do not clear stored `is_remote=True` when a later listing omits the cue.
+- Do not add a second remote detector outside `contracts/remote_modality.py`.
 
 ---
 
@@ -168,6 +213,7 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 | D2 | Remote product rule | First: coexist. **Reshaped same day:** **one Remote** (modality); no Country Remote |
 | D3 | Sector counts | **Hint-only** first |
 | D4 | Direction note when dropping Not stated | **Yes**, when Package D ships |
+| D5 | Package R (2 December 2026 evening) | **Approve:** full-JD remote + centralised at save; sequence **A → R → B → C → D → E** |
 
 ---
 
@@ -184,9 +230,13 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 
 - User: “approve all” → D1–D4 as recommended; plan covers building A→E.
 
-### 9.3 Package A — single-Remote reshape (in progress)
+### 9.3 Package A — single-Remote reshape — Done
 
 - User: “yes… reshape Package A… single-Remote design” (2 December 2026).
-- PR #295 / `ux/filter-consistency-package-a`: remove Country Remote; `classifyLocationScope` no longer emits `remote`; remote-only place → `unlisted`; one Work style Remote via `isRemoteModality`; PlaceMark shows place + Remote.
-- Real seeker Remote number at baseline: **132**.
-- Live check and Done line after merge.
+- PR #295 merged as `67e5bdd`: remove Country Remote; `classifyLocationScope` no longer emits `remote`; remote-only place → `unlisted`; one Work style Remote via `isRemoteModality`; PlaceMark shows place + Remote.
+- Live check: Work style Remote only; Country option sum = open roles.
+
+### 9.4 Package R — approval and build start (2 December 2026)
+
+- User required full-JD remote, centralised so future jobs are not left out; approved “Package R (full-JD + centralised at save)”.
+- Branch `ux/filter-remote-integrity-package-r`. Plan in §5 Package R. Backfill `--apply` still needs a separate approval after dry-run.

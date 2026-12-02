@@ -1067,7 +1067,23 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   }, []);
 
   useEffect(() => {
-    if (!initialJobs) fetchJobs();
+    if (!initialJobs) {
+      fetchJobs();
+      return;
+    }
+    // Soft-revalidate: keep the ISR snapshot on screen, then replace with live
+    // facts so Work style Remote cannot sit on a cold title-only bake (Package R).
+    let cancelled = false;
+    loadOpenJobs({ origin: '', timeoutMs: 60_000 })
+      .then((list) => {
+        if (!cancelled) setRawJobs(list);
+      })
+      .catch(() => {
+        /* keep initialJobs */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [initialJobs, fetchJobs]);
 
   const [view, setView] = useState<View>('all');
@@ -1367,7 +1383,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} The only Remote filter on the site — includes remote roles that also name a duty-station country. "Not stated" means the title does not say; it does not mean on-site.`,
+      `${FACTS_HINT} The only Remote filter on the site — shown when the advert or our listing data says remote or home-based (including deep in the job description). Includes remote roles that also name a duty-station country. "Not stated" means we did not find that; it does not mean on-site.`,
       () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
     ),

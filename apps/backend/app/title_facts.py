@@ -6,7 +6,8 @@ the Package 2 merge of the job sector classifier and the organisation-focus
 library (browse sectors + provenance). Title function rules remain for the
 legacy ``functions`` field; classifier roles ship as ``roles``. A capped
 description prefix may fill only high-precision gaps (grade, contract,
-duration, remote, open-to).
+duration, open-to). Remote/home-based uses the shared Package R detector over
+the full description (contracts.remote_modality).
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from typing import Any, Optional
 
 from app.sector_facts import merge_sector_facts
 from contracts.deadline_text import is_rolling_deadline
+from contracts.remote_modality import remote_from_texts
 from core.browse_sectors import BROWSE_SECTORS
 
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
@@ -296,16 +298,6 @@ _DURATION_RE = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(months?|mois|meses|weeks?|semaines|days?|jours)\b",
     re.I,
 )
-_REMOTE_RE = re.compile(
-    r"\bremote(ly)?\b|home[- ]based|work from home|télétravail|remoto",
-    re.I,
-)
-# Description remote: avoid "remote area" / hardship prose.
-_REMOTE_DESC_RE = re.compile(
-    r"home[- ]based|work from home|télétravail|remoto|\bremotely\b|"
-    r"\bremote\b(?!\s+area)",
-    re.I,
-)
 _GRADE_DESC_RE = re.compile(
     r"(?:grade|appointment|level|post(?:ing)?)\s+(?:of\s+|at\s+)?"
     r"(P|NO|G|GS|D)[- ]?([1-7]|[A-E])\b|"
@@ -535,7 +527,7 @@ def _language_of(title: str) -> str:
 
 
 def _remote_of(text: str) -> bool:
-    return bool(_REMOTE_RE.search(text))
+    return remote_from_texts(text)
 
 
 def map_contract_type(stored: Optional[str]) -> Optional[str]:
@@ -646,8 +638,6 @@ def _fill_precision_gaps(
         title_facts["contract"] = _contract_of_description(description_prefix)
     if title_facts["duration"] is None:
         title_facts["duration"] = _duration_of_description(description_prefix)
-    if not title_facts["remote"] and _REMOTE_DESC_RE.search(description_prefix):
-        title_facts["remote"] = True
     if title_facts["openTo"] is None:
         # Grade-derived open-to uses the (possibly just filled) grade; explicit
         # nationals/international phrases also apply from the description.
@@ -671,11 +661,12 @@ def facts_of(
 
     Sectors/SDGs/roles come from sector_classifier + org focus merge. Legacy
     title function rules still fill ``functions``. Description (capped) may fill
-    grade, contract, duration, remote, and open-to when still empty. Stored
-    capture fields override only when they map into the fixed lists; unmapped
-    values leave the title/description result. is_remote overrides only when
-    True. rolling is True only when the job has no fixed deadline and its
-    description explicitly states rolling review or open-until-filled.
+    grade, contract, duration, and open-to when still empty. Remote uses the
+    shared modality detector over the full description. Stored capture fields
+    override only when they map into the fixed lists; unmapped values leave the
+    title/description result. is_remote overrides only when True. rolling is
+    True only when the job has no fixed deadline and its description explicitly
+    states rolling review or open-until-filled.
     """
     title = title or ""
     grade = _grade_of(title)
@@ -693,7 +684,7 @@ def facts_of(
         "grade": grade,
         "duration": _duration_of(title),
         "openTo": _open_to_of(title, grade),
-        "remote": _remote_of(title),
+        "remote": remote_from_texts(title, description),
         "language": _language_of(title),
         "sectors": list(sector["sectors"]),
         "sdgs": list(sector["sdgs"]),

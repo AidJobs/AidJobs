@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from contracts.expiry import return_on_sight
 from contracts.identity import both_keys
 from contracts.models import CrawlRun
+from contracts.remote_modality import apply_remote_modality
 from contracts.upsert import VALIDATED_FIELDS, calendar_day, upsert
 from contracts.validate import rejection_reason
 from core.extraction_heuristics import normalize_url
@@ -100,6 +101,8 @@ def persist_candidate(
         payload["source_id"] = source_id
     if org_name is not None and "org_name" not in payload:
         payload["org_name"] = org_name
+    # Package R: one modality detector for every save path (full JD + title + location).
+    apply_remote_modality(payload)
 
     title = payload.get("title") or ""
     apply_url = payload.get("apply_url") or ""
