@@ -35,12 +35,53 @@ def test_apply_or_true_never_clears():
     row = {"title": "Driver", "description": "Office-based in Juba.", "is_remote": True}
     apply_remote_modality(row)
     assert row["is_remote"] is True
-    quiet = {"title": "Driver", "description": "Office-based in Juba."}
+    quiet = {"title": "Driver", "description": "Office-based in Juba.", "is_remote": False}
     apply_remote_modality(quiet)
-    assert quiet.get("is_remote") is not True
+    assert "is_remote" not in quiet
     late = {"title": "Consultant", "description": "x" * 600 + " Role is remote working."}
     apply_remote_modality(late)
     assert late["is_remote"] is True
+
+
+def test_upsert_does_not_clear_stored_remote_on_silent_recrawl():
+    from datetime import datetime, timezone
+
+    from contracts.identity import both_keys
+    from contracts.models import CrawlRun
+    from contracts.upsert import upsert
+
+    observed = datetime(2026, 12, 2, tzinfo=timezone.utc)
+    title = "Programme Officer"
+    apply_url = "https://example.org/jobs/1"
+    keys = list(both_keys(title, apply_url, None))
+    catalog = [
+        {
+            "id": "job-1",
+            "canonical_hash": keys[0],
+            "title": title,
+            "apply_url": apply_url,
+            "is_remote": True,
+            "deleted_at": None,
+        }
+    ]
+    candidate = {
+        "title": title,
+        "apply_url": apply_url,
+        "description": "Office-based in Juba with field travel.",
+        "is_remote": False,
+    }
+    apply_remote_modality(candidate)
+    assert "is_remote" not in candidate
+    crawl = CrawlRun(source_id="src")
+    upsert(
+        catalog,
+        candidate,
+        crawl,
+        observed_at=observed,
+        heuristics=False,
+    )
+    # Other fields may update; is_remote must not be cleared by a silent False.
+    assert catalog[0]["is_remote"] is True
 
 
 def test_html_description_is_scanned():

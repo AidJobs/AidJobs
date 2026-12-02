@@ -526,10 +526,6 @@ def _language_of(title: str) -> str:
     return "English"
 
 
-def _remote_of(text: str) -> bool:
-    return remote_from_texts(text)
-
-
 def map_contract_type(stored: Optional[str]) -> Optional[str]:
     """Map a stored employer contract_type into the demo union, or None if unmapped."""
     if not stored or not str(stored).strip():

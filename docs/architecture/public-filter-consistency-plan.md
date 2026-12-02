@@ -190,8 +190,8 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - Do not merge “Not stated” back into Sector.
 - Do not use old `international_eligible` / `level_norm` / `mission_tags` in the public UI.
 - Do not force Country Remote to equal Work style Remote by clearing `country_iso` on remote-with-travel jobs.
-- Do not clear stored `is_remote=True` when a later listing omits the cue.
-- Do not add a second remote detector outside `contracts/remote_modality.py`.
+- Do not clear stored `is_remote=True` when a later listing or silent re-crawl omits the cue (`apply_remote_modality` drops non-True keys so upsert cannot overwrite True → False).
+- Do not add a second remote detector outside `contracts/remote_modality.py` (pre-existing `countries.py` location remote cues remain until a later alignment step; they only OR True).
 
 ---
 

@@ -53,8 +53,9 @@ def text_says_remote_modality(*parts: Optional[str]) -> bool:
 def apply_remote_modality(candidate: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """OR ``is_remote=True`` onto a save candidate when title/location/full JD say so.
 
-    Never sets False. Leaves an existing True alone even when text is silent
-    (listing-only rows, short re-crawls).
+    Never writes False. If evidence is missing, drops a non-True ``is_remote`` key
+    so upsert cannot clear a stored True on a silent re-crawl (same idea as
+    listing-only ``page_not_read``).
     """
     if candidate.get("is_remote") is True:
         return candidate
@@ -74,6 +75,8 @@ def apply_remote_modality(candidate: MutableMapping[str, Any]) -> MutableMapping
         candidate.get("description_snippet"),
     ):
         candidate["is_remote"] = True
+    else:
+        candidate.pop("is_remote", None)
     return candidate
 
 
