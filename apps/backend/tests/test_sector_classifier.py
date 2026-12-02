@@ -1007,12 +1007,16 @@ def test_disability_inclusion_officer_still_classifies():
 
 
 def test_disability_programme_mandate_copy_still_classifies():
-    """Programme mandate 'committed to disability inclusion' is not EDI wipe."""
+    """Mandate copy must keep Disability; would be wiped by the old broad EDI arms.
+
+    Avoid `_DISABILITY_PROGRAMME_DELIVERY_RE` hits (no programme/project/inclusive
+    education wording) so this guards reintroduction of committed-to / champions arms.
+    """
     result = classify_job(
         "Programme Officer",
         "The Role\nWe are committed to disability inclusion for people with "
         "disabilities with DPO partners. Champions disability inclusion across "
-        "disability inclusion programmes and inclusive education.",
+        "community outreach with organisations of persons with disabilities.",
     )
     assert "Disability Inclusion & Accessibility" in result["impact_domain"]
     assert 10 in result["sdgs"]
