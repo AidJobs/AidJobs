@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged to `main` as `e064049` (PR #284, 1 December 2026 21:12:13 UTC). **Package 2 in progress** (org library + facts merge + frontend) on branch `sector-coverage/package-2-org-focus`. Approving the plan covered building Packages 0–2 and review fixes; each merge still names a head commit. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — merged as `94ea114` (PR #288, 2 December 2026 06:32:32 UTC at approved head `3cc7c8f24750063e05ae3dcdbb7250a5c589d1ea`). Coverage at merge (read-only): primary sector 100% / sector-or-role 100% (n=1317); role chips 23.3%; all 39 live sources profiled. Package 3 optional; Package 4 = onboard habit. Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 
@@ -238,7 +238,7 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 - Growth plan measurement bullet for coverage §7.
 - Independent review: none for this docs record (plan already user-approved; amendments stay within that plan).
 
-### Package 2 — Organisation focus library + facts merge (code) — **main build**
+### Package 2 — Organisation focus library + facts merge (code) — **Done** (`94ea114`, PR #288)
 
 1. `org_focus` module: profiles for **every live source** at merge time (read-only admin/list from ledger “Live sources”; curated sectors/SDGs).
 2. Browse-sector map from fine domains.
