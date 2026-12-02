@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4 as recommended). Sequence **A→E** is the standing fix order; approving this plan covers building each package (branch, PR, review per ledger rules). Come back only for merge approval (named head) or if a package’s plan must change. **Package A** is built in this stream; **B–E** follow in order after A merges (or in parallel only under the two-stream rule).
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). Sequence **A→E** stands; Package A is PR #295. Come back only for merge approval (named head) or if a later package’s plan must change.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -109,19 +109,19 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 ## 5. Fix order (approved)
 
-### Package A — Unify Remote — **building**
+### Package A — Single Remote — **building (PR #295)**
 
-**Decided (D2):** Coexist. Country Remote = no country; Work style = remote modality; list/detail show **both** when both apply; clarify labels.
+**Decided (D2, then reshaped 2 December 2026):** **One Remote number** = work modality (`isRemoteModality`). Country is place only.
 
-1. Country pill: keep remote-only for `locationScope === 'remote'`; label **Remote (no country listed)**.
-2. Work style: shared `isRemoteModality` (`is_remote` ∨ `facts.remote`); label **Remote or home-based**.
-3. List + detail + Closing soon + similar: `PlaceMark` shows country **and** Remote when modality + country.
-4. Hints on Country pill and Work style explain the two ideas.
-5. Helpers in `jobs.ts`: `isRemoteModality`, `isCountryRemoteOnly`, `COUNTRY_REMOTE_LABEL`, `WORK_STYLE_REMOTE_LABEL`, `REMOTE_PLACE_MARK`.
+1. **Remove** Country pill Remote (and `locationScope: 'remote'`). Pure-remote place text folds into **Country not listed** (`unlisted`); roster titles still **Global / Roster**.
+2. Work style: sole Remote filter — `isRemoteModality` (`is_remote` ∨ `facts.remote`); label **Remote or home-based**. Baseline count **132**.
+3. List + detail + Closing soon + similar: `PlaceMark` shows place **and** Remote when modality applies (Remote alone when no place).
+4. Hints: Country = place; Work style = the site’s one Remote count.
+5. Helpers: `isRemoteModality`, `WORK_STYLE_REMOTE_LABEL`, `REMOTE_PLACE_MARK`.
 
-**Out of scope:** crawler `is_remote` fill; making ISO jobs `locationScope === 'remote'`.
+**Out of scope:** crawler `is_remote` fill rates.
 
-**Acceptance:** Unit tests for remote+country vs remote-only; after merge, live check that list/detail show both; Work style and Country remote counts may still differ by design (document them).
+**Acceptance:** Exactly one Remote control/count; Country options sum to open jobs with no Remote row; unit tests for modality+country and remote→unlisted; live check after merge.
 
 ### Package B — Advert language honesty — next after A
 
@@ -165,7 +165,7 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 | # | Decision | Outcome |
 | --- | --- | --- |
 | D1 | Sequence A→E vs Package A only | **Approve sequence A→E**; build starts with A |
-| D2 | Remote product rule | **Coexist** + show both on list/detail + clarify labels |
+| D2 | Remote product rule | First: coexist. **Reshaped same day:** **one Remote** (modality); no Country Remote |
 | D3 | Sector counts | **Hint-only** first |
 | D4 | Direction note when dropping Not stated | **Yes**, when Package D ships |
 
@@ -184,7 +184,9 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 
 - User: “approve all” → D1–D4 as recommended; plan covers building A→E.
 
-### 9.3 Package A — in progress
+### 9.3 Package A — single-Remote reshape (in progress)
 
-- Branch `ux/filter-consistency-package-a`: shared remote helpers, PlaceMark dual display, Country/Work style labels and hints, unit test for remote+country vs remote-only.
+- User: “yes… reshape Package A… single-Remote design” (2 December 2026).
+- PR #295 / `ux/filter-consistency-package-a`: remove Country Remote; `classifyLocationScope` no longer emits `remote`; remote-only place → `unlisted`; one Work style Remote via `isRemoteModality`; PlaceMark shows place + Remote.
+- Real seeker Remote number at baseline: **132**.
 - Live check and Done line after merge.

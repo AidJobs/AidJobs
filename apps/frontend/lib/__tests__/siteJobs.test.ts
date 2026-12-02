@@ -1,10 +1,8 @@
 import {
-  COUNTRY_REMOTE_LABEL,
   DEADLINE_LABELS,
   daysUntil,
   formatDate,
   isoFromLocation,
-  isCountryRemoteOnly,
   isOpen,
   isRemoteModality,
   localDay,
@@ -147,7 +145,7 @@ describe('locations', () => {
     expect(cdpJapan.place).toBe('CDP Worldwide-Japan');
   });
 
-  it('keeps remote separate from global/roster, and place text without a country as other_places', () => {
+  it('treats place without a country as other_places or unlisted; remote wording is not a place bucket', () => {
     const [remote, multi, parenMulti, semiMulti, roster, venue, placed, onlineTitle, sensingTitle, junk] =
       normaliseJobs(
         [
@@ -169,11 +167,13 @@ describe('locations', () => {
         TODAY,
         utcDay,
       );
-    expect(remote.locationScope).toBe('remote');
+    expect(remote.locationScope).toBe('unlisted');
+    expect(isRemoteModality(remote)).toBe(true);
     expect(multi.locationScope).toBe('global_roster');
     expect(parenMulti.locationScope).toBe('global_roster');
     expect(semiMulti.locationScope).toBe('global_roster');
-    expect(roster.locationScope).toBe('remote');
+    expect(roster.locationScope).toBe('global_roster');
+    expect(isRemoteModality(roster)).toBe(true);
     expect(venue.locationScope).toBe('other_places');
     expect(placed.locationScope).toBe('country');
     expect(onlineTitle.locationScope).toBe('unlisted');
@@ -181,7 +181,7 @@ describe('locations', () => {
     expect(junk.locationScope).toBe('unlisted');
   });
 
-  it('keeps remote modality separate from Country-pill remote-only when a country is set', () => {
+  it('uses one Remote modality signal that can coexist with a duty-station country', () => {
     const [withCountry, remoteOnly, factsOnly] = normaliseJobs(
       [
         raw('1', {
@@ -203,14 +203,10 @@ describe('locations', () => {
     );
     expect(withCountry.locationScope).toBe('country');
     expect(isRemoteModality(withCountry)).toBe(true);
-    expect(isCountryRemoteOnly(withCountry)).toBe(false);
-    expect(remoteOnly.locationScope).toBe('remote');
+    expect(remoteOnly.locationScope).toBe('unlisted');
     expect(isRemoteModality(remoteOnly)).toBe(true);
-    expect(isCountryRemoteOnly(remoteOnly)).toBe(true);
     expect(factsOnly.locationScope).toBe('country');
     expect(isRemoteModality(factsOnly)).toBe(true);
-    expect(isCountryRemoteOnly(factsOnly)).toBe(false);
-    expect(COUNTRY_REMOTE_LABEL).toContain('no country');
     expect(WORK_STYLE_REMOTE_LABEL).toContain('home-based');
   });
 

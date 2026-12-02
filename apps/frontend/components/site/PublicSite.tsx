@@ -44,12 +44,10 @@ import Tip from './Tip';
 import { countryName } from '@/lib/site/countries';
 import {
   countBy,
-  COUNTRY_REMOTE_LABEL,
   DEADLINE_LABELS,
   formatDate,
   formatLongDate,
   initials,
-  isCountryRemoteOnly,
   isOpen,
   isRemoteModality,
   localDay,
@@ -258,12 +256,12 @@ function matchesText(job: Job, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const scopeText =
-    job.locationScope === 'remote'
-      ? 'remote'
-      : job.locationScope === 'global_roster'
-        ? 'global roster'
-        : job.locationScope === 'other_places'
-          ? 'other places'
+    job.locationScope === 'global_roster'
+      ? 'global roster'
+      : job.locationScope === 'other_places'
+        ? 'other places'
+        : job.locationScope === 'unlisted'
+          ? 'country not listed'
           : '';
   const modality = isRemoteModality(job) ? 'remote home-based' : '';
   const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText} ${modality}`.toLowerCase();
@@ -271,7 +269,6 @@ function matchesText(job: Job, query: string): boolean {
 }
 
 function scopeFallbackLabel(scope: Job['locationScope']): string {
-  if (scope === 'remote') return REMOTE_PLACE_MARK;
   if (scope === 'global_roster') return 'Global / Roster';
   if (scope === 'other_places') return 'Other places';
   return 'Country not listed';
@@ -281,39 +278,38 @@ function scopeFallbackLabel(scope: Job['locationScope']): string {
 function placeSubtitle(job: Job): string {
   const base =
     job.country ??
-    (job.locationScope === 'remote' || job.locationScope === 'global_roster'
+    (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : job.place) ??
+    (job.locationScope === 'unlisted' || job.locationScope === 'other_places'
       ? scopeFallbackLabel(job.locationScope)
-      : job.place);
-  const remoteExtra = isRemoteModality(job) && !isCountryRemoteOnly(job) ? REMOTE_PLACE_MARK : null;
-  const parts = [base, remoteExtra].filter(Boolean);
+      : null);
+  const parts = [base, isRemoteModality(job) ? REMOTE_PLACE_MARK : null].filter(Boolean);
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
-/** Place row: country (or scope fallback) and remote modality can both show. */
+/** Place row: duty-station / scope, plus the single Remote modality mark when it applies. */
 function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
-  const remoteOnly = isCountryRemoteOnly(job);
   const modality = isRemoteModality(job);
   const placeText =
     job.country ??
     job.place ??
-    (remoteOnly || job.locationScope === 'global_roster'
+    (job.locationScope === 'global_roster' || job.locationScope === 'other_places' || job.locationScope === 'unlisted'
       ? scopeFallbackLabel(job.locationScope)
       : (orgFallback ?? null));
+  // Avoid "Country not listed · Remote" when there is no place and the job is remote — show Remote once.
+  const showPlace = placeText && !(modality && !job.iso && !job.place && job.locationScope === 'unlisted');
   return (
     <>
       {job.iso ? (
         <Flag iso={job.iso} title={job.country} />
-      ) : remoteOnly ? (
-        <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
       ) : job.locationScope === 'global_roster' ? (
         <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
       ) : job.locationScope === 'other_places' ? (
         <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
       ) : null}
-      {placeText && <span className="min-w-0 truncate">{placeText}</span>}
-      {modality && !remoteOnly && (
+      {showPlace && <span className="min-w-0 truncate">{placeText}</span>}
+      {modality && (
         <>
-          <span className="aj-faint">·</span>
+          {showPlace && <span className="aj-faint">·</span>}
           <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
           <span className="shrink-0">{REMOTE_PLACE_MARK}</span>
         </>
@@ -656,11 +652,8 @@ function JobDetail({
     onToast('Calendar file downloaded');
   };
   const mailtoPlaceParts = [
-    job.place ??
-      (job.locationScope === 'remote' || job.locationScope === 'global_roster'
-        ? scopeFallbackLabel(job.locationScope)
-        : ''),
-    isRemoteModality(job) && !isCountryRemoteOnly(job) ? REMOTE_PLACE_MARK : '',
+    job.place ?? (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : ''),
+    isRemoteModality(job) ? REMOTE_PLACE_MARK : '',
   ].filter(Boolean);
   const mailtoPlace = mailtoPlaceParts.join(', ');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
@@ -776,7 +769,7 @@ function JobDetail({
               label={REMOTE_PLACE_MARK}
               hint={
                 job.iso
-                  ? `${WORK_STYLE_REMOTE_LABEL}, and a duty-station country is also listed`
+                  ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
                   : WORK_STYLE_REMOTE_LABEL
               }
             />
@@ -947,16 +940,13 @@ const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
 /** Value for jobs whose title says nothing on a facet, so every job is reachable through some choice. */
 const NONE = '__none';
-/** Country filter: multi-country / regional / roster (never remote — remote has its own key). */
+/** Country filter: multi-country / regional / roster. Remote is Work style only. */
 const GLOBAL_ROSTER = '__global';
-/** Country filter: remote / home-based with no single country. */
-const REMOTE_ONLY = '__remote';
 /** Country filter: real place text without a trusted country. */
 const OTHER_PLACES = '__other_places';
 
 function countryFilterKey(j: JobF): string {
   if (j.iso) return j.iso;
-  if (j.locationScope === 'remote') return REMOTE_ONLY;
   if (j.locationScope === 'global_roster') return GLOBAL_ROSTER;
   if (j.locationScope === 'other_places') return OTHER_PLACES;
   return NONE;
@@ -1268,15 +1258,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({ key: k, label: displayOrg(k), count: n, lead: <OrgMark name={k} size={18} /> }));
   for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
   const countryPool = jobs.filter((j) => matches(j, 'country'));
-  const remoteCount = countryPool.filter(isCountryRemoteOnly).length;
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
   const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
   const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
-  // Special buckets first (Remote, Global/Roster), then countries by count, then catch-alls.
+  // Place buckets only (no Remote — that is Work style). Global/Roster first, then countries, then catch-alls.
   const countryOptions = [
-    ...(remoteCount > 0 || countries.includes(REMOTE_ONLY)
-      ? [{ key: REMOTE_ONLY, label: COUNTRY_REMOTE_LABEL, count: remoteCount, lead: <House size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
-      : []),
     ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
       ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
@@ -1294,13 +1280,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       : []),
   ];
   for (const k of countries) {
-    if (
-      k !== NONE &&
-      k !== GLOBAL_ROSTER &&
-      k !== REMOTE_ONLY &&
-      k !== OTHER_PLACES &&
-      !countryOptions.some((o) => o.key === k)
-    ) {
+    if (k !== NONE && k !== GLOBAL_ROSTER && k !== OTHER_PLACES && !countryOptions.some((o) => o.key === k)) {
       countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
     }
   }
@@ -1387,7 +1367,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Includes remote roles that also name a duty-station country. Country filter "${COUNTRY_REMOTE_LABEL}" is only jobs with no country. "Not stated" means the title does not say; it does not mean on-site.`,
+      `${FACTS_HINT} The only Remote filter on the site — includes remote roles that also name a duty-station country. "Not stated" means the title does not say; it does not mean on-site.`,
       () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
     ),
@@ -1479,15 +1459,13 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         value={summarise(
           countries,
           (k) =>
-            k === REMOTE_ONLY
-              ? COUNTRY_REMOTE_LABEL
-              : k === GLOBAL_ROSTER
-                ? 'Global / Roster'
-                : k === OTHER_PLACES
-                  ? 'Other places'
-                  : k === NONE
-                    ? 'Country not listed'
-                    : countryName(k) ?? k,
+            k === GLOBAL_ROSTER
+              ? 'Global / Roster'
+              : k === OTHER_PLACES
+                ? 'Other places'
+                : k === NONE
+                  ? 'Country not listed'
+                  : countryName(k) ?? k,
           'countries',
         )}
         onClear={() => setCountries([])}
@@ -1495,7 +1473,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         {...pillProps('country')}
       >
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          {COUNTRY_REMOTE_LABEL} is only jobs with no duty-station country. Remote work that also names a country stays under that country; use Work style for remote modality.
+          Place only. For remote or home-based work, use Work style — there is one Remote count for the whole site.
         </p>
         <OptionList options={countryOptions} selected={countries} searchable placeholder="Find a country" onPick={toggler(setCountries)} />
       </FilterPill>
