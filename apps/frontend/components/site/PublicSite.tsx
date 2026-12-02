@@ -49,15 +49,18 @@ import {
   formatLongDate,
   initials,
   isOpen,
+  isRemoteModality,
   localDay,
   matchesDeadline,
   normaliseJobs,
   recommendedOrder,
+  REMOTE_PLACE_MARK,
   sortByDeadline,
   OLD_DAYS,
   SOON_DAYS,
   STALE_DAYS,
   utcDay,
+  WORK_STYLE_REMOTE_LABEL,
   type DayOf,
   type DeadlineFilter,
   type Job,
@@ -253,15 +256,66 @@ function matchesText(job: Job, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const scopeText =
-    job.locationScope === 'remote'
-      ? 'remote'
-      : job.locationScope === 'global_roster'
-        ? 'global roster'
-        : job.locationScope === 'other_places'
-          ? 'other places'
+    job.locationScope === 'global_roster'
+      ? 'global roster'
+      : job.locationScope === 'other_places'
+        ? 'other places'
+        : job.locationScope === 'unlisted'
+          ? 'country not listed'
           : '';
-  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText}`.toLowerCase();
+  const modality = isRemoteModality(job) ? 'remote home-based' : '';
+  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText} ${modality}`.toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
+}
+
+function scopeFallbackLabel(scope: Job['locationScope']): string {
+  if (scope === 'global_roster') return 'Global / Roster';
+  if (scope === 'other_places') return 'Other places';
+  return 'Country not listed';
+}
+
+/** Compact " · Place · Remote" suffix for similar-job lines. */
+function placeSubtitle(job: Job): string {
+  const base =
+    job.country ??
+    (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : job.place) ??
+    (job.locationScope === 'unlisted' || job.locationScope === 'other_places'
+      ? scopeFallbackLabel(job.locationScope)
+      : null);
+  const parts = [base, isRemoteModality(job) ? REMOTE_PLACE_MARK : null].filter(Boolean);
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
+}
+
+/** Place row: duty-station / scope, plus the single Remote modality mark when it applies. */
+function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
+  const modality = isRemoteModality(job);
+  const placeText =
+    job.country ??
+    job.place ??
+    (job.locationScope === 'global_roster' || job.locationScope === 'other_places' || job.locationScope === 'unlisted'
+      ? scopeFallbackLabel(job.locationScope)
+      : (orgFallback ?? null));
+  // Avoid "Country not listed · Remote" when there is no place and the job is remote — show Remote once.
+  const showPlace = placeText && !(modality && !job.iso && !job.place && job.locationScope === 'unlisted');
+  return (
+    <>
+      {job.iso ? (
+        <Flag iso={job.iso} title={job.country} />
+      ) : job.locationScope === 'global_roster' ? (
+        <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+      ) : job.locationScope === 'other_places' ? (
+        <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+      ) : null}
+      {showPlace && <span className="min-w-0 truncate">{placeText}</span>}
+      {modality && (
+        <>
+          {showPlace && <span className="aj-faint">·</span>}
+          <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
+          <span className="shrink-0">{REMOTE_PLACE_MARK}</span>
+        </>
+      )}
+    </>
+  );
 }
 
 function icsFor(job: Job): string {
@@ -466,18 +520,7 @@ function JobRow({
         <div className="aj-muted flex min-w-0 items-center gap-1.5">
           <span className="shrink-0">{displayOrg(job.org)}</span>
           <span className="aj-faint">·</span>
-          {job.iso ? (
-            <Flag iso={job.iso} title={job.country} />
-          ) : job.locationScope === 'remote' ? (
-            <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : job.locationScope === 'global_roster' ? (
-            <Globe size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : job.locationScope === 'other_places' ? (
-            <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : null}
-          <span className="min-w-0 truncate">
-            {job.country ?? job.place ?? scopeFallbackLabel(job.locationScope)}
-          </span>
+          <PlaceMark job={job} />
           {job.facts.sectors[0] && (
             <>
               <span className="aj-faint">·</span>
@@ -608,11 +651,11 @@ function JobDetail({
     setTimeout(() => URL.revokeObjectURL(href), 60_000);
     onToast('Calendar file downloaded');
   };
-  const mailtoPlace =
-    job.place ??
-    (job.locationScope === 'remote' || job.locationScope === 'global_roster'
-      ? scopeFallbackLabel(job.locationScope)
-      : '');
+  const mailtoPlaceParts = [
+    job.place ?? (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : ''),
+    isRemoteModality(job) ? REMOTE_PLACE_MARK : '',
+  ].filter(Boolean);
+  const mailtoPlace = mailtoPlaceParts.join(', ');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
     `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
@@ -638,7 +681,7 @@ function JobDetail({
     f.grade ||
     f.duration ||
     f.openTo ||
-    f.remote ||
+    isRemoteModality(job) ||
     f.language !== 'English';
 
   return (
@@ -658,21 +701,7 @@ function JobDetail({
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <MapPin size={14} strokeWidth={1.8} className="aj-faint shrink-0" />
-          {job.iso ? (
-            <Flag iso={job.iso} title={job.country} />
-          ) : job.locationScope === 'remote' ? (
-            <House size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : job.locationScope === 'global_roster' ? (
-            <Globe size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : job.locationScope === 'other_places' ? (
-            <MapPin size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          ) : null}
-          <span>
-            {job.place ??
-              (job.locationScope === 'remote' || job.locationScope === 'global_roster'
-                ? scopeFallbackLabel(job.locationScope)
-                : `Location on the ${org} vacancy page`)}
-          </span>
+          <PlaceMark job={job} orgFallback={`Location on the ${org} vacancy page`} />
         </div>
         <div className="flex items-center gap-2">
           <Clock size={14} strokeWidth={1.8} className="aj-faint" />
@@ -734,7 +763,17 @@ function JobDetail({
               hint={f.openTo === 'Nationals' ? 'Open to nationals of the duty-station country' : 'Open to international candidates'}
             />
           )}
-          {f.remote && <FactChip icon={<House size={12} />} label="Remote" hint="Remote or home-based, read from the title" />}
+          {isRemoteModality(job) && (
+            <FactChip
+              icon={<House size={12} />}
+              label={REMOTE_PLACE_MARK}
+              hint={
+                job.iso
+                  ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
+                  : WORK_STYLE_REMOTE_LABEL
+              }
+            />
+          )}
           {f.language !== 'English' && <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />}
         </div>
       )}
@@ -782,11 +821,7 @@ function JobDetail({
                 </span>
                 <span className="aj-muted block truncate">
                   {displayOrg(s.job.org)}
-                  {s.job.country
-                    ? ` · ${s.job.country}`
-                    : s.job.locationScope === 'remote' || s.job.locationScope === 'global_roster'
-                      ? ` · ${scopeFallbackLabel(s.job.locationScope)}`
-                      : ''}
+                  {placeSubtitle(s.job)}
                 </span>
                 <span className="aj-faint block truncate">Shared: {s.why}</span>
               </span>
@@ -877,24 +912,9 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
                     <span className="block truncate" style={{ fontWeight: 560 }}>
                       {j.title}
                     </span>
-                    <span className="aj-muted flex items-center gap-1.5">
+                    <span className="aj-muted flex min-w-0 items-center gap-1.5">
                       <span className="shrink-0">{displayOrg(j.org)}</span>
-                      {j.iso ? (
-                        <Flag iso={j.iso} title={j.country} />
-                      ) : j.locationScope === 'remote' ? (
-                        <House size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-                      ) : j.locationScope === 'global_roster' ? (
-                        <Globe size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-                      ) : j.locationScope === 'other_places' ? (
-                        <MapPin size={12} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-                      ) : null}
-                      <span className="truncate">
-                        {j.country ??
-                          j.place ??
-                          (j.locationScope === 'remote' || j.locationScope === 'global_roster'
-                            ? scopeFallbackLabel(j.locationScope)
-                            : '')}
-                      </span>
+                      <PlaceMark job={j} />
                     </span>
                   </span>
                 </button>
@@ -920,33 +940,23 @@ const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
 /** Value for jobs whose title says nothing on a facet, so every job is reachable through some choice. */
 const NONE = '__none';
-/** Country filter: multi-country / regional / roster (never remote — remote has its own key). */
+/** Country filter: multi-country / regional / roster. Remote is Work style only. */
 const GLOBAL_ROSTER = '__global';
-/** Country filter: remote / home-based with no single country. */
-const REMOTE_ONLY = '__remote';
 /** Country filter: real place text without a trusted country. */
 const OTHER_PLACES = '__other_places';
 
 function countryFilterKey(j: JobF): string {
   if (j.iso) return j.iso;
-  if (j.locationScope === 'remote') return REMOTE_ONLY;
   if (j.locationScope === 'global_roster') return GLOBAL_ROSTER;
   if (j.locationScope === 'other_places') return OTHER_PLACES;
   return NONE;
-}
-
-function scopeFallbackLabel(scope: JobF['locationScope']): string {
-  if (scope === 'remote') return 'Remote';
-  if (scope === 'global_roster') return 'Global / Roster';
-  if (scope === 'other_places') return 'Other places';
-  return 'Country not listed';
 }
 
 function facetValue(j: JobF, f: Facet): string {
   if (f === 'contract') return j.facts.contract ?? NONE;
   if (f === 'level') return j.facts.level ?? NONE;
   if (f === 'openTo') return j.facts.openTo ?? NONE;
-  if (f === 'work') return j.facts.remote ? 'Remote' : NONE;
+  if (f === 'work') return isRemoteModality(j) ? 'Remote' : NONE;
   return j.facts.language;
 }
 
@@ -1248,15 +1258,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({ key: k, label: displayOrg(k), count: n, lead: <OrgMark name={k} size={18} /> }));
   for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
   const countryPool = jobs.filter((j) => matches(j, 'country'));
-  const remoteCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'remote').length;
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
   const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
   const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
-  // Special buckets first (Remote, Global/Roster), then countries by count, then catch-alls.
+  // Place buckets only (no Remote — that is Work style). Global/Roster first, then countries, then catch-alls.
   const countryOptions = [
-    ...(remoteCount > 0 || countries.includes(REMOTE_ONLY)
-      ? [{ key: REMOTE_ONLY, label: 'Remote', count: remoteCount, lead: <House size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
-      : []),
     ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
       ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
@@ -1274,13 +1280,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       : []),
   ];
   for (const k of countries) {
-    if (
-      k !== NONE &&
-      k !== GLOBAL_ROSTER &&
-      k !== REMOTE_ONLY &&
-      k !== OTHER_PLACES &&
-      !countryOptions.some((o) => o.key === k)
-    ) {
+    if (k !== NONE && k !== GLOBAL_ROSTER && k !== OTHER_PLACES && !countryOptions.some((o) => o.key === k)) {
       countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
     }
   }
@@ -1367,8 +1367,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} "Not stated" means the title does not say; it does not mean on-site.`,
-      () => 'Remote or home-based',
+      `${FACTS_HINT} The only Remote filter on the site — includes remote roles that also name a duty-station country. "Not stated" means the title does not say; it does not mean on-site.`,
+      () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
     ),
     facetSection(
@@ -1459,21 +1459,22 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         value={summarise(
           countries,
           (k) =>
-            k === REMOTE_ONLY
-              ? 'Remote'
-              : k === GLOBAL_ROSTER
-                ? 'Global / Roster'
-                : k === OTHER_PLACES
-                  ? 'Other places'
-                  : k === NONE
-                    ? 'Country not listed'
-                    : countryName(k) ?? k,
+            k === GLOBAL_ROSTER
+              ? 'Global / Roster'
+              : k === OTHER_PLACES
+                ? 'Other places'
+                : k === NONE
+                  ? 'Country not listed'
+                  : countryName(k) ?? k,
           'countries',
         )}
         onClear={() => setCountries([])}
         tall
         {...pillProps('country')}
       >
+        <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
+          Place only. For remote or home-based work, use Work style — there is one Remote count for the whole site.
+        </p>
         <OptionList options={countryOptions} selected={countries} searchable placeholder="Find a country" onPick={toggler(setCountries)} />
       </FilterPill>
       <FilterPill

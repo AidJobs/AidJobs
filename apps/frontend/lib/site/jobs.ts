@@ -7,7 +7,6 @@ import type { Facts } from './facts';
 /** Where a job sits in the Country filter when it has no single country ISO. */
 export type LocationScope =
   | 'country'
-  | 'remote'
   | 'global_roster'
   | 'other_places'
   | 'unlisted';
@@ -47,8 +46,6 @@ const PAREN_GROUP = /\(([^()]*)\)/g;
 const MULTI_GLOBAL_CLAUSE = /(?:\+|&|\band\b)\s*(?:international|global(?:ly)?|worldwide)\b/i;
 const WORK_QUALIFIER =
   /\b(?:remote|hybrid|on[- ]?site|onsite|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*|virtual|in[- ]?person|flexible)\b/gi;
-const REMOTE_RE = /\b(?:remote|home[- ]based|work(?:ing)? from home|wfh|telecommut\w*|virtual|online|anywhere)\b/i;
-const TITLE_REMOTE_RE = /\b(?:remote(?!\s+sensing\b)|home[- ]based|work(?:ing)?\s+from\s+home|wfh|telecommut\w*)\b/i;
 const GLOBAL_LOCATION_RE =
   /\b(?:global(?:ly)?|worldwide|international|multi[- ]?country|multiple\s+(?:locations?|countries|sites|duty\s+stations?)|various\s+(?:countries|contexts|locations?|sites)|roster|talent\s+pool|region(?:al)?|africa|asia|europe(?:an)?|americas|middle\s+east|caribbean|pacific|latin\s+america|mena|esar|wcar|ecar|eapr|lacr|countries?\s+of\s+operations?)\b/i;
 const TITLE_GLOBAL_ROSTER_RE = /\b(?:global\s+roster|roster|talent\s+pool|global\s+(?:field\s+)?deployment)\b/i;
@@ -374,21 +371,20 @@ export function isBlankOrJunkLocation(location: string | null | undefined): bool
 }
 
 /**
- * Classify a job for the Country filter.
- * Remote is its own bucket (sought-after), separate from multi-country / global / roster.
- * Place text without a trusted country is "other_places"; blank/junk is "unlisted".
+ * Classify a job for the Country (place) filter.
+ * Remote / home-based is **not** a place bucket — use `isRemoteModality` for the single Remote filter.
+ * Place text that is only remote wording is stripped; with no country left the job is `unlisted`.
+ * A trusted country stays `country` even when the job is also remote-by-modality.
  */
 export function classifyLocationScope(
   location: string | null,
   title: string,
-  isRemote: boolean,
   iso: string | null,
 ): LocationScope {
   if (iso) return 'country';
-  const text = (location ?? '').trim();
-  const remoteSignal =
-    isRemote || (!!text && REMOTE_RE.test(text)) || (!text && TITLE_REMOTE_RE.test(title));
-  if (remoteSignal) return 'remote';
+  // Strip remote/hybrid/on-site qualifiers so "Remote" alone is not treated as a place name,
+  // and so GLOBAL_LOCATION_RE's "remote" token cannot pull pure-remote rows into global_roster.
+  const text = stripQualifiers((location ?? '').trim());
   if (text) {
     if (countriesInLocation(text).length >= 2) return 'global_roster';
     if (semicolonEntries(text).length >= 2) return 'global_roster';
@@ -398,6 +394,23 @@ export function classifyLocationScope(
   }
   if (TITLE_GLOBAL_ROSTER_RE.test(title)) return 'global_roster';
   return 'unlisted';
+}
+
+/** Work style facet label — the only Remote count on the public site. */
+export const WORK_STYLE_REMOTE_LABEL = 'Remote or home-based';
+
+/** Short place-line / chip marker for remote modality. */
+export const REMOTE_PLACE_MARK = 'Remote';
+
+/**
+ * Single Remote signal for filters, list, and detail: stored flag or title facts.
+ * Independent of Country/place; a job may be remote and still name a duty-station country.
+ */
+export function isRemoteModality(job: {
+  is_remote?: boolean;
+  facts?: { remote?: boolean } | null;
+}): boolean {
+  return job.is_remote === true || job.facts?.remote === true;
 }
 
 /**
@@ -450,8 +463,7 @@ export function normaliseJobs(raw: RawJob[], today: number, dayOf: DayOf): Job[]
     } else if (country) {
       place = country;
     }
-    const isRemote = r.is_remote === true || r.facts?.remote === true;
-    const locationScope = classifyLocationScope(r.location, r.title, isRemote, iso);
+    const locationScope = classifyLocationScope(r.location, r.title, iso);
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : NaN;
     const seenDaysAgo = Number.isNaN(seen) ? null : Math.max(0, Math.round((today - dayOf(seen)) / DAY_MS));
     return { ...r, iso, country, place, locationScope, daysLeft: daysUntil(r.deadline, today), seenDaysAgo };
