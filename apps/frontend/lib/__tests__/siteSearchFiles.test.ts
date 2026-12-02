@@ -2,10 +2,13 @@
  * @jest-environment node
  */
 
+const JOB_ID = '59622800-1234-5678-9abc-def012345678';
+
 describe('search engine files', () => {
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_SITE_INDEXABLE;
     jest.resetModules();
+    jest.dontMock('../site/loadJobs');
   });
 
   it('blocks every crawler while the site is not indexable', async () => {
@@ -20,6 +23,22 @@ describe('search engine files', () => {
   it('when indexable, lets crawlers in except Bytespider, skips API and admin, and names the sitemap', async () => {
     process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
     jest.resetModules();
+    jest.doMock('../site/loadJobs', () => ({
+      backendOrigin: () => 'http://backend.test',
+      loadOpenJobs: async () => [
+        {
+          id: JOB_ID,
+          title: 'Child Protection Officer',
+          org: 'UNICEF',
+          location: null,
+          country_iso: null,
+          deadline: null,
+          apply_url: 'https://example.org/apply',
+          last_seen_at: '2026-12-01T12:00:00+00:00',
+        },
+      ],
+      PAGE_SIZE: 100,
+    }));
     const robots = (await import('../../app/robots')).default;
     const sitemap = (await import('../../app/sitemap')).default;
     expect(robots()).toEqual({
@@ -29,6 +48,27 @@ describe('search engine files', () => {
       ],
       sitemap: 'https://aid-jobs-frontend.vercel.app/sitemap.xml',
     });
-    expect(sitemap().map((e) => e.url)).toEqual(['https://aid-jobs-frontend.vercel.app/']);
+    const entries = await sitemap();
+    expect(entries.map((e) => e.url)).toEqual([
+      'https://aid-jobs-frontend.vercel.app/',
+      `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
+    ]);
+  });
+
+  it('keeps the homepage in the sitemap when open jobs cannot be loaded', async () => {
+    process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    jest.resetModules();
+    jest.doMock('../site/loadJobs', () => ({
+      backendOrigin: () => 'http://backend.test',
+      loadOpenJobs: async () => {
+        throw new Error('offline');
+      },
+      PAGE_SIZE: 100,
+    }));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const sitemap = (await import('../../app/sitemap')).default;
+    const entries = await sitemap();
+    expect(entries.map((e) => e.url)).toEqual(['https://aid-jobs-frontend.vercel.app/']);
+    warn.mockRestore();
   });
 });

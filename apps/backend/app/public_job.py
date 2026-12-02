@@ -1,0 +1,131 @@
+"""Public job-page lifecycle and payload shaping (UX-24).
+
+Closed jobs stay readable for CLOSED_GRACE_DAYS (noindex on the site), then 410 Gone.
+Structured-data date rules live on the frontend with the fields this module exposes.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from typing import Any, Optional
+
+CLOSED_GRACE_DAYS = 30
+
+# Whitelist for the public page JSON only. Lifecycle (open/closed/gone) is in the
+# response envelope, not in these fields — do not expose status/expired_at here.
+_PUBLIC_FIELDS = (
+    "id",
+    "org_name",
+    "title",
+    "location_raw",
+    "country_iso",
+    "is_remote",
+    "locations",
+    "deadline",
+    "apply_url",
+    "last_seen_at",
+    "posted_on",
+    "created_at",
+    "description",
+    "contract_type",
+    "work_modality",
+    "salary_range_text",
+    "facts",
+)
+
+
+def _as_date(value: Any) -> Optional[date]:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _as_datetime(value: Any) -> Optional[datetime]:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            if text.endswith("Z"):
+                text = text[:-1] + "+00:00"
+            dt = datetime.fromisoformat(text)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
+        except ValueError:
+            d = _as_date(text)
+            if d:
+                return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+    return None
+
+
+def is_open_job(job: dict[str, Any], *, today: Optional[date] = None) -> bool:
+    """Same eligibility as OPEN_JOBS_SQL / public search."""
+    if job.get("deleted_at"):
+        return False
+    if (job.get("status") or "").lower() != "active":
+        return False
+    deadline = _as_date(job.get("deadline"))
+    day = today or date.today()
+    if deadline is not None and deadline < day:
+        return False
+    return True
+
+
+def closed_at(job: dict[str, Any]) -> Optional[datetime]:
+    """When the vacancy left the open set, for the 30-day grace window."""
+    expired = _as_datetime(job.get("expired_at"))
+    if expired is not None:
+        return expired
+    deadline = _as_date(job.get("deadline"))
+    if deadline is not None:
+        return datetime(deadline.year, deadline.month, deadline.day, tzinfo=timezone.utc)
+    return None
+
+
+def public_job_lifecycle(
+    job: dict[str, Any],
+    *,
+    now: Optional[datetime] = None,
+    grace_days: int = CLOSED_GRACE_DAYS,
+) -> str:
+    """Return open | closed | gone for a non-deleted job row."""
+    if is_open_job(job, today=(now or datetime.now(timezone.utc)).date()):
+        return "open"
+    when = closed_at(job)
+    moment = now or datetime.now(timezone.utc)
+    if when is None:
+        # Expired without a usable close date: treat as gone (do not keep forever).
+        return "gone"
+    age = moment - when
+    if age.total_seconds() <= grace_days * 86_400:
+        return "closed"
+    return "gone"
+
+
+def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
+    """Whitelist fields for the public job page (no admin-only enrichment)."""
+    out: dict[str, Any] = {}
+    for key in _PUBLIC_FIELDS:
+        if key in job:
+            out[key] = job[key]
+    return out

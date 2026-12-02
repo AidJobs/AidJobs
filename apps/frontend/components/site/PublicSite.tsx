@@ -63,6 +63,7 @@ import {
   type Job,
   type RawJob,
 } from '@/lib/site/jobs';
+import { jobPath, parseJobSlugId } from '@/lib/site/jobPath';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import {
@@ -1096,6 +1097,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   };
 
   const syncFromUrl = useCallback(() => {
+    const parsed = parseJobSlugId(window.location.pathname.replace(/^\/jobs\//, '').replace(/\/$/, ''));
+    if (window.location.pathname.startsWith('/jobs/') && parsed) {
+      setSelectedId(parsed.id);
+      return;
+    }
     const id = new URLSearchParams(window.location.search).get('job');
     setSelectedId(id);
   }, []);
@@ -1164,12 +1170,13 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   }, [dragging, setSplit]);
 
   /**
-   * Opening a job from the list adds one history entry; moving to another job from inside one replaces it,
-   * so Back or Close always returns to the list. A job reached from a shared link has no entry of ours to
-   * go back to, so closing it only clears the address.
+   * Opening a job from the list adds one history entry and sets the address to the canonical job page
+   * (`/jobs/{slug}-{id}`) without a page load (UX-24 / growth decision 7). Moving to another job
+   * replaces that entry so Back or Close returns to the list.
    */
   const openJob = (id: string) => {
-    const url = `${window.location.pathname}?job=${encodeURIComponent(id)}`;
+    const job = jobs.find((j) => j.id === id);
+    const url = job ? jobPath(job.title, job.id) : `${HOME}?job=${encodeURIComponent(id)}`;
     if (selectedId) window.history.replaceState({ ...window.history.state }, '', url);
     else window.history.pushState({ ajJob: true }, '', url);
     setSelectedId(id);
@@ -1177,7 +1184,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const closeJob = () => {
     setSelectedId(null);
     if (window.history.state?.ajJob) window.history.back();
-    else window.history.replaceState({ ...window.history.state }, '', window.location.pathname);
+    else window.history.replaceState({ ...window.history.state }, '', HOME);
   };
   const toggleIn = (list: string[], set: (v: string[]) => void, id: string, added: string, removed: string) => {
     const has = list.includes(id);
@@ -1212,9 +1219,19 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   useEffect(() => {
     if (load !== 'ready' || !selectedId || selected) return;
     setSelectedId(null);
-    window.history.replaceState({ ...window.history.state }, '', window.location.pathname);
+    window.history.replaceState({ ...window.history.state }, '', HOME);
     setToast('That job is no longer open');
   }, [load, selectedId, selected]);
+
+  // Legacy `/?job=` links and wrong slugs upgrade to the canonical `/jobs/{slug}-{id}` address.
+  useEffect(() => {
+    if (!selected) return;
+    const canonical = jobPath(selected.title, selected.id);
+    if (window.location.pathname + window.location.search === canonical) return;
+    if (window.location.pathname.startsWith('/jobs/') || window.location.search.includes('job=')) {
+      window.history.replaceState({ ...window.history.state, ajJob: window.history.state?.ajJob }, '', canonical);
+    }
+  }, [selected]);
 
   useEffect(() => {
     if (!selectedTitle) return;

@@ -153,6 +153,7 @@ jobs:
           tests/test_production_mode.py
           tests/test_data_quality_listing.py
           tests/test_public_surface.py
+          tests/test_public_job.py
           tests/test_deadline_parsing.py
           tests/test_deadline_text.py
           tests/test_a2_parse_off_loop.py

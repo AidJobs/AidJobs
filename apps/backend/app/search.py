@@ -1101,10 +1101,52 @@ class SearchService:
 
         return base
     
+    _JOB_BY_ID_COLUMNS = """
+        id, org_name, title, location_raw, country_iso,
+        level_norm, career_type, work_modality, org_type,
+        international_eligible, deadline, apply_url,
+        last_seen_at, mission_tags, benefits, policy_flags,
+        description_snippet, description, posted_on, created_at,
+        locations, is_remote, contract_type, salary_range_text,
+        advert_language, status, expired_at, deleted_at,
+        source_id::text AS source_id
+    """
+
+    @staticmethod
+    def _serialize_job_row(row: dict[str, Any]) -> dict[str, Any]:
+        """Public-safe job dict: dates as ISO strings, id as str; no raw_metadata."""
+        job = dict(row)
+        for key in (
+            "deadline",
+            "last_seen_at",
+            "posted_on",
+            "created_at",
+            "expired_at",
+            "deleted_at",
+        ):
+            value = job.get(key)
+            if value is not None and hasattr(value, "isoformat"):
+                job[key] = value.isoformat()
+        if job.get("id") is not None:
+            job["id"] = str(job["id"])
+        if isinstance(job.get("locations"), list):
+            job["locations"] = [str(x) for x in job["locations"] if x is not None]
+        return job
+
+    def _attach_facts_safe(self, job: dict[str, Any], job_id: str) -> None:
+        try:
+            from app.title_facts_cache import attach_facts
+
+            attach_facts(job)
+        except Exception:
+            logger.exception("title facts attach failed for job %s", job_id)
+
     async def get_job_by_id(self, job_id: str) -> dict[str, Any]:
         """Get a single job by ID, preferring database over Meilisearch.
 
-        A public endpoint: it never returns `raw_metadata` or internal `_` keys, in any mode (W-22).
+        Used by the admin inspector. It never returns `raw_metadata` or internal `_`
+        keys, in any mode (W-22). Soft-deleted and closed rows are still returned so
+        the admin can inspect them; the public page uses get_public_job_by_id.
         """
         # Prefer database even if Meilisearch is enabled
         if self.db_enabled and psycopg2:
@@ -1114,39 +1156,22 @@ class SearchService:
                     conn = psycopg2.connect(**conn_params, connect_timeout=1)
                     cursor = conn.cursor(cursor_factory=RealDictCursor)
                     cursor.execute(
-                        """
-                        SELECT 
-                            id, org_name, title, location_raw, country_iso, 
-                            level_norm, career_type, work_modality, org_type,
-                            international_eligible, deadline, apply_url, 
-                            last_seen_at, mission_tags, benefits, policy_flags,
-                            description_snippet,
-                            source_id::text AS source_id
-                        FROM jobs 
+                        f"""
+                        SELECT {self._JOB_BY_ID_COLUMNS}
+                        FROM jobs
                         WHERE id = %s
                         """,
-                        (job_id,)
+                        (job_id,),
                     )
-                    
+
                     row = cursor.fetchone()
-                    
+
                     cursor.close()
                     conn.close()
-                    
+
                     if row:
-                        job = dict(row)
-                        # Convert dates to ISO format
-                        if job.get('deadline'):
-                            job['deadline'] = job['deadline'].isoformat()
-                        if job.get('last_seen_at'):
-                            job['last_seen_at'] = job['last_seen_at'].isoformat()
-                        if job.get('id'):
-                            job['id'] = str(job['id'])
-                        try:
-                            from app.title_facts_cache import attach_facts
-                            attach_facts(job)
-                        except Exception:
-                            logger.exception("title facts attach failed for job %s", job_id)
+                        job = self._serialize_job_row(row)
+                        self._attach_facts_safe(job, job_id)
                         return {
                             "status": "ok",
                             "data": job,
@@ -1157,7 +1182,7 @@ class SearchService:
                         return None
                 except Exception as e:
                     logger.error(f"Database job lookup error: {redact_exception(e)}")
-        
+
         # Fallback to Meilisearch if database fails
         if self.meili_enabled and self.meili_client:
             try:
@@ -1165,12 +1190,12 @@ class SearchService:
                 doc = index.get_document(job_id)
                 if doc:
                     if isinstance(doc, dict):
-                        doc = {k: v for k, v in doc.items() if not k.startswith('_') and k != 'raw_metadata'}
-                    try:
-                        from app.title_facts_cache import attach_facts
-                        attach_facts(doc)
-                    except Exception:
-                        logger.exception("title facts attach failed for meili job %s", job_id)
+                        doc = {
+                            k: v
+                            for k, v in doc.items()
+                            if not k.startswith("_") and k != "raw_metadata"
+                        }
+                    self._attach_facts_safe(doc, job_id)
                     return {
                         "status": "ok",
                         "data": doc,
@@ -1178,9 +1203,67 @@ class SearchService:
                     }
             except Exception as e:
                 logger.warning(f"Failed to get job from Meilisearch: {redact_exception(e)}")
-        
+
         # Return None if not found anywhere
         return None
+
+    async def get_public_job_by_id(self, job_id: str) -> Optional[dict[str, Any]]:
+        """Public job page payload (UX-24).
+
+        Returns None when the id is unknown or soft-deleted (404).
+        Returns lifecycle "gone" when the job closed more than 30 days ago (410).
+        Open and recently closed jobs return lifecycle "open" or "closed" with data.
+        """
+        from app.public_job import CLOSED_GRACE_DAYS, public_job_lifecycle, public_job_payload
+
+        if not self.db_enabled or not psycopg2:
+            return None
+        conn_params = db_config.get_connection_params()
+        if not conn_params:
+            return None
+        try:
+            conn = psycopg2.connect(**conn_params, connect_timeout=1)
+            cursor = conn.cursor(cursor_factory=RealDictCursor)
+            cursor.execute(
+                f"""
+                SELECT {self._JOB_BY_ID_COLUMNS}
+                FROM jobs
+                WHERE id = %s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            conn.close()
+        except Exception as e:
+            logger.error(f"Public job lookup error: {redact_exception(e)}")
+            return None
+
+        if not row:
+            return None
+
+        job = self._serialize_job_row(row)
+        if job.get("deleted_at"):
+            return None
+
+        lifecycle = public_job_lifecycle(job)
+        if lifecycle == "gone":
+            return {
+                "status": "ok",
+                "lifecycle": "gone",
+                "data": None,
+                "grace_days": CLOSED_GRACE_DAYS,
+                "source": "db",
+            }
+
+        self._attach_facts_safe(job, job_id)
+        return {
+            "status": "ok",
+            "lifecycle": lifecycle,
+            "data": public_job_payload(job),
+            "grace_days": CLOSED_GRACE_DAYS,
+            "source": "db",
+        }
     
     async def get_db_status(self) -> dict[str, Any]:
         """Row counts and open jobs per source, for the admin dashboard only (stage 7).
