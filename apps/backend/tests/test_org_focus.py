@@ -11,10 +11,11 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs from the read-only DB list at Package 2 build (39 sources).
+# Live source IDs: Package 2 set (39) plus British Red Cross W-40 onboard (40).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
+        "424b4446-1929-4abd-b433-d1f432a90b6b",  # British Red Cross
         "be57b823-e7b4-49c4-8ca7-a985e676c4ad",  # CDP
         "4dd687dc-9e36-4a83-8b72-5fde37bd31af",  # CZI
         "e9b86c44-5ed2-4a61-9065-c9f901e44bfc",  # CWS
