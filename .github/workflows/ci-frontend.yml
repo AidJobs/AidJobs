@@ -29,6 +29,7 @@ on:
       - '.github/scripts/**'
       - '.github/audit-exceptions.json'
       - '.github/workflows/ci-frontend.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
