@@ -975,15 +975,19 @@ def test_support_role_does_not_keep_body_only_tarl_as_job_education():
 
 
 def test_peacebuilding_arts_manager_not_disability_from_edi_boilerplate():
-    """Scenario 8: EDI disability lines must not tag Disability / SDG 10."""
+    """Scenario 8: HR/EEO disability lines must not tag Disability / SDG 10.
+
+    Fixture deliberately avoids equal-opportunity wording that the older
+    `_NEGATIVE_CONTEXT` damper alone would already suppress below threshold.
+    """
     result = classify_job(
         "Arts Manager, Peacebuilding",
         "The Role\nLead community arts programmes that contribute to "
         "peacebuilding with local partners.\n"
-        "We are committed to disability inclusion. Disability inclusion "
-        "programming partners are welcome. Accessibility and inclusion for "
-        "people with disabilities is required across all offices under equal "
-        "opportunity.",
+        "People with disabilities are encouraged to apply. Our workplace "
+        "disability inclusion and disability accessibility policies cover all "
+        "applicants. Disability inclusion programming partners may visit the "
+        "office.",
     )
     assert "Peacebuilding, Governance & Rule of Law" in result["impact_domain"]
     assert 16 in result["sdgs"]
@@ -997,6 +1001,18 @@ def test_disability_inclusion_officer_still_classifies():
         "Disability Inclusion Officer",
         "The Role\nManage a disability inclusion programme for inclusive "
         "education and assistive technology with partners.",
+    )
+    assert "Disability Inclusion & Accessibility" in result["impact_domain"]
+    assert 10 in result["sdgs"]
+
+
+def test_disability_programme_mandate_copy_still_classifies():
+    """Programme mandate 'committed to disability inclusion' is not EDI wipe."""
+    result = classify_job(
+        "Programme Officer",
+        "The Role\nWe are committed to disability inclusion for people with "
+        "disabilities with DPO partners. Champions disability inclusion across "
+        "disability inclusion programmes and inclusive education.",
     )
     assert "Disability Inclusion & Accessibility" in result["impact_domain"]
     assert 10 in result["sdgs"]

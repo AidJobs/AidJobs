@@ -255,7 +255,7 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 - Job-sector re-gate (G1) on a **held-out** sample after merge (dry-run only); do not require G2.
 - Independent review: classifier change → **Always**.
 
-### Package 4 — Onboarding habit — **Done** (this pull request)
+### Package 4 — Onboarding habit — **Done** (`0059c5f`, PR #292)
 
 - W-40 Add source / successful probe: short checklist that org focus must be added in `core/org_focus` in the same PR as onboard records when feasible, else the next code PR before treating coverage as complete.
 - Ledger durable onboard template: probe → pending → activate → first crawl → review → org focus profile → re-run `evaluate_sector_coverage.py`; fail if `sources_missing_org_focus` > 0 for newly active sources. Prefer documented read-only post-onboard run over a new CI job.

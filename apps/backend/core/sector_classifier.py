@@ -736,14 +736,13 @@ _MEAL_DUTIES_RE = re.compile(
     re.I,
 )
 # EDI / EEO disability language without programme delivery (Package 3 scenario 8).
+# Only HR/EEO co-signals — not bare "committed to disability inclusion" mandate copy
+# (that erases real programme seats).
 _EDI_DISABILITY_BOILERPLATE_RE = re.compile(
     r"equal opportunit|diversity[, ]+equity|diversity statement|"
     r"people with disabilit(?:y|ies).{0,40}(?:encouraged|welcome|apply)|"
     r"reasonable accommodation|disability accessibility|"
-    r"workplace.{0,48}disabilit|applicants?.{0,48}disabilit|"
-    r"committed to.{0,48}disability inclusion|"
-    r"champions? disability inclusion|"
-    r"disability inclusion (?:is|are) (?:valued|core|required)",
+    r"workplace.{0,48}disabilit|applicants?.{0,48}disabilit",
     re.I,
 )
 _DISABILITY_PROGRAMME_DELIVERY_RE = re.compile(
