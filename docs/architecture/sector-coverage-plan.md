@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — merged as `94ea114` (PR #288, 2 December 2026 06:32:32 UTC at approved head `3cc7c8f24750063e05ae3dcdbb7250a5c589d1ea`). Coverage at merge (read-only): primary sector 100% / sector-or-role 100% (n=1317); role chips 23.3%; all 39 live sources profiled. **Package 4 Done** in this pull request (W-40 admin checklist + ledger onboard template; no schema; coverage script still reports `sources_missing_org_focus`; recommend read-only post-onboard run, not a new CI job). **Next:** Package 3 (four #275 FP rules), user order 2 December 2026. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — `94ea114` (PR #288). **Package 4 Done** — `0059c5f` (PR #292, 2 December 2026). **Package 3** in this pull request: four #275 consensus FP rules as general classifier rules (`ENRICHMENT_VERSION` 6); G1 held-out re-gate after merge (dry-run; no G2). Residual: role-chip soft ≥50%. Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 
@@ -249,11 +249,11 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 7. Independent review: **Always** (public surface + classification behaviour).
 8. Live check: sample search cards show org focus on thin titles; no “Not stated”; spot-check 10 sources.
 
-### Package 3 — Job-layer FP rules (optional, small code)
+### Package 3 — Job-layer FP rules — **in this pull request**
 
-- Four general rules from #275 consensus FPs (§8).
-- Job-sector re-gate (G1) on a **held-out** sample; do not require G2 to ship Package 2.
-- Independent review: classifier change → yes.
+- Four general rules from #275 consensus FPs (§8): EDI Disability wipe; agri vs weak “employment opportunities” ER; Evidence title ≠ MEAL without M&E duties; corporate governance ≠ Peacebuilding. `ENRICHMENT_VERSION` 6. Not an open-ended lexicon expansion.
+- Job-sector re-gate (G1) on a **held-out** sample after merge (dry-run only); do not require G2.
+- Independent review: classifier change → **Always**.
 
 ### Package 4 — Onboarding habit — **Done** (this pull request)
 

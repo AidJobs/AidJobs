@@ -89,7 +89,7 @@ DOMAIN_PRIMARY_SDG: dict[str, Optional[int]] = {
     "Innovation & Human-Centred Design": None,
 }
 
-ENRICHMENT_VERSION = 5
+ENRICHMENT_VERSION = 6
 _DOMAIN_MIN = 0.65
 _SDG_MIN = 0.60
 _MAX_DOMAINS = 2
@@ -474,6 +474,8 @@ _NON_PROGRAMMATIC_ROLES: list[tuple[str, re.Pattern[str]]] = [
             r"\bpayroll\b|"
             r"\badmin(?:istrative)?\s+(?:assistant|officer|manager|support|coordinator)\b|"
             r"office manager|administrative (?:assistant|support)|"
+            # HQ corporate services seats (facilities/travel) — not programme governance.
+            r"\bcorporate services\b|"
             # Country/regional ops managers — not Humanitarian/Emergency Operations.
             r"\b(?:senior\s+|country\s+|regional\s+)?op(?:eration)?s\s+manager\b",
             re.I,
@@ -706,18 +708,71 @@ _AGRI_PROGRAMME_RE = re.compile(
     re.I,
 )
 # Strong Economic Recovery / Jobs signals (not farmer-livelihoods / microfinance alone).
+# "Employment opportunities" alone is weak HR/boilerplate on agri seats (Package 3).
 _ECONOMIC_RECOVERY_STRONG_RE = re.compile(
     r"economic recovery|income[- ]?generat|"
     r"\bjob[- ]?creation\b|\bjobs creation\b|"
     r"\bcreat(?:e|es|ed|ing) jobs\b|\bemployment creation\b|"
-    r"\bemployment opportunities\b|\bself[- ]employ(?:ment|ed)\b|"
+    r"\bself[- ]employ(?:ment|ed)\b|"
     r"\bdecent work\b|\bemployment (?:programme|program|scheme)\b|"
     r"\bcash[- ]for[- ]work\b|\bCfW\b|\byouth employment\b|"
     r"\bjobs? (?:programme|program|scheme)\b",
     re.I,
 )
+# Weak ER phrase: only counts as strong when not an agri programme seat.
+_ECONOMIC_RECOVERY_WEAK_RE = re.compile(r"\bemployment opportunities\b", re.I)
 _MEAL_TITLE_HINT_RE = re.compile(
     r"\bMEAL\b|\bMEL\b|\bM&E\b|\bevidence\b|\bevaluation\b|\bmonitoring\b",
+    re.I,
+)
+# Real M&E duties (title or role body) — bare "evidence" in a title is not enough.
+_MEAL_DUTIES_RE = re.compile(
+    r"\bMEAL\b|\bMEL\b|\bM&E\b|"
+    r"monitoring(?:[\s,]+(?:and\s+)?)?(?:evaluation|accountability|learning)|"
+    r"evaluation(?:[\s,]+(?:and\s+)?)?learning|"
+    r"suivi et [ée]valuation|"
+    r"\b(?:lead|manage|own|deliver|design|coordinate)\b.{0,48}"
+    r"(?:evidence generation|monitoring|evaluation|M&E|MEAL|MEL)\b",
+    re.I,
+)
+# EDI / EEO disability language without programme delivery (Package 3 scenario 8).
+_EDI_DISABILITY_BOILERPLATE_RE = re.compile(
+    r"equal opportunit|diversity[, ]+equity|diversity statement|"
+    r"people with disabilit(?:y|ies).{0,40}(?:encouraged|welcome|apply)|"
+    r"reasonable accommodation|disability accessibility|"
+    r"workplace.{0,48}disabilit|applicants?.{0,48}disabilit|"
+    r"committed to.{0,48}disability inclusion|"
+    r"champions? disability inclusion|"
+    r"disability inclusion (?:is|are) (?:valued|core|required)",
+    re.I,
+)
+_DISABILITY_PROGRAMME_DELIVERY_RE = re.compile(
+    # Word-bound programme/project — do not match "programming partners" EDI lines.
+    r"disability inclusion (?:programmes?|programs?|projects?|"
+    r"officer|specialist|advisor)\b|"
+    r"inclusive education|assistive technolog|"
+    r"\b(?:lead|deliver|implement|coordinate|manage|design)\b.{0,48}"
+    r"(?:disability inclusion|disability programme|disability program|"
+    r"reasonable accommodation planning)",
+    re.I,
+)
+# Corporate / HQ "governance" ≠ peacebuilding / rule-of-law programme (Package 3).
+_CORPORATE_GOVERNANCE_TITLE_RE = re.compile(
+    r"\bcorporate (?:services|governance)\b|"
+    r"\bboard secretariat\b|\bfacilities (?:manager|officer|coordinator)\b",
+    re.I,
+)
+_PEACEBUILDING_PROGRAMME_RE = re.compile(
+    r"\bpeacebuilding\b|rule of law|\bjustice sector\b|conflict prevention|"
+    r"\bdemocratic governance\b|"
+    r"\bgood governance\b|"
+    r"governance (?:reform|programme|program|project|advisor|specialist)",
+    re.I,
+)
+_CORPORATE_GOVERNANCE_BODY_RE = re.compile(
+    r"corporate governance|governance reporting|"
+    r"board (?:secretariat|governance|reporting)|"
+    r"\bgovernance\b.{0,40}(?:HQ|headquarters|corporate|facilities|travel)",
     re.I,
 )
 _EIE_TITLE_RE = re.compile(
@@ -823,15 +878,27 @@ def _score_domains(
         snippet = (title_hits[0] if title_hits else body_hits[0]).group(0)
         matched.append(f"{domain}:{snippet}")
 
+    # MEAL from title role words, or Evidence+AI Access only when role body has M&E duties.
     if _MEAL_ROLE_RE.search(title_l) or (
         _AI_ACCESS_TITLE_RE.search(title_l)
         and re.search(r"\bevidence\b", title_l, re.I)
+        and _MEAL_DUTIES_RE.search(body_l)
     ):
         scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = max(
             scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"],
             4.0,
         )
         title_matched.add(
+            "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        )
+    elif (
+        re.search(r"\bevidence\b", title_l, re.I)
+        and not _MEAL_ROLE_RE.search(title_l)
+        and not _MEAL_DUTIES_RE.search(body_l)
+    ):
+        # Bare "Evidence" title without M&E duties must not keep job MEAL.
+        scores["Monitoring, Evaluation, Accountability & Learning (MEAL)"] = 0.0
+        title_matched.discard(
             "Monitoring, Evaluation, Accountability & Learning (MEAL)"
         )
 
@@ -907,6 +974,10 @@ def _score_domains(
         _AI_ACCESS_TITLE_RE.search(title_l) and not _AGRI_TITLE_RE.search(title_l)
     )
     strong_er = bool(_ECONOMIC_RECOVERY_STRONG_RE.search(combined_agri_er))
+    # Weak "employment opportunities" alone does not dual-tag agri seats (Package 3).
+    if not strong_er and _ECONOMIC_RECOVERY_WEAK_RE.search(combined_agri_er):
+        if not _AGRI_PROGRAMME_RE.search(combined_agri_er):
+            strong_er = True
     agri_programme = bool(_AGRI_PROGRAMME_RE.search(combined_agri_er))
     if (
         not ai_access_no_agri_title
@@ -940,6 +1011,33 @@ def _score_domains(
         _DISABILITY_SIGNAL_RE.search(title_l) or _DISABILITY_SIGNAL_RE.search(body_l)
     ):
         scores["Disability Inclusion & Accessibility"] = 0.0
+
+    # EDI / equal-opportunity disability lines must not tag Disability (Package 3).
+    if (
+        "Disability Inclusion & Accessibility" not in title_matched
+        and scores["Disability Inclusion & Accessibility"] > 0
+        and _EDI_DISABILITY_BOILERPLATE_RE.search(body_l)
+        and not _DISABILITY_PROGRAMME_DELIVERY_RE.search(f"{title_l}\n{body_l}")
+    ):
+        scores["Disability Inclusion & Accessibility"] = 0.0
+
+    # Corporate / facilities "governance" ≠ Peacebuilding + SDG 16 (Package 3).
+    peace = "Peacebuilding, Governance & Rule of Law"
+    if scores[peace] > 0 and not _PEACEBUILDING_PROGRAMME_RE.search(
+        f"{title_l}\n{body_l}"
+    ):
+        corporate_title = bool(_CORPORATE_GOVERNANCE_TITLE_RE.search(title_l))
+        corporate_body = bool(_CORPORATE_GOVERNANCE_BODY_RE.search(body_l))
+        supportish_title = bool(
+            re.search(r"\bcorporate\b|\bfacilities\b|\bHQ\b", title_l, re.I)
+            or any(
+                name == "HR, Admin & Ops" and pattern.search(title_l)
+                for name, pattern in _NON_PROGRAMMATIC_ROLES
+            )
+        )
+        if corporate_title or (corporate_body and supportish_title):
+            scores[peace] = 0.0
+            title_matched.discard(peace)
 
     # Child Protection titles: drop Education unless the role body delivers education
     # (not org "in school and learning" creed).

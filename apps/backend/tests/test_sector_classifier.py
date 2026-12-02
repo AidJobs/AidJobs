@@ -969,3 +969,108 @@ def test_support_role_does_not_keep_body_only_tarl_as_job_education():
     assert "HR, Admin & Ops" in result["functional_role"]
     assert "Education (Access & Quality)" not in result["impact_domain"]
     assert result["sdgs"] == []
+
+
+# --- Package 3: four #275 consensus FP rules (general; nearby TPs kept) ---
+
+
+def test_peacebuilding_arts_manager_not_disability_from_edi_boilerplate():
+    """Scenario 8: EDI disability lines must not tag Disability / SDG 10."""
+    result = classify_job(
+        "Arts Manager, Peacebuilding",
+        "The Role\nLead community arts programmes that contribute to "
+        "peacebuilding with local partners.\n"
+        "We are committed to disability inclusion. Disability inclusion "
+        "programming partners are welcome. Accessibility and inclusion for "
+        "people with disabilities is required across all offices under equal "
+        "opportunity.",
+    )
+    assert "Peacebuilding, Governance & Rule of Law" in result["impact_domain"]
+    assert 16 in result["sdgs"]
+    assert "Disability Inclusion & Accessibility" not in result["impact_domain"]
+    assert 10 not in result["sdgs"]
+    assert result["enrichment_version"] == 6
+
+
+def test_disability_inclusion_officer_still_classifies():
+    result = classify_job(
+        "Disability Inclusion Officer",
+        "The Role\nManage a disability inclusion programme for inclusive "
+        "education and assistive technology with partners.",
+    )
+    assert "Disability Inclusion & Accessibility" in result["impact_domain"]
+    assert 10 in result["sdgs"]
+
+
+def test_agri_employment_opportunities_not_economic_recovery():
+    """Scenario 6: weak employment opportunities must not force ER on agri seats."""
+    result = classify_job(
+        "Impact Analyst",
+        "The Role\nAnalyse coffee farmer livelihoods and agricultural "
+        "production across smallholder value chains. Expand employment "
+        "opportunities for origin communities.",
+    )
+    assert "Agriculture & Livelihoods" in result["impact_domain"]
+    assert 2 in result["sdgs"]
+    assert "Economic Recovery & Jobs / Livelihoods" not in result["impact_domain"]
+    assert 8 not in result["sdgs"]
+
+
+def test_evidence_title_without_meal_duties_is_not_meal():
+    """Scenario 5: Evidence title ≠ MEAL without real M&E duties."""
+    result = classify_job(
+        "(Associate) Director, Evidence, AI Access Initiative (EAII Advisors)",
+        "About The AI Access Initiative\nScale AI for people in poverty through "
+        "agriculture partners.\nHow to apply\nSend your CV.",
+    )
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        not in result["impact_domain"]
+    )
+    assert result["sdgs"] == []
+
+
+def test_evidence_title_with_meal_duties_keeps_meal():
+    result = classify_job(
+        "(Associate) Director, Evidence, AI Access Initiative (EAII Advisors)",
+        "About The AI Access Initiative\nScale AI for people in poverty.\n"
+        "The Role\nLead evidence generation and Monitoring, Learning for AI Access.",
+    )
+    assert (
+        "Monitoring, Evaluation, Accountability & Learning (MEAL)"
+        in result["impact_domain"]
+    )
+    assert result["sdgs"] == []
+
+
+def test_corporate_governance_not_peacebuilding_job_domain():
+    """Scenario 7: corporate governance ≠ Peacebuilding / SDG 16 on the job layer."""
+    result = classify_job(
+        "Corporate Governance Officer",
+        "The Role\nSupport corporate governance reporting and board secretariat "
+        "for HQ facilities and travel.",
+    )
+    assert "Peacebuilding, Governance & Rule of Law" not in result["impact_domain"]
+    assert 16 not in result["sdgs"]
+    assert "HR, Admin & Ops" in result["functional_role"] or result["impact_domain"] == []
+
+
+def test_corporate_services_governance_reporting_not_peacebuilding():
+    result = classify_job(
+        "Director, Corporate Services",
+        "The Role\nOversee corporate services and governance reporting for HQ "
+        "facilities and travel.",
+    )
+    assert "Peacebuilding, Governance & Rule of Law" not in result["impact_domain"]
+    assert 16 not in result["sdgs"]
+    assert "HR, Admin & Ops" in result["functional_role"]
+
+
+def test_peacebuilding_officer_still_classifies():
+    result = classify_job(
+        "Peacebuilding Officer",
+        "The Role\nLead peacebuilding and rule of law programmes with local "
+        "partners on conflict prevention.",
+    )
+    assert "Peacebuilding, Governance & Rule of Law" in result["impact_domain"]
+    assert 16 in result["sdgs"]
