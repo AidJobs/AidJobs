@@ -1,4 +1,19 @@
-import { DEADLINE_LABELS, daysUntil, formatDate, isoFromLocation, isOpen, localDay, matchesDeadline, normaliseJobs, recommendedOrder, utcDay, type DeadlineFilter, type RawJob } from '../site/jobs';
+import {
+  DEADLINE_LABELS,
+  daysUntil,
+  formatDate,
+  isoFromLocation,
+  isOpen,
+  isRemoteModality,
+  localDay,
+  matchesDeadline,
+  normaliseJobs,
+  recommendedOrder,
+  utcDay,
+  WORK_STYLE_REMOTE_LABEL,
+  type DeadlineFilter,
+  type RawJob,
+} from '../site/jobs';
 import { EMPTY_FACTS } from '../site/facts';
 
 const TODAY = Date.UTC(2026, 9, 23);
@@ -130,7 +145,7 @@ describe('locations', () => {
     expect(cdpJapan.place).toBe('CDP Worldwide-Japan');
   });
 
-  it('keeps remote separate from global/roster, and place text without a country as other_places', () => {
+  it('treats place without a country as other_places or unlisted; remote wording is not a place bucket', () => {
     const [remote, multi, parenMulti, semiMulti, roster, venue, placed, onlineTitle, sensingTitle, junk] =
       normaliseJobs(
         [
@@ -152,16 +167,47 @@ describe('locations', () => {
         TODAY,
         utcDay,
       );
-    expect(remote.locationScope).toBe('remote');
+    expect(remote.locationScope).toBe('unlisted');
+    expect(isRemoteModality(remote)).toBe(true);
     expect(multi.locationScope).toBe('global_roster');
     expect(parenMulti.locationScope).toBe('global_roster');
     expect(semiMulti.locationScope).toBe('global_roster');
-    expect(roster.locationScope).toBe('remote');
+    expect(roster.locationScope).toBe('global_roster');
+    expect(isRemoteModality(roster)).toBe(true);
     expect(venue.locationScope).toBe('other_places');
     expect(placed.locationScope).toBe('country');
     expect(onlineTitle.locationScope).toBe('unlisted');
     expect(sensingTitle.locationScope).toBe('unlisted');
     expect(junk.locationScope).toBe('unlisted');
+  });
+
+  it('uses one Remote modality signal that can coexist with a duty-station country', () => {
+    const [withCountry, remoteOnly, factsOnly] = normaliseJobs(
+      [
+        raw('1', {
+          location: 'Ghana',
+          country_iso: 'GH',
+          is_remote: false,
+          facts: { ...EMPTY_FACTS, remote: true },
+        }),
+        raw('2', { location: 'Remote', is_remote: true, facts: { ...EMPTY_FACTS, remote: true } }),
+        raw('3', {
+          location: 'Kinshasa, DRC',
+          country_iso: 'CD',
+          title: 'Consultant, Remote with travel',
+          facts: { ...EMPTY_FACTS, remote: true },
+        }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(withCountry.locationScope).toBe('country');
+    expect(isRemoteModality(withCountry)).toBe(true);
+    expect(remoteOnly.locationScope).toBe('unlisted');
+    expect(isRemoteModality(remoteOnly)).toBe(true);
+    expect(factsOnly.locationScope).toBe('country');
+    expect(isRemoteModality(factsOnly)).toBe(true);
+    expect(WORK_STYLE_REMOTE_LABEL).toContain('home-based');
   });
 
   it('resolves office prefixes and ISO-3 Other cities, and treats flexible European strings as global_roster', () => {
