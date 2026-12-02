@@ -1,8 +1,12 @@
-"""Read-only coverage stats for Package 2 (sector coverage plan §7).
+"""Read-only coverage stats for sector coverage plan §7 (Packages 2+).
 
 Connects as aidjobs_readonly (via scripts/with-readonly-db.ps1), proves
 transaction_read_only=on, classifies each open job locally with org-focus merge,
-and prints coverage shares. Never writes to the database.
+and prints coverage shares including sources_missing_org_focus. Never writes.
+
+Package 4 onboard habit: after each newly activated source, run this script
+read-only and treat coverage as incomplete while sources_missing_org_focus > 0
+for that source. Prefer a documented post-onboard run over a new CI job.
 """
 from __future__ import annotations
 
