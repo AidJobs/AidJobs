@@ -72,6 +72,10 @@ describe('loadOpenJobs', () => {
         level: null,
         functions: [],
         rolling: false,
+        roles: [],
+        sector_primary: [],
+        sdg_primary: [],
+        sector_provenance: null,
       },
     });
   });

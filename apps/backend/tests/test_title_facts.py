@@ -21,10 +21,13 @@ def test_description_prefix_limit_is_five_hundred():
 
 def test_fixed_lists_are_non_empty():
     assert "Education" in SECTORS
+    assert "WASH & water" in SECTORS
+    assert "Evidence & learning" in SECTORS
     assert "M&E" in FUNCTIONS
     assert "Programme management" in FUNCTIONS
     assert SECTOR_SDG["Education"]["goal"] == 4
-    assert SECTOR_SDG["Emergencies"] is None
+    assert SECTOR_SDG["Humanitarian"] is None
+    assert SECTOR_SDG["Evidence & learning"] is None
 
 
 def test_reads_contract_grade_level_open_to_and_sector_with_sdg():
@@ -34,6 +37,7 @@ def test_reads_contract_grade_level_open_to_and_sector_with_sdg():
     assert f["level"] == "Mid-career"
     assert f["openTo"] == "International"
     assert f["sectors"] == ["Education"]
+    assert f["sector_provenance"] == "job"
     assert f["language"] == "English"
     assert f["remote"] is False
     assert [s["goal"] for s in f["sdgs"]] == [4]
@@ -46,7 +50,7 @@ def test_reads_national_consultancy_with_length_and_home_based():
     assert f["openTo"] == "Nationals"
     assert f["duration"] == "11 months"
     assert f["remote"] is True
-    assert f["sectors"] == ["Nutrition"]
+    assert f["sectors"] == ["Food & agriculture"]
     assert f["level"] is None
 
 
@@ -56,6 +60,7 @@ def test_internship_is_entry_level():
     assert f["level"] == "Entry"
     assert f["remote"] is True
     assert f["functions"] == ["Communications"]
+    assert "Communications & Advocacy" in f["roles"]
 
 
 def test_national_officer_letter_grades_and_french():
@@ -66,9 +71,11 @@ def test_national_officer_letter_grades_and_french():
     assert f["language"] == "French"
 
 
-def test_mel_is_not_education_sector():
+def test_mel_is_evidence_not_education():
     f = facts_of("Monitoring, Evaluation and Learning Officer")
-    assert f["sectors"] == []
+    assert f["sectors"] == ["Evidence & learning"]
+    assert "Education" not in f["sectors"]
+    assert f["sdgs"] == []
     assert f["functions"] == ["M&E"]
 
 
@@ -80,35 +87,35 @@ def test_mel_oxford_comma_titles_are_not_education():
         "Monitoring, Evaluation, and Learning Specialist",
     ):
         f = facts_of(title)
-        assert f["sectors"] == [], title
         assert "Education" not in f["sectors"], title
         assert f["sdgs"] == [], title
         assert f["functions"] == ["M&E"], title
+        assert f["sectors"] == ["Evidence & learning"], title
 
 
 def test_batch_recruitment_prefix_is_not_hr():
     f = facts_of("Batch recruitment: Social Policy & Economic Officer")
     assert "HR" not in f["functions"]
     assert f["functions"] == []
-    assert f["sectors"] == ["Social protection"]
+    assert f["sectors"] == ["Peace & governance"]
     assert [s["goal"] for s in f["sdgs"]] == [1]
 
 
-def test_driver_leaves_facts_empty():
+def test_driver_leaves_thematic_empty_but_may_have_role():
     f = facts_of("Driver")
-    assert f == {
-        "contract": None,
-        "grade": None,
-        "duration": None,
-        "openTo": None,
-        "remote": False,
-        "language": "English",
-        "sectors": [],
-        "sdgs": [],
-        "level": None,
-        "functions": [],
-        "rolling": False,
-    }
+    assert f["contract"] is None
+    assert f["grade"] is None
+    assert f["duration"] is None
+    assert f["openTo"] is None
+    assert f["remote"] is False
+    assert f["language"] == "English"
+    assert f["sectors"] == []
+    assert f["sdgs"] == []
+    assert f["level"] is None
+    assert f["functions"] == []
+    assert f["rolling"] is False
+    assert f["sector_provenance"] is None
+    assert "Hospitality / Retail / Driver" in f["roles"]
 
 
 def test_typical_experience_matches_typescript_apostrophe():
@@ -122,7 +129,7 @@ def test_typical_experience_matches_typescript_apostrophe():
 
 
 def test_eau_is_wash_not_noise():
-    assert "WASH" in facts_of("Chargé de l'eau et assainissement")["sectors"]
+    assert "WASH & water" in facts_of("Chargé de l'eau et assainissement")["sectors"]
 
 
 def test_ta_ft_gs_grades():
@@ -156,8 +163,10 @@ def test_sectors_and_functions_ignore_description_boilerplate():
         "response. Our learning programmes and community engagement reach youth."
     )
     f = facts_of(title, description)
+    # Support wipe: org-mission body must not invent a job sector.
     assert f["sectors"] == []
     assert f["functions"] == []
+    assert f["sector_provenance"] is None
     assert f["language"] == "English"
     assert f["rolling"] is False
 
@@ -310,4 +319,5 @@ def test_sdg_colours_match_typescript_table():
         "name": "Quality education",
         "colour": "#C5192D",
     }
-    assert SECTOR_SDG["WASH"]["colour"] == "#26BDE2"
+    assert SECTOR_SDG["WASH & water"]["colour"] == "#26BDE2"
+    assert SECTOR_SDG["Economic opportunity"]["goal"] == 8

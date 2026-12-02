@@ -2,6 +2,8 @@
  * Title-fact display helpers and the wire shape (W-42).
  * Rules run on the server (`app/title_facts.py`). `factsOf` remains for unit parity
  * tests only; the public site uses server `facts` from `/api/search/query`.
+ * Sectors, SDGs, and roles come from the server merge (job classifier + org focus);
+ * `factsOf` leaves those lists empty.
  */
 
 export type Contract = 'Consultancy' | 'Fixed term' | 'Temporary' | 'Internship' | 'Fellowship';
@@ -9,6 +11,18 @@ export type OpenTo = 'International' | 'Nationals';
 export type Language = 'English' | 'French' | 'Spanish' | 'Portuguese';
 
 export type Sdg = { goal: number; name: string; colour: string };
+
+export type SectorProvenance = 'job' | 'org';
+
+export type SectorPrimary = {
+  id: string;
+  label: string;
+  browse: string;
+  fine?: string | null;
+  provenance: SectorProvenance;
+};
+
+export type SdgPrimary = Sdg & { provenance: SectorProvenance };
 
 export type Level = 'Entry' | 'Mid-career' | 'Senior' | 'Leadership' | 'Support staff';
 
@@ -22,6 +36,22 @@ export const LEVEL_HINT: Record<Level, string> = {
   'Support staff': 'UN General Service grades G-1 to G-7: locally recruited support roles',
 };
 
+/** Public Sector filter labels; same order as backend `core/browse_sectors.py`. */
+export const BROWSE_SECTORS = [
+  'Health',
+  'Education',
+  'Protection',
+  'WASH & water',
+  'Food & agriculture',
+  'Climate & nature',
+  'Humanitarian',
+  'Peace & governance',
+  'Economic opportunity',
+  'Evidence & learning',
+] as const;
+
+export type BrowseSector = (typeof BROWSE_SECTORS)[number];
+
 export type Facts = {
   contract: Contract | null;
   grade: string | null;
@@ -34,6 +64,10 @@ export type Facts = {
   level: Level | null;
   functions: string[];
   rolling: boolean;
+  roles: string[];
+  sector_primary: SectorPrimary[];
+  sdg_primary: SdgPrimary[];
+  sector_provenance: SectorProvenance | null;
 };
 
 export const EMPTY_FACTS: Facts = {
@@ -48,12 +82,17 @@ export const EMPTY_FACTS: Facts = {
   level: null,
   functions: [],
   rolling: false,
+  roles: [],
+  sector_primary: [],
+  sdg_primary: [],
+  sector_provenance: null,
 };
 
 const CONTRACTS = new Set<string>(['Consultancy', 'Fixed term', 'Temporary', 'Internship', 'Fellowship']);
 const OPEN_TOS = new Set<string>(['International', 'Nationals']);
 const LANGUAGES = new Set<string>(['English', 'French', 'Spanish', 'Portuguese']);
 const LEVEL_SET = new Set<string>(LEVELS);
+const PROVENANCE = new Set<string>(['job', 'org']);
 
 function asStringList(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -72,7 +111,40 @@ function asSdgList(v: unknown): Sdg[] {
   return out;
 }
 
-/** Parse the server `facts` object; null when missing or not an object. */
+function asSectorPrimaryList(v: unknown): SectorPrimary[] {
+  if (!Array.isArray(v)) return [];
+  const out: SectorPrimary[] = [];
+  for (const row of v) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    if (typeof r.id !== 'string' || typeof r.label !== 'string' || typeof r.browse !== 'string') continue;
+    if (r.provenance !== 'job' && r.provenance !== 'org') continue;
+    const entry: SectorPrimary = {
+      id: r.id,
+      label: r.label,
+      browse: r.browse,
+      provenance: r.provenance,
+    };
+    if (r.fine === null || typeof r.fine === 'string') entry.fine = r.fine;
+    out.push(entry);
+  }
+  return out;
+}
+
+function asSdgPrimaryList(v: unknown): SdgPrimary[] {
+  if (!Array.isArray(v)) return [];
+  const out: SdgPrimary[] = [];
+  for (const row of v) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    if (typeof r.goal !== 'number' || typeof r.name !== 'string' || typeof r.colour !== 'string') continue;
+    if (r.provenance !== 'job' && r.provenance !== 'org') continue;
+    out.push({ goal: r.goal, name: r.name, colour: r.colour, provenance: r.provenance });
+  }
+  return out;
+}
+
+/** Parse the server `facts` object; null when missing or not an object. Unknown keys ignored. */
 export function parseFacts(raw: unknown): Facts | null {
   if (!raw || typeof raw !== 'object') return null;
   const f = raw as Record<string, unknown>;
@@ -81,6 +153,12 @@ export function parseFacts(raw: unknown): Facts | null {
   const language =
     typeof f.language === 'string' && LANGUAGES.has(f.language) ? (f.language as Language) : 'English';
   const level = typeof f.level === 'string' && LEVEL_SET.has(f.level) ? (f.level as Level) : null;
+  const sector_provenance =
+    f.sector_provenance === null
+      ? null
+      : typeof f.sector_provenance === 'string' && PROVENANCE.has(f.sector_provenance)
+        ? (f.sector_provenance as SectorProvenance)
+        : null;
   return {
     contract: f.contract === null ? null : contract,
     grade: typeof f.grade === 'string' ? f.grade : null,
@@ -93,6 +171,10 @@ export function parseFacts(raw: unknown): Facts | null {
     level: f.level === null ? null : level,
     functions: asStringList(f.functions),
     rolling: f.rolling === true,
+    roles: asStringList(f.roles),
+    sector_primary: asSectorPrimaryList(f.sector_primary),
+    sdg_primary: asSdgPrimaryList(f.sdg_primary),
+    sector_provenance,
   };
 }
 
@@ -104,58 +186,45 @@ const SDG: Record<number, Sdg> = {
   4: { goal: 4, name: 'Quality education', colour: '#C5192D' },
   5: { goal: 5, name: 'Gender equality', colour: '#FF3A21' },
   6: { goal: 6, name: 'Clean water and sanitation', colour: '#26BDE2' },
+  7: { goal: 7, name: 'Affordable and clean energy', colour: '#FCC30B' },
+  8: { goal: 8, name: 'Decent work and economic growth', colour: '#A21942' },
+  9: { goal: 9, name: 'Industry, innovation and infrastructure', colour: '#FD6925' },
   10: { goal: 10, name: 'Reduced inequalities', colour: '#DD1367' },
+  11: { goal: 11, name: 'Sustainable cities and communities', colour: '#FD9D24' },
+  12: { goal: 12, name: 'Responsible consumption and production', colour: '#BF8B2E' },
   13: { goal: 13, name: 'Climate action', colour: '#3F7E44' },
+  14: { goal: 14, name: 'Life below water', colour: '#0A97D9' },
+  15: { goal: 15, name: 'Life on land', colour: '#56C02B' },
   16: { goal: 16, name: 'Peace, justice and strong institutions', colour: '#00689D' },
+  17: { goal: 17, name: 'Partnerships for the goals', colour: '#19486A' },
 };
 
-/**
- * Sectors read from titles with strict terms, each with its SDG where the link is clear.
- * Emergencies, behaviour change, and youth have no single SDG.
- */
-const SECTOR_RULES: Array<{ sector: string; sdg: number | null; re: RegExp }> = [
-  { sector: 'Education', sdg: 4, re: /\beducat|\bschool|\blearning\b|[ée]ducation|educaci[oó]n|\bteach|early childhood|\bECD\b|pre-service|curricul/i },
-  { sector: 'Health', sdg: 3, re: /\bhealth\b|sant[ée]|\bsalud\b|immuni[sz]|vaccin|\bpolio\b|malaria|\bHIV\b|epidemi|\bnurs(e|ing)\b|first aid|pre-hospital|\bmedical\b|maternal|newborn|\bMHPSS\b/i },
-  { sector: 'Child protection', sdg: 16, re: /child protection|protecci[oó]n (de la )?ni[ñn]ez|protection de l.enfant|justice (pour|for) (les )?enfants|juvenile justice|violence against children|children on the move/i },
-  { sector: 'Nutrition', sdg: 2, re: /nutrition|breastfeeding|\bBFHI\b|food security|\bIYCF\b|stunting|malnutrition/i },
-  { sector: 'WASH', sdg: 6, re: /\bWASH\b|\bwater\b|sanitation|hygiene|\beau\b/i },
-  { sector: 'Gender', sdg: 5, re: /\bgender\b|\bGBV\b|gender-based|women.s empowerment|\bPSEA\b/i },
-  { sector: 'Social protection', sdg: 1, re: /social protection|social policy|cash transfer|\(cash\)|poverty|child wellbeing|social inclusion/i },
-  { sector: 'Climate & environment', sdg: 13, re: /climate|environment|environnement|resilien/i },
-  { sector: 'Disability inclusion', sdg: 10, re: /disabilit|inclusive education/i },
-  { sector: 'Emergencies', sdg: null, re: /emergenc|humanitarian|\bcrisis\b|disaster|\bDRR\b|\bDRM\b|preparedness|\brefugee|displac|\bsurge\b/i },
-  { sector: 'Behaviour change', sdg: null, re: /\bSBC\b|behaviou?r change|\bC4D\b|community engagement|social mobili[sz]ation/i },
-  { sector: 'Adolescents & youth', sdg: null, re: /adolescen|\byouth\b|young people|\bUPSHIFT\b/i },
-];
+/** Default filter SDG hint per browse sector (null = no single SDG). */
+const BROWSE_SECTOR_SDG: Record<BrowseSector, number | null> = {
+  Health: 3,
+  Education: 4,
+  Protection: 16,
+  'WASH & water': 6,
+  'Food & agriculture': 2,
+  'Climate & nature': 13,
+  Humanitarian: null,
+  'Peace & governance': 16,
+  'Economic opportunity': 8,
+  'Evidence & learning': null,
+};
 
 export const SECTOR_SDG: Record<string, Sdg | null> = Object.fromEntries(
-  SECTOR_RULES.map((r) => [r.sector, r.sdg ? SDG[r.sdg] : null]),
+  BROWSE_SECTORS.map((s) => {
+    const n = BROWSE_SECTOR_SDG[s];
+    return [s, n != null ? SDG[n] : null];
+  }),
 );
 
-/** "Monitoring, Evaluation and Learning" names a function, not education. Commas between MEL terms are allowed (Oxford-comma titles). */
-function withoutMelLearning(t: string): string {
-  return t.replace(
-    /(monitoring|evaluation|accountability|reporting)[^#()]{0,60}\blearning\b|\blearning and reporting\b|\blearning,?\s+and\s+evaluation\b/gi,
-    ' ',
-  );
-}
-
-function sectorsOf(t: string): string[] {
-  const clean = withoutMelLearning(t);
-  return SECTOR_RULES.filter((r) => r.re.test(clean)).map((r) => r.sector);
-}
-
-function sdgsOf(sectors: string[]): Sdg[] {
-  const seen = new Set<number>();
-  const out: Sdg[] = [];
-  for (const s of sectors) {
-    const sdg = SECTOR_SDG[s];
-    if (sdg && !seen.has(sdg.goal)) {
-      seen.add(sdg.goal);
-      out.push(sdg);
-    }
+export function sectorProvenanceHint(provenance: SectorProvenance | null | undefined): string {
+  if (provenance === 'org') {
+    return 'This organisation works in this area; the posting does not place the role more narrowly.';
   }
-  return out;
+  return "This role's programme area.";
 }
 
 export const CONTRACT_HINT: Record<Contract, string> = {
@@ -248,11 +317,13 @@ function languageOf(t: string): Language {
   return 'English';
 }
 
-/** Unit-parity helper only; production reads server facts via `parseFacts`. */
+/**
+ * Lightweight client helper for non-sector title facts (unit parity).
+ * Sectors / SDGs / roles are empty — the server merge is the source of truth.
+ */
 export function factsOf(title: string): Facts {
   const grade = gradeOf(title);
   const contract = contractOf(title);
-  const sectors = sectorsOf(title);
   return {
     contract,
     grade,
@@ -260,11 +331,15 @@ export function factsOf(title: string): Facts {
     openTo: openToOf(title, grade),
     remote: /\bremote(ly)?\b|home[- ]based|work from home|télétravail|remoto/i.test(title),
     language: languageOf(title),
-    sectors,
-    sdgs: sdgsOf(sectors),
+    sectors: [],
+    sdgs: [],
     level: levelOf(title, grade, contract),
     functions: [],
     rolling: false,
+    roles: [],
+    sector_primary: [],
+    sdg_primary: [],
+    sector_provenance: null,
   };
 }
 

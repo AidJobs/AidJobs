@@ -1,0 +1,122 @@
+"""Organisation focus library: lookup, caps, and live-source coverage."""
+from __future__ import annotations
+
+from core.browse_sectors import BROWSE_SECTORS, browse_of_fine, normalise_sector_token
+from core.org_focus import (
+    LIVE_SOURCE_IDS,
+    all_profiles,
+    lookup_org_focus,
+    normalise_org_key,
+    org_browse_sectors,
+)
+from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
+
+# Live source IDs from the read-only DB list at Package 2 build (39 sources).
+EXPECTED_LIVE_SOURCE_IDS = frozenset(
+    {
+        "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
+        "be57b823-e7b4-49c4-8ca7-a985e676c4ad",  # CDP
+        "4dd687dc-9e36-4a83-8b72-5fde37bd31af",  # CZI
+        "e9b86c44-5ed2-4a61-9065-c9f901e44bfc",  # CWS
+        "e78f8a6a-d4e0-4279-b1e2-af19d50cd46d",  # CIMMYT
+        "206267ce-57b3-44bc-acd0-048411207cb1",  # Clinton Foundation
+        "f64f096f-e297-47db-8c6d-b4399a170b5e",  # CEB
+        "038bf486-c057-4d46-8970-7b02748a55d6",  # Enveritas
+        "f8a45a26-aaa6-480f-8f4d-17a14eceb433",  # EBRD
+        "7a4f7997-b35f-4955-97dc-867f5dc34679",  # Evidence Action
+        "c7c6f46f-4aa0-449f-a5bc-363d21b77d9d",  # GiveDirectly
+        "7593b7e8-6f75-4d96-a3f1-9253b1b7bb9a",  # GiveWell
+        "f4d73850-d8bb-4be9-b57c-4616f3af64a8",  # HRW
+        "cdfe04d1-7de6-48af-bd08-51667a85b6bd",  # ICRC
+        "2377f432-5b46-4728-802a-cd0367b52385",  # IMPACT
+        "36620934-af59-4a8b-9663-874f1072712b",  # IITA
+        "8a9babaa-b251-4e38-8929-445a47d58ffe",  # IsDB
+        "f7ceb529-3a35-45e8-8958-c6753c4deefb",  # MSF USA
+        "f9c7b2f3-388e-4fd3-a5ea-601f3453b340",  # Nature Conservancy
+        "16c0b349-0c8e-44d4-85c8-d69df1726fb3",  # Omidyar
+        "066d1ffa-f6bf-4499-b987-ae3399585cb8",  # One Acre Fund
+        "8c331b1e-7ce0-4bfe-95a6-58772857fbf4",  # Oxfam GB
+        "f6a5a300-dac3-4377-a952-66cbbcb7b543",  # Plan International
+        "ca8b42eb-c84d-42b0-ac34-687b68e18fc8",  # Plan Canada
+        "aec476c0-caca-4fb6-ace5-6406de421e92",  # Resolve to Save Lives
+        "f3e90402-b0a4-4c73-8fa8-e75c05aa17c8",  # SOS
+        "761cb33c-871e-49df-b809-4bf8ab5c1388",  # Street Child
+        "45def3de-16cf-40d5-98d1-18b5d21b3387",  # Technopolis
+        "0de1dc80-27b3-4cc9-9dec-182062b4746e",  # Halo Trust
+        "02d2399f-0f50-4b62-a67a-8793f373fccd",  # Trócaire
+        "9a421c9b-04f3-4928-9890-797cfdf8efd5",  # UNICEF
+        "9fb94e5b-cd64-4425-8ba4-c08494897051",  # United Nations
+        "9ac64e0b-2301-486c-adb2-2e574fb0c0ef",  # VillageReach
+        "c04b8ac0-db05-4826-bd2e-2defcd5bdf2b",  # WaterAid
+        "f6aeae20-fab8-4719-9cd1-8bb056891322",  # Winrock
+        "471d373e-b57e-4f6a-86ca-1f1c46e58e11",  # World Central Kitchen
+        "751a3e33-1426-49da-9e69-aaa1d5347f3c",  # World Relief
+        "6f6fcfe8-fdff-4407-a905-d522e660903e",  # WRI
+        "ea96cef8-d2fa-4ff7-80b5-4fed10da8953",  # WorldFish
+    }
+)
+
+
+def test_live_source_ids_are_fully_profiled():
+    assert LIVE_SOURCE_IDS == EXPECTED_LIVE_SOURCE_IDS
+    assert len(all_profiles()) == len(EXPECTED_LIVE_SOURCE_IDS)
+
+
+def test_lookup_prefers_source_id_over_name():
+    wateraid = lookup_org_focus(source_id="c04b8ac0-db05-4826-bd2e-2defcd5bdf2b")
+    assert wateraid is not None
+    assert "WASH & water" in org_browse_sectors(wateraid)
+
+    by_name = lookup_org_focus(org_name="WaterAid")
+    assert by_name is wateraid
+
+    # Wrong name still resolves when source_id matches.
+    hit = lookup_org_focus(
+        source_id="c04b8ac0-db05-4826-bd2e-2defcd5bdf2b",
+        org_name="Completely Different Org",
+    )
+    assert hit is wateraid
+
+
+def test_lookup_falls_back_to_normalised_name():
+    assert lookup_org_focus(org_name="the wateraid") is not None
+    assert lookup_org_focus(org_name="British Council") is not None
+    assert lookup_org_focus(org_name="Unknown Employer XYZ") is None
+
+
+def test_normalise_org_key_strips_noise():
+    assert normalise_org_key("The WaterAid") == normalise_org_key("wateraid")
+    assert "inc" not in normalise_org_key("Plan International Canada Inc.")
+
+
+def test_profile_caps_and_browse_tokens():
+    for profile in all_profiles():
+        assert 1 <= len(profile.org_sectors) <= 3
+        assert len(profile.org_sdgs) <= 3
+        assert profile.confidence in ("high", "medium")
+        assert profile.evidence.strip()
+        for token in profile.org_sectors:
+            assert normalise_sector_token(token) is not None
+        browsed = org_browse_sectors(profile)
+        assert 1 <= len(browsed) <= 3
+        assert set(browsed) <= set(BROWSE_SECTORS)
+
+
+def test_british_council_is_education_only_no_invented_humanitarian_sdgs():
+    bc = lookup_org_focus(source_id="a2a7dcea-2353-4434-8bf8-3b5bacd562bd")
+    assert bc is not None
+    assert org_browse_sectors(bc) == ["Education"]
+    assert bc.org_sdgs == (4,)
+
+
+def test_org_browse_keeps_profile_mandate_order():
+    wateraid = lookup_org_focus(source_id="c04b8ac0-db05-4826-bd2e-2defcd5bdf2b")
+    assert org_browse_sectors(wateraid)[:2] == ["WASH & water", "Health"]
+    isdb = lookup_org_focus(source_id="8a9babaa-b251-4e38-8929-445a47d58ffe")
+    assert org_browse_sectors(isdb)[0] == "Economic opportunity"
+
+
+def test_browse_map_covers_all_fine_domains():
+    assert set(CANONICAL_IMPACT_DOMAINS)
+    for domain in CANONICAL_IMPACT_DOMAINS:
+        assert browse_of_fine(domain) in BROWSE_SECTORS

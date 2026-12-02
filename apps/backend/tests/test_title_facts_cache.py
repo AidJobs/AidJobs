@@ -37,7 +37,7 @@ def test_attach_facts_title_only_on_cache_miss():
     item = {"id": "missing", "title": "National Consultant - Nutrition (11 months), Home-based"}
     cache.attach_facts(item)
     assert item["facts"]["contract"] == "Consultancy"
-    assert item["facts"]["sectors"] == ["Nutrition"]
+    assert item["facts"]["sectors"] == ["Food & agriculture"]
     assert item["facts"]["remote"] is True
 
 
