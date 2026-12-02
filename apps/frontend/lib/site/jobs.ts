@@ -377,6 +377,8 @@ export function isBlankOrJunkLocation(location: string | null | undefined): bool
  * Classify a job for the Country filter.
  * Remote is its own bucket (sought-after), separate from multi-country / global / roster.
  * Place text without a trusted country is "other_places"; blank/junk is "unlisted".
+ * A job with a trusted country stays `country` even when it is also remote-by-modality
+ * (`isRemoteModality`); Country "Remote" and Work style Remote are different ideas.
  */
 export function classifyLocationScope(
   location: string | null,
@@ -398,6 +400,31 @@ export function classifyLocationScope(
   }
   if (TITLE_GLOBAL_ROSTER_RE.test(title)) return 'global_roster';
   return 'unlisted';
+}
+
+/** Country pill label for `locationScope === 'remote'` (no trusted country). */
+export const COUNTRY_REMOTE_LABEL = 'Remote (no country listed)';
+
+/** Work style facet label for remote modality (may coexist with a country). */
+export const WORK_STYLE_REMOTE_LABEL = 'Remote or home-based';
+
+/** Short place-line marker when remote modality coexists with a country (or stands alone). */
+export const REMOTE_PLACE_MARK = 'Remote';
+
+/**
+ * Work-style / modality remote from stored flag or title facts.
+ * Can coexist with a duty-station country; do not confuse with Country-pill remote-only.
+ */
+export function isRemoteModality(job: {
+  is_remote?: boolean;
+  facts?: { remote?: boolean } | null;
+}): boolean {
+  return job.is_remote === true || job.facts?.remote === true;
+}
+
+/** Country-pill remote bucket: no trusted country ISO, scope `remote`. */
+export function isCountryRemoteOnly(job: Pick<Job, 'locationScope'>): boolean {
+  return job.locationScope === 'remote';
 }
 
 /**
@@ -450,7 +477,7 @@ export function normaliseJobs(raw: RawJob[], today: number, dayOf: DayOf): Job[]
     } else if (country) {
       place = country;
     }
-    const isRemote = r.is_remote === true || r.facts?.remote === true;
+    const isRemote = isRemoteModality(r);
     const locationScope = classifyLocationScope(r.location, r.title, isRemote, iso);
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : NaN;
     const seenDaysAgo = Number.isNaN(seen) ? null : Math.max(0, Math.round((today - dayOf(seen)) / DAY_MS));

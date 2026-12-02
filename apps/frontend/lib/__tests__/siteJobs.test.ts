@@ -1,4 +1,21 @@
-import { DEADLINE_LABELS, daysUntil, formatDate, isoFromLocation, isOpen, localDay, matchesDeadline, normaliseJobs, recommendedOrder, utcDay, type DeadlineFilter, type RawJob } from '../site/jobs';
+import {
+  COUNTRY_REMOTE_LABEL,
+  DEADLINE_LABELS,
+  daysUntil,
+  formatDate,
+  isoFromLocation,
+  isCountryRemoteOnly,
+  isOpen,
+  isRemoteModality,
+  localDay,
+  matchesDeadline,
+  normaliseJobs,
+  recommendedOrder,
+  utcDay,
+  WORK_STYLE_REMOTE_LABEL,
+  type DeadlineFilter,
+  type RawJob,
+} from '../site/jobs';
 import { EMPTY_FACTS } from '../site/facts';
 
 const TODAY = Date.UTC(2026, 9, 23);
@@ -162,6 +179,39 @@ describe('locations', () => {
     expect(onlineTitle.locationScope).toBe('unlisted');
     expect(sensingTitle.locationScope).toBe('unlisted');
     expect(junk.locationScope).toBe('unlisted');
+  });
+
+  it('keeps remote modality separate from Country-pill remote-only when a country is set', () => {
+    const [withCountry, remoteOnly, factsOnly] = normaliseJobs(
+      [
+        raw('1', {
+          location: 'Ghana',
+          country_iso: 'GH',
+          is_remote: false,
+          facts: { ...EMPTY_FACTS, remote: true },
+        }),
+        raw('2', { location: 'Remote', is_remote: true, facts: { ...EMPTY_FACTS, remote: true } }),
+        raw('3', {
+          location: 'Kinshasa, DRC',
+          country_iso: 'CD',
+          title: 'Consultant, Remote with travel',
+          facts: { ...EMPTY_FACTS, remote: true },
+        }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(withCountry.locationScope).toBe('country');
+    expect(isRemoteModality(withCountry)).toBe(true);
+    expect(isCountryRemoteOnly(withCountry)).toBe(false);
+    expect(remoteOnly.locationScope).toBe('remote');
+    expect(isRemoteModality(remoteOnly)).toBe(true);
+    expect(isCountryRemoteOnly(remoteOnly)).toBe(true);
+    expect(factsOnly.locationScope).toBe('country');
+    expect(isRemoteModality(factsOnly)).toBe(true);
+    expect(isCountryRemoteOnly(factsOnly)).toBe(false);
+    expect(COUNTRY_REMOTE_LABEL).toContain('no country');
+    expect(WORK_STYLE_REMOTE_LABEL).toContain('home-based');
   });
 
   it('resolves office prefixes and ISO-3 Other cities, and treats flexible European strings as global_roster', () => {
