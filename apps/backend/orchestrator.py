@@ -818,16 +818,19 @@ class CrawlerOrchestrator:
         )
         return record
 
-    def _record_expiry(self, cur, source_id, run_id, *, counted, returned: int) -> None:
+    def _record_expiry(self, cur, source_id, run_id, *, counted, returned: int) -> list:
         """Expire by absence when this run counts (contract §6), inside its finish, and record
         what it expired and returned. A failed expiry is rolled back alone and recorded empty:
         the run's own record still stands, and the next counting run expires what this missed.
+        Returns the job ids expired by absence (empty when none or when expiry failed).
         """
         expired = 0
+        expired_ids: list = []
         if counted is True:
             cur.execute("SAVEPOINT run_expiry")
             try:
-                expired = len(expire_absent(cur, source_id))
+                expired_ids = expire_absent(cur, source_id)
+                expired = len(expired_ids)
                 cur.execute("RELEASE SAVEPOINT run_expiry")
             except Exception as exc:
                 cur.execute("ROLLBACK TO SAVEPOINT run_expiry")
@@ -836,10 +839,12 @@ class CrawlerOrchestrator:
                     run_id, redact_exception(exc),
                 )
                 expired = None
+                expired_ids = []
         cur.execute(
             "UPDATE crawl_logs SET expired = %s, returned = %s WHERE id = %s",
             (expired, returned, run_id),
         )
+        return expired_ids
 
     def _finish(self, source_id, run_id, result: Dict, *, mode: str, health) -> bool:
         """Close the run if it is still ours. False, with nothing written, when it is not.
@@ -890,7 +895,7 @@ class CrawlerOrchestrator:
                     record = self._record_lifecycle(
                         cur, run_id, result, active_at_start=owned[1]
                     )
-                    self._record_expiry(
+                    result["expired_ids"] = self._record_expiry(
                         cur, source_id, run_id, counted=record["counted"],
                         returned=int(result.get("returned") or 0),
                     )
@@ -944,6 +949,19 @@ class CrawlerOrchestrator:
                             "[orchestrator] title-facts rebuild schedule failed for %s",
                             source.get("org_name"),
                         )
+                    try:
+                        from app.search_indexing import schedule_notify_after_finish
+                        schedule_notify_after_finish(
+                            updated_ids=list(result.get("created_ids") or ())
+                            + list(result.get("returned_ids") or ()),
+                            deleted_ids=list(result.get("expired_ids") or ()),
+                            succeeded=True,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "[orchestrator] search-indexing notify schedule failed for %s",
+                            source.get("org_name"),
+                        )
                 return ok
             except Exception:
                 logger.error(
@@ -961,6 +979,8 @@ class CrawlerOrchestrator:
                 counts[name] = value
         result["matched_active"] = run.matched_active()
         result["returned"] = len(run.returned)
+        result["created_ids"] = list(run.created)
+        result["returned_ids"] = list(run.returned)
         try:
             await self.finish_run(source, run.token, result, mode=mode)
         except Exception:
@@ -1149,7 +1169,19 @@ class CrawlerOrchestrator:
         return outcome
 
     async def daily_pass_once(self) -> Optional[Dict]:
-        return await asyncio.to_thread(self._daily_pass_once)
+        outcome = await asyncio.to_thread(self._daily_pass_once)
+        if outcome and outcome.get("expired_ids"):
+            try:
+                from app.search_indexing import schedule_notify_after_finish
+                schedule_notify_after_finish(
+                    deleted_ids=list(outcome.get("expired_ids") or ()),
+                    succeeded=True,
+                )
+            except Exception:
+                logger.exception(
+                    "[orchestrator] search-indexing notify schedule failed after daily pass"
+                )
+        return outcome
 
     def _crawl_health_once(self) -> Optional[Dict]:
         """Daily crawl-health message (W-39 D1). One UTC-day claim in the database."""
