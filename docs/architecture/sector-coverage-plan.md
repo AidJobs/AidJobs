@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — merged as `94ea114` (PR #288, 2 December 2026 06:32:32 UTC at approved head `3cc7c8f24750063e05ae3dcdbb7250a5c589d1ea`). Coverage at merge (read-only): primary sector 100% / sector-or-role 100% (n=1317); role chips 23.3%; all 39 live sources profiled. Package 3 optional; Package 4 = onboard habit. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — merged as `94ea114` (PR #288, 2 December 2026 06:32:32 UTC at approved head `3cc7c8f24750063e05ae3dcdbb7250a5c589d1ea`). Coverage at merge (read-only): primary sector 100% / sector-or-role 100% (n=1317); role chips 23.3%; all 39 live sources profiled. **Package 4 Done** in this pull request (W-40 admin checklist + ledger onboard template; no schema; coverage script still reports `sources_missing_org_focus`; recommend read-only post-onboard run, not a new CI job). **Next:** Package 3 (four #275 FP rules), user order 2 December 2026. Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 
@@ -255,10 +255,11 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 - Job-sector re-gate (G1) on a **held-out** sample; do not require G2 to ship Package 2.
 - Independent review: classifier change → yes.
 
-### Package 4 — Onboarding habit
+### Package 4 — Onboarding habit — **Done** (this pull request)
 
-- W-40 add-source / probe report: prompt to add org focus in the next code PR when a source is onboarded (checklist in admin copy + ledger template). Until then, org library updated in the same PR as onboard records when feasible.
-- No schema.
+- W-40 Add source / successful probe: short checklist that org focus must be added in `core/org_focus` in the same PR as onboard records when feasible, else the next code PR before treating coverage as complete.
+- Ledger durable onboard template: probe → pending → activate → first crawl → review → org focus profile → re-run `evaluate_sector_coverage.py`; fail if `sources_missing_org_focus` > 0 for newly active sources. Prefer documented read-only post-onboard run over a new CI job.
+- No schema; library module API unchanged.
 
 ### Package 5 — Later (not in this approval unless asked)
 

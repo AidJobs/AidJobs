@@ -1312,6 +1312,13 @@ export default function AdminSourcesPage() {
                   <p className="text-caption text-[#86868B] mt-0.5">
                     {showAddModal ? 'Add a new source (URL, API, RSS, or JSON)' : 'Update source configuration'}
                   </p>
+                  {showAddModal && (
+                    <p className="text-caption-sm text-[#86868B] mt-1.5 max-w-sm">
+                      Coverage finishes only after an org focus profile is added in{' '}
+                      <span className="font-mono">core/org_focus</span> (same PR as onboard
+                      records when feasible, else the next code PR).
+                    </p>
+                  )}
                 </div>
                 <button
                   onClick={() => {
@@ -1415,6 +1422,25 @@ export default function AdminSourcesPage() {
                               ))}
                             </ul>
                           )}
+                          <div className="pt-2 mt-1 border-t border-[#D2D2D7] space-y-1">
+                            <p className="text-caption font-medium text-[#1D1D1F]">After you add this source</p>
+                            <ol className="list-decimal pl-5 text-caption-sm text-[#86868B] space-y-0.5">
+                              <li>Pending → Activate → first crawl → crawl review</li>
+                              <li>
+                                Add org focus in <span className="font-mono text-[#1D1D1F]">core/org_focus</span>{' '}
+                                (key by <span className="font-mono text-[#1D1D1F]">source_id</span>, 1–3 sectors,
+                                0–3 SDGs, evidence, confidence) in the same PR as onboard records when feasible,
+                                else the next code PR
+                              </li>
+                              <li>
+                                Re-run{' '}
+                                <span className="font-mono text-[#1D1D1F]">evaluate_sector_coverage.py</span> via{' '}
+                                <span className="font-mono text-[#1D1D1F]">with-readonly-db.ps1</span>; coverage is
+                                not complete while <span className="font-mono text-[#1D1D1F]">sources_missing_org_focus</span>{' '}
+                                is above 0 for newly active sources
+                              </li>
+                            </ol>
+                          </div>
                         </div>
                       )}
                     </div>
