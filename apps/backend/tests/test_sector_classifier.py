@@ -937,3 +937,35 @@ def test_one_acre_agronomist_still_agriculture():
     )
     assert "Agriculture & Livelihoods" in result["impact_domain"]
     assert 2 in result["sdgs"]
+
+
+def test_wash_logistics_keeps_title_programme_home_without_sdg():
+    """Package 2 support wipe: title programme home + role; no job SDG."""
+    result = classify_job(
+        "WASH Logistics Officer",
+        "The Role\nManage logistics for water and sanitation deliveries.",
+    )
+    assert "Logistics, Supply Chain & Procurement" in result["functional_role"]
+    assert "Water, Sanitation & Hygiene (WASH)" in result["impact_domain"]
+    assert result["sdgs"] == []
+
+
+def test_education_hr_partner_keeps_title_education_without_sdg():
+    result = classify_job(
+        "Education HR Partner",
+        "The Role\nProvide HR partnership for education programme teams.",
+    )
+    assert "HR, Admin & Ops" in result["functional_role"]
+    assert "Education (Access & Quality)" in result["impact_domain"]
+    assert result["sdgs"] == []
+
+
+def test_support_role_does_not_keep_body_only_tarl_as_job_education():
+    result = classify_job(
+        "HR Manager",
+        "The Role\nLead people operations. Partner teams use Teaching at the "
+        "Right Level (TaRL) methods in schools.",
+    )
+    assert "HR, Admin & Ops" in result["functional_role"]
+    assert "Education (Access & Quality)" not in result["impact_domain"]
+    assert result["sdgs"] == []

@@ -12,8 +12,12 @@ import logging
 import threading
 from typing import Any, Iterable, Optional
 
-from app.title_facts import DESCRIPTION_PREFIX_LIMIT, facts_of
+from app.title_facts import facts_of
 from contracts.deadline_text import ROLLING_SQL_PREFILTER_REGEX
+
+# Longer than title_facts.DESCRIPTION_PREFIX_LIMIT so sector_classifier sees
+# role-body text; facts_of still caps precision-gap fill at 500 chars.
+SECTOR_DESCRIPTION_LIMIT = 8_000
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +56,13 @@ def cache_size() -> int:
         return len(_cache)
 
 
-def _title_only_facts(title: Optional[str]) -> dict[str, Any]:
-    return facts_of(title or "")
+def _title_only_facts(
+    title: Optional[str],
+    *,
+    source_id: Optional[str] = None,
+    org_name: Optional[str] = None,
+) -> dict[str, Any]:
+    return facts_of(title or "", source_id=source_id, org_name=org_name)
 
 
 def facts_for_row(
@@ -67,12 +76,15 @@ def facts_for_row(
     advert_language: Optional[str] = None,
     has_deadline: bool = False,
     rolling_text: Optional[str] = None,
+    source_id: Optional[str] = None,
+    org_name: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Facts for one response row.
 
     Cache hit returns the cached object. On a miss, compute title-only facts from
     the title already on the row (no per-row description query on the search path).
+    source_id / org_name enable organisation-focus fallback on cache misses.
     allow_description is for rebuild/tests only.
     """
     cached = get_cached_facts(job_id)
@@ -87,15 +99,22 @@ def facts_for_row(
             advert_language=advert_language,
             has_deadline=has_deadline,
             rolling_text=rolling_text,
+            source_id=source_id,
+            org_name=org_name,
         )
-    return _title_only_facts(title)
+    return _title_only_facts(title, source_id=source_id, org_name=org_name)
 
 
 def attach_facts(item: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
     """Attach a facts object to a job dict. Leaves the rest of the payload alone."""
     if not item or not isinstance(item, dict):
         return item
-    item["facts"] = facts_for_row(item.get("id"), item.get("title"))
+    item["facts"] = facts_for_row(
+        item.get("id"),
+        item.get("title"),
+        source_id=item.get("source_id"),
+        org_name=item.get("org_name"),
+    )
     return item
 
 
@@ -177,18 +196,24 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                         id::text AS id,
                         title,
                         deadline,
-                        left(description, %s) AS description_prefix,
+                        left(description, %s) AS description_for_facts,
                         CASE
                             WHEN deadline IS NULL AND description ~* %s
-                            THEN description
+                            THEN left(description, %s)
                         END AS rolling_source,
                         contract_type,
                         is_remote,
-                        advert_language
+                        advert_language,
+                        source_id::text AS source_id,
+                        org_name
                     FROM jobs
                     WHERE {OPEN_JOBS_SQL}
                     """,
-                    (DESCRIPTION_PREFIX_LIMIT, ROLLING_SQL_PREFILTER_REGEX),
+                    (
+                        SECTOR_DESCRIPTION_LIMIT,
+                        ROLLING_SQL_PREFILTER_REGEX,
+                        SECTOR_DESCRIPTION_LIMIT,
+                    ),
                 )
                 rows = cur.fetchall()
     finally:
@@ -199,12 +224,14 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
         job_id = str(row["id"])
         out[job_id] = facts_of(
             row.get("title") or "",
-            row.get("description_prefix"),
+            row.get("description_for_facts"),
             contract_type=row.get("contract_type"),
             is_remote=row.get("is_remote"),
             advert_language=row.get("advert_language"),
             has_deadline=row.get("deadline") is not None,
             rolling_text=row.get("rolling_source") or "",
+            source_id=row.get("source_id"),
+            org_name=row.get("org_name"),
         )
     return out
 

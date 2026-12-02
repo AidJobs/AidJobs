@@ -881,7 +881,8 @@ class SearchService:
                     impact_domain, functional_role, experience_level, sdgs,
                     matched_keywords, confidence_overall, low_confidence,
                     quality_score, quality_grade, quality_issues, needs_review,
-                    latitude, longitude, is_remote, geocoding_source
+                    latitude, longitude, is_remote, geocoding_source,
+                    source_id::text AS source_id
                 FROM jobs 
                 WHERE {where_clause}
                 ORDER BY {order_by}
@@ -1107,7 +1108,8 @@ class SearchService:
         last_seen_at, mission_tags, benefits, policy_flags,
         description_snippet, description, posted_on, created_at,
         locations, is_remote, contract_type, salary_range_text,
-        advert_language, status, expired_at, deleted_at
+        advert_language, status, expired_at, deleted_at,
+        source_id::text AS source_id
     """
 
     @staticmethod
