@@ -39,9 +39,10 @@ def _indexnow_key() -> str:
 
 
 def _google_credentials_info() -> Optional[dict[str, Any]]:
-    raw = (os.getenv("GOOGLE_INDEXING_CREDENTIALS_JSON") or "").strip()
+    # Names include KEY so app.log_safety harvests their values for redaction.
+    raw = (os.getenv("GOOGLE_INDEXING_KEY_JSON") or "").strip()
     if not raw:
-        path = (os.getenv("GOOGLE_INDEXING_CREDENTIALS_FILE") or "").strip()
+        path = (os.getenv("GOOGLE_INDEXING_KEY_FILE") or "").strip()
         if not path:
             return None
         try:
@@ -53,7 +54,7 @@ def _google_credentials_info() -> Optional[dict[str, Any]]:
     try:
         info = json.loads(raw)
     except json.JSONDecodeError:
-        logger.exception("[search_indexing] GOOGLE_INDEXING_CREDENTIALS_JSON is not valid JSON")
+        logger.exception("[search_indexing] GOOGLE_INDEXING_KEY_JSON is not valid JSON")
         return None
     if not isinstance(info, dict) or not info.get("client_email") or not info.get("private_key"):
         logger.error("[search_indexing] credentials JSON missing client_email or private_key")
@@ -140,16 +141,25 @@ def _b64url(data: bytes) -> str:
 
 
 def _rsa_sha256_sign(private_key_pem: str, message: bytes) -> bytes:
-    """Sign with OpenSSL (available on Render); avoids adding google-auth to the lock."""
+    """Sign with OpenSSL (available on Render); avoids adding google-auth to the lock.
+
+    The PEM is written mode 0600 and overwritten before unlink so a crash leaves less residue.
+    """
     import os
     import subprocess
     import tempfile
 
-    path = None
+    fd, path = tempfile.mkstemp(suffix=".pem", text=True)
     try:
-        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".pem") as fh:
+        try:
+            os.fchmod(fd, 0o600)
+        except (AttributeError, OSError):
+            pass
+        with os.fdopen(fd, "w") as fh:
+            fd = -1  # ownership transferred
             fh.write(private_key_pem)
-            path = fh.name
+            fh.flush()
+            os.fsync(fh.fileno())
         proc = subprocess.run(
             ["openssl", "dgst", "-sha256", "-sign", path],
             input=message,
@@ -159,11 +169,23 @@ def _rsa_sha256_sign(private_key_pem: str, message: bytes) -> bytes:
         )
         return proc.stdout
     finally:
-        if path:
+        if fd >= 0:
             try:
-                os.unlink(path)
+                os.close(fd)
             except OSError:
                 pass
+        try:
+            size = os.path.getsize(path)
+            with open(path, "wb") as wipe:
+                wipe.write(b"\0" * size)
+                wipe.flush()
+                os.fsync(wipe.fileno())
+        except OSError:
+            pass
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def _google_jwt_assertion(info: dict[str, Any]) -> str:

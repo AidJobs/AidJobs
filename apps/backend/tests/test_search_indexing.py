@@ -35,8 +35,8 @@ def test_urls_for_delete_include_closed_without_posted_on():
 
 def test_notify_noop_when_unconfigured(monkeypatch):
     monkeypatch.delenv("INDEXNOW_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_INDEXING_CREDENTIALS_JSON", raising=False)
-    monkeypatch.delenv("GOOGLE_INDEXING_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("GOOGLE_INDEXING_KEY_JSON", raising=False)
+    monkeypatch.delenv("GOOGLE_INDEXING_KEY_FILE", raising=False)
     called = []
     monkeypatch.setattr(indexing, "_load_job_rows", lambda ids: called.append(ids) or [])
     indexing.notify_job_url_changes(updated_ids=["x"])
@@ -45,8 +45,8 @@ def test_notify_noop_when_unconfigured(monkeypatch):
 
 def test_indexnow_posts_batches(monkeypatch):
     monkeypatch.setenv("INDEXNOW_KEY", "testkey")
-    monkeypatch.delenv("GOOGLE_INDEXING_CREDENTIALS_JSON", raising=False)
-    monkeypatch.delenv("GOOGLE_INDEXING_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("GOOGLE_INDEXING_KEY_JSON", raising=False)
+    monkeypatch.delenv("GOOGLE_INDEXING_KEY_FILE", raising=False)
     monkeypatch.setattr(
         indexing,
         "_load_job_rows",
@@ -85,7 +85,7 @@ def test_google_publish_respects_daily_cap(monkeypatch):
         "client_email": "sa@example.iam.gserviceaccount.com",
         "private_key": "unused",
     }
-    monkeypatch.setenv("GOOGLE_INDEXING_CREDENTIALS_JSON", json.dumps(creds))
+    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(creds))
     monkeypatch.delenv("INDEXNOW_KEY", raising=False)
     monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
     monkeypatch.setattr(indexing, "_google_day_budget", lambda: 1)
