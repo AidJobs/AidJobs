@@ -453,6 +453,15 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "CEB",
         ),
     ),
+    _p(
+        "Humanitarian",
+        "Health",
+        "Protection",
+        sdgs=(3, 1, 10),
+        evidence="redcross.org.uk: British Red Cross — emergency response, health, and support for people in crisis in the UK and internationally",
+        source_id="424b4446-1929-4abd-b433-d1f432a90b6b",
+        names=("British Red Cross",),
+    ),
 )
 
 
