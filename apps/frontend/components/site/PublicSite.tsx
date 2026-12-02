@@ -1235,19 +1235,20 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
   const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
   const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
+  // Special buckets first (Remote, Global/Roster), then countries by count, then catch-alls.
   const countryOptions = [
-    ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
-      key: k,
-      label: countryName(k) ?? k,
-      count: n,
-      lead: <Flag iso={k} title={countryName(k)} />,
-    })),
     ...(remoteCount > 0 || countries.includes(REMOTE_ONLY)
       ? [{ key: REMOTE_ONLY, label: 'Remote', count: remoteCount, lead: <House size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
     ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
       ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
+    ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
+      key: k,
+      label: countryName(k) ?? k,
+      count: n,
+      lead: <Flag iso={k} title={countryName(k)} />,
+    })),
     ...(otherPlacesCount > 0 || countries.includes(OTHER_PLACES)
       ? [{ key: OTHER_PLACES, label: 'Other places', count: otherPlacesCount, lead: <MapPin size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
       : []),
