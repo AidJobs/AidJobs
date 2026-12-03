@@ -171,7 +171,7 @@ export function parseFacts(raw: unknown): Facts | null {
   const f = raw as Record<string, unknown>;
   const contract = typeof f.contract === 'string' && CONTRACTS.has(f.contract) ? (f.contract as Contract) : null;
   const openTo = typeof f.openTo === 'string' && OPEN_TOS.has(f.openTo) ? (f.openTo as OpenTo) : null;
-  // Package B2: allowlisted language; missing/unknown → ambient English wire fallback.
+  // Package B2: allowlisted language — missing/unknown → ambient English wire fallback.
   const language =
     typeof f.language === 'string' && LANGUAGES.has(f.language)
       ? (f.language as Language)
