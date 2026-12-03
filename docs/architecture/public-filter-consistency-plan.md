@@ -176,7 +176,7 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 - Filter/shortcut label covers all three; chips use `facts.modality`.
 - Re-dry-run recorded; production `--apply` completed after separate approval.
 
-### Package B — Advert language honesty — **building** (approved with A–E on 2 December 2026; this chat)
+### Package B — Advert language honesty — **Done** (PR #315, `ae32417`; head `1811bb9`)
 
 **Problem (re-Verified 3 December 2026):** `_language_of` / client `languageOf` default unknown → **English**, so the facet shows ~99% English and hides the unknown mass. Stored `advert_language` already overrides when mapped; silence still invents English. Spanish/French titles without today’s cue lists are labelled English.
 
@@ -284,3 +284,9 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - PR #312 merged as `2b91adf`. Live Work style: only Remote/home-based/hybrid **265** (no Not stated).
 - Package B baseline (Verified, same day, before code): open **1,407**; Advert language English **1,393** · French **11** · Spanish **3**; many Spanish/French titles still labelled English.
 - Package B building on `ux/filter-advert-language-honesty`: `language: null` when cues are weak; omit Not stated on the language facet; tighten ES/FR cues; English only from mapped stored `advert_language`.
+
+### 9.6 Package B Done — live check (3 December 2026)
+
+- PR #315 merged as `ae32417` (approved head `1811bb9569a69df1b619b6353dfaabb2fe0d9e70`).
+- Live API (Verified): open **1,408**; language null **1,216** · English **144** · French **24** · Spanish **24** (English only where stored `advert_language` maps; no invent-from-silence).
+- Live UI facet (Verified after soft-revalidate): English **144** · French **24** · Spanish **24**; no Advert language Not stated; Work style still Remote/home-based/hybrid only.
