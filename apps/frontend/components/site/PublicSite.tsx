@@ -1277,11 +1277,18 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
   const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
   const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
-  // Place buckets only (no Remote — that is Work style). Global/Roster first, then countries, then catch-alls.
-  const countryOptions = [
-    ...(globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
-      ? [{ key: GLOBAL_ROSTER, label: 'Global / Roster', count: globalRosterCount, lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
-      : []),
+  // Place buckets only (no Remote place bucket). Global/Roster first, then countries, then catch-alls.
+  // Remote discoverability uses a Work style shortcut in the Country panel (same modality count).
+  const rosterOption =
+    globalRosterCount > 0 || countries.includes(GLOBAL_ROSTER)
+      ? {
+          key: GLOBAL_ROSTER,
+          label: 'Global / Roster',
+          count: globalRosterCount,
+          lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />,
+        }
+      : null;
+  const countryPlaceOptions = [
     ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
       key: k,
       label: countryName(k) ?? k,
@@ -1296,10 +1303,12 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       : []),
   ];
   for (const k of countries) {
-    if (k !== NONE && k !== GLOBAL_ROSTER && k !== OTHER_PLACES && !countryOptions.some((o) => o.key === k)) {
-      countryOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
+    if (k !== NONE && k !== GLOBAL_ROSTER && k !== OTHER_PLACES && !countryPlaceOptions.some((o) => o.key === k)) {
+      countryPlaceOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
     }
   }
+  const workRemoteCount = jobs.filter((j) => matches(j, 'work') && isRemoteModality(j)).length;
+  const workRemoteOn = picks.work.includes('Remote');
   const deadlinePool = jobs.filter((j) => matches(j, 'deadline'));
   const deadlineOptions = (Object.keys(DEADLINE_LABELS) as DeadlineFilter[])
     .map((k) => ({ key: k, label: DEADLINE_LABELS[k], count: deadlinePool.filter((j) => matchesDeadline(j, k)).length }))
@@ -1489,9 +1498,60 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         {...pillProps('country')}
       >
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          Place only. For remote or home-based work, use Work style — there is one Remote count for the whole site.
+          Place only below. Remote or home-based is Work style — one count for the whole site (shortcut under Global / Roster).
         </p>
-        <OptionList options={countryOptions} selected={countries} searchable placeholder="Find a country" onPick={toggler(setCountries)} />
+        {rosterOption && (
+          <div className="shrink-0" role="listbox" aria-label="Global or roster places" aria-multiselectable>
+            <button
+              type="button"
+              className="aj-option"
+              data-active={countries.includes(GLOBAL_ROSTER)}
+              onClick={() => toggler(setCountries)(GLOBAL_ROSTER)}
+              role="option"
+              aria-selected={countries.includes(GLOBAL_ROSTER)}
+            >
+              {rosterOption.lead}
+              <span className="min-w-0 flex-1 truncate">{rosterOption.label}</span>
+              <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {rosterOption.count}
+              </span>
+              <span className="flex w-[14px] shrink-0 justify-center">
+                {countries.includes(GLOBAL_ROSTER) && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}
+              </span>
+            </button>
+          </div>
+        )}
+        {workRemoteCount > 0 || workRemoteOn ? (
+          <div className="shrink-0" role="group" aria-label="Work style remote shortcut">
+            <button
+              type="button"
+              className="aj-option"
+              data-active={workRemoteOn}
+              onClick={() => togglePick('work', 'Remote')}
+              aria-pressed={workRemoteOn}
+              aria-label={`${WORK_STYLE_REMOTE_LABEL}, ${workRemoteCount}. Same as Work style.`}
+            >
+              <House size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{WORK_STYLE_REMOTE_LABEL}</span>
+              <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {workRemoteCount}
+              </span>
+              <span className="flex w-[14px] shrink-0 justify-center">
+                {workRemoteOn && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}
+              </span>
+            </button>
+            <p className="aj-faint px-1" style={{ margin: '2px 0 6px', fontSize: 11 }}>
+              Work style — not a place
+            </p>
+          </div>
+        ) : null}
+        <OptionList
+          options={countryPlaceOptions}
+          selected={countries}
+          searchable
+          placeholder="Find a country"
+          onPick={toggler(setCountries)}
+        />
       </FilterPill>
       <FilterPill
         label="Deadline"
