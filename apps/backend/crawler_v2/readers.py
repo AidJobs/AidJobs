@@ -3,8 +3,9 @@
 HTML: chosen by what the fetched page shows, never by organisation name: the PageUp career-site
 reader, then the "Sites" engine reader, then the SuccessFactors tile/table reader, then the iCIMS
 plain-page reader (bound to two known hosts; the page is claimed only when its jobs table has
-job links), then the general rule-based reader. A reader that fails or reads no rows passes the
-page to the next; the general reader's own failure fails the crawl.
+job links), then the Jobvite board reader (jobs.jobvite.com, allowlisted accounts; claimed only
+when same-account job links have titles), then the general rule-based reader. A reader that fails
+or reads no rows passes the page to the next; the general reader's own failure fails the crawl.
 
 RSS and API (pull request 3b): one feed reader and one generic JSON reader. Each turns the first
 response into field-contract candidates. Completeness (W-39): named closed catalogues
@@ -330,6 +331,31 @@ class IcimsReader(_WalkReader):
         )
 
 
+class JobviteReader(_WalkReader):
+    """Jobvite public board listing (growth step 6, prosperglobal allowlist first). The host and
+    account gate only allow this reader to look; the page is claimed only when same-account job
+    links with titles are parsed."""
+
+    name = "jobvite"
+    walk = "_jobvite_listing_jobs"
+    label = "Jobvite board reader"
+    budget_group = "jobvite"
+
+    def marks(self, page: str) -> bool:
+        # Weaker than acceptance (allowlisted account + parsed job links): board chrome only.
+        if not page:
+            return False
+        lower = page.lower()
+        return any(
+            marker in lower
+            for marker in (
+                "jv-job-list",
+                "jv-job-list-name",
+                "jobs.jobvite.com",
+            )
+        )
+
+
 class GeneralReader(Reader):
     """The rule-based reader: structured data, then the strategy selector's choice.
 
@@ -372,6 +398,7 @@ def html_readers(crawler) -> List[Reader]:
         SitesReader(crawler),
         SuccessFactorsReader(crawler),
         IcimsReader(crawler),
+        JobviteReader(crawler),
         GeneralReader(crawler),
     ]
 

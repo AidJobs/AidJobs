@@ -322,6 +322,7 @@ _SUCCESSFACTORS_COMPLETE_STOP = 'all tiles read'
 # A SuccessFactors tile page shows 25 jobs (ICRC, 28 November 2026): 30 pages reach 750 jobs.
 _SUCCESSFACTORS_PAGE_CAP = 30
 _ICIMS_COMPLETE_STOP = 'all jobs read'
+_JOBVITE_COMPLETE_STOP = 'all jobs read'
 
 
 # Stops that mean "cannot claim complete", not "we under-read the catalogue". Status stays ok so
@@ -407,6 +408,12 @@ def _icims_page_sync(html: str, page_url: str):
     from crawler.plugins.icims import IcimsPlainListingReader
 
     return IcimsPlainListingReader().read_page(html, page_url)
+
+
+def _jobvite_page_sync(html: str, page_url: str):
+    from crawler.plugins.jobvite import JobviteListingReader
+
+    return JobviteListingReader().read_page(html, page_url)
 
 
 class SimpleCrawler:
@@ -2361,10 +2368,11 @@ class SimpleCrawler:
         self, html: str, careers_url: str
     ) -> Tuple[List[Dict], Optional[Dict]]:
         """(jobs, listing report), from the first of the HTML readers (crawler_v2/readers.py)
-        that reads rows: PageUp, Sites, SuccessFactors, then the iCIMS plain-page reader
-        (two known hosts), each with a report; any other page goes to the rule-based reader,
-        which always reports (W-39). Chosen by what the page shows, never by organisation
-        name; the iCIMS reader is only allowed to look on its two hosts.
+        that reads rows: PageUp, Sites, SuccessFactors, the iCIMS plain-page reader (two known
+        hosts), then the Jobvite board reader (allowlisted accounts on jobs.jobvite.com), each
+        with a report; any other page goes to the rule-based reader, which always reports
+        (W-39). Chosen by what the page shows, never by organisation name; iCIMS and Jobvite
+        are only allowed to look on their gated hosts/accounts.
 
         The report is returned, never stored on the crawler: one instance serves concurrent
         crawls. The reader's name and strategy go to this crawl's own context.
@@ -2677,6 +2685,48 @@ class SimpleCrawler:
             'pages': pages,
             'expected': expected,
             'complete': stop == _ICIMS_COMPLETE_STOP,
+            'stop': stop,
+        }
+        return jobs, report
+
+    async def _jobvite_listing_jobs(
+        self, first_html: str, careers_url: str, fetch=None
+    ) -> Tuple[List[Dict], Optional[Dict]]:
+        """A Jobvite public board on an allowlisted account (growth step 6).
+
+        Single-page only in this PR: Prosper's cool-down showed every job on one page with no
+        next control, so this walk never follows `search?p=` and never calls `fetch`.
+        ([], None) when the URL is not eligible or the page has no same-account job links.
+        A next control, a higher stated total, or skipped links keeps jobs already read and
+        reports incomplete (W-39).
+        """
+        del fetch  # capture proved no paging for Wave A; never request a second page here
+        first = await asyncio.to_thread(_jobvite_page_sync, first_html, careers_url)
+        if not first.is_board or first.link_count == 0:
+            return [], None
+        jobs = _first_row_per_link(first.jobs)
+        expected = first.link_count
+        pages = 1
+        stop = _JOBVITE_COMPLETE_STOP
+        if first.has_next:
+            stop = f'next-page control not followed on {careers_url}'
+        elif first.stated_total is not None and first.stated_total > len(jobs):
+            stop = (
+                f'paging not followed: stated {first.stated_total} jobs, '
+                f'read {len(jobs)} on {careers_url}'
+            )
+        elif first.skipped or len(jobs) != expected:
+            stop = f'read {len(jobs)} of {expected} jobs'
+        elif first.stated_total is not None and first.stated_total != len(jobs):
+            stop = f'read {len(jobs)} jobs, stated total {first.stated_total}'
+        logger.info(
+            "Jobvite listing: %s pages, %s jobs, expected %s, stopped: %s",
+            pages, len(jobs), expected, stop,
+        )
+        report = {
+            'pages': pages,
+            'expected': expected,
+            'complete': stop == _JOBVITE_COMPLETE_STOP,
             'stop': stop,
         }
         return jobs, report

@@ -1,9 +1,9 @@
 # Jobvite listing reader plan
 
-**Status:** investigate Done (this PR); plan awaiting approval.  
+**Status:** plan approved + merged (PR #319 / `67e76ce` at head `ca80f09`); Prosper cool-down capture Done 3 December 2026; reader build in the Jobvite reader PR (P2).  
 **Growth §7 step 6 reader order:** after Workday / SuccessFactors / iCIMS start — **Jobvite** (step-f-systems: 2 orgs, ~250 UNjobs jobs benchmark).  
-**Base tip when written:** `origin/main` = `b1c9061` (PR #313).  
-**This chat:** investigate + plan only. Do not build the reader until this plan is approved.
+**Base tip when written:** `origin/main` = `b1c9061` (PR #313). Plan merged from `67e76ce`.  
+**Capture (P1, Verified):** robots `https://jobs.jobvite.com/robots.txt` → HTTP 404 (allowed); Prosper `…/prosperglobal/job/` → 200, title “Prosper Global Careers”, `jv-job-list`, **30** same-account job links, no stated total / no `search?p=` next; mercycorps alias → 200 at `…/mercycorps/job/`, same Prosper title (not onboarded). Saved under gitignored `raw-html/jobvite-cooldown-2026-12-03/`.
 
 **Path choice:** `docs/architecture/jobvite-reader-plan.md` (same class as `coverage-unlock-plan.md` / `location-coverage-plan.md`), not a ledger appendix. One named file holds the full build sequence, Wave A list, capture gates, and rejected alternatives; the ledger stays the tracker (How to resume + Done lines); growth §7 gets a short pointer. An appendix would bury the sequence under production notes.
 
