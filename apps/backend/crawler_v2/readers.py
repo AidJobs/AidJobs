@@ -760,11 +760,19 @@ class WorkdayReader(Reader):
                 if more is None:
                     stop = "unparsed Workday search body"
                     break
-                if page_total is not None and expected is not None and page_total != expected:
-                    stop = f"total changed from {expected} to {page_total}"
-                    break
+                # Workday CXS often returns total: 0 on later pages while still sending
+                # jobPostings. Keep page-1 expected; ignore later-page total when jobs arrive.
+                # A positive later total that differs, with an empty/no-new page, still stops.
+                later_total_mismatch = (
+                    page_total is not None
+                    and expected is not None
+                    and page_total > 0
+                    and page_total != expected
+                )
                 if not more:
-                    if len(jobs) >= expected:
+                    if later_total_mismatch:
+                        stop = f"total changed from {expected} to {page_total}"
+                    elif len(jobs) >= expected:
                         stop = None
                     else:
                         stop = f"empty page at offset {offset}"
@@ -779,7 +787,10 @@ class WorkdayReader(Reader):
                     jobs.append(job)
                     added += 1
                 if added == 0:
-                    stop = f"no new jobs at offset {offset}"
+                    if later_total_mismatch:
+                        stop = f"total changed from {expected} to {page_total}"
+                    else:
+                        stop = f"no new jobs at offset {offset}"
                     break
                 offset += WORKDAY_PAGE_LIMIT
             else:
