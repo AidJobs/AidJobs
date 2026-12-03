@@ -58,6 +58,8 @@ export type Facts = {
   duration: string | null;
   openTo: OpenTo | null;
   remote: boolean;
+  /** Honest chip label: Remote, Home-based, Hybrid, or a join — from server detector. */
+  modality: string | null;
   language: Language;
   sectors: string[];
   sdgs: Sdg[];
@@ -76,6 +78,7 @@ export const EMPTY_FACTS: Facts = {
   duration: null,
   openTo: null,
   remote: false,
+  modality: null,
   language: 'English',
   sectors: [],
   sdgs: [],
@@ -165,6 +168,7 @@ export function parseFacts(raw: unknown): Facts | null {
     duration: typeof f.duration === 'string' ? f.duration : null,
     openTo: f.openTo === null ? null : openTo,
     remote: f.remote === true,
+    modality: typeof f.modality === 'string' && f.modality.trim() ? f.modality.trim() : null,
     language,
     sectors: asStringList(f.sectors),
     sdgs: asSdgList(f.sdgs),
@@ -329,7 +333,14 @@ export function factsOf(title: string): Facts {
     grade,
     duration: durationOf(title),
     openTo: openToOf(title, grade),
-    remote: /\bremote(ly)?\b|home[- ]based|work from home|télétravail|remoto/i.test(title),
+    remote: /\bremote(ly)?\b|home[- ]based|work from home|télétravail|remoto|hybrid/i.test(title),
+    modality: /\bhome[- ]based|work from home|wfh/i.test(title)
+      ? 'Home-based'
+      : /\bhybrid\b/i.test(title)
+        ? 'Hybrid'
+        : /\bremote(ly)?\b|télétravail|remoto/i.test(title)
+          ? 'Remote'
+          : null,
     language: languageOf(title),
     sectors: [],
     sdgs: [],

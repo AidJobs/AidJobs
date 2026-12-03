@@ -19,10 +19,8 @@ export default function JobPageView({
   const org = displayOrg(job.org);
   const closed = lifecycle === 'closed';
   const body = job.description?.trim() || factualDescription(job);
-  const place =
-    job.locations[0] ||
-    job.location ||
-    (job.is_remote || job.facts.remote ? 'Remote' : null);
+  const modality = job.facts.modality || (job.is_remote || job.facts.remote ? 'Remote' : null);
+  const place = job.locations[0] || job.location || modality;
   const f = job.facts;
   const chips = [
     ...f.sectors.slice(0, 4),
@@ -30,7 +28,7 @@ export default function JobPageView({
     f.grade,
     f.duration,
     f.openTo,
-    f.remote ? 'Remote' : null,
+    modality,
     f.language && f.language !== 'English' ? f.language : null,
   ].filter(Boolean) as string[];
 
