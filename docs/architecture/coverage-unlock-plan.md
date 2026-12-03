@@ -1,6 +1,6 @@
 # Coverage unlock plan
 
-**Status:** **plan approved** by the user on 3 December 2026 (covers building A/B/D as sequenced; not outreach send, not live re-crawl). Plan docs merged as PR #310 at approved head `0053cb3` (`11995b9` on `main`). ReliefWeb `appname` request **already sent** by the user (same day).  
+**Status:** plan approved 3 December 2026 (PR #310). **Pillar A Done** (PR #311 `8d0e29b` Live; Nature/WRI re-crawl Verified the same day: Nature 69/69 complete +50; WRI 22/22 complete +2). ReliefWeb `appname` request **already sent**. Pillars B/C/D still open (C send gated; B waits on appname).  
 **Growth §7 step 6 / decision 11 / W-41 part 2.**  
 **Base tip when written:** `origin/main` = `4635659` (PR #309 records; after handover tip `25eb29f` / PR #308).  
 **Hard rules (already decided):** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no AidJobsSurvey crawl identity, no challenge solve, no IP rotate; direct-from-employer only; UNjobs = benchmark only. No production crawl, no jobs DB write, no employer email sent until separately approved.
