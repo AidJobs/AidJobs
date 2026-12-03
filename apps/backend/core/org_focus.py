@@ -465,6 +465,89 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="424b4446-1929-4abd-b433-d1f432a90b6b",
         names=("British Red Cross",),
     ),
+    _p(
+        "Humanitarian",
+        "Economic opportunity",
+        "Climate & nature",
+        sdgs=(1, 11, 13),
+        evidence=(
+            "acted.org: ACTED — humanitarian relief, recovery, and development "
+            "across crisis-affected countries"
+        ),
+        source_id="47d26484-5ef6-459a-a9b2-913e090e8049",
+        names=("ACTED",),
+    ),
+    _p(
+        "Humanitarian",
+        "Education",
+        "Protection",
+        sdgs=(1, 4, 16),
+        evidence=(
+            "avsi.org: Fondazione AVSI — development cooperation with focus on "
+            "education, protection, and humanitarian response"
+        ),
+        source_id="198e6312-cbcc-4d89-a6cd-4b325e14e56f",
+        names=("Fondazione AVSI", "AVSI"),
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Education",
+        sdgs=(1, 4, 16),
+        evidence=(
+            "worldvision.com.au: World Vision Australia — child-focused "
+            "humanitarian and development programmes"
+        ),
+        source_id="8abb2d91-f6be-4cb1-afd5-df9b90d1a30b",
+        names=("World Vision Australia",),
+    ),
+    _p(
+        "Climate & nature",
+        "Economic opportunity",
+        "WASH & water",
+        sdgs=(6, 8, 13),
+        evidence=(
+            "helvetas.org: Helvetas — rural development, water, and climate "
+            "resilience with partner organisations"
+        ),
+        source_id="64c4be70-c3c5-4520-a428-c41e4ce34b99",
+        names=("Helvetas",),
+    ),
+    _p(
+        "Health",
+        "Humanitarian",
+        "Protection",
+        sdgs=(3, 1, 16),
+        evidence=(
+            "medecinsdumonde.org: Médecins du Monde — medical humanitarian "
+            "care and advocacy for people in crisis"
+        ),
+        source_id="e3289d0b-51c4-48ba-83e9-cfdd698ecbcb",
+        names=("Médecins du Monde", "MdM", "Medecins du Monde"),
+    ),
+    _p(
+        "Economic opportunity",
+        "Evidence & learning",
+        sdgs=(1, 8, 9),
+        evidence=(
+            "microsave.net: MicroSave Consulting — inclusive finance and "
+            "digital financial services advisory"
+        ),
+        source_id="63aa4748-1823-481c-b334-62ea3589367d",
+        names=("MicroSave Consulting", "MicroSave"),
+    ),
+    _p(
+        "Humanitarian",
+        "Health",
+        "WASH & water",
+        sdgs=(3, 6, 1),
+        evidence=(
+            "medair.org: Medair — emergency relief in health, WASH, and "
+            "shelter for crisis-affected communities"
+        ),
+        source_id="d183476b-f932-4419-ab07-0e97bf2c1115",
+        names=("Medair",),
+    ),
 )
 
 
