@@ -61,6 +61,7 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "e3289d0b-51c4-48ba-83e9-cfdd698ecbcb",  # Médecins du Monde
         "63aa4748-1823-481c-b334-62ea3589367d",  # MicroSave Consulting
         "d183476b-f932-4419-ab07-0e97bf2c1115",  # Medair
+        "071b6651-0a95-46aa-bce1-cd5c52f65648",  # Prosper Global
     }
 )
 

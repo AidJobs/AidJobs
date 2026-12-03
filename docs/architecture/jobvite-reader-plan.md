@@ -1,6 +1,7 @@
 # Jobvite listing reader plan
 
-**Status:** plan approved + merged (PR #319 / `67e76ce` at head `ca80f09`); Prosper cool-down capture Done 3 December 2026; reader build in the Jobvite reader PR (P2).  
+**Status:** plan approved + merged (PR #319 / `67e76ce` at head `ca80f09`); Prosper cool-down capture Done 3 December 2026; reader merged PR #322 (`e9e56ba` / head `a6166a4`); **Wave A Prosper W-40 onboard Done** 3 December 2026 (source `071b6651` / crawl `ae1ff994`; +30 jobs; mercycorps / IREX not onboarded).  
+
 **Growth §7 step 6 reader order:** after Workday / SuccessFactors / iCIMS start — **Jobvite** (step-f-systems: 2 orgs, ~250 UNjobs jobs benchmark).  
 **Base tip when written:** `origin/main` = `b1c9061` (PR #313). Plan merged from `67e76ce`.  
 **Capture (P1, Verified):** robots `https://jobs.jobvite.com/robots.txt` → HTTP 404 (allowed); Prosper `…/prosperglobal/job/` → 200, title “Prosper Global Careers”, `jv-job-list`, **30** same-account job links, no stated total / no `search?p=` next; mercycorps alias → 200 at `…/mercycorps/job/`, same Prosper title (not onboarded). Saved under gitignored `raw-html/jobvite-cooldown-2026-12-03/`.
@@ -196,7 +197,7 @@ Per-host spacing and robots Crawl-delay still apply through the shared fetch pol
 | --- | --- |
 | This plan PR | Ledger “Last verified” / How to resume: Jobvite plan drafted, awaiting approve; growth §7 Jobvite bullet points at this file |
 | Reader PR merge | Done line for Jobvite reader; growth §7 marks reader Done, onboard pending |
-| After onboard | Records PR: Live sources +1, job counts, crawl ids |
+| After onboard | Records PR: Live sources +1, job counts, crawl ids — **this PR** (Prosper `071b6651` / `ae1ff994`, +30, org_focus) |
 
 ---
 
