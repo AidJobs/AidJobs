@@ -160,7 +160,7 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 **Decided:** no Country Remote place bucket. Country panel shortcut (just below Global / Roster) toggles the **same** Work style modality filter — not a second definition.
 
-### Package R-hybrid — boilerplate harden + Remote/home-based/hybrid — **building** (approved 3 December 2026)
+### Package R-hybrid — boilerplate harden + Remote/home-based/hybrid — **Done** (PR #306, `dcd5dcf`; head `835c2a2`)
 
 **Decided:** one Work style bucket includes **remote, home-based, and hybrid** (home-based never dropped). Honest chips/place marks: Remote, Home-based, Hybrid, or joins. Detector masks benefits boilerplate (“Flexible working: Remote and hybrid…”, “connecting remotely from your home”). Then re-dry-run; **`--apply` only after a separate approval + `pg_dump`**.
 
