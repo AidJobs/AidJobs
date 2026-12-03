@@ -604,7 +604,14 @@ class SimpleCrawler:
         4. Falls back to other strategies if needed
         5. Validates and normalizes results for consistency
         6. Maintains quality across all sources
+        7. Vacancy-anchor harvest (own-site unlock): if the DOM still has ≥2 same-host
+           vacancy-shaped anchors the strategy missed, append them as candidates.
         """
+        return self._vacancy_anchor_harvest(
+            html, base_url, self._extract_jobs_from_html_core(html, base_url)
+        )
+
+    def _extract_jobs_from_html_core(self, html: str, base_url: str) -> List[Dict]:
         soup = BeautifulSoup(html, 'html.parser')
         
         # PRIORITY 1: Try JSON-LD structured data FIRST (most reliable source)
@@ -693,7 +700,72 @@ class SimpleCrawler:
         LISTING_STRATEGY.set(None)
         jobs = self.extract_jobs_from_html(html, base_url)
         return jobs, LISTING_STRATEGY.get()
-    
+
+    def _vacancy_anchor_harvest(
+        self, html: str, base_url: str, jobs: List[Dict]
+    ) -> List[Dict]:
+        """Append same-host vacancy-shaped anchors the strategy missed (≥2 only).
+
+        Uses `_vacancy_shape` only (no looser matcher). Destination, non-vacancy, and
+        pagination rejects stay out. Dedup by observation_link. Cap 100 adds.
+        """
+        from contracts.admission import (
+            _PAGE_SEGMENTS,
+            _non_vacancy_path,
+            _segments,
+            _vacancy_shape,
+        )
+        from contracts.persist import observation_link
+        from contracts.validate import destination_rejection
+
+        rows = list(jobs or [])
+        existing = {
+            observation_link(job.get("apply_url"))
+            for job in rows
+            if observation_link(job.get("apply_url"))
+        }
+        base_host = (urlparse(base_url).hostname or "").lower()
+        if base_host.startswith("www."):
+            base_host = base_host[4:]
+        soup = BeautifulSoup(html, "html.parser")
+        harvested: List[Dict] = []
+        seen = set(existing)
+        for anchor in soup.find_all("a", href=True):
+            href = (anchor.get("href") or "").strip()
+            if not href or href.startswith("#") or href.lower().startswith("javascript:"):
+                continue
+            full = urljoin(base_url, href)
+            host = (urlparse(full).hostname or "").lower()
+            if host.startswith("www."):
+                host = host[4:]
+            if host != base_host:
+                continue
+            key = observation_link(full)
+            if not key or key in seen:
+                continue
+            if any(segment.lower() in _PAGE_SEGMENTS for segment in _segments(key)):
+                continue
+            if _non_vacancy_path(key):
+                continue
+            if not _vacancy_shape(key):
+                continue
+            text = " ".join(anchor.get_text(" ", strip=True).split())
+            if len(text) >= 3:
+                title = text[:200]
+            else:
+                title = (urlparse(key).path.rstrip("/").rsplit("/", 1)[-1] or "Vacancy")[:200]
+            candidate = {"title": title, "apply_url": key}
+            if destination_rejection(candidate) is not None:
+                continue
+            seen.add(key)
+            harvested.append(candidate)
+            if len(harvested) >= 100:
+                break
+        if len(harvested) < 2:
+            return rows
+        logger.info("vacancy_anchor_harvest added %s", len(harvested))
+        return rows + harvested
+
     def _extract_from_tables(self, soup: BeautifulSoup, base_url: str) -> List[Dict]:
         """Extract jobs from HTML tables (UNESCO-style)"""
         jobs = []
