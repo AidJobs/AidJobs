@@ -38,7 +38,7 @@ def test_reads_contract_grade_level_open_to_and_sector_with_sdg():
     assert f["openTo"] == "International"
     assert f["sectors"] == ["Education"]
     assert f["sector_provenance"] == "job"
-    assert f["language"] == "English"
+    assert f["language"] is None
     assert f["remote"] is False
     assert [s["goal"] for s in f["sdgs"]] == [4]
     assert f["functions"] == []
@@ -108,7 +108,7 @@ def test_driver_leaves_thematic_empty_but_may_have_role():
     assert f["duration"] is None
     assert f["openTo"] is None
     assert f["remote"] is False
-    assert f["language"] == "English"
+    assert f["language"] is None
     assert f["sectors"] == []
     assert f["sdgs"] == []
     assert f["level"] is None
@@ -167,7 +167,7 @@ def test_sectors_and_functions_ignore_description_boilerplate():
     assert f["sectors"] == []
     assert f["functions"] == []
     assert f["sector_provenance"] is None
-    assert f["language"] == "English"
+    assert f["language"] is None
     assert f["rolling"] is False
 
 
@@ -311,6 +311,45 @@ def test_advert_language_maps_codes_and_names():
     # Mapped English overrides a French title.
     f2 = facts_of("Chargé(e) de suivi et évaluation, NO-B", advert_language="en")
     assert f2["language"] == "English"
+    # Stored English is the only path to English on a weak title (no invent-from-silence).
+    assert facts_of("Driver", advert_language="en")["language"] == "English"
+    assert facts_of("Driver", advert_language=None)["language"] is None
+
+
+def test_language_unknown_not_english_and_recovers_live_misses():
+    """Package B: weak titles stay null; former false-English ES/FR titles classify."""
+    assert facts_of("Education Officer, P-3")["language"] is None
+    assert facts_of("Teacher of English")["language"] is None
+    assert facts_of("Medical & Human Services Interpreter - Spanish")["language"] is None
+    assert facts_of("Especialista Senior en Energía")["language"] == "Spanish"
+    assert (
+        facts_of("Consultor/a en Finanzas Climáticas y Mecanismos Financieros")["language"]
+        == "Spanish"
+    )
+    assert facts_of("Oficial de Salud-Resguardos Indígenas")["language"] == "Spanish"
+    assert facts_of("Técnico/a de Salvaguarda y PSHEA")["language"] == "Spanish"
+    assert (
+        facts_of("INTERN - Auxiliar Economista para la OCR Guatemala")["language"]
+        == "Spanish"
+    )
+    assert (
+        facts_of(
+            "Représentant.e Pays pour la République Démocratique de Congo, basé.e à Goma"
+        )["language"]
+        == "French"
+    )
+    assert (
+        facts_of("Spécialiste de la Conformité (Relations avec le Gouvernement)")[
+            "language"
+        ]
+        == "French"
+    )
+    assert (
+        facts_of(
+            "Un(e) consultant(e) international (e) en Protection de l'Enfance, Conakry"
+        )["language"]
+        == "French"
+    )
 
 
 def test_sdg_colours_match_typescript_table():
