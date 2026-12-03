@@ -1,4 +1,5 @@
 name: CI backend
+# Package B2 CI note: path-filter synchronize for advert language.
 
 # Branch work is checked through its pull request; pushes run only on main, after a merge.
 # Runs only when something it checks changes, to stay within GitHub's free Actions minutes
