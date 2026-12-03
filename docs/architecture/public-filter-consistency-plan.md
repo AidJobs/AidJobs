@@ -154,18 +154,22 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 7. Hint copy: Work style says advert/listing data, not “title only”.
 8. Docs: this section; ledger “building”; Package A Done line.
 
-**Out of this PR (separate approvals):** production `--apply` backfill; writing `work_modality` column; Package D Not stated removal (still after C unless bundled later); Packages B/C/E.
+**Out of the Package R merge PR (separate approvals):** production `--apply` backfill; writing `work_modality` column; Package D Not stated removal (still after C unless bundled later); Packages B/C/E.
 
-**Acceptance**
+### Package R+ — Remote discoverability shortcut — **building** (approved 3 December 2026)
 
-- Unit tests prove full-JD hit, hardship miss, persist OR-true, attach miss applies `is_remote`.
-- After merge + Render Live: a new crawl that saves a JD with late “home-based” sets `is_remote` without relying on cache warmth.
-- Live Work style Remote stays within ~1 of warm API `isRemoteModality` after soft-revalidate (re-measure open total).
-- No Country Remote; no production write from the PR itself.
+**Decided:** no Country Remote place bucket. Add a **shortcut** in the Country panel (just below Global / Roster) that toggles the **same** Work style Remote (`isRemoteModality` / `picks.work`), same count — not a second definition. Label it Work style / “not a place”.
 
-**Independent review:** yes before merge (crawl persist write path + backfill script that can bulk-update `is_remote`).
+**Also (dry-run, Verified 3 December 2026):** `backfill_remote_modality.py` dry-run as `aidjobs_readonly`: 1,291 active; 72 already `is_remote`; **127 would set**. Sample includes shop/trainer roles matched only via employer benefits boilerplate (“Flexible working: Remote and hybrid…”). **Do not `--apply` until the detector ignores benefits-boilerplate / “connecting remotely” prose** (precision-first).
 
-### Package B — Advert language honesty — next after R
+**Acceptance (R+)**
+
+- Country panel: Global / Roster (if any), then Remote shortcut, then place countries; shortcut toggles `picks.work` Remote only.
+- Shortcut count equals Work style Remote under the same other filters.
+- Country option sums still exclude Remote (place-only).
+- No second Remote definition; no production DB write.
+
+### Package B — Advert language honesty — next after R+ / after detector tighten + backfill
 
 Null/unknown language; no inflated English; tighten cues with tests.
 
