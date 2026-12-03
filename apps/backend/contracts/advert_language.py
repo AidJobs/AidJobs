@@ -3,8 +3,7 @@
 One detector for persist, title-facts, and backfill. Always returns one
 allowlisted public language — never null. Prefers a mapped stored
 ``advert_language``; otherwise reads the title then enough of the job
-description (HTML stripped, expanding windows) to decide; residual ambient
-English for this catalogue.
+description (HTML stripped, expanding windows) to decide; residual ambient English for this catalogue.
 """
 from __future__ import annotations
 
@@ -238,3 +237,5 @@ def apply_advert_language(candidate: MutableMapping[str, Any]) -> MutableMapping
     )
     candidate["advert_language"] = language_to_code(language)
     return candidate
+
+# ci-retrigger
