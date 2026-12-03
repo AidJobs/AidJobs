@@ -8,6 +8,7 @@ from contracts.persist import observation_link
 from contracts.reader import Response
 from crawler_v2.readers import GeneralReader
 from crawler_v2.simple_crawler import SimpleCrawler
+from crawler_v2.vacancy_anchor_harvest import vacancy_anchor_harvest
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "general_reader"
 
@@ -63,7 +64,7 @@ def test_single_missed_vacancy_anchor_is_not_harvested():
     crawler = SimpleCrawler("postgresql://example")
     core = crawler._extract_jobs_from_html_core(html, "https://example.org/jobs")
     assert len(core) >= 1
-    harvested = crawler._vacancy_anchor_harvest(html, "https://example.org/jobs", core)
+    harvested = vacancy_anchor_harvest(html, "https://example.org/jobs", core)
     missed = [
         job
         for job in harvested
@@ -82,8 +83,7 @@ def test_harvest_skips_pagination_and_off_host():
       <a href="https://other.example/jobs/gamma-role-three-nairobi">Other Host</a>
     </body></html>
     """
-    crawler = SimpleCrawler("postgresql://example")
-    jobs = crawler._vacancy_anchor_harvest(html, "https://example.org/careers", [])
+    jobs = vacancy_anchor_harvest(html, "https://example.org/careers", [])
     urls = [job["apply_url"] for job in jobs]
     assert len(urls) == 2
     assert all("/page/" not in url for url in urls)
