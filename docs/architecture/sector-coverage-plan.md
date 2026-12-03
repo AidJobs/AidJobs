@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — `94ea114` (PR #288). **Package 4 Done** — `0059c5f` (PR #292). **Package 3 Done** — `565c3aa` (PR #294 at approved head `b1f8a1d6dc83f62c25d9d5f5ef501df25ad0271d`, 2 December 2026). Held-out G1 after Package 3: **NOT PASSED** (domain **52.4%** 11/21; SDG trail 60.0%; G2 deferred). Residual: role-chip soft ≥50%; keep job chips honest under failed G1. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — `94ea114` (PR #288). **Package 4 Done** — `0059c5f` (PR #292). **Package 3 Done** — `565c3aa` (PR #294 at approved head `b1f8a1d6dc83f62c25d9d5f5ef501df25ad0271d`, 2 December 2026). Held-out G1 after Package 3: **NOT PASSED** (domain **52.4%** 11/21). **G2 (job-layer SDG) scored on the same labels, 3 December 2026: NOT PASSED** (**60.0%** 9/15; need ≥92%; support false job-SDG = 0). **Freeze (user, 3 December 2026):** stop further sector/SDG packages for now; keep public UX as shipped (job + org SDG chips with provenance tooltips); no hide-job-SDG package; open-ended r5 stays paused; Package 5 only if asked later. Soft residual remains role-chip ≥50% (unstarted). Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 
@@ -186,7 +186,7 @@ Measured on active open jobs, read-only sample + full cache stats after Package 
 | ≥1 primary sector (job or org) | ~18% job-only | **≥85%** | **≥90%** |
 | ≥1 role chip | ~42% | ≥50% | ≥50% |
 | ≥1 thematic placement (sector or role) | ~60% | **≥95%** | **≥97%** |
-| Job-layer sector precision (persona gate) | 52.4% after Package 3 (fail; was 71.4% post-#275) | **≥90%** before promoting job chips aggressively in UI | maintain ≥90% |
+| Job-layer sector precision (persona gate) | 52.4% after Package 3 (fail; was 71.4% post-#275); **G2 SDG 60.0%** (fail; freeze 3 Dec 2026) | **≥90%** before promoting job chips aggressively in UI | maintain ≥90% |
 | SDG shown | ~17% | No floor; quality only | No floor |
 | Visible “empty/not stated” sector UX | demo had it | **0** | **0** |
 
@@ -252,7 +252,8 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 ### Package 3 — Job-layer FP rules — **Done** (`565c3aa`, PR #294)
 
 - Four general rules from #275 consensus FPs (§8): EDI Disability wipe; agri vs weak “employment opportunities” ER; Evidence title ≠ MEAL without M&E duties; corporate governance ≠ Peacebuilding. `ENRICHMENT_VERSION` 6. Not an open-ended lexicon expansion.
-- Job-sector re-gate (G1) on a held-out sample after merge (dry-run only; no G2): open 1285→65; **17** predicted; A–E+chair; **NOT PASSED** — domain **52.4% (11/21)**; SDG trail 60.0% (9/15); classifier support false job-SDG = 0. In-sample win: Enveritas Agriculture only. Residual FPs include EDI Disability, Evidence→MEAL, corporate governance→Peacebuilding, plus support/org-bleed cases (IT, accounting, cash liquidity) and thin Education misfires (First Aid Trainer; Museum Store Intern).
+- Job-sector re-gate (G1) on a held-out sample after merge (dry-run only): open 1285→65; **17** predicted; A–E+chair; **NOT PASSED** — domain **52.4% (11/21)**; SDG trail 60.0% (9/15); classifier support false job-SDG = 0. In-sample win: Enveritas Agriculture only. Residual FPs include EDI Disability, Evidence→MEAL, corporate governance→Peacebuilding, plus support/org-bleed cases (IT, accounting, cash liquidity) and thin Education misfires (First Aid Trainer; Museum Store Intern).
+- **G2** on the same held-out SDG labels (3 December 2026): **NOT PASSED** — **9/15 = 60.0%** (bar ≥92%). User freeze the same day: no further sector/SDG work; public chips unchanged.
 - Independent review: classifier change → **Always** (APPROVE after must-fixes).
 
 ### Package 4 — Onboarding habit — **Done** (`0059c5f`, PR #292)
