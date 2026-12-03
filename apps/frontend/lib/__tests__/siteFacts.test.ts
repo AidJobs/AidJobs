@@ -71,17 +71,22 @@ describe('parseFacts (server wire shape)', () => {
     expect(parseFacts({ ...EMPTY_FACTS, contract: 'not-a-contract', openTo: 'Everyone' })).toMatchObject({
       contract: null,
       openTo: null,
-      language: 'English',
+      language: null,
       rolling: false,
     });
     // Wire payload omitting rolling (older backend or minimal payload) defaults to false.
     expect(parseFacts({ contract: null, language: 'English', sectors: [] })).toMatchObject({
+      language: 'English',
       rolling: false,
       roles: [],
       sector_primary: [],
       sdg_primary: [],
       sector_provenance: null,
     });
+    // Missing or unknown language is null — never invent English (Package B).
+    expect(parseFacts({ contract: null, sectors: [] })).toMatchObject({ language: null });
+    expect(parseFacts({ language: 'German', sectors: [] })).toMatchObject({ language: null });
+    expect(parseFacts({ language: null, sectors: [] })).toMatchObject({ language: null });
   });
 
   it('accepts provenance fields and EMPTY_FACTS starts with empty sector_primary/roles', () => {
@@ -119,7 +124,7 @@ describe('factsOf (client helper; sectors come from the server)', () => {
       grade: 'P-3',
       level: 'Mid-career',
       openTo: 'International',
-      language: 'English',
+      language: null,
       remote: false,
       sectors: [],
       sdgs: [],
@@ -176,9 +181,23 @@ describe('factsOf (client helper; sectors come from the server)', () => {
       grade: null,
       level: null,
       openTo: null,
+      language: null,
       sectors: [],
       remote: false,
     });
+  });
+
+  it('does not invent English; recovers Spanish and French title cues (Package B)', () => {
+    expect(factsOf('Teacher of English').language).toBeNull();
+    expect(factsOf('Especialista Senior en Energía').language).toBe('Spanish');
+    expect(factsOf('Consultor/a en Finanzas Climáticas').language).toBe('Spanish');
+    expect(
+      factsOf('Représentant.e Pays pour la République Démocratique de Congo, basé.e à Goma')
+        .language,
+    ).toBe('French');
+    expect(
+      factsOf("Un(e) consultant(e) international (e) en Protection de l'Enfance").language,
+    ).toBe('French');
   });
 
   it('gives the usual experience for UN grades', () => {

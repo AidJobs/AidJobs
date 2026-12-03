@@ -682,7 +682,7 @@ function JobDetail({
     f.duration ||
     f.openTo ||
     isRemoteModality(job) ||
-    f.language !== 'English';
+    Boolean(f.language && f.language !== 'English');
 
   return (
     <div className="flex flex-col gap-4">
@@ -777,7 +777,9 @@ function JobDetail({
               />
             ) : null;
           })()}
-          {f.language !== 'English' && <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />}
+          {f.language && f.language !== 'English' && (
+            <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />
+          )}
         </div>
       )}
 
@@ -960,7 +962,7 @@ function facetValue(j: JobF, f: Facet): string {
   if (f === 'level') return j.facts.level ?? NONE;
   if (f === 'openTo') return j.facts.openTo ?? NONE;
   if (f === 'work') return isRemoteModality(j) ? 'Remote' : NONE;
-  return j.facts.language;
+  return j.facts.language ?? NONE;
 }
 
 /** Phone job sheet. Pulling it down from the top of its content closes it, as with the filter sheets. */
@@ -1335,14 +1337,32 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     setView('all');
   };
 
-  /** One menu section per facet: values by count, "Not stated" last, every choice combinable. */
-  const facetSection = (f: Facet, title: string, icon: ReactNode, hint: string, labelOf: (v: string) => string, iconOf: (v: string) => ReactNode, order?: string[]): MenuSection => {
+  /**
+   * One menu section per facet: values by count, "Not stated" last, every choice combinable.
+   * Work style omits Not stated (Package D-slice): only the positive Remote/home-based/hybrid
+   * option; clearing the pick means any work style.
+   * Advert language omits Not stated (Package B): unknown language is null; leave unselected for any.
+   */
+  const facetSection = (
+    f: Facet,
+    title: string,
+    icon: ReactNode,
+    hint: string,
+    labelOf: (v: string) => string,
+    iconOf: (v: string) => ReactNode,
+    order?: string[],
+    omitNone = false,
+  ): MenuSection => {
     const counts = new Map<string, number>();
     for (const j of jobs.filter((x) => matches(x, f))) {
       const v = facetValue(j, f);
+      if (omitNone && v === NONE) continue;
       counts.set(v, (counts.get(v) ?? 0) + 1);
     }
-    for (const v of picks[f]) if (!counts.has(v)) counts.set(v, 0);
+    for (const v of picks[f]) {
+      if (omitNone && v === NONE) continue;
+      if (!counts.has(v)) counts.set(v, 0);
+    }
     const rank = (v: string) => (order ? order.indexOf(v) : -(counts.get(v) ?? 0));
     const keys = [...counts.keys()].sort((a, b) => Number(a === NONE) - Number(b === NONE) || rank(a) - rank(b));
     return {
@@ -1395,17 +1415,21 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} The only Remote filter on the site — shown when the advert or our listing data says remote or home-based (including deep in the job description). Includes remote roles that also name a duty-station country. "Not stated" means we did not find that; it does not mean on-site.`,
+      'The only Remote filter on the site — shown when the advert or our listing data says remote, home-based, or hybrid (including deep in the job description). Includes roles that also name a duty-station country. Leave unselected for any work style.',
       () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
+      undefined,
+      true,
     ),
     facetSection(
       'language',
       'Advert language',
       <Languages size={15} strokeWidth={1.8} />,
-      'The language the advert is written in, detected from the title.',
+      'The language the advert is written in when we can tell from the title or the listing. Leave unselected for any language, including adverts whose language is not stated.',
       (v) => v,
       () => <Languages size={15} strokeWidth={1.8} />,
+      undefined,
+      true,
     ),
   ].filter((s) => s.entries.length > 0);
 

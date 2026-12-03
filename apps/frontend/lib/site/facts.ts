@@ -60,7 +60,7 @@ export type Facts = {
   remote: boolean;
   /** Honest chip label: Remote, Home-based, Hybrid, or a join — from server detector. */
   modality: string | null;
-  language: Language;
+  language: Language | null;
   sectors: string[];
   sdgs: Sdg[];
   level: Level | null;
@@ -79,7 +79,7 @@ export const EMPTY_FACTS: Facts = {
   openTo: null,
   remote: false,
   modality: null,
-  language: 'English',
+  language: null,
   sectors: [],
   sdgs: [],
   level: null,
@@ -154,7 +154,7 @@ export function parseFacts(raw: unknown): Facts | null {
   const contract = typeof f.contract === 'string' && CONTRACTS.has(f.contract) ? (f.contract as Contract) : null;
   const openTo = typeof f.openTo === 'string' && OPEN_TOS.has(f.openTo) ? (f.openTo as OpenTo) : null;
   const language =
-    typeof f.language === 'string' && LANGUAGES.has(f.language) ? (f.language as Language) : 'English';
+    typeof f.language === 'string' && LANGUAGES.has(f.language) ? (f.language as Language) : null;
   const level = typeof f.level === 'string' && LEVEL_SET.has(f.level) ? (f.level as Level) : null;
   const sector_provenance =
     f.sector_provenance === null
@@ -314,11 +314,25 @@ function openToOf(t: string, grade: string | null): OpenTo | null {
   return null;
 }
 
-function languageOf(t: string): Language {
+/** Title cues only. Weak titles return null — never invent English from silence. */
+function languageOf(t: string): Language | null {
   if (/\b(estagi[aá]rio|comunica[cç][aã]o|apoio)\b/i.test(t)) return 'Portuguese';
-  if (/\b(para|del|niñez|metodológica|consultoría|estrategia|fortalecimiento)\b/i.test(t)) return 'Spanish';
-  if (/\b(chargé|chargée|officier|santé|appui|suivi|formateurs?|consultance|enfants|mise en oeuvre|postes|et)\b/i.test(t) && /[éèàçê]|\b(des|du|pour)\b/i.test(t)) return 'French';
-  return 'English';
+  if (
+    /\b(niñez|metodol[oó]gic[ao]|consultor[ií]a|estrategia|fortalecimiento|especialista|coordinador(?:\/a|a)?|asistente|consultor(?:\/a|a)?|t[eé]cnico(?:\([aA]\)|\/a|a)?|oficial de|investigaci[oó]n|desarrollo|finanzas|monitoreo|evaluaci[oó]n|gobernanza|salvaguarda|pasant[ií]a|postulaci[oó]n|ayudante|auxiliar(?:es)?|para la|para el|para los|para las|del proyecto|energ[ií]a|conservaci[oó]n|resguardos|ind[ií]genas|seguridad alimentaria|bolsa de talento)\b/i.test(
+      t,
+    )
+  ) {
+    return 'Spanish';
+  }
+  if (
+    /\b(charg[eé](?:\.?e|\(e\))?|officier|sant[eé]|appui|suivi|formateurs?|consultance|consultants?(?:\(e\))?|consultante?|enfants|enfance|mise en oeuvre|postes|sp[eé]cialiste|repr[eé]sentant(?:\.?e|\(e\))?|responsable|associ[eé](?:\.?e|\(e\))?|conformit[eé]|bas[eé](?:\.?e|\(e\))?|basée|t[eé]l[eé]travail|d[eé]placement|[eé]laboration|droits des|et)\b/i.test(
+      t,
+    ) &&
+    /[éèàçêîôûù]|\b(des|du|pour)\b|\([eE]\)/.test(t)
+  ) {
+    return 'French';
+  }
+  return null;
 }
 
 /**

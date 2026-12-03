@@ -1,6 +1,6 @@
 # Coverage unlock plan
 
-**Status:** **plan approved** by the user on 3 December 2026 (covers building A/B/D as sequenced; not outreach send, not live re-crawl). Plan docs merged as PR #310 at approved head `0053cb3` (`11995b9` on `main`). ReliefWeb `appname` request **already sent** by the user (same day).  
+**Status:** plan approved 3 December 2026 (PR #310). **Pillar A Done** (PR #311 `8d0e29b` Live; Nature/WRI re-crawl Verified the same day: Nature 69/69 complete +50; WRI 22/22 complete +2; records PR #314). **Pillar D criteria + probe hook** shipping in this PR (full Workday HTML fallback reader still follow-on). ReliefWeb `appname` request **already sent**. Pillars B/C still open (C send gated; B waits on appname).  
 **Growth §7 step 6 / decision 11 / W-41 part 2.**  
 **Base tip when written:** `origin/main` = `4635659` (PR #309 records; after handover tip `25eb29f` / PR #308).  
 **Hard rules (already decided):** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no AidJobsSurvey crawl identity, no challenge solve, no IP rotate; direct-from-employer only; UNjobs = benchmark only. No production crawl, no jobs DB write, no employer email sent until separately approved.
@@ -260,11 +260,13 @@ Rank by **survey UNjobs count × blocked** (cannot complete a direct crawl today
 
 ## 4. Pillar D — HTML / structured-data fallback criteria
 
+**Status (this PR):** **criteria locked** + thin detection helper + Workday admin-probe hook. **Not in this PR:** a full Workday board HTML / JSON-LD listing reader, Activate of any fallback source, or production capture.
+
 ### 4.1 When it applies
 
 CXS/ATS JSON (or Workday POST) is **refused** (robots 401/403/429, challenge, or policy stop), **but** a public careers HTML page or embedded `JobPosting` JSON-LD on the employer’s own host (or the Workday board HTML) is reachable with GET under AidJobsBot and robots allow that path.
 
-### 4.2 Dual-path rules (recommended)
+### 4.2 Dual-path rules (locked)
 
 1. **Prefer the structured platform reader** (Workday POST, Greenhouse feed, etc.) whenever it is allowed.
 2. **Fallback path** only when the primary path is refused **and** all of:
@@ -276,23 +278,28 @@ CXS/ATS JSON (or Workday POST) is **refused** (robots 401/403/429, challenge, or
    - robots disallow HTML too;
    - only a browser challenge unlocks content;
    - the only apply path requires login;
-   - JSON-LD is absent and general HTML admit rate is below a canary floor (recommend: hold if probe admits 0 of expected board count).
+   - JSON-LD is absent and general HTML admit rate is below a canary floor (hold if probe admits 0 of expected board count).
 4. **Never** escalate to Playwright challenge solve, cookie farming, or alternate UA.
 5. **Workday-specific:** board HTML / JSON-LD fallback is a **separate small reader or general+structured path**, still GET-only; it does not extend §9 POST. If HTML lists only the first page of cards, report incomplete; do not POST `/refreshFacet/`.
 6. **Other failed/held sites** (Oxfam GB WAF, SmartRecruiters robots-forbid, Dayforce, etc.): same criteria; each host still needs its own W-40 probe approval before activate.
+7. **Probe behaviour (this PR):** when a Workday board URL’s CXS/POST probe is refused, the admin probe may issue **one** GET of the same board URL (still through the fetch policy / robots / challenge refusal). It appends a plain-language **Fallback note** to the refuse message: JobPosting JSON-LD count / Workday board HTML marks / challenge / also-refused. A positive note is **not** permission to Activate — it only flags a candidate for the later HTML fallback reader + a fresh W-40 approval.
+8. **Canary floor for a future reader:** Activate a fallback source only after a robots-allowed HTML capture shows JobPosting JSON-LD (or an approved dedicated GET reader) admitting ≥1 vacancy-shaped row with an allowed-host apply URL; SPA card marks alone without JSON-LD stay **hold**.
 
 ### 4.3 Relation to own-site 0-insert cluster
 
 ACTED / AVSI / Helvetas / MdM / Medair / MicroSave detail-field follow-on stays a **referenced** follow-on (ledger). Do not expand it inside Pillar D unless a build chat finds the same dual-path rules unblock those hosts; default remains “job-page field cure” under the existing general reader.
 
-### 4.4 PR shape
+### 4.4 Code shipped here / follow-on
 
-**Recommendation:** ship **criteria + Workday HTML/JSON-LD probe hook** as Pillar D either:
+| Piece | This PR | Later |
+| --- | --- | --- |
+| Criteria (4.1–4.2) | Done | — |
+| `crawler_v2/fallback_detect.py` (JobPosting JSON-LD count, Workday board HTML marks, probe note) | Done | — |
+| Admin probe hook on Workday CXS refuse → one board GET + Fallback note | Done | — |
+| Full Workday board HTML / JSON-LD listing reader | No | After one robots-allowed HTML capture + separate build approval |
+| Live Activate of MSF/PATH/IRC (or any) via fallback | No | Robots allow (or outreach) + W-40; prefer CXS when allowed |
 
-- **D-with-A:** same PR as A only if the diff stays small (criteria documented + one optional detection helper, no live fallback source); or  
-- **D follow-on PR** immediately after A (preferred if A should stay a tight pagination fix).
-
-Full HTML fallback reader for Workday board pages is its own build after criteria approval and one robots-allowed HTML capture — do not block Pillar A on it.
+**Shipped as D follow-on after A** (preferred shape from the plan).
 
 ---
 
@@ -303,7 +310,7 @@ Full HTML fallback reader for Workday board pages is its own build after criteri
 | 0 | User approves this plan | Gate | — |
 | 1 | **Pillar A** code PR (pagination) | Code | 0 |
 | 2 | Merge A → Render Live → **user-approved** Nature/WRI re-crawl → records | Ops + docs | 1 |
-| 3 | **Pillar D** criteria (+ optional thin detection helper); full HTML fallback reader only if a held Workday tenant has robots-allowed HTML | Docs/code | 0; prefer after or with 1 |
+| 3 | **Pillar D** criteria (+ thin detection helper + Workday probe hook) — **this PR**; full HTML fallback reader only if a held Workday tenant has robots-allowed HTML | Docs/code | 0; after A (preferred) |
 | 4 | User requests ReliefWeb `appname` (can start in parallel with 1) | Ops | 0 |
 | 5 | **Pillar B0** settings/docs (optional early); **B1** reader when appname arrives | Code | 4 |
 | 6 | **Pillar C** — user approves email → send batches; onboard only after allow/feed + W-40 | Ops | 0; stronger after 2 so IRC/etc. pagination is ready |

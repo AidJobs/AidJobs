@@ -507,23 +507,43 @@ def _open_to_of(text: str, grade: Optional[str]) -> Optional[str]:
     return None
 
 
-def _language_of(title: str) -> str:
+def _language_of(title: str) -> Optional[str]:
+    """Title cues only. Weak titles return None — never invent English."""
     if re.search(r"\b(estagi[aá]rio|comunica[cç][aã]o|apoio)\b", title, re.I):
         return "Portuguese"
+    # Strong Spanish tokens only (no lone para/del — too weak / name-collision prone).
     if re.search(
-        r"\b(para|del|niñez|metodológica|consultoría|estrategia|fortalecimiento)\b",
+        r"\b("
+        r"niñez|metodol[oó]gic[ao]|consultor[ií]a|estrategia|fortalecimiento|"
+        r"especialista|coordinador(?:/a|a)?|asistente|consultor(?:/a|a)?|"
+        r"t[eé]cnico(?:\([aA]\)|/a|a)?|oficial de|investigaci[oó]n|desarrollo|"
+        r"finanzas|monitoreo|evaluaci[oó]n|gobernanza|salvaguarda|"
+        r"pasant[ií]a|postulaci[oó]n|ayudante|auxiliar(?:es)?|"
+        r"para la|para el|para los|para las|del proyecto|"
+        r"energ[ií]a|conservaci[oó]n|resguardos|ind[ií]genas|"
+        r"seguridad alimentaria|bolsa de talento"
+        r")\b",
         title,
         re.I,
     ):
         return "Spanish"
     if re.search(
-        r"\b(chargé|chargée|officier|santé|appui|suivi|formateurs?|"
-        r"consultance|enfants|mise en oeuvre|postes|et)\b",
+        r"\b("
+        r"charg[eé](?:\.?e|\(e\))?|officier|sant[eé]|appui|suivi|formateurs?|"
+        r"consultance|consultants?(?:\(e\))?|consultante?|enfants|enfance|"
+        r"mise en oeuvre|postes|sp[eé]cialiste|repr[eé]sentant(?:\.?e|\(e\))?|"
+        r"responsable|associ[eé](?:\.?e|\(e\))?|conformit[eé]|"
+        r"bas[eé](?:\.?e|\(e\))?|basée|t[eé]l[eé]travail|d[eé]placement|"
+        r"[eé]laboration|droits des|et"
+        r")\b",
         title,
         re.I,
-    ) and re.search(r"[éèàçê]|\b(des|du|pour)\b", title, re.I):
+    ) and re.search(
+        r"[éèàçêîôûù]|\b(des|du|pour)\b|\([eE]\)",
+        title,
+    ):
         return "French"
-    return "English"
+    return None
 
 
 def map_contract_type(stored: Optional[str]) -> Optional[str]:

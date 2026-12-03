@@ -79,7 +79,7 @@ Every open job has ≥1 sector (Package 2). Option counts **sum to 2,228** (~1.7
 
 ### F2 — Advert language defaults to English — Package B
 
-Unknown → English; no unknown bucket; **98.9%** English at baseline; some Spanish titles marked English.
+Unknown → English; no unknown bucket; **98.9%** English at baseline (2 Dec); re-measure 3 Dec before build: **1,407** open, facet **English 1,393 · French 11 · Spanish 3** (Verified UI + API). Live false-English includes Spanish (`Especialista…`, `Consultor/a…`, `Oficial de…`) and French (`Représentant.e…`, `Spécialiste…`, `Responsable de Recherche…`) titles the heuristic missed.
 
 ### F3 — Sector option counts vs job counts — Package C
 
@@ -176,17 +176,44 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 - Filter/shortcut label covers all three; chips use `facts.modality`.
 - Re-dry-run recorded; production `--apply` completed after separate approval.
 
-### Package B — Advert language honesty — next after R-hybrid backfill (or in parallel after merge)
+### Package B — Advert language honesty — **building** (approved with A–E on 2 December 2026; this chat)
 
-Null/unknown language; no inflated English; tighten cues with tests.
+**Problem (re-Verified 3 December 2026):** `_language_of` / client `languageOf` default unknown → **English**, so the facet shows ~99% English and hides the unknown mass. Stored `advert_language` already overrides when mapped; silence still invents English. Spanish/French titles without today’s cue lists are labelled English.
+
+**UX choice (recommend):** `language: null` on the wire for unknown. **Omit “Not stated”** on the Advert language facet (same pattern as Work style D-slice): show only positive languages with honest counts; leave the facet unselected for any language including unknown. Do **not** add a huge Not stated row when unknown is the majority. Detail chips: show only when language is a known non-English value (unchanged intent). Rejected: defaulting weak titles to English; Rejected: a selectable Not stated majority row.
+
+**English:** only from mapped stored `advert_language` (or a future high-precision cue). Do **not** invent English from silence or from “looks like an English job title”. English facet count will fall sharply until more rows carry stored language — honesty first; full catalogue remains available with no language pick.
+
+**Detection:**
+1. Prefer `map_advert_language(stored)` when it maps.
+2. Else title cues: Portuguese → Spanish → French on **strong** tokens; else **null**.
+3. Tighten/expand Spanish (drop lone `para`/`del`; add `especialista`, `consultor/a`, `oficial de`, `técnico/a`, `investigación`, …) and French (`spécialiste`, `représentant`, `responsable`, `basé.e`, `consultant(e)`, …) with regression tests from the live false-English set.
+4. Parity: backend `title_facts.py`, frontend `facts.ts` (`Language | null`, `EMPTY_FACTS`, `parseFacts`, `languageOf`), `PublicSite` facetValue + omitNone + chip/`hasFacts` null-guards.
+
+**Acceptance**
+- Unknown titles → `language: null`; never counted as English.
+- Live false-English samples in tests → Spanish or French as appropriate.
+- Facet: no Not stated; English/French/Spanish/Portuguese counts are honest; unselected = any.
+- Stored `en`/`fr`/… still wins when mapped.
+- No crawl, DB write, or reindex.
+
+**Tests:** backend `test_title_facts.py` (null default; ES/FR regressions; stored override); frontend `siteFacts.test.ts` (parseFacts null; factsOf parity).
+
+**Out of scope:** Packages C/D/E; crawls; DB backfill of `advert_language`; modality/remote.
 
 ### Package C — Sector count semantics — after B
 
 **Decided (D3):** Hint-only first on the Sector sheet.
 
-### Package D — Title-fact “Any” instead of “Not stated” — after C
+### Package D-slice — Work style drop “Not stated” — **Done** (PR #312, `2b91adf`)
 
-**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope).
+**Decided:** after Package R-hybrid, finish Work style first. Remove the selectable **Not stated** under Work style only; keep one positive option (**Remote / home-based / hybrid**); unselected = any work style. Contract / Level / Open to stay for full Package D after C.
+
+**Live check (Verified, 3 December 2026):** Filters → Work style shows only **Remote / home-based / hybrid 265**; no Not stated.
+
+### Package D — Title-fact “Any” instead of “Not stated” — after C (Work style already Done in D-slice)
+
+**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope). Work style Not stated already removed in the D-slice.
 
 ### Package E — Small consistency tidy — with D or after
 
@@ -251,3 +278,9 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 
 - User required full-JD remote, centralised so future jobs are not left out; approved “Package R (full-JD + centralised at save)”.
 - Branch `ux/filter-remote-integrity-package-r`. Plan in §5 Package R. Backfill `--apply` still needs a separate approval after dry-run.
+
+### 9.5 Package D-slice Done + Package B build start (3 December 2026)
+
+- PR #312 merged as `2b91adf`. Live Work style: only Remote/home-based/hybrid **265** (no Not stated).
+- Package B baseline (Verified, same day, before code): open **1,407**; Advert language English **1,393** · French **11** · Spanish **3**; many Spanish/French titles still labelled English.
+- Package B building on `ux/filter-advert-language-honesty`: `language: null` when cues are weak; omit Not stated on the language facet; tighten ES/FR cues; English only from mapped stored `advert_language`.

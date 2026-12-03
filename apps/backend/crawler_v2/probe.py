@@ -54,13 +54,15 @@ def _cap(value: Any) -> Any:
     return value
 
 
-def _refused(stop: Optional[str], status: int) -> Dict[str, Any]:
+def _refused(stop: Optional[str], status: int, *, note: Optional[str] = None) -> Dict[str, Any]:
     if stop:
         text = f"Refused: {stop}"
     elif status:
         text = f"HTTP {status}"
     else:
         text = NO_READ
+    if note:
+        text = f"{text} {note}"
     return {"ok": False, "error": text, "error_category": "runtime"}
 
 
@@ -94,10 +96,34 @@ def _report(summary: Dict[str, Any], suggested_type: str) -> Dict[str, Any]:
     }
 
 
+async def _workday_html_fallback_note(url: str) -> str:
+    """One GET of a Workday board URL after CXS refuse; detection only (Pillar D)."""
+    from crawler_v2.fallback_detect import fallback_note_for_probe
+    from crawler_v2.simple_crawler import _html_request_headers
+    from crawler_v2.workday import workday_board
+
+    if workday_board(url) is None:
+        return ""
+    try:
+        result = await fetch_url(url, headers=_html_request_headers(), timeout=30.0)
+    except FetchError:
+        return fallback_note_for_probe(None)
+    except Exception:
+        return fallback_note_for_probe(None)
+    stop = refusal(result.status_code, result.headers, result.text)
+    if stop or result.status_code != 200 or not result.text:
+        challenge = bool(stop and "challenge" in stop.lower())
+        if challenge and result.text:
+            return fallback_note_for_probe(result.text, challenge=True)
+        return fallback_note_for_probe(None)
+    return fallback_note_for_probe(result.text)
+
+
 async def _read(url: str, db_url: str) -> Dict[str, Any]:
     from crawler_v2.api_crawler import SimpleAPICrawler
     from crawler_v2.rss_crawler import SimpleRSSCrawler
     from crawler_v2.simple_crawler import SimpleCrawler, _html_request_headers
+    from crawler_v2.workday import workday_board
 
     source = {"careers_url": url}
     api_crawler = SimpleAPICrawler(db_url)
@@ -114,7 +140,10 @@ async def _read(url: str, db_url: str) -> Dict[str, Any]:
         if answer.stop or answer.status != 200 or not answer.body:
             # The feed's stop is a fixed word: a refusal or challenge label, a fixed fetch
             # message, or "fetch failed" (api_crawler never passes a raw fetch error on).
-            return _refused(answer.stop, answer.status)
+            note = None
+            if workday_board(url) is not None:
+                note = await _workday_html_fallback_note(url)
+            return _refused(answer.stop, answer.status, note=note or None)
         try:
             # fetch=None: the reader does not open detail pages (Greenhouse) for a probe.
             return _report(await simulate_api(answer.body, url), "api")
