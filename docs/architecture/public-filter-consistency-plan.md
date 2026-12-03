@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 building** on `ux/filter-advert-language-b2`. Come back for named-head merge, live language histogram, backfill **apply**, or Packages C→E.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). Come back for backfill **apply**, or Packages C→E.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -79,7 +79,7 @@ Every open job has ≥1 sector (Package 2). Option counts **sum to 2,228** (~1.7
 
 ### F2 — Advert language — Package B → **B2**
 
-**Baseline (2 Dec):** unknown → English; **98.9%** English. **Re-measure before B v1 (3 Dec):** English **1,393** · French 11 · Spanish 3 of **1,407**; false-English FR/ES titles. **After B v1 (PR #315, Verified):** null **1,216** · English **144** · French **24** · Spanish **24** of **1,408**. User (3 Dec evening): null-majority is the wrong product model — every advert is written in a language; detect from enough JD text; centralise for future jobs; support more languages; **language must never be null**.
+**Baseline (2 Dec):** unknown → English; **98.9%** English. **Re-measure before B v1 (3 Dec):** English **1,393** · French 11 · Spanish 3 of **1,407**; false-English FR/ES titles. **After B v1 (PR #315, Verified):** null **1,216** · English **144** · French **24** · Spanish **24** of **1,408**. **After B2 (PR #323, Verified, Live on `ed92943`):** null **0** · English **1,362** · French **45** · Spanish **33** · German **4** · Portuguese **1** of **1,445**. User (3 Dec evening): null-majority is the wrong product model — every advert is written in a language; detect from enough JD text; centralise for future jobs; support more languages; **language must never be null**.
 
 ### F3 — Sector option counts vs job counts — Package C
 
@@ -180,7 +180,7 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 Shipped null-when-unknown + tighter FR/ES title cues. Live: null **1,216** / EN **144** / FR **24** / ES **24**. **Superseded the same day** by Package B2 (user): never-null, centralised, JD-aware, more languages. Keep FR/ES cue gains; replace null default and title-only path.
 
-### Package B2 — Central advert language (world-class) — **building** (D6 approved 3 December 2026)
+### Package B2 — Central advert language (world-class) — **Done** (PR #323, `ed92943`)
 
 **Product rules (user, 3 December 2026 evening)**
 
@@ -349,3 +349,10 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - User approved D6 (“approve Package B2 to build”).
 - Building on `ux/filter-advert-language-b2`: `contracts/advert_language.py`; persist write gate; title-facts + frontend Wave 1 allowlist (never null); dry-run `scripts/backfill_advert_language.py` (no `--apply` in this PR).
 - After merge + Live: re-measure Advert language histogram; separate approval for backfill `--apply` if warranted; then Package C.
+
+### 9.9 Package B2 Done + live check (3 December 2026)
+
+- Merged PR #323 at approved head 304dfe0 as ed92943. User confirmed Render/Vercel Live on `ed92943`.
+- Live API (idjobs-backend.onrender.com /api/search/query, paged complete): open **1,445**; Advert language English **1,362** · French **45** · Spanish **33** · German **4** · Portuguese **1**; **null 0** / missing facts **0**.
+- Read-only dry-run ackfill_advert_language.py as idjobs_readonly: active **1,445**; would change **1,255** (to_en 1,198 · to_fr 28 · to_es 25 · to_de 4); already_en 178 · already_fr 5 · already_es 7. **--apply needs separate approval + pg_dump.**
+- Next: Package C (or apply backfill first if approved).
