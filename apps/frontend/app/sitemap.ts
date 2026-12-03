@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { jobPath } from '@/lib/site/jobPath';
+import { loadLandingsCatalog } from '@/lib/site/landings';
 import { backendOrigin, loadOpenJobs } from '@/lib/site/loadJobs';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 
@@ -10,12 +11,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}${HOME_PATH}`, changeFrequency: 'hourly', priority: 1 },
   ];
 
+  const building = process.env.NEXT_PHASE === 'phase-production-build';
+  const origin = backendOrigin();
+  const timeoutMs = building ? 40_000 : 50_000;
+
   try {
-    const building = process.env.NEXT_PHASE === 'phase-production-build';
-    const jobs = await loadOpenJobs({
-      origin: backendOrigin(),
-      timeoutMs: building ? 40_000 : 50_000,
-    });
+    const jobs = await loadOpenJobs({ origin, timeoutMs });
     for (const job of jobs) {
       const lastMod = job.last_seen_at ? new Date(job.last_seen_at) : undefined;
       entries.push({
@@ -27,6 +28,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (error) {
     console.warn(`sitemap: open jobs unavailable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  try {
+    const { items } = await loadLandingsCatalog({ origin, timeoutMs });
+    for (const item of items) {
+      if (!item.indexable) continue;
+      const lastMod = item.last_seen_at ? new Date(item.last_seen_at) : undefined;
+      entries.push({
+        url: `${SITE_URL}${item.path}`,
+        lastModified: lastMod && !Number.isNaN(lastMod.getTime()) ? lastMod : undefined,
+        changeFrequency: 'daily',
+        priority: 0.7,
+      });
+    }
+  } catch (error) {
+    console.warn(`sitemap: landings unavailable: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return entries;

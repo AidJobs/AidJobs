@@ -39,6 +39,31 @@ describe('search engine files', () => {
       ],
       PAGE_SIZE: 100,
     }));
+    jest.doMock('../site/landings', () => ({
+      loadLandingsCatalog: async () => ({
+        indexOn: 5,
+        items: [
+          {
+            kind: 'org',
+            slug: 'unicef',
+            label: 'UNICEF',
+            count: 12,
+            indexable: true,
+            path: '/org/unicef',
+            last_seen_at: '2026-12-01T12:00:00+00:00',
+          },
+          {
+            kind: 'country',
+            slug: 'ke',
+            label: 'KE',
+            count: 3,
+            indexable: false,
+            path: '/country/ke',
+            last_seen_at: null,
+          },
+        ],
+      }),
+    }));
     const robots = (await import('../../app/robots')).default;
     const sitemap = (await import('../../app/sitemap')).default;
     expect(robots()).toEqual({
@@ -52,6 +77,7 @@ describe('search engine files', () => {
     expect(entries.map((e) => e.url)).toEqual([
       'https://aid-jobs-frontend.vercel.app/',
       `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
+      'https://aid-jobs-frontend.vercel.app/org/unicef',
     ]);
   });
 
@@ -64,6 +90,11 @@ describe('search engine files', () => {
         throw new Error('offline');
       },
       PAGE_SIZE: 100,
+    }));
+    jest.doMock('../site/landings', () => ({
+      loadLandingsCatalog: async () => {
+        throw new Error('offline');
+      },
     }));
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const sitemap = (await import('../../app/sitemap')).default;

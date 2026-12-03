@@ -10,6 +10,7 @@ import {
   Layers,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
   ExternalLink,
   FileSignature,
@@ -67,6 +68,13 @@ import {
   type RawJob,
 } from '@/lib/site/jobs';
 import { jobPath, parseJobSlugId } from '@/lib/site/jobPath';
+import {
+  HUBS,
+  countryLandingSlug,
+  orgLandingPath,
+  pathFor,
+  slugifyLabel,
+} from '@/lib/site/landingPaths';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import {
@@ -434,7 +442,7 @@ export function OptionList({
   searchable,
   placeholder,
 }: {
-  options: Array<{ key: string; label: string; count: number; lead?: ReactNode }>;
+  options: Array<{ key: string; label: string; count: number; lead?: ReactNode; href?: string }>;
   selected: string | string[] | null;
   onPick: (key: string) => void;
   searchable?: boolean;
@@ -451,14 +459,27 @@ export function OptionList({
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
     return (
-      <button key={o.key} type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
-        {o.lead}
-        <span className="min-w-0 flex-1 truncate">{o.label}</span>
-        <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {o.count}
-        </span>
-        <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
-      </button>
+      <div key={o.key} className="flex items-stretch gap-0">
+        <button type="button" className="aj-option min-w-0 flex-1" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
+          {o.lead}
+          <span className="min-w-0 flex-1 truncate">{o.label}</span>
+          <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {o.count}
+          </span>
+          <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
+        </button>
+        {o.href && o.count > 0 ? (
+          <Link
+            href={o.href}
+            className="aj-option shrink-0 px-2"
+            aria-label={`Open ${o.label} landing page`}
+            title={`Open ${o.label} page`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ChevronRight size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />
+          </Link>
+        ) : null}
+      </div>
     );
   };
   return (
@@ -1276,7 +1297,14 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     (j) => j.daysLeft !== null && j.daysLeft <= SOON_DAYS && (deadlines.length === 1 && deadlines[0] === 'soon' ? matches(j, 'day') : matches(j, 'deadline')),
   ).length;
 
-  const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({ key: k, label: displayOrg(k), count: n, lead: <OrgMark name={k} size={18} /> }));
+  const allOrgNames = jobs.map((j) => j.org);
+  const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({
+    key: k,
+    label: displayOrg(k),
+    count: n,
+    lead: <OrgMark name={k} size={18} />,
+    href: n > 0 ? orgLandingPath(k, allOrgNames) : undefined,
+  }));
   for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
   const countryPool = jobs.filter((j) => matches(j, 'country'));
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
@@ -1299,6 +1327,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       label: countryName(k) ?? k,
       count: n,
       lead: <Flag iso={k} title={countryName(k)} />,
+      href: n > 0 ? pathFor('country', countryLandingSlug(k)) : undefined,
     })),
     ...(otherPlacesCount > 0 || countries.includes(OTHER_PLACES)
       ? [{ key: OTHER_PLACES, label: 'Other places', count: otherPlacesCount, lead: <MapPin size={14} strokeWidth={1.8} className="aj-faint" aria-hidden /> }]
@@ -1433,6 +1462,85 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     ),
   ].filter((s) => s.entries.length > 0);
 
+  const functionCounts = new Map<string, number>();
+  const roleCounts = new Map<string, number>();
+  for (const j of jobs) {
+    for (const fn of j.facts.functions) functionCounts.set(fn, (functionCounts.get(fn) ?? 0) + 1);
+    for (const role of j.facts.roles) roleCounts.set(role, (roleCounts.get(role) ?? 0) + 1);
+  }
+
+  const browseSections: MenuSection[] = [
+    {
+      title: 'Organisations',
+      icon: <BriefcaseBusiness size={15} strokeWidth={1.8} />,
+      hint: 'Open the organisation landing page. Use the Organisation filter to combine employers on the home list.',
+      entries: orgOptions
+        .filter((o) => o.count > 0 && o.href)
+        .map((o) => ({
+          key: `browse-org-${o.key}`,
+          label: o.label,
+          icon: o.lead ?? <BriefcaseBusiness size={15} strokeWidth={1.8} />,
+          count: o.count,
+          href: o.href,
+        })),
+    },
+    {
+      title: 'Countries',
+      icon: <Globe size={15} strokeWidth={1.8} />,
+      hint: 'Open a country landing page. Global / roster and catch-alls stay as filters only.',
+      entries: countryPlaceOptions
+        .filter((o) => o.count > 0 && 'href' in o && o.href)
+        .map((o) => ({
+          key: `browse-country-${o.key}`,
+          label: o.label,
+          icon: o.lead ?? <Globe size={15} strokeWidth={1.8} />,
+          count: o.count,
+          href: (o as { href?: string }).href,
+        })),
+    },
+    {
+      title: 'Hubs',
+      icon: <Target size={15} strokeWidth={1.8} />,
+      hint: 'UN, NGO, nonprofit, charity, humanitarian, and international development hubs.',
+      entries: HUBS.map((h) => ({
+        key: `browse-hub-${h.slug}`,
+        label: h.label,
+        icon: <Target size={15} strokeWidth={1.8} />,
+        href: pathFor('hub', h.slug),
+      })),
+    },
+    {
+      title: 'Functions',
+      icon: <Layers size={15} strokeWidth={1.8} />,
+      hint: 'Title-fact function landings (Finance, HR, M&E, and the rest).',
+      entries: [...functionCounts.entries()]
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([label, n]) => ({
+          key: `browse-function-${label}`,
+          label,
+          icon: <Layers size={15} strokeWidth={1.8} />,
+          count: n,
+          href: pathFor('function', slugifyLabel(label)),
+        })),
+    },
+    {
+      title: 'Roles',
+      icon: <Briefcase size={15} strokeWidth={1.8} />,
+      hint: 'Role-chip landings from the classifier family list.',
+      entries: [...roleCounts.entries()]
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([label, n]) => ({
+          key: `browse-role-${label}`,
+          label,
+          icon: <Briefcase size={15} strokeWidth={1.8} />,
+          count: n,
+          href: pathFor('role', slugifyLabel(label)),
+        })),
+    },
+  ].filter((s) => s.entries.length > 0);
+
   const sectorPool = jobs.filter((j) => matches(j, 'sector'));
   const sectorCounts = new Map<string, number>();
   for (const j of sectorPool) {
@@ -1450,6 +1558,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         lead: (
           <span className="aj-sdg-dot" style={{ background: sdg ? sdg.colour : 'var(--hair)', width: 10, height: 10 }} aria-hidden />
         ),
+        href: n > 0 ? pathFor('sector', slugifyLabel(s)) : undefined,
       };
     });
   const summarise = (keys: string[], nameOf: (k: string) => string, plural: string) =>
@@ -1668,7 +1777,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     <div className="flex h-full">
       <SideMenu
         primary={primary}
-        sections={facetSections}
+        sections={[...browseSections, ...facetSections]}
         drawerSections={[
           {
             title: 'Refine',
@@ -1683,6 +1792,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
               },
             ],
           },
+          ...browseSections,
         ]}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed(!collapsed)}

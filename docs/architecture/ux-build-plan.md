@@ -634,7 +634,7 @@ Approved plan, 23 October 2026:
 
 **Split on 30 October 2026:** landing pages per organisation, per country, and the hubs come before the switch (UX-29); the rest after launch (`growth-and-seo-plan.md`, sections 4.5 and 7).
 
-**Status:** Building (first landings), 3 December 2026. Plan approved: org + country + hubs + sector + function + **role chips**; free-text job-title pages deferred; index when open-job count ≥ 5 (exist ≥ 1, else 404). PR A backend catalog/API; PR B frontend pages + sitemap + links + `llms.txt`.
+**Status:** Building (first landings), 3 December 2026. Plan approved: org + country + hubs + sector + function + **role chips**; free-text job-title pages deferred; index when open-job count ≥ 5 (exist ≥ 1, else 404). PR A backend catalog/API Done (`ae7574f` / PR #320, Render Live confirmed). PR B frontend pages + sitemap + filter/menu links + `llms.txt` (this branch).
 
 - **Scope (first landings):** `/org/{slug}`, `/country/{iso}`, `/hubs/{slug}`, `/sector/{slug}`, `/function/{slug}`, `/role/{slug}`; centralised from open jobs; sitemap only when indexable. Deferred: free-text title pages; pairs; contract/grade; evergreen guides; full keyword Planner work.
 - **Depends on:** UX-24.

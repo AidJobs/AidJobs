@@ -46,6 +46,10 @@ const nextConfig = {
         source: '/api/jobs/:path*',
         destination: `${backend}/api/jobs/:path*`,
       },
+      {
+        source: '/api/public/:path*',
+        destination: `${backend}/api/public/:path*`,
+      },
       // Note: /api/admin/* routes are NOT rewritten - they are handled by Next.js API routes
       // in app/api/admin/* which act as proxies to the backend
     ];
