@@ -546,7 +546,9 @@ Backlog sweep on 30 October 2026, read-only, at the user's request, after PR #67
 
 ### Now
 
-**UX-24 PR 1 (job pages) — Done, 2 December 2026.** Merged as [PR #285](https://github.com/AidJobs/AidJobs/pull/285) at approved head `ab89d60a7cb7011b0a162540df6fac0287503bbf` (`53dad01` on `main`); CI green on `main`; branch deleted. Live check (Verified): public job API 200; sitemap includes job URLs; SSR job page 200 with JobPosting JSON-LD; unknown id 404. IndexNow / Google Indexing API = UX-24 PR 2.
+**UX-24 PR 1 (job pages) — Done, 2 December 2026.** Merged as [PR #285](https://github.com/AidJobs/AidJobs/pull/285) at approved head `ab89d60a7cb7011b0a162540df6fac0287503bbf` (`53dad01` on `main`); CI green on `main`; branch deleted. Live check (Verified): public job API 200; sitemap includes job URLs; SSR job page 200 with JobPosting JSON-LD; unknown id 404.
+
+**UX-24 PR 2 (IndexNow / Google Indexing API) — Building, 2 December 2026.** Plan approved (Google Cloud on `mir.m.hameedi@gmail.com` project `aidjobs-indexing-516509`; Search Console Owner on `aidjobz`; Indexing API free). Branch `ux/24-indexnow-indexing-api`.
 
 **W-01. Revoke the leaked OpenRouter key.** Done 18 October 2026. The user deleted every OpenRouter key and closed the GitHub alert; GitHub shows it resolved as revoked, with no open secret-scanning alerts (Verified). Whether the activity log showed unrecognised use was not reported. Render may still hold the old, now invalid, key; AI calls fail into the same fallback as before. A new key is a W-14 decision.
 Background: an OpenRouter API key was committed to this repository on 21 November 2025. The repository is public, so anyone on the internet could read it in the git history. Deleting the line from a file does not remove a key from git history; revoking it does. Any future key goes only into Render's environment, never into a file.

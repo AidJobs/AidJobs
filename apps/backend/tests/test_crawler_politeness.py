@@ -1120,8 +1120,10 @@ def test_only_known_third_parties_are_called_outside_the_fetch_policy():
     }
     # OpenRouter for the old public search helpers and the AI modules the crawler no longer
     # calls (contract section 10 amendment). Countries are read offline (W-27, W-37).
-    assert found <= {"app/ai_service.py", "core/ai_extractor.py",
-                     "core/ai_normalizer.py", "pipeline/ai_fallback.py"}
+    # IndexNow / Google Indexing API after crawl finish (UX-24 PR 2).
+    assert found <= {"app/ai_service.py", "app/search_indexing.py",
+                     "core/ai_extractor.py", "core/ai_normalizer.py",
+                     "pipeline/ai_fallback.py"}
     assert not (BACKEND / "core" / "net.py").exists()
     assert not (BACKEND / "core" / "robots.py").exists()
     assert not (BACKEND / "core" / "geocoder.py").exists()
