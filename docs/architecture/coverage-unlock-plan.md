@@ -1,7 +1,7 @@
 # Coverage unlock plan
 
-**Status:** investigate done 3 December 2026; **awaiting plan approval** (no code until then).  
-**Growth §7 step 6 / decision 11 / W-41 part 2.** User approved this coverage unlock stream as the next step (pagination + ReliefWeb `appname` path + top-10 outreach + HTML-fallback criteria).  
+**Status:** **plan approved** by the user on 3 December 2026 (covers building A/B/D as sequenced; not outreach send, not live re-crawl). Plan docs merged as PR #310 at approved head `0053cb3` (`11995b9` on `main`). ReliefWeb `appname` request **already sent** by the user (same day).  
+**Growth §7 step 6 / decision 11 / W-41 part 2.**  
 **Base tip when written:** `origin/main` = `4635659` (PR #309 records; after handover tip `25eb29f` / PR #308).  
 **Hard rules (already decided):** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no AidJobsSurvey crawl identity, no challenge solve, no IP rotate; direct-from-employer only; UNjobs = benchmark only. No production crawl, no jobs DB write, no employer email sent until separately approved.
 
