@@ -682,7 +682,7 @@ function JobDetail({
     f.duration ||
     f.openTo ||
     isRemoteModality(job) ||
-    f.language !== 'English';
+    Boolean(f.language && f.language !== 'English');
 
   return (
     <div className="flex flex-col gap-4">
@@ -777,7 +777,9 @@ function JobDetail({
               />
             ) : null;
           })()}
-          {f.language !== 'English' && <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />}
+          {f.language && f.language !== 'English' && (
+            <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />
+          )}
         </div>
       )}
 
@@ -960,7 +962,7 @@ function facetValue(j: JobF, f: Facet): string {
   if (f === 'level') return j.facts.level ?? NONE;
   if (f === 'openTo') return j.facts.openTo ?? NONE;
   if (f === 'work') return isRemoteModality(j) ? 'Remote' : NONE;
-  return j.facts.language;
+  return j.facts.language ?? NONE;
 }
 
 /** Phone job sheet. Pulling it down from the top of its content closes it, as with the filter sheets. */
@@ -1339,6 +1341,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
    * One menu section per facet: values by count, "Not stated" last, every choice combinable.
    * Work style omits Not stated (Package D-slice): only the positive Remote/home-based/hybrid
    * option; clearing the pick means any work style.
+   * Advert language omits Not stated (Package B): unknown language is null; leave unselected for any.
    */
   const facetSection = (
     f: Facet,
@@ -1422,9 +1425,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'language',
       'Advert language',
       <Languages size={15} strokeWidth={1.8} />,
-      'The language the advert is written in, detected from the title.',
+      'The language the advert is written in when we can tell from the title or the listing. Leave unselected for any language, including adverts whose language is not stated.',
       (v) => v,
       () => <Languages size={15} strokeWidth={1.8} />,
+      undefined,
+      true,
     ),
   ].filter((s) => s.entries.length > 0);
 
