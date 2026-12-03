@@ -168,11 +168,13 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 **Re-dry-run after harden (Verified 3 December 2026):** 1,296 active; 72 already; **179 would set**. Shop Assistant → no longer hit. New hits include real cues (e.g. British Council “Work syle: Hybrid”). Count rose mainly from intentional hybrid inclusion.
 
+**Apply (Verified 3 December 2026):** after Render Live on `dcd5dcf` and named approval: `pg_dump` of `jobs`; dry-run **177** would-set / 75 already (crawl drift); `--apply` as `aidjobs_app` **177** updates; post dry-run **0** would-set / already **252**. Vault `AIDJOBS_APP_DB_URL` removed.
+
 **Acceptance**
 
 - Boilerplate shop/trainer samples no longer set modality; home-based and hybrid role cues still do.
 - Filter/shortcut label covers all three; chips use `facts.modality`.
-- Re-dry-run recorded; no `--apply` in this PR without named approval.
+- Re-dry-run recorded; production `--apply` completed after separate approval.
 
 ### Package B — Advert language honesty — next after R-hybrid backfill (or in parallel after merge)
 
