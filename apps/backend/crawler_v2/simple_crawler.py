@@ -605,7 +605,16 @@ class SimpleCrawler:
         4. Falls back to other strategies if needed
         5. Validates and normalizes results for consistency
         6. Maintains quality across all sources
+        7. Vacancy-anchor harvest (own-site unlock): if the DOM still has ≥2 same-host
+           vacancy-shaped anchors the strategy missed, append them as candidates.
         """
+        from crawler_v2.vacancy_anchor_harvest import vacancy_anchor_harvest
+
+        return vacancy_anchor_harvest(
+            html, base_url, self._extract_jobs_from_html_core(html, base_url)
+        )
+
+    def _extract_jobs_from_html_core(self, html: str, base_url: str) -> List[Dict]:
         soup = BeautifulSoup(html, 'html.parser')
         
         # PRIORITY 1: Try JSON-LD structured data FIRST (most reliable source)
@@ -694,7 +703,7 @@ class SimpleCrawler:
         LISTING_STRATEGY.set(None)
         jobs = self.extract_jobs_from_html(html, base_url)
         return jobs, LISTING_STRATEGY.get()
-    
+
     def _extract_from_tables(self, soup: BeautifulSoup, base_url: str) -> List[Dict]:
         """Extract jobs from HTML tables (UNESCO-style)"""
         jobs = []

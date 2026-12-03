@@ -110,10 +110,25 @@ def test_a_reader_card_with_its_fields_is_admitted_though_its_link_has_no_job_nu
     jobs = SitesListingReader().read_page(_excerpt("page1-default"), _SEARCH).jobs
     admitted, rejected = admit_batch([dict(job) for job in jobs], "html")
     assert len(admitted) == 3 and rejected == []
+    # Own-site unlock (C3 point-2, 3 December 2026): title-like /jobs/{slug} URLs are vacancy
+    # shapes, so the same links with evidence admit even without the Sites reader's mark.
     as_html = [{k: v for k, v in job.items() if k != "record_class"} for job in jobs]
     admitted, rejected = admit_batch(as_html, "html")
-    assert admitted == [], "the same links without the reader's mark are not vacancies"
+    assert len(admitted) == 3 and rejected == []
+    # A short slug (fewer than three hyphen words) is still not a vacancy shape; only the
+    # reader_card path admits it.
+    short = {
+        "title": "Officer",
+        "apply_url": "https://jobs.unicef.org/jobs/officer",
+        "location_raw": "Nairobi",
+        "deadline": "2026-12-01",
+    }
+    admitted, rejected = admit_batch([short], "html")
+    assert admitted == []
     assert {reason for _job, reason in rejected} == {"no_qualifying_family"}
+    short_card = dict(short, record_class="reader_card")
+    admitted, rejected = admit_batch([short_card], "html")
+    assert len(admitted) == 1 and rejected == []
 
 
 def test_a_reader_card_without_location_deadline_or_contract_type_is_too_thin():
