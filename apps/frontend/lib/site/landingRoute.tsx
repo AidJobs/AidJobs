@@ -12,9 +12,6 @@ import {
 import { backendOrigin } from '@/lib/site/loadJobs';
 import { SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 
-export const landingRevalidate = 600;
-export const landingMaxDuration = 60;
-
 type PageProps = { params: Promise<{ slug: string }> };
 
 async function loadFor(kind: LandingKind, slug: string) {

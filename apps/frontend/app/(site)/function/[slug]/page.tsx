@@ -1,6 +1,7 @@
-import { LandingPage, landingGenerateMetadata, landingMaxDuration, landingRevalidate } from '@/lib/site/landingRoute';
+import { LandingPage, landingGenerateMetadata } from '@/lib/site/landingRoute';
 
-export const revalidate = landingRevalidate;
-export const maxDuration = landingMaxDuration;
+export const revalidate = 600;
+export const maxDuration = 60;
 export const generateMetadata = landingGenerateMetadata('function');
-export default LandingPage('function');
+const Page = LandingPage('function');
+export default Page;
