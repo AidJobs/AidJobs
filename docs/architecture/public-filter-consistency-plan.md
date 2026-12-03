@@ -156,20 +156,25 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 **Out of the Package R merge PR (separate approvals):** production `--apply` backfill; writing `work_modality` column; Package D Not stated removal (still after C unless bundled later); Packages B/C/E.
 
-### Package R+ — Remote discoverability shortcut — **building** (approved 3 December 2026)
+### Package R+ — Remote discoverability shortcut — **Done** (PR #304, `c67bcd8`)
 
-**Decided:** no Country Remote place bucket. Add a **shortcut** in the Country panel (just below Global / Roster) that toggles the **same** Work style Remote (`isRemoteModality` / `picks.work`), same count — not a second definition. Label it Work style / “not a place”.
+**Decided:** no Country Remote place bucket. Country panel shortcut (just below Global / Roster) toggles the **same** Work style modality filter — not a second definition.
 
-**Also (dry-run, Verified 3 December 2026):** `backfill_remote_modality.py` dry-run as `aidjobs_readonly`: 1,291 active; 72 already `is_remote`; **127 would set**. Sample includes shop/trainer roles matched only via employer benefits boilerplate (“Flexible working: Remote and hybrid…”). **Do not `--apply` until the detector ignores benefits-boilerplate / “connecting remotely” prose** (precision-first).
+### Package R-hybrid — boilerplate harden + Remote/home-based/hybrid — **building** (approved 3 December 2026)
 
-**Acceptance (R+)**
+**Decided:** one Work style bucket includes **remote, home-based, and hybrid** (home-based never dropped). Honest chips/place marks: Remote, Home-based, Hybrid, or joins. Detector masks benefits boilerplate (“Flexible working: Remote and hybrid…”, “connecting remotely from your home”). Then re-dry-run; **`--apply` only after a separate approval + `pg_dump`**.
 
-- Country panel: Global / Roster (if any), then Remote shortcut, then place countries; shortcut toggles `picks.work` Remote only.
-- Shortcut count equals Work style Remote under the same other filters.
-- Country option sums still exclude Remote (place-only).
-- No second Remote definition; no production DB write.
+**Dry-run before harden (Verified 3 December 2026):** 1,291 active; 72 already; 127 would set — many FP from boilerplate.
 
-### Package B — Advert language honesty — next after R+ / after detector tighten + backfill
+**Re-dry-run after harden (Verified 3 December 2026):** 1,296 active; 72 already; **179 would set**. Shop Assistant → no longer hit. New hits include real cues (e.g. British Council “Work syle: Hybrid”). Count rose mainly from intentional hybrid inclusion.
+
+**Acceptance**
+
+- Boilerplate shop/trainer samples no longer set modality; home-based and hybrid role cues still do.
+- Filter/shortcut label covers all three; chips use `facts.modality`.
+- Re-dry-run recorded; no `--apply` in this PR without named approval.
+
+### Package B — Advert language honesty — next after R-hybrid backfill (or in parallel after merge)
 
 Null/unknown language; no inflated English; tighten cues with tests.
 

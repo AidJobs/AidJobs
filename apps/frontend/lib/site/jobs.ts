@@ -397,20 +397,31 @@ export function classifyLocationScope(
 }
 
 /** Work style facet label — the only Remote count on the public site. */
-export const WORK_STYLE_REMOTE_LABEL = 'Remote or home-based';
+/** One Work style bucket: remote, home-based, and hybrid (home-based never dropped). */
+export const WORK_STYLE_REMOTE_LABEL = 'Remote / home-based / hybrid';
 
-/** Short place-line / chip marker for remote modality. */
+/** Short place-line / chip marker when modality label is absent. */
 export const REMOTE_PLACE_MARK = 'Remote';
 
 /**
- * Single Remote signal for filters, list, and detail: stored flag or title facts.
- * Independent of Country/place; a job may be remote and still name a duty-station country.
+ * Single Work style signal for filters, list, and detail: stored flag or title facts.
+ * Covers remote, home-based, and hybrid. Independent of Country/place.
  */
 export function isRemoteModality(job: {
   is_remote?: boolean;
-  facts?: { remote?: boolean } | null;
+  facts?: { remote?: boolean; modality?: string | null } | null;
 }): boolean {
   return job.is_remote === true || job.facts?.remote === true;
+}
+
+/** Chip / place-line label: prefer server modality; else Remote. */
+export function workModalityLabel(job: {
+  is_remote?: boolean;
+  facts?: { remote?: boolean; modality?: string | null } | null;
+}): string | null {
+  if (!isRemoteModality(job)) return null;
+  const label = job.facts?.modality?.trim();
+  return label || REMOTE_PLACE_MARK;
 }
 
 /**

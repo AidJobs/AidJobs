@@ -4,6 +4,9 @@ from __future__ import annotations
 from app.title_facts import DESCRIPTION_PREFIX_LIMIT, facts_of
 from contracts.remote_modality import (
     apply_remote_modality,
+    classify_work_modality_kinds,
+    modality_chip_label,
+    modality_from_texts,
     remote_from_texts,
     text_says_remote_modality,
 )
@@ -25,9 +28,15 @@ def test_remote_area_and_sensing_are_not_modality():
 
 
 def test_negated_remote_is_not_modality():
-    assert text_says_remote_modality("Officer", "This role is not remote; based in Nairobi.") is False
+    assert text_says_remote_modality(
+        "Officer",
+        "This role is not remote; based in Nairobi.",
+    ) is False
     assert text_says_remote_modality(None, "Remote work is not available for this post.") is False
-    assert text_says_remote_modality(None, "Staff cannot work remotely from another country.") is False
+    assert text_says_remote_modality(
+        None,
+        "Staff cannot work remotely from another country.",
+    ) is False
     assert text_says_remote_modality(
         None,
         "This position does not offer remote work arrangements.",
@@ -114,3 +123,34 @@ def test_upsert_does_not_clear_stored_remote_on_silent_recrawl():
 def test_html_description_is_scanned():
     html = "<p>" + ("y" * 520) + "</p><p>This role is <strong>remote</strong>.</p>"
     assert text_says_remote_modality("Specialist", html) is True
+
+
+def test_benefits_boilerplate_is_not_modality():
+    boilerplate = (
+        "You’ll get: • Flexible working: Remote and hybrid working, flexitime, "
+        "compressed hours, and more."
+    )
+    assert text_says_remote_modality("Shop Assistant", boilerplate) is False
+    assert text_says_remote_modality(
+        "Case Aide",
+        "…or even connecting remotely from your home on fundraising campaigns.",
+    ) is False
+    assert facts_of("Shop Assistant", boilerplate)["remote"] is False
+
+
+def test_home_based_survives_hybrid_addition():
+    assert "home_based" in classify_work_modality_kinds(
+        None,
+        "This consultancy is home-based with travel.",
+    )
+    assert modality_from_texts(None, "This consultancy is home-based with travel.") == "Home-based"
+    assert facts_of("Specialist", "Home-based role for 6 months.")["modality"] == "Home-based"
+
+
+def test_hybrid_and_combined_chip_labels():
+    assert "hybrid" in classify_work_modality_kinds(None, "Hybrid working arrangement.")
+    assert modality_chip_label(frozenset({"hybrid"})) == "Hybrid"
+    assert modality_chip_label(frozenset({"remote", "hybrid"})) == "Remote / Hybrid"
+    assert modality_chip_label(frozenset({"home_based", "hybrid"})) == "Home-based / Hybrid"
+    assert facts_of("Officer", "This is a hybrid role based in Nairobi.")["remote"] is True
+    assert facts_of("Officer", "This is a hybrid role based in Nairobi.")["modality"] == "Hybrid"
