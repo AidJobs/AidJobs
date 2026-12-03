@@ -41,6 +41,12 @@ def test_attach_facts_title_only_on_cache_miss():
     assert item["facts"]["remote"] is True
 
 
+def test_attach_facts_miss_applies_stored_is_remote():
+    item = {"id": "missing-remote", "title": "Programme Officer", "is_remote": True}
+    cache.attach_facts(item)
+    assert item["facts"]["remote"] is True
+
+
 def test_attach_facts_to_items_leaves_other_fields():
     items = [
         {"id": "a", "title": "Driver", "functional_role": ["x"], "sdgs": [1]},

@@ -56,15 +56,6 @@ def cache_size() -> int:
         return len(_cache)
 
 
-def _title_only_facts(
-    title: Optional[str],
-    *,
-    source_id: Optional[str] = None,
-    org_name: Optional[str] = None,
-) -> dict[str, Any]:
-    return facts_of(title or "", source_id=source_id, org_name=org_name)
-
-
 def facts_for_row(
     job_id: Optional[str],
     title: Optional[str],
@@ -82,27 +73,26 @@ def facts_for_row(
     """
     Facts for one response row.
 
-    Cache hit returns the cached object. On a miss, compute title-only facts from
-    the title already on the row (no per-row description query on the search path).
-    source_id / org_name enable organisation-focus fallback on cache misses.
+    Cache hit returns the cached object. On a miss, compute from the title (and
+    optional description when allow_description) plus stored row overrides —
+    especially ``is_remote`` — without a per-row description query on the search
+    path. source_id / org_name enable organisation-focus fallback on misses.
     allow_description is for rebuild/tests only.
     """
     cached = get_cached_facts(job_id)
     if cached is not None:
         return cached
-    if allow_description:
-        return facts_of(
-            title or "",
-            description,
-            contract_type=contract_type,
-            is_remote=is_remote,
-            advert_language=advert_language,
-            has_deadline=has_deadline,
-            rolling_text=rolling_text,
-            source_id=source_id,
-            org_name=org_name,
-        )
-    return _title_only_facts(title, source_id=source_id, org_name=org_name)
+    return facts_of(
+        title or "",
+        description if allow_description else None,
+        contract_type=contract_type,
+        is_remote=is_remote,
+        advert_language=advert_language,
+        has_deadline=has_deadline,
+        rolling_text=rolling_text if allow_description else None,
+        source_id=source_id,
+        org_name=org_name,
+    )
 
 
 def attach_facts(item: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
@@ -112,6 +102,10 @@ def attach_facts(item: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
     item["facts"] = facts_for_row(
         item.get("id"),
         item.get("title"),
+        contract_type=item.get("contract_type"),
+        is_remote=item.get("is_remote"),
+        advert_language=item.get("advert_language"),
+        has_deadline=item.get("deadline") is not None,
         source_id=item.get("source_id"),
         org_name=item.get("org_name"),
     )
@@ -196,7 +190,9 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                         id::text AS id,
                         title,
                         deadline,
-                        left(description, %s) AS description_for_facts,
+                        -- Full JD for Package R remote modality (+ sector); not the 500-char
+                        -- precision-gap prefix. Cap only the rolling prefilter extract.
+                        description AS description_for_facts,
                         CASE
                             WHEN deadline IS NULL AND description ~* %s
                             THEN left(description, %s)
@@ -210,7 +206,6 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                     WHERE {OPEN_JOBS_SQL}
                     """,
                     (
-                        SECTOR_DESCRIPTION_LIMIT,
                         ROLLING_SQL_PREFILTER_REGEX,
                         SECTOR_DESCRIPTION_LIMIT,
                     ),

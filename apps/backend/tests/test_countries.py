@@ -216,8 +216,9 @@ def test_place_job_fills_the_fields_from_the_location():
     place_job(job)
     assert job == {
         "location_raw": "Democratic Republic of Congo",
-        "country": "DR Congo", "country_iso": "CD", "city": None, "is_remote": False,
+        "country": "DR Congo", "country_iso": "CD", "city": None,
     }
+    assert "is_remote" not in job
 
 
 def test_place_job_leaves_a_job_without_a_location_alone():
@@ -234,16 +235,18 @@ def test_place_job_keeps_a_country_its_reader_supplied():
     job = {"location_raw": "Nairobi, Kenya", "country": "Kenya", "country_iso": "KE",
            "city": "Nairobi"}
     place_job(job)
-    assert (job["country"], job["country_iso"], job["city"], job["is_remote"]) == (
-        "Kenya", "KE", "Nairobi", False)
+    assert (job["country"], job["country_iso"], job["city"]) == ("Kenya", "KE", "Nairobi")
+    assert "is_remote" not in job
 
 
-def test_place_job_reads_a_normalised_location_and_its_remote_type():
+def test_place_job_reads_a_normalised_location_without_setting_remote():
+    """Package R: modality is owned by apply_remote_modality at persist, not place_job."""
     from crawler_v2.simple_crawler import place_job
 
     job = {"location_normalized": {"label": "Kenya", "type": "remote"}}
     place_job(job)
-    assert (job["country_iso"], job["is_remote"]) == ("KE", True)
+    assert job["country_iso"] == "KE"
+    assert "is_remote" not in job
 
 
 def test_place_job_prefers_the_location_text_and_skips_a_blank_one():
@@ -257,13 +260,12 @@ def test_place_job_prefers_the_location_text_and_skips_a_blank_one():
     assert job["country_iso"] == "UG"
 
 
-def test_place_job_counts_only_a_true_remote_flag():
+def test_place_job_leaves_a_preexisting_remote_flag_alone():
     from crawler_v2.simple_crawler import place_job
 
     job = {"location_raw": "Kenya", "is_remote": "no"}
     place_job(job)
-    assert job["is_remote"] is False
-
+    assert job["is_remote"] == "no"
 
 def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
     """Central normalisation: office prefixes, hyphen/city forms, ISO-3 Other cities."""
@@ -506,7 +508,8 @@ def test_the_crawl_reads_countries_before_saving(monkeypatch):
     assert (saved["Officer"]["country_iso"], saved["Officer"]["country"]) == ("CD", "DR Congo")
     assert saved["Adviser"]["country_iso"] is None and saved["Adviser"]["country"] is None
     for job in run.saved:
-        assert job["city"] is None and job["is_remote"] is False
+        assert job["city"] is None
+        assert job.get("is_remote") is not True
         assert "latitude" not in job
 
 
@@ -559,7 +562,8 @@ def test_the_crawler_sends_no_coordinates_and_clears_a_guessed_city(monkeypatch)
     crawler.save_jobs(jobs, "src-1", "Example", run_token="run-1")
     assert len(sent) == 2
     one, several = sent
-    assert (one["country"], one["country_iso"], one["is_remote"]) == ("Italy", "IT", False)
+    assert (one["country"], one["country_iso"]) == ("Italy", "IT")
+    assert one.get("is_remote") is not True
     assert "city" in one and one["city"] is None
     for name in ("country", "country_iso", "city"):
         assert name in several and several[name] is None
@@ -936,6 +940,7 @@ def test_ambiguous_multi_country_and_unplaceable_store_none(location, remote):
 
 def test_fallback_reads_title_and_structured_description_only_when_location_blank():
     from contracts.countries import classify_location_scope, read_location_fallback
+    from contracts.remote_modality import apply_remote_modality
     from crawler_v2.simple_crawler import place_job
 
     florence = {
@@ -948,6 +953,8 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
     place_job(florence)
     assert florence["country_iso"] == "IT"
     assert florence["country"] == "Italy"
+    assert "is_remote" not in florence  # Package R: place_job does not set modality
+    apply_remote_modality(florence)
     assert florence["is_remote"] is True
     assert florence["city"] is None
     assert florence["location_raw"] is None
@@ -961,8 +968,9 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
     }
     place_job(roster)
     assert roster["country_iso"] is None
+    assert "is_remote" not in roster
+    apply_remote_modality(roster)
     assert roster["is_remote"] is True
-
     # place_job also reads description_snippet when description is absent.
     snippet_job = {
         "title": "Field Officer",
