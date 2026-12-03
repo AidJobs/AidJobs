@@ -508,7 +508,7 @@ def _open_to_of(text: str, grade: Optional[str]) -> Optional[str]:
 
 
 def _language_of(title: str) -> Optional[str]:
-    """Advert language from title cues only. Weak/ambiguous titles return None — never invent English."""
+    """Title cues only. Weak titles return None — never invent English."""
     if re.search(r"\b(estagi[aá]rio|comunica[cç][aã]o|apoio)\b", title, re.I):
         return "Portuguese"
     # Strong Spanish tokens only (no lone para/del — too weak / name-collision prone).
