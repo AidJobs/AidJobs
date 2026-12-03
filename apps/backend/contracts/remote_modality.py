@@ -41,6 +41,8 @@ _NEGATED_REMOTE = re.compile(
     r"\b(?:no|non[- ]|without)\s+(?:fully\s+)?remote\s+work\b|"
     r"\bremote\s+work\s+(?:is\s+)?(?:not\s+)?"
     r"(?:available|permitted|allowed|offered|possible)\b|"
+    r"\b(?:does|do|did)\s+not\s+(?:offer|allow|permit|provide|include)\s+"
+    r"(?:any\s+)?(?:fully\s+)?remote\s+work(?:ing)?(?:\s+arrangements?)?\b|"
     r"\b(?:cannot|can'?t|unable\s+to)\s+work\s+remotely\b|"
     r"\b(?:this\s+)?(?:role|position|post|job)\s+is\s+not\s+remote\b",
     re.IGNORECASE,

@@ -28,12 +28,29 @@ def test_negated_remote_is_not_modality():
     assert text_says_remote_modality("Officer", "This role is not remote; based in Nairobi.") is False
     assert text_says_remote_modality(None, "Remote work is not available for this post.") is False
     assert text_says_remote_modality(None, "Staff cannot work remotely from another country.") is False
+    assert text_says_remote_modality(
+        None,
+        "This position does not offer remote work arrangements.",
+    ) is False
+    assert text_says_remote_modality(
+        None,
+        "The employer does not permit remote work for this post.",
+    ) is False
     # Strong positive cue still wins when negation is about something else.
     assert text_says_remote_modality(
         None,
         "Home-based role. Travel to remote areas may be required.",
     ) is True
 
+
+def test_location_remote_text_is_caught_at_persist_not_place_job():
+    from crawler_v2.simple_crawler import place_job
+
+    job = {"title": "Officer", "location_raw": "Remote, Kenya", "description": "Office support."}
+    place_job(job)
+    assert "is_remote" not in job
+    apply_remote_modality(job)
+    assert job["is_remote"] is True
 
 def test_clear_modality_phrases():
     assert text_says_remote_modality("Officer (Remote)") is True

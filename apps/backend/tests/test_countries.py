@@ -216,8 +216,9 @@ def test_place_job_fills_the_fields_from_the_location():
     place_job(job)
     assert job == {
         "location_raw": "Democratic Republic of Congo",
-        "country": "DR Congo", "country_iso": "CD", "city": None, "is_remote": False,
+        "country": "DR Congo", "country_iso": "CD", "city": None,
     }
+    assert "is_remote" not in job
 
 
 def test_place_job_leaves_a_job_without_a_location_alone():
@@ -234,16 +235,18 @@ def test_place_job_keeps_a_country_its_reader_supplied():
     job = {"location_raw": "Nairobi, Kenya", "country": "Kenya", "country_iso": "KE",
            "city": "Nairobi"}
     place_job(job)
-    assert (job["country"], job["country_iso"], job["city"], job["is_remote"]) == (
-        "Kenya", "KE", "Nairobi", False)
+    assert (job["country"], job["country_iso"], job["city"]) == ("Kenya", "KE", "Nairobi")
+    assert "is_remote" not in job
 
 
-def test_place_job_reads_a_normalised_location_and_its_remote_type():
+def test_place_job_reads_a_normalised_location_without_setting_remote():
+    """Package R: modality is owned by apply_remote_modality at persist, not place_job."""
     from crawler_v2.simple_crawler import place_job
 
     job = {"location_normalized": {"label": "Kenya", "type": "remote"}}
     place_job(job)
-    assert (job["country_iso"], job["is_remote"]) == ("KE", True)
+    assert job["country_iso"] == "KE"
+    assert "is_remote" not in job
 
 
 def test_place_job_prefers_the_location_text_and_skips_a_blank_one():
@@ -257,13 +260,12 @@ def test_place_job_prefers_the_location_text_and_skips_a_blank_one():
     assert job["country_iso"] == "UG"
 
 
-def test_place_job_counts_only_a_true_remote_flag():
+def test_place_job_leaves_a_preexisting_remote_flag_alone():
     from crawler_v2.simple_crawler import place_job
 
     job = {"location_raw": "Kenya", "is_remote": "no"}
     place_job(job)
-    assert job["is_remote"] is False
-
+    assert job["is_remote"] == "no"
 
 def test_place_job_resolves_duty_station_forms_and_leaves_ambiguous_alone():
     """Central normalisation: office prefixes, hyphen/city forms, ISO-3 Other cities."""

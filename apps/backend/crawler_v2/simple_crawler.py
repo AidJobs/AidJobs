@@ -153,9 +153,10 @@ def place_job(job: Dict) -> None:
                     locations if isinstance(locations, list) else None,
                 )
         job['city'] = city
-    job['is_remote'] = (
-        job.get('is_remote') is True or reading['is_remote'] or normalized.get('type') == 'remote'
-    )
+    # Package R: do not set is_remote here. Location/title/full JD modality is
+    # owned by contracts.remote_modality.apply_remote_modality at persist (one
+    # detector; location_raw is scanned there). Avoid sticky True from broad
+    # location words (virtual / online / anywhere) that skip the central gate.
 
 
 def enrich_jobs(jobs: List[Dict]) -> None:
