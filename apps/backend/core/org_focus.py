@@ -548,6 +548,19 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="d183476b-f932-4419-ab07-0e97bf2c1115",
         names=("Medair",),
     ),
+    _p(
+        "Economic opportunity",
+        "Humanitarian",
+        "Climate & nature",
+        sdgs=(1, 8, 13),
+        evidence=(
+            "prosper.org / jobs.jobvite.com/prosperglobal: Prosper Global "
+            "(formerly Mercy Corps) — humanitarian relief and economic "
+            "opportunity programmes with climate resilience"
+        ),
+        source_id="071b6651-0a95-46aa-bce1-cd5c52f65648",
+        names=("Prosper Global", "Mercy Corps"),
+    ),
 )
 
 
