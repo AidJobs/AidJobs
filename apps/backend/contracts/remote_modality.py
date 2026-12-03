@@ -33,6 +33,20 @@ _MODALITY = re.compile(
     re.IGNORECASE,
 )
 
+# Office / on-site statements that would otherwise match bare "remote".
+# Masked out before modality search (precision over recall).
+_NEGATED_REMOTE = re.compile(
+    r"\b(?:(?:is|are|was|were)\s+)?not\s+(?:a\s+)?(?:fully\s+)?"
+    r"remote(?:\s+(?:work(?:ing)?|role|position|post|job|basis|only))?\b|"
+    r"\b(?:no|non[- ]|without)\s+(?:fully\s+)?remote\s+work\b|"
+    r"\bremote\s+work\s+(?:is\s+)?(?:not\s+)?"
+    r"(?:available|permitted|allowed|offered|possible)\b|"
+    r"\b(?:cannot|can'?t|unable\s+to)\s+work\s+remotely\b|"
+    r"\b(?:this\s+)?(?:role|position|post|job)\s+is\s+not\s+remote\b",
+    re.IGNORECASE,
+)
+
+
 def plain_text(value: Optional[str]) -> str:
     """HTML-ish to plain text for modality scanning."""
     if not value:
@@ -45,7 +59,10 @@ def text_says_remote_modality(*parts: Optional[str]) -> bool:
     """True when any part clearly indicates remote or home-based work."""
     for part in parts:
         text = plain_text(part)
-        if text and _MODALITY.search(text):
+        if not text:
+            continue
+        text = _NEGATED_REMOTE.sub(" ", text)
+        if _MODALITY.search(text):
             return True
     return False
 

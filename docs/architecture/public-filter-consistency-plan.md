@@ -121,7 +121,7 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 
 **Live check (Verified, 2 December 2026):** one Remote only; Country has no Remote row; option counts sum to open roles.
 
-### Package R — Remote integrity (full-JD + centralised at save) — **building** (approved 2 December 2026)
+### Package R — Remote integrity (full-JD + centralised at save) — **in this pull request** (approved 2 December 2026)
 
 **Why (Verified same day after A):** Work style Remote swung ~133 → ~105 while open jobs rose. Root cause: public Remote depended on a **warm** in-memory title-facts cache (description prefix → `facts.remote`). Cold miss = **title-only** and `attach_facts` did not pass row `is_remote`. Homepage ISR (`revalidate = 600`) freezes that weak snapshot because the client does not refetch when `initialJobs` is present. Stored `is_remote` (~64) lagged text evidence. Credibility risk: the filter number moves without the catalogue changing.
 

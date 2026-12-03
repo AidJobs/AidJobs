@@ -24,12 +24,22 @@ def test_remote_area_and_sensing_are_not_modality():
     assert facts_of("Officer", "Hardship posting in a remote area.")["remote"] is False
 
 
+def test_negated_remote_is_not_modality():
+    assert text_says_remote_modality("Officer", "This role is not remote; based in Nairobi.") is False
+    assert text_says_remote_modality(None, "Remote work is not available for this post.") is False
+    assert text_says_remote_modality(None, "Staff cannot work remotely from another country.") is False
+    # Strong positive cue still wins when negation is about something else.
+    assert text_says_remote_modality(
+        None,
+        "Home-based role. Travel to remote areas may be required.",
+    ) is True
+
+
 def test_clear_modality_phrases():
     assert text_says_remote_modality("Officer (Remote)") is True
     assert text_says_remote_modality(None, "Fully remote working arrangement.") is True
     assert text_says_remote_modality(None, "Le poste est en télétravail.") is True
     assert text_says_remote_modality(None, "Work from home; report to Nairobi hub.") is True
-
 
 def test_apply_or_true_never_clears():
     row = {"title": "Driver", "description": "Office-based in Juba.", "is_remote": True}

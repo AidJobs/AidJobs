@@ -190,7 +190,9 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                         id::text AS id,
                         title,
                         deadline,
-                        left(description, %s) AS description_for_facts,
+                        -- Full JD for Package R remote modality (+ sector); not the 500-char
+                        -- precision-gap prefix. Cap only the rolling prefilter extract.
+                        description AS description_for_facts,
                         CASE
                             WHEN deadline IS NULL AND description ~* %s
                             THEN left(description, %s)
@@ -204,7 +206,6 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                     WHERE {OPEN_JOBS_SQL}
                     """,
                     (
-                        SECTOR_DESCRIPTION_LIMIT,
                         ROLLING_SQL_PREFILTER_REGEX,
                         SECTOR_DESCRIPTION_LIMIT,
                     ),
