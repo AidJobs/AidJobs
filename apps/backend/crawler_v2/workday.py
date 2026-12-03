@@ -15,7 +15,9 @@ from crawler_v2.feed_fields import iso_day, stated_total
 from crawler_v2.listing_completeness import complete_catalogue, incomplete
 
 # Page size the reader asks for. Set from a saved Workday UI response (step-0 capture); the
-# fetch policy's WORKDAY_POST_MAX_LIMIT must stay at least this high.
+# fetch policy's WORKDAY_POST_MAX_LIMIT must stay at least this high. Later CXS pages often
+# return total: 0 while still listing jobs — WorkdayReader keeps the page-1 total (coverage
+# unlock Pillar A).
 WORKDAY_PAGE_LIMIT = 20
 WORKDAY_PAGE_CAP = 50
 

@@ -102,6 +102,25 @@ async def test_read_complete_single_page():
     assert report["pages"] == 1
 
 
+def _posting(n: int) -> dict:
+    return {
+        "title": f"Role {n}",
+        "externalPath": f"/job/City/Role-{n}_JR{n}",
+        "locationsText": "Nairobi, Kenya",
+        "postedOn": "Posted Today",
+        "bulletFields": [f"JR{n}"],
+    }
+
+
+def _page(total: int, start: int, count: int) -> str:
+    return json.dumps(
+        {
+            "total": total,
+            "jobPostings": [_posting(start + i) for i in range(count)],
+        }
+    )
+
+
 @pytest.mark.asyncio
 async def test_read_pages_with_fetch():
     calls: list[Request] = []
@@ -122,6 +141,98 @@ async def test_read_pages_with_fetch():
     assert len(calls) == 1
     assert result.report()["complete"] is True
     assert result.report()["pages"] == 2
+
+
+@pytest.mark.asyncio
+async def test_page2_total_0_with_jobs_continues():
+    """Workday CXS quirk: later pages often say total 0 while still returning rows."""
+
+    async def fetch(request: Request) -> Response:
+        assert request.json_body["offset"] == WORKDAY_PAGE_LIMIT
+        return Response(200, _body("page2_total0.json"), content_type="application/json")
+
+    result = await WorkdayReader().read(
+        Response(200, _body("page1.json"), content_type="application/json"),
+        {"careers_url": BOARD},
+        fetch=fetch,
+    )
+    assert result is not None
+    assert len(result.jobs) == 3
+    report = result.report()
+    assert report["complete"] is True
+    assert report["expected"] == 3
+    assert report["pages"] == 2
+    assert report.get("stop") in (None, "")
+
+
+@pytest.mark.asyncio
+async def test_wri_sized_listing_completes_despite_later_total_0():
+    """Regression for WRI Wave A: expected 23, stopped total changed … to 0 on page 2."""
+
+    async def fetch(request: Request) -> Response:
+        offset = int(request.json_body["offset"])
+        assert offset == WORKDAY_PAGE_LIMIT
+        return Response(200, _page(0, 20, 3), content_type="application/json")
+
+    result = await WorkdayReader().read(
+        Response(200, _page(23, 0, 20), content_type="application/json"),
+        {"careers_url": BOARD},
+        fetch=fetch,
+    )
+    assert result is not None
+    assert len(result.jobs) == 23
+    report = result.report()
+    assert report["complete"] is True
+    assert report["expected"] == 23
+    assert "total changed" not in (report.get("stop") or "")
+
+
+@pytest.mark.asyncio
+async def test_nature_sized_listing_completes_despite_later_total_0():
+    """Regression for Nature Wave A: expected 67, stopped total changed … to 0 on page 2."""
+    pages_by_offset = {
+        WORKDAY_PAGE_LIMIT: _page(0, 20, 20),
+        WORKDAY_PAGE_LIMIT * 2: _page(0, 40, 20),
+        WORKDAY_PAGE_LIMIT * 3: _page(0, 60, 7),
+    }
+
+    async def fetch(request: Request) -> Response:
+        offset = int(request.json_body["offset"])
+        return Response(200, pages_by_offset[offset], content_type="application/json")
+
+    result = await WorkdayReader().read(
+        Response(200, _page(67, 0, 20), content_type="application/json"),
+        {"careers_url": BOARD},
+        fetch=fetch,
+    )
+    assert result is not None
+    assert len(result.jobs) == 67
+    report = result.report()
+    assert report["complete"] is True
+    assert report["expected"] == 67
+    assert report["pages"] == 4
+    assert "total changed from 67 to 0" not in (report.get("stop") or "")
+
+
+@pytest.mark.asyncio
+async def test_positive_later_total_change_with_empty_page_stops():
+    async def fetch(_request: Request) -> Response:
+        return Response(
+            200,
+            _body("page2_empty_total_changed.json"),
+            content_type="application/json",
+        )
+
+    result = await WorkdayReader().read(
+        Response(200, _body("page1.json"), content_type="application/json"),
+        {"careers_url": BOARD},
+        fetch=fetch,
+    )
+    assert result is not None
+    assert len(result.jobs) == 2
+    report = result.report()
+    assert report["complete"] is False
+    assert report["stop"] == "total changed from 3 to 2"
 
 
 @pytest.mark.asyncio
