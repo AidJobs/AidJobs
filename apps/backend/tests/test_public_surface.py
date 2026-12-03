@@ -30,6 +30,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/search/parse"),
     ("GET", "/api/jobs/{job_id}"),
     ("GET", "/api/jobs/{job_id}/public"),
+    ("GET", "/api/public/landings"),
+    ("GET", "/api/public/landings/{kind}/{slug}"),
     ("POST", "/api/admin/login"),
     ("POST", "/api/admin/logout"),
     ("GET", "/api/admin/session"),
