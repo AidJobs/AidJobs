@@ -124,8 +124,8 @@ function mapCatalogItem(raw: Record<string, unknown>): LandingCatalogItem | null
   if (!kindRaw || !isLandingKind(kindRaw)) return null;
   const slug = text(raw.slug);
   const label = text(raw.label);
-  const path = text(raw.path) ?? pathFor(kindRaw, slug);
   if (!slug || !label) return null;
+  const path = text(raw.path) ?? pathFor(kindRaw, slug);
   if (typeof raw.count !== 'number' || raw.count < 1) return null;
   return {
     kind: kindRaw,

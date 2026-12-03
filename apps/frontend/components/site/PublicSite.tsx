@@ -35,7 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
@@ -474,7 +474,7 @@ export function OptionList({
             className="aj-option shrink-0 px-2"
             aria-label={`Open ${o.label} landing page`}
             title={`Open ${o.label} page`}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
           >
             <ChevronRight size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />
           </Link>
@@ -1305,7 +1305,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     lead: <OrgMark name={k} size={18} />,
     href: n > 0 ? orgLandingPath(k, allOrgNames) : undefined,
   }));
-  for (const k of orgs) if (!orgOptions.some((o) => o.key === k)) orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} /> });
+  for (const k of orgs) {
+    if (!orgOptions.some((o) => o.key === k)) {
+      orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} />, href: undefined });
+    }
+  }
   const countryPool = jobs.filter((j) => matches(j, 'country'));
   const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
   const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
