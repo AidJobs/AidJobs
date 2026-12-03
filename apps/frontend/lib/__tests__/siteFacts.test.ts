@@ -71,7 +71,7 @@ describe('parseFacts (server wire shape)', () => {
     expect(parseFacts({ ...EMPTY_FACTS, contract: 'not-a-contract', openTo: 'Everyone' })).toMatchObject({
       contract: null,
       openTo: null,
-      language: null,
+      language: 'English',
       rolling: false,
     });
     // Wire payload omitting rolling (older backend or minimal payload) defaults to false.
@@ -83,10 +83,12 @@ describe('parseFacts (server wire shape)', () => {
       sdg_primary: [],
       sector_provenance: null,
     });
-    // Missing or unknown language is null — never invent English (Package B).
-    expect(parseFacts({ contract: null, sectors: [] })).toMatchObject({ language: null });
-    expect(parseFacts({ language: 'German', sectors: [] })).toMatchObject({ language: null });
-    expect(parseFacts({ language: null, sectors: [] })).toMatchObject({ language: null });
+    // Package B2: missing/unknown → ambient English; Wave 1 languages parse.
+    expect(parseFacts({ contract: null, sectors: [] })).toMatchObject({ language: 'English' });
+    expect(parseFacts({ language: 'German', sectors: [] })).toMatchObject({ language: 'German' });
+    expect(parseFacts({ language: 'Swahili', sectors: [] })).toMatchObject({ language: 'Swahili' });
+    expect(parseFacts({ language: 'Klingon', sectors: [] })).toMatchObject({ language: 'English' });
+    expect(parseFacts({ language: null, sectors: [] })).toMatchObject({ language: 'English' });
   });
 
   it('accepts provenance fields and EMPTY_FACTS starts with empty sector_primary/roles', () => {
@@ -124,7 +126,7 @@ describe('factsOf (client helper; sectors come from the server)', () => {
       grade: 'P-3',
       level: 'Mid-career',
       openTo: 'International',
-      language: null,
+      language: 'English',
       remote: false,
       sectors: [],
       sdgs: [],
@@ -175,20 +177,20 @@ describe('factsOf (client helper; sectors come from the server)', () => {
     expect(factsOf('Education Officer').sectors).toEqual([]);
   });
 
-  it('says "not stated" by leaving a fact empty', () => {
+  it('says "not stated" by leaving a fact empty (language is never null)', () => {
     expect(factsOf('Driver')).toMatchObject({
       contract: null,
       grade: null,
       level: null,
       openTo: null,
-      language: null,
+      language: 'English',
       sectors: [],
       remote: false,
     });
   });
 
-  it('does not invent English; recovers Spanish and French title cues (Package B)', () => {
-    expect(factsOf('Teacher of English').language).toBeNull();
+  it('never-null language; recovers Spanish and French title cues (Package B2)', () => {
+    expect(factsOf('Teacher of English').language).toBe('English');
     expect(factsOf('Especialista Senior en Energía').language).toBe('Spanish');
     expect(factsOf('Consultor/a en Finanzas Climáticas').language).toBe('Spanish');
     expect(
@@ -198,6 +200,8 @@ describe('factsOf (client helper; sectors come from the server)', () => {
     expect(
       factsOf("Un(e) consultant(e) international (e) en Protection de l'Enfance").language,
     ).toBe('French');
+    expect(factsOf('Nafasi ya kazi: Afisa Maendeleo').language).toBe('Swahili');
+    expect(factsOf('Mitarbeiterin für die Projektleitung').language).toBe('German');
   });
 
   it('gives the usual experience for UN grades', () => {

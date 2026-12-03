@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. Branch `ux/filter-remote-integrity-package-r`. Come back only for merge approval (named head), the optional backfill **apply** step, or if a later package’s plan must change.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 building** on `ux/filter-advert-language-b2`. Come back for named-head merge, live language histogram, backfill **apply**, or Packages C→E.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -77,9 +77,9 @@ Every open job has ≥1 sector (Package 2). Option counts **sum to 2,228** (~1.7
 - **114** jobs are `facts.remote` **and** have a country ISO → Country classifies them as that country; list showed **flag + country** only; detail could still show a Remote fact chip.
 - Root cause: `classifyLocationScope` returns `'country'` whenever `iso` is set; Work style read only `facts.remote`.
 
-### F2 — Advert language defaults to English — Package B
+### F2 — Advert language — Package B → **B2**
 
-Unknown → English; no unknown bucket; **98.9%** English at baseline (2 Dec); re-measure 3 Dec before build: **1,407** open, facet **English 1,393 · French 11 · Spanish 3** (Verified UI + API). Live false-English includes Spanish (`Especialista…`, `Consultor/a…`, `Oficial de…`) and French (`Représentant.e…`, `Spécialiste…`, `Responsable de Recherche…`) titles the heuristic missed.
+**Baseline (2 Dec):** unknown → English; **98.9%** English. **Re-measure before B v1 (3 Dec):** English **1,393** · French 11 · Spanish 3 of **1,407**; false-English FR/ES titles. **After B v1 (PR #315, Verified):** null **1,216** · English **144** · French **24** · Spanish **24** of **1,408**. User (3 Dec evening): null-majority is the wrong product model — every advert is written in a language; detect from enough JD text; centralise for future jobs; support more languages; **language must never be null**.
 
 ### F3 — Sector option counts vs job counts — Package C
 
@@ -176,32 +176,79 @@ Deadline + Closing; Country bucket sum; Organisation; Open to nationals always w
 - Filter/shortcut label covers all three; chips use `facts.modality`.
 - Re-dry-run recorded; production `--apply` completed after separate approval.
 
-### Package B — Advert language honesty — **building** (approved with A–E on 2 December 2026; this chat)
+### Package B — Advert language honesty (v1) — **shipped, product model superseded** (PR #315, `ae32417`)
 
-**Problem (re-Verified 3 December 2026):** `_language_of` / client `languageOf` default unknown → **English**, so the facet shows ~99% English and hides the unknown mass. Stored `advert_language` already overrides when mapped; silence still invents English. Spanish/French titles without today’s cue lists are labelled English.
+Shipped null-when-unknown + tighter FR/ES title cues. Live: null **1,216** / EN **144** / FR **24** / ES **24**. **Superseded the same day** by Package B2 (user): never-null, centralised, JD-aware, more languages. Keep FR/ES cue gains; replace null default and title-only path.
 
-**UX choice (recommend):** `language: null` on the wire for unknown. **Omit “Not stated”** on the Advert language facet (same pattern as Work style D-slice): show only positive languages with honest counts; leave the facet unselected for any language including unknown. Do **not** add a huge Not stated row when unknown is the majority. Detail chips: show only when language is a known non-English value (unchanged intent). Rejected: defaulting weak titles to English; Rejected: a selectable Not stated majority row.
+### Package B2 — Central advert language (world-class) — **building** (D6 approved 3 December 2026)
 
-**English:** only from mapped stored `advert_language` (or a future high-precision cue). Do **not** invent English from silence or from “looks like an English job title”. English facet count will fall sharply until more rows carry stored language — honesty first; full catalogue remains available with no language pick.
+**Product rules (user, 3 December 2026 evening)**
 
-**Detection:**
-1. Prefer `map_advert_language(stored)` when it maps.
-2. Else title cues: Portuguese → Spanish → French on **strong** tokens; else **null**.
-3. Tighten/expand Spanish (drop lone `para`/`del`; add `especialista`, `consultor/a`, `oficial de`, `técnico/a`, `investigación`, …) and French (`spécialiste`, `représentant`, `responsable`, `basé.e`, `consultant(e)`, …) with regression tests from the live false-English set.
-4. Parity: backend `title_facts.py`, frontend `facts.ts` (`Language | null`, `EMPTY_FACTS`, `parseFacts`, `languageOf`), `PublicSite` facetValue + omitNone + chip/`hasFacts` null-guards.
+1. **Language is never null.** If text exists, it is written in a language; the public fact always names one.
+2. **Read enough of the job text to know** — title first, then description (HTML stripped) in expanding windows until confidence is enough; not “title only,” and not a requirement to always scan an unbounded body when the answer is already clear.
+3. **Centralise** like Package R: one detector, used at **persist** so **future** crawls are covered automatically, and at title-facts read so the public site stays consistent.
+4. **More languages** than EN/FR/ES/PT — fixed public allowlist that can grow; new languages are added by extending the allowlist + detector + UI + tests (not by inventing null).
+5. Prefer employer/stored `advert_language` when it maps into the allowlist; otherwise the detector.
+
+**Why v1 was wrong:** “1,216 without language” misreads “detector had no proof” as “no language.” On an English-ambient humanitarian board, most of those ads are English; null made the filter nearly useless and is not world-class.
+
+**Architecture (mirror Package R)**
+
+| Layer | Role |
+| --- | --- |
+| `contracts/advert_language.py` | **Single detector:** title + enough description → one allowlisted language. Script cues (Arabic, Amharic/Geʽez) early; Latin lexical cues for FR/ES/PT/DE/Swahili/…; residual ambient **English**. Never returns null. |
+| `persist_candidate` | **Write gate:** set `advert_language` from stored-if-mapped else detector (normalise to allowlist code/name). Future crawls covered. |
+| Title-facts / public `facts.language` | Same detector; `Language` is a non-null union; `EMPTY_FACTS.language = 'English'` only as wire fallback when facts are missing entirely, not as “unknown.” |
+| Cache | Acceleration only. |
+| Backfill | `scripts/backfill_advert_language.py`: dry-run as `aidjobs_readonly`; `--apply` only after explicit approval + `pg_dump` of `jobs`. |
+| Frontend facet | Positive languages with counts; **no Not stated**; unselected = any. Chips: non-English when not English (unchanged intent). |
+
+**Supported languages — recommend Wave 1 in B2**
+
+Chosen for languages **popularly used when posting jobs in this sector in Africa**, plus the board’s existing FR/ES/PT cues and common European INGO ads. EN/FR/PT/AR already cover most Africa posting; Swahili and Amharic close the main remaining gaps.
+
+| Language | Why (Africa sector posting) |
+| --- | --- |
+| English | Ambient default; Anglophone Africa; most UN/INGO Africa ads |
+| French | Francophone West/Central/North Africa; very common for local and regional posts |
+| Portuguese | Lusophone Africa (Mozambique, Angola, Guinea-Bissau, Cabo Verde, São Tomé) |
+| Arabic | North Africa, Sudan, and Arabic-using Sahel contexts; script detection early |
+| Swahili | East Africa lingua franca (Kenya, Tanzania, Uganda, eastern DRC, etc.); regional ads |
+| Amharic | Ethiopia hub; Geʽez script detection early |
+| Spanish | Keep from B v1 (LAC + Equatorial Guinea); already live |
+| German | European / German INGOs posting Africa (and other) roles |
+
+**Wave 2 (same architecture, separate small PR when needed):** Italian, Dutch, Russian, Chinese (Simplified), Afrikaans, Somali, Hausa — add when live samples or employer feeds justify another facet row. Rejected for B2 scope: open-ended “every ISO language” in the first ship (facet noise); a vague **Other** bucket (user wants a real language, not a dustbin). If Wave 1 meets a clear non-allowlist script with no mapping yet, **add that language to the allowlist in the same PR** rather than null or Other.
+
+**Detection order (recommend)**
+
+1. If stored `advert_language` maps → that language.
+2. Else scan **title**; if strong non-English allowlisted cues or a decisive script → that language.
+3. Else scan stripped description in windows (e.g. 500 → 2 000 → 8 000 chars, stop early when confident).
+4. Else **English** (ambient). Never null; never invent French/Spanish from weak tokens alone (keep B v1 precision lessons).
+
+**Build steps (after plan approval)**
+
+1. Add `contracts/advert_language.py` + unit tests (title-only FR/ES regressions from B v1; Arabic + Amharic script; Swahili lexical samples; English residual; stored override; progressive description).
+2. Call apply helper from `persist_candidate` before upsert (alongside remote modality).
+3. Point `title_facts` / frontend parity at the shared detector; restore non-null `Language`; expand allowlist in `facts.ts` + facet (Wave 1 including Swahili and Amharic).
+4. Dry-run backfill script; **do not apply** in the code PR.
+5. Docs: this section Done; ledger; close or supersede records PR #317 with B2 status.
+6. After merge + Live: re-measure language histogram; then separate approval for `--apply` if dry-run warrants it.
 
 **Acceptance**
-- Unknown titles → `language: null`; never counted as English.
-- Live false-English samples in tests → Spanish or French as appropriate.
-- Facet: no Not stated; English/French/Spanish/Portuguese counts are honest; unselected = any.
-- Stored `en`/`fr`/… still wins when mapped.
-- No crawl, DB write, or reindex.
 
-**Tests:** backend `test_title_facts.py` (null default; ES/FR regressions; stored override); frontend `siteFacts.test.ts` (parseFacts null; factsOf parity).
+- `facts.language` is always one allowlisted language (API + UI); zero nulls on open jobs after backfill apply (or immediately from detector on read even before apply).
+- FR/ES live false-English set from B v1 still classify correctly; English majority returns for ambient English ads.
+- New jobs get `advert_language` set on save without a second detector.
+- Adding a Wave 2 language is a bounded allowlist + cues + tests change.
+- No crawl in the code PR; no `--apply` without named approval + dump.
 
-**Out of scope:** Packages C/D/E; crawls; DB backfill of `advert_language`; modality/remote.
+**Out of scope for B2 code PR:** Packages C/D/E; modality/remote changes; LLMs for language; inventing Country Remote.
 
-### Package C — Sector count semantics — after B
+**Sequence:** B2 before Package C (language credibility first). C→D→E unchanged after B2.
+
+### Package C — Sector count semantics — after B2
 
 **Decided (D3):** Hint-only first on the Sector sheet.
 
@@ -224,12 +271,13 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ## 6. What not to do
 
 - Do not crawl production, write jobs, or reindex for these packages unless a named data step is approved.
-- Do not run `backfill_remote_modality.py --apply` without a separate user approval and a verified `pg_dump` of `jobs`.
+- Do not run `backfill_remote_modality.py --apply` or `backfill_advert_language.py --apply` without a separate user approval and a verified `pg_dump` of `jobs`.
 - Do not merge “Not stated” back into Sector.
 - Do not use old `international_eligible` / `level_norm` / `mission_tags` in the public UI.
 - Do not force Country Remote to equal Work style Remote by clearing `country_iso` on remote-with-travel jobs.
 - Do not clear stored `is_remote=True` when a later listing or silent re-crawl omits the cue (`apply_remote_modality` drops non-True keys so upsert cannot overwrite True → False).
 - Do not add a second remote detector outside `contracts/remote_modality.py` (pre-existing `countries.py` location remote cues remain until a later alignment step; they only OR True).
+- Do not leave public `facts.language` null; do not add a second language detector outside `contracts/advert_language.py` once B2 ships; do not use an LLM for language ID in this package.
 
 ---
 
@@ -252,6 +300,7 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 | D3 | Sector counts | **Hint-only** first |
 | D4 | Direction note when dropping Not stated | **Yes**, when Package D ships |
 | D5 | Package R (2 December 2026 evening) | **Approve:** full-JD remote + centralised at save; sequence **A → R → B → C → D → E** |
+| D6 | Package B2 (3 December 2026 evening) | **Approved** (“approve Package B2 to build”): never-null language; central detector + persist; enough JD text; Wave 1 **EN/FR/ES/PT/AR/SW/AM/DE**; sequence **… → B2 → C → D → E** (B v1 shipped, model superseded) |
 
 ---
 
@@ -284,3 +333,19 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - PR #312 merged as `2b91adf`. Live Work style: only Remote/home-based/hybrid **265** (no Not stated).
 - Package B baseline (Verified, same day, before code): open **1,407**; Advert language English **1,393** · French **11** · Spanish **3**; many Spanish/French titles still labelled English.
 - Package B building on `ux/filter-advert-language-honesty`: `language: null` when cues are weak; omit Not stated on the language facet; tighten ES/FR cues; English only from mapped stored `advert_language`.
+
+### 9.6 Package B v1 live check + product reject (3 December 2026)
+
+- PR #315 merged as `ae32417`. Live API: null **1,216** · English **144** · French **24** · Spanish **24** of **1,408**.
+- User: null-majority is wrong; every advert has a language; centralise; read enough JD; more languages; never null → **Package B2** plan (this document).
+
+### 9.7 Package B2 plan drafted (3 December 2026)
+
+- Plan in §5 Package B2. Open records PR #317 (B v1 Done docs) may be closed or superseded once B2 lands.
+- Same evening: user asked to include languages popularly used for sector job posts in Africa → Wave 1 adds **Swahili** and **Amharic** (EN/FR/PT/AR already covered the bulk).
+
+### 9.8 Package B2 build start (3 December 2026)
+
+- User approved D6 (“approve Package B2 to build”).
+- Building on `ux/filter-advert-language-b2`: `contracts/advert_language.py`; persist write gate; title-facts + frontend Wave 1 allowlist (never null); dry-run `scripts/backfill_advert_language.py` (no `--apply` in this PR).
+- After merge + Live: re-measure Advert language histogram; separate approval for backfill `--apply` if warranted; then Package C.

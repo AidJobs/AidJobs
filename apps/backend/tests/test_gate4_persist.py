@@ -38,6 +38,7 @@ def _stored(**overrides):
             "title": TITLE,
             "apply_url": URL,
             "description_snippet": "Keep me",
+            "advert_language": "en",
             "status": "active",
             "source_id": "src-1",
             "org_name": "Example",

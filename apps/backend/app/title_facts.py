@@ -15,6 +15,10 @@ import re
 from typing import Any, Optional
 
 from app.sector_facts import merge_sector_facts
+from contracts.advert_language import (
+    detect_advert_language,
+    map_advert_language,  # noqa: F401 — re-export
+)
 from contracts.deadline_text import is_rolling_deadline
 from contracts.remote_modality import modality_from_texts, remote_from_texts
 from core.browse_sectors import BROWSE_SECTORS
@@ -33,7 +37,16 @@ CONTRACTS = (
     "Fellowship",
 )
 OPEN_TO = ("International", "Nationals")
-LANGUAGES = ("English", "French", "Spanish", "Portuguese")
+LANGUAGES = (
+    "English",
+    "French",
+    "Spanish",
+    "Portuguese",
+    "Arabic",
+    "Swahili",
+    "Amharic",
+    "German",
+)
 LEVELS = (
     "Entry",
     "Mid-career",
@@ -345,23 +358,6 @@ _CONTRACT_TYPE_MAP: list[tuple[re.Pattern[str], str]] = [
     ),
 ]
 
-_LANG_CODE_MAP = {
-    "en": "English",
-    "eng": "English",
-    "english": "English",
-    "fr": "French",
-    "fra": "French",
-    "fre": "French",
-    "french": "French",
-    "es": "Spanish",
-    "spa": "Spanish",
-    "spanish": "Spanish",
-    "pt": "Portuguese",
-    "por": "Portuguese",
-    "portuguese": "Portuguese",
-}
-
-
 def _without_mel_learning(text: str) -> str:
     return _MEL_LEARNING_RE.sub(" ", text)
 
@@ -507,45 +503,6 @@ def _open_to_of(text: str, grade: Optional[str]) -> Optional[str]:
     return None
 
 
-def _language_of(title: str) -> Optional[str]:
-    """Title cues only. Weak titles return None — never invent English."""
-    if re.search(r"\b(estagi[aá]rio|comunica[cç][aã]o|apoio)\b", title, re.I):
-        return "Portuguese"
-    # Strong Spanish tokens only (no lone para/del — too weak / name-collision prone).
-    if re.search(
-        r"\b("
-        r"niñez|metodol[oó]gic[ao]|consultor[ií]a|estrategia|fortalecimiento|"
-        r"especialista|coordinador(?:/a|a)?|asistente|consultor(?:/a|a)?|"
-        r"t[eé]cnico(?:\([aA]\)|/a|a)?|oficial de|investigaci[oó]n|desarrollo|"
-        r"finanzas|monitoreo|evaluaci[oó]n|gobernanza|salvaguarda|"
-        r"pasant[ií]a|postulaci[oó]n|ayudante|auxiliar(?:es)?|"
-        r"para la|para el|para los|para las|del proyecto|"
-        r"energ[ií]a|conservaci[oó]n|resguardos|ind[ií]genas|"
-        r"seguridad alimentaria|bolsa de talento"
-        r")\b",
-        title,
-        re.I,
-    ):
-        return "Spanish"
-    if re.search(
-        r"\b("
-        r"charg[eé](?:\.?e|\(e\))?|officier|sant[eé]|appui|suivi|formateurs?|"
-        r"consultance|consultants?(?:\(e\))?|consultante?|enfants|enfance|"
-        r"mise en oeuvre|postes|sp[eé]cialiste|repr[eé]sentant(?:\.?e|\(e\))?|"
-        r"responsable|associ[eé](?:\.?e|\(e\))?|conformit[eé]|"
-        r"bas[eé](?:\.?e|\(e\))?|basée|t[eé]l[eé]travail|d[eé]placement|"
-        r"[eé]laboration|droits des|et"
-        r")\b",
-        title,
-        re.I,
-    ) and re.search(
-        r"[éèàçêîôûù]|\b(des|du|pour)\b|\([eE]\)",
-        title,
-    ):
-        return "French"
-    return None
-
-
 def map_contract_type(stored: Optional[str]) -> Optional[str]:
     """Map a stored employer contract_type into the demo union, or None if unmapped."""
     if not stored or not str(stored).strip():
@@ -555,16 +512,6 @@ def map_contract_type(stored: Optional[str]) -> Optional[str]:
         if pattern.search(text):
             return label
     return None
-
-
-def map_advert_language(stored: Optional[str]) -> Optional[str]:
-    """Map stored advert_language (name or code) to a demo language, or None."""
-    if not stored or not str(stored).strip():
-        return None
-    key = str(stored).strip().lower().replace("_", "-")
-    if "-" in key:
-        key = key.split("-", 1)[0]
-    return _LANG_CODE_MAP.get(key)
 
 
 def _grade_of_description(text: str) -> Optional[str]:
@@ -702,7 +649,10 @@ def facts_of(
         "openTo": _open_to_of(title, grade),
         "remote": remote_from_texts(title, description),
         "modality": modality_from_texts(title, description),
-        "language": _language_of(title),
+        # Package B2: never-null language from shared detector (stored → title → JD).
+        "language": detect_advert_language(
+            title, description, stored=advert_language
+        ),
         "sectors": list(sector["sectors"]),
         "sdgs": list(sector["sdgs"]),
         "level": None,  # set after overrides
@@ -729,9 +679,6 @@ def facts_of(
         if not facts.get("modality"):
             facts["modality"] = "Remote"
 
-    mapped_lang = map_advert_language(advert_language)
-    if mapped_lang is not None:
-        facts["language"] = mapped_lang
 
     # Open-to from grade when still empty after description/overrides.
     if facts["openTo"] is None and facts["grade"] is not None:

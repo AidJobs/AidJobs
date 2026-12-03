@@ -1341,7 +1341,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
    * One menu section per facet: values by count, "Not stated" last, every choice combinable.
    * Work style omits Not stated (Package D-slice): only the positive Remote/home-based/hybrid
    * option; clearing the pick means any work style.
-   * Advert language omits Not stated (Package B): unknown language is null; leave unselected for any.
+   * Advert language omits Not stated (Package B2): every job has a language; leave unselected for any.
    */
   const facetSection = (
     f: Facet,
@@ -1425,7 +1425,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'language',
       'Advert language',
       <Languages size={15} strokeWidth={1.8} />,
-      'The language the advert is written in when we can tell from the title or the listing. Leave unselected for any language, including adverts whose language is not stated.',
+      'The language the advert is written in (from the listing text). Leave unselected for any language.',
       (v) => v,
       () => <Languages size={15} strokeWidth={1.8} />,
       undefined,

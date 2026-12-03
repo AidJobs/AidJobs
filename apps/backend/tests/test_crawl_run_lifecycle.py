@@ -239,6 +239,7 @@ def _stored(**overrides):
             "canonical_hash": algorithm_a(TITLE, URL),
             "title": TITLE,
             "apply_url": URL,
+            "advert_language": "en",
             "status": "active",
             "source_id": "src-1",
             "org_name": "Example",
