@@ -624,7 +624,7 @@ Approved plan, 23 October 2026:
 
 **Moved before the switch (UX-29)** on 30 October 2026; rules for addresses, structured data, closed jobs, and caching in `growth-and-seo-plan.md`, section 4.5.
 
-**Status:** Done (PR 1), 2 December 2026. Merged as PR #285 at approved head `ab89d60…` (`53dad01` on `main`). Live on www (Verified): `/api/jobs/{id}/public` 200 open; sitemap lists `/jobs/{slug}-{uuid}`; sample job page 200 with JobPosting JSON-LD; unknown id 404. Plan choices: full UUID; sheet + URL sync; closed noindex 30 days then 410; `posted_on` required for schema `datePosted`. **IndexNow / Google Indexing API remain UX-24 PR 2.**
+**Status:** Building (PR 2), 2 December 2026. PR 1 Done (PR #285 / `53dad01`; live Verified). PR 2: IndexNow + Google Indexing API after crawl finish / daily pass; Google `URL_UPDATED` only when `posted_on` present; soft 200/day cap; IndexNow key file on the public site; feature off when env unset. Plan choices for PR 1: full UUID; sheet + URL sync; closed noindex 30 days then 410; `posted_on` required for schema `datePosted`.
 
 - **Scope:** a permanent server-rendered page per job, such as `/jobs/child-protection-officer-{jobs.id}`, with JobPosting structured data (id is `jobs.id` UUID; growth plan, decision 7), listed in the sitemap while open and removed when closed.
 - **Depends on:** UX-23; the expiry policy (W-06) so closed jobs leave search and the sitemap.

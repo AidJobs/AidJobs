@@ -160,14 +160,21 @@ def test_return_on_sight_sends_the_prior_deadline_as_a_day(prior, sent):
 def test_the_daily_pass_expires_then_drops_then_counts_what_is_left():
     cursor = Cursor()
     counts = iter([3, 2])
+    returned_ids = [("a",), ("b",), ("c",)]
 
     def execute(sql, params=None):
         Cursor.execute(cursor, sql, params)
         cursor.rowcount = next(counts, -1)
 
     cursor.execute = execute
+    cursor.fetchall = lambda: list(returned_ids) if "RETURNING" in cursor._last else []
     cursor.fetchone = lambda: (4,)
-    assert expiry.daily_pass(cursor) == {"expired": 3, "descriptions_dropped": 2, "left": 4}
+    assert expiry.daily_pass(cursor) == {
+        "expired": 3,
+        "expired_ids": ["a", "b", "c"],
+        "descriptions_dropped": 2,
+        "left": 4,
+    }
     assert [sql for sql, _p in cursor.statements] == [
         " ".join(sql.split()) for sql in (
             expiry.EXPIRE_BY_DEADLINE_SQL, expiry.DROP_DESCRIPTIONS_SQL, expiry.PASS_LEFT_SQL,
@@ -326,6 +333,11 @@ class PassCursor:
             return (self.day,)
         return (self.left,)
 
+    def fetchall(self):
+        if "RETURNING" in self._last:
+            return [(f"job-{i}",) for i in range(max(self.rowcount, 0))]
+        return []
+
 
 class PassConn:
     def __init__(self, cursor):
@@ -353,7 +365,11 @@ def _passing(orch, cursor):
 def test_the_daily_pass_runs_once_per_database_day():
     orch = CrawlerOrchestrator("postgresql://example")
     first = _passing(orch, PassCursor(date(2026, 11, 12)))
-    assert orch._daily_pass_once() == {"expired": 1, "descriptions_dropped": 1, "left": 0}
+    outcome = orch._daily_pass_once()
+    assert outcome["expired"] == 1
+    assert outcome["descriptions_dropped"] == 1
+    assert outcome["left"] == 0
+    assert outcome["expired_ids"] == ["job-0"]
     assert first.commits == 1 and first.closed
     again = _passing(orch, PassCursor(date(2026, 11, 12)))
     assert orch._daily_pass_once() is None

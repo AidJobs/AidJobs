@@ -67,6 +67,7 @@ DESCRIPTION_WHERE = (
 EXPIRE_BY_DEADLINE_SQL = f"""
     UPDATE jobs SET status = 'expired', expired_at = NOW()
     WHERE id IN (SELECT id FROM jobs WHERE {DEADLINE_WHERE} FOR UPDATE SKIP LOCKED)
+    RETURNING id
 """
 
 DROP_DESCRIPTIONS_SQL = f"""
@@ -122,11 +123,18 @@ def daily_pass(cursor) -> dict:
     """Expire every passed deadline, then drop descriptions 90 days after their job closed.
 
     "left" counts the rows still due, skipped because a crawl held them; the caller tries again.
+    "expired_ids" are the jobs this pass closed (for search-engine notify).
     """
     cursor.execute(EXPIRE_BY_DEADLINE_SQL)
-    expired = max(cursor.rowcount, 0)
+    expired_ids = [str(_first(row)) for row in cursor.fetchall()]
+    expired = len(expired_ids)
     cursor.execute(DROP_DESCRIPTIONS_SQL)
     dropped = max(cursor.rowcount, 0)
     cursor.execute(PASS_LEFT_SQL)
     left = int(_first(cursor.fetchone()) or 0)
-    return {"expired": expired, "descriptions_dropped": dropped, "left": left}
+    return {
+        "expired": expired,
+        "expired_ids": expired_ids,
+        "descriptions_dropped": dropped,
+        "left": left,
+    }

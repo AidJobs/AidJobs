@@ -2554,7 +2554,11 @@ def test_the_daily_pass_expires_every_passed_deadline_and_drops_descriptions_aft
     _daily_pass_jobs(source["id"])
     before = _all_but_lifecycle()
     orch = _orch()
-    assert orch._daily_pass_once() == {"expired": 4, "descriptions_dropped": 3, "left": 0}
+    outcome = orch._daily_pass_once()
+    assert outcome["expired"] == 4
+    assert outcome["descriptions_dropped"] == 3
+    assert outcome["left"] == 0
+    assert len(outcome["expired_ids"]) == 4
     expected = {
         1: ("expired", True, False, True),
         2: ("expired", True, True, True),
@@ -2594,7 +2598,11 @@ def test_an_active_job_is_judged_on_its_deadline_alone_for_the_description_drop(
     _sql("UPDATE jobs SET description = 'The full advert', deadline = CURRENT_DATE - 2,"
          " expired_at = NOW() - interval '200 days'")
     assert _sql(expiry_preview.DESCRIPTIONS_SQL)[0][0] == 0
-    assert _orch()._daily_pass_once() == {"expired": 1, "descriptions_dropped": 0, "left": 0}
+    outcome = _orch()._daily_pass_once()
+    assert outcome["expired"] == 1
+    assert outcome["descriptions_dropped"] == 0
+    assert outcome["left"] == 0
+    assert len(outcome["expired_ids"]) == 1
     assert _job_fields("Programme Officer 1") == ("expired", True, False, True)
 
 
@@ -2608,13 +2616,21 @@ def test_the_daily_pass_skips_a_row_a_crawl_holds_and_finishes_it_on_the_next_ro
             cur.execute("SELECT id FROM jobs WHERE title = 'Programme Officer 1' FOR UPDATE")
         orch = _orch()
         started = time.monotonic()
-        assert orch._daily_pass_once() == {"expired": 1, "descriptions_dropped": 0, "left": 1}
+        first = orch._daily_pass_once()
+        assert first["expired"] == 1
+        assert first["descriptions_dropped"] == 0
+        assert first["left"] == 1
+        assert len(first["expired_ids"]) == 1
         assert time.monotonic() - started < 5, "it does not wait for the crawl's lock"
         assert _job_fields("Programme Officer 1")[0] == "active"
     finally:
         holder.rollback()
         holder.close()
-    assert orch._daily_pass_once() == {"expired": 1, "descriptions_dropped": 0, "left": 0}
+    second = orch._daily_pass_once()
+    assert second["expired"] == 1
+    assert second["descriptions_dropped"] == 0
+    assert second["left"] == 0
+    assert len(second["expired_ids"]) == 1
     assert _job_fields("Programme Officer 1")[0] == "expired"
     assert orch._daily_pass_once() is None
 
