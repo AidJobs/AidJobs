@@ -91,6 +91,8 @@ HOST_GROUP_LIMITS: dict[str, tuple[int, float]] = {
     # Workday tenants share CDN infrastructure and 429 often; slower than documented feed ATS
     # groups (growth plan §4.2; ledger Workday note, 28–30 November 2026).
     "workday": (4, 120.0),
+    # Jobvite employers share jobs.jobvite.com (jobvite-reader-plan.md §3).
+    "jobvite": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
 }
 
 # RFC 9309: follow at least five redirects, parse at least 500 KiB, keep an answer up to 24 hours.

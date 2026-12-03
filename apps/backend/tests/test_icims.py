@@ -18,6 +18,7 @@ from crawler.plugins.icims import (
 from crawler_v2.readers import (
     GeneralReader,
     IcimsReader,
+    JobviteReader,
     PageUpReader,
     SitesReader,
     SuccessFactorsReader,
@@ -430,6 +431,7 @@ def test_html_readers_order_includes_icims_before_general():
         "sites-engine",
         "successfactors",
         "icims",
+        "jobvite",
         "general",
     ]
     assert [type(reader) for reader in html_readers(_crawler())] == [
@@ -437,5 +439,6 @@ def test_html_readers_order_includes_icims_before_general():
         SitesReader,
         SuccessFactorsReader,
         IcimsReader,
+        JobviteReader,
         GeneralReader,
     ]

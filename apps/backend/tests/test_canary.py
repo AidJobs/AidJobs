@@ -12,6 +12,7 @@ from contracts.canary import (
 from crawler_v2.readers import (
     GeneralReader,
     IcimsReader,
+    JobviteReader,
     PageUpReader,
     SitesReader,
     SuccessFactorsReader,
@@ -30,6 +31,7 @@ def readers():
         SitesReader(c),
         SuccessFactorsReader(c),
         IcimsReader(c),
+        JobviteReader(c),
         GeneralReader(c),
     ]
 
@@ -75,6 +77,15 @@ def test_icims_marks_its_table_or_cdn_alone():
     )
     assert not IcimsReader(_FakeCrawler()).marks("<html>mentions icims only</html>")
     assert not IcimsReader(_FakeCrawler()).marks("<html>no marks</html>")
+
+
+def test_jobvite_marks_its_board_chrome_alone():
+    assert JobviteReader(_FakeCrawler()).marks('<div class="jv-job-list"></div>')
+    assert JobviteReader(_FakeCrawler()).marks(
+        '<a href="https://jobs.jobvite.com/prosperglobal/job/x">x</a>'
+    )
+    assert not JobviteReader(_FakeCrawler()).marks("<html>mentions jobvite only</html>")
+    assert not JobviteReader(_FakeCrawler()).marks("<html>no marks</html>")
 
 
 def test_general_marks_never():
