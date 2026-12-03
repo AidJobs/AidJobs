@@ -1335,14 +1335,31 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     setView('all');
   };
 
-  /** One menu section per facet: values by count, "Not stated" last, every choice combinable. */
-  const facetSection = (f: Facet, title: string, icon: ReactNode, hint: string, labelOf: (v: string) => string, iconOf: (v: string) => ReactNode, order?: string[]): MenuSection => {
+  /**
+   * One menu section per facet: values by count, "Not stated" last, every choice combinable.
+   * Work style omits Not stated (Package D-slice): only the positive Remote/home-based/hybrid
+   * option; clearing the pick means any work style.
+   */
+  const facetSection = (
+    f: Facet,
+    title: string,
+    icon: ReactNode,
+    hint: string,
+    labelOf: (v: string) => string,
+    iconOf: (v: string) => ReactNode,
+    order?: string[],
+    omitNone = false,
+  ): MenuSection => {
     const counts = new Map<string, number>();
     for (const j of jobs.filter((x) => matches(x, f))) {
       const v = facetValue(j, f);
+      if (omitNone && v === NONE) continue;
       counts.set(v, (counts.get(v) ?? 0) + 1);
     }
-    for (const v of picks[f]) if (!counts.has(v)) counts.set(v, 0);
+    for (const v of picks[f]) {
+      if (omitNone && v === NONE) continue;
+      if (!counts.has(v)) counts.set(v, 0);
+    }
     const rank = (v: string) => (order ? order.indexOf(v) : -(counts.get(v) ?? 0));
     const keys = [...counts.keys()].sort((a, b) => Number(a === NONE) - Number(b === NONE) || rank(a) - rank(b));
     return {
@@ -1395,9 +1412,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} The only Remote filter on the site — shown when the advert or our listing data says remote or home-based (including deep in the job description). Includes remote roles that also name a duty-station country. "Not stated" means we did not find that; it does not mean on-site.`,
+      'The only Remote filter on the site — shown when the advert or our listing data says remote, home-based, or hybrid (including deep in the job description). Includes roles that also name a duty-station country. Leave unselected for any work style.',
       () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
+      undefined,
+      true,
     ),
     facetSection(
       'language',
