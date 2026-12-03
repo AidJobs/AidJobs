@@ -196,7 +196,7 @@ Shipped null-when-unknown + tighter FR/ES title cues. Live: null **1,216** / EN 
 
 | Layer | Role |
 | --- | --- |
-| `contracts/advert_language.py` | **Single detector:** title + enough description → one allowlisted language. Script cues (e.g. Arabic) early; Latin lexical cues for FR/ES/PT/DE/…; residual ambient **English**. Never returns null. |
+| `contracts/advert_language.py` | **Single detector:** title + enough description → one allowlisted language. Script cues (Arabic, Amharic/Geʽez) early; Latin lexical cues for FR/ES/PT/DE/Swahili/…; residual ambient **English**. Never returns null. |
 | `persist_candidate` | **Write gate:** set `advert_language` from stored-if-mapped else detector (normalise to allowlist code/name). Future crawls covered. |
 | Title-facts / public `facts.language` | Same detector; `Language` is a non-null union; `EMPTY_FACTS.language = 'English'` only as wire fallback when facts are missing entirely, not as “unknown.” |
 | Cache | Acceleration only. |
@@ -205,14 +205,20 @@ Shipped null-when-unknown + tighter FR/ES title cues. Live: null **1,216** / EN 
 
 **Supported languages — recommend Wave 1 in B2**
 
-| Language | Why |
-| --- | --- |
-| English | Ambient default for this catalogue when Latin text is not clearly another allowlisted language |
-| French, Spanish, Portuguese | Already live; keep/strengthen cues from B v1 |
-| Arabic | Core humanitarian / MENA boards; script detection is reliable early |
-| German | Frequent INGO / European employer ads |
+Chosen for languages **popularly used when posting jobs in this sector in Africa**, plus the board’s existing FR/ES/PT cues and common European INGO ads. EN/FR/PT/AR already cover most Africa posting; Swahili and Amharic close the main remaining gaps.
 
-**Wave 2 (same architecture, separate small PR when needed):** Italian, Dutch, Russian, Chinese (Simplified), Swahili — add when live samples or employer feeds justify the facet row. Rejected for B2 scope: open-ended “every ISO language” in the first ship (facet noise); a vague **Other** bucket (user wants a real language, not a dustbin). If Wave 1 meets a clear non-allowlist script with no mapping yet, assign the best Wave-1 fit only when safe; otherwise **add that language to the allowlist in the same PR** rather than null or Other.
+| Language | Why (Africa sector posting) |
+| --- | --- |
+| English | Ambient default; Anglophone Africa; most UN/INGO Africa ads |
+| French | Francophone West/Central/North Africa; very common for local and regional posts |
+| Portuguese | Lusophone Africa (Mozambique, Angola, Guinea-Bissau, Cabo Verde, São Tomé) |
+| Arabic | North Africa, Sudan, and Arabic-using Sahel contexts; script detection early |
+| Swahili | East Africa lingua franca (Kenya, Tanzania, Uganda, eastern DRC, etc.); regional ads |
+| Amharic | Ethiopia hub; Geʽez script detection early |
+| Spanish | Keep from B v1 (LAC + Equatorial Guinea); already live |
+| German | European / German INGOs posting Africa (and other) roles |
+
+**Wave 2 (same architecture, separate small PR when needed):** Italian, Dutch, Russian, Chinese (Simplified), Afrikaans, Somali, Hausa — add when live samples or employer feeds justify another facet row. Rejected for B2 scope: open-ended “every ISO language” in the first ship (facet noise); a vague **Other** bucket (user wants a real language, not a dustbin). If Wave 1 meets a clear non-allowlist script with no mapping yet, **add that language to the allowlist in the same PR** rather than null or Other.
 
 **Detection order (recommend)**
 
@@ -223,9 +229,9 @@ Shipped null-when-unknown + tighter FR/ES title cues. Live: null **1,216** / EN 
 
 **Build steps (after plan approval)**
 
-1. Add `contracts/advert_language.py` + unit tests (title-only FR/ES regressions from B v1; Arabic script; English residual; stored override; progressive description).
+1. Add `contracts/advert_language.py` + unit tests (title-only FR/ES regressions from B v1; Arabic + Amharic script; Swahili lexical samples; English residual; stored override; progressive description).
 2. Call apply helper from `persist_candidate` before upsert (alongside remote modality).
-3. Point `title_facts` / frontend parity at the shared detector; restore non-null `Language`; expand allowlist in `facts.ts` + facet.
+3. Point `title_facts` / frontend parity at the shared detector; restore non-null `Language`; expand allowlist in `facts.ts` + facet (Wave 1 including Swahili and Amharic).
 4. Dry-run backfill script; **do not apply** in the code PR.
 5. Docs: this section Done; ledger; close or supersede records PR #317 with B2 status.
 6. After merge + Live: re-measure language histogram; then separate approval for `--apply` if dry-run warrants it.
@@ -294,7 +300,7 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 | D3 | Sector counts | **Hint-only** first |
 | D4 | Direction note when dropping Not stated | **Yes**, when Package D ships |
 | D5 | Package R (2 December 2026 evening) | **Approve:** full-JD remote + centralised at save; sequence **A → R → B → C → D → E** |
-| D6 | Package B2 (3 December 2026 evening) | **Awaiting approval:** never-null language; central detector + persist; enough JD text; Wave 1 EN/FR/ES/PT/AR/DE; sequence **… → B2 → C → D → E** (B v1 shipped, model superseded) |
+| D6 | Package B2 (3 December 2026 evening) | **Awaiting approval:** never-null language; central detector + persist; enough JD text; Wave 1 **EN/FR/ES/PT/AR/SW/AM/DE** (Africa sector posting + existing cues); sequence **… → B2 → C → D → E** (B v1 shipped, model superseded) |
 
 ---
 
@@ -336,3 +342,4 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ### 9.7 Package B2 plan drafted (3 December 2026)
 
 - Plan in §5 Package B2. Awaiting user approval (D6) before build. Open records PR #317 (B v1 Done docs) may be closed or superseded once B2 plan/docs land.
+- Same evening: user asked to include languages popularly used for sector job posts in Africa → Wave 1 adds **Swahili** and **Amharic** (EN/FR/PT/AR already covered the bulk).
