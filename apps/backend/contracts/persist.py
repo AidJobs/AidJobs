@@ -6,6 +6,7 @@ The crawler that already owns the transaction calls it and keeps that boundary.
 import json
 from datetime import date, datetime, timezone
 
+from contracts.advert_language import apply_advert_language
 from contracts.expiry import return_on_sight
 from contracts.identity import both_keys
 from contracts.models import CrawlRun
@@ -103,6 +104,8 @@ def persist_candidate(
         payload["org_name"] = org_name
     # Package R: one modality detector for every save path (full JD + title + location).
     apply_remote_modality(payload)
+    # Package B2: one advert-language detector for every save path (never null).
+    apply_advert_language(payload)
 
     title = payload.get("title") or ""
     apply_url = payload.get("apply_url") or ""

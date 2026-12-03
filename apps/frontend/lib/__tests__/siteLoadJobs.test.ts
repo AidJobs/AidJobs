@@ -67,7 +67,7 @@ describe('loadOpenJobs', () => {
         openTo: null,
         remote: false,
         modality: null,
-        language: null,
+        language: 'English',
         sectors: [],
         sdgs: [],
         level: null,

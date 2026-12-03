@@ -38,7 +38,7 @@ def test_reads_contract_grade_level_open_to_and_sector_with_sdg():
     assert f["openTo"] == "International"
     assert f["sectors"] == ["Education"]
     assert f["sector_provenance"] == "job"
-    assert f["language"] is None
+    assert f["language"] == "English"
     assert f["remote"] is False
     assert [s["goal"] for s in f["sdgs"]] == [4]
     assert f["functions"] == []
@@ -108,7 +108,7 @@ def test_driver_leaves_thematic_empty_but_may_have_role():
     assert f["duration"] is None
     assert f["openTo"] is None
     assert f["remote"] is False
-    assert f["language"] is None
+    assert f["language"] == "English"
     assert f["sectors"] == []
     assert f["sdgs"] == []
     assert f["level"] is None
@@ -167,7 +167,7 @@ def test_sectors_and_functions_ignore_description_boilerplate():
     assert f["sectors"] == []
     assert f["functions"] == []
     assert f["sector_provenance"] is None
-    assert f["language"] is None
+    assert f["language"] == "English"
     assert f["rolling"] is False
 
 
@@ -303,24 +303,23 @@ def test_advert_language_maps_codes_and_names():
     assert map_advert_language("fr") == "French"
     assert map_advert_language("en-US") == "English"
     assert map_advert_language("Spanish") == "Spanish"
-    assert map_advert_language("de") is None
+    assert map_advert_language("de") == "German"
+    assert map_advert_language("sw") == "Swahili"
     assert facts_of("Officer", advert_language="pt")["language"] == "Portuguese"
-    # Unmapped stored language leaves the title heuristic (French title).
+    # Mapped stored language wins over a French title.
     f = facts_of("Chargé(e) de suivi et évaluation, NO-B", advert_language="de")
-    assert f["language"] == "French"
-    # Mapped English overrides a French title.
+    assert f["language"] == "German"
     f2 = facts_of("Chargé(e) de suivi et évaluation, NO-B", advert_language="en")
     assert f2["language"] == "English"
-    # Stored English is the only path to English on a weak title (no invent-from-silence).
+    # Package B2: weak titles are ambient English (never null).
     assert facts_of("Driver", advert_language="en")["language"] == "English"
-    assert facts_of("Driver", advert_language=None)["language"] is None
+    assert facts_of("Driver", advert_language=None)["language"] == "English"
 
 
-def test_language_unknown_not_english_and_recovers_live_misses():
-    """Package B: weak titles stay null; former false-English ES/FR titles classify."""
-    assert facts_of("Education Officer, P-3")["language"] is None
-    assert facts_of("Teacher of English")["language"] is None
-    assert facts_of("Medical & Human Services Interpreter - Spanish")["language"] is None
+def test_language_never_null_and_recovers_live_misses():
+    """Package B2: never null; ES/FR title cues still classify; residual English."""
+    assert facts_of("Education Officer, P-3")["language"] == "English"
+    assert facts_of("Teacher of English")["language"] == "English"
     assert facts_of("Especialista Senior en Energía")["language"] == "Spanish"
     assert (
         facts_of("Consultor/a en Finanzas Climáticas y Mecanismos Financieros")["language"]
@@ -350,6 +349,8 @@ def test_language_unknown_not_english_and_recovers_live_misses():
         )["language"]
         == "French"
     )
+    assert facts_of("Nafasi ya kazi: Afisa Maendeleo")["language"] == "Swahili"
+    assert facts_of("Mitarbeiterin für die Projektleitung")["language"] == "German"
 
 
 def test_sdg_colours_match_typescript_table():

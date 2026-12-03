@@ -8,7 +8,15 @@
 
 export type Contract = 'Consultancy' | 'Fixed term' | 'Temporary' | 'Internship' | 'Fellowship';
 export type OpenTo = 'International' | 'Nationals';
-export type Language = 'English' | 'French' | 'Spanish' | 'Portuguese';
+export type Language =
+  | 'English'
+  | 'French'
+  | 'Spanish'
+  | 'Portuguese'
+  | 'Arabic'
+  | 'Swahili'
+  | 'Amharic'
+  | 'German';
 
 export type Sdg = { goal: number; name: string; colour: string };
 
@@ -60,7 +68,8 @@ export type Facts = {
   remote: boolean;
   /** Honest chip label: Remote, Home-based, Hybrid, or a join — from server detector. */
   modality: string | null;
-  language: Language | null;
+  /** Always one Wave 1 language from the server detector (Package B2). */
+  language: Language;
   sectors: string[];
   sdgs: Sdg[];
   level: Level | null;
@@ -79,7 +88,7 @@ export const EMPTY_FACTS: Facts = {
   openTo: null,
   remote: false,
   modality: null,
-  language: null,
+  language: 'English',
   sectors: [],
   sdgs: [],
   level: null,
@@ -93,7 +102,16 @@ export const EMPTY_FACTS: Facts = {
 
 const CONTRACTS = new Set<string>(['Consultancy', 'Fixed term', 'Temporary', 'Internship', 'Fellowship']);
 const OPEN_TOS = new Set<string>(['International', 'Nationals']);
-const LANGUAGES = new Set<string>(['English', 'French', 'Spanish', 'Portuguese']);
+const LANGUAGES = new Set<string>([
+  'English',
+  'French',
+  'Spanish',
+  'Portuguese',
+  'Arabic',
+  'Swahili',
+  'Amharic',
+  'German',
+]);
 const LEVEL_SET = new Set<string>(LEVELS);
 const PROVENANCE = new Set<string>(['job', 'org']);
 
@@ -153,8 +171,11 @@ export function parseFacts(raw: unknown): Facts | null {
   const f = raw as Record<string, unknown>;
   const contract = typeof f.contract === 'string' && CONTRACTS.has(f.contract) ? (f.contract as Contract) : null;
   const openTo = typeof f.openTo === 'string' && OPEN_TOS.has(f.openTo) ? (f.openTo as OpenTo) : null;
+  // Package B2: allowlisted language; missing/unknown → ambient English wire fallback.
   const language =
-    typeof f.language === 'string' && LANGUAGES.has(f.language) ? (f.language as Language) : null;
+    typeof f.language === 'string' && LANGUAGES.has(f.language)
+      ? (f.language as Language)
+      : 'English';
   const level = typeof f.level === 'string' && LEVEL_SET.has(f.level) ? (f.level as Level) : null;
   const sector_provenance =
     f.sector_provenance === null
@@ -314,9 +335,13 @@ function openToOf(t: string, grade: string | null): OpenTo | null {
   return null;
 }
 
-/** Title cues only. Weak titles return null — never invent English from silence. */
-function languageOf(t: string): Language | null {
-  if (/\b(estagi[aá]rio|comunica[cç][aã]o|apoio)\b/i.test(t)) return 'Portuguese';
+/** Title cues for unit parity with `contracts/advert_language.py` (never null). */
+function languageOf(t: string): Language {
+  if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]{3,}/.test(t)) return 'Arabic';
+  if (/[\u1200-\u137F\u1380-\u139F\u2D80-\u2DDF]{3,}/.test(t)) return 'Amharic';
+  if (/\b(estagi[aá]rio|comunica[cç][aã]o|apoio|portugu[eê]s|desenvolvimento|projetos?|coordena[cç][aã]o)\b/i.test(t)) {
+    return 'Portuguese';
+  }
   if (
     /\b(niñez|metodol[oó]gic[ao]|consultor[ií]a|estrategia|fortalecimiento|especialista|coordinador(?:\/a|a)?|asistente|consultor(?:\/a|a)?|t[eé]cnico(?:\([aA]\)|\/a|a)?|oficial de|investigaci[oó]n|desarrollo|finanzas|monitoreo|evaluaci[oó]n|gobernanza|salvaguarda|pasant[ií]a|postulaci[oó]n|ayudante|auxiliar(?:es)?|para la|para el|para los|para las|del proyecto|energ[ií]a|conservaci[oó]n|resguardos|ind[ií]genas|seguridad alimentaria|bolsa de talento)\b/i.test(
       t,
@@ -332,7 +357,21 @@ function languageOf(t: string): Language | null {
   ) {
     return 'French';
   }
-  return null;
+  if (
+    /\b(mitarbeiter(?:in)?|stellenausschreibung|bewerbung|vollzeit|teilzeit|projektleiter(?:in)?|sachbearbeiter(?:in)?|entwicklungshilfe|humanit[aä]re|f[uü]r\s+die|und\s+der|gesch[aä]ftsf[uü]hrer)\b|[äöüß]/i.test(
+      t,
+    )
+  ) {
+    return 'German';
+  }
+  if (
+    /\b(nafasi\s+ya\s+kazi|maombi|mwajiriwa|kazi\s+ya|afisa|mratibu|meneja|mkurugenzi|maendeleo|jamii|afya\s+ya\s+umma|elimu|ulinzi|kwa\s+ajili\s+ya|katika\s+nchi|waombaji)\b/i.test(
+      t,
+    )
+  ) {
+    return 'Swahili';
+  }
+  return 'English';
 }
 
 /**
