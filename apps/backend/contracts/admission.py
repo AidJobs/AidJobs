@@ -44,6 +44,86 @@ _NON_VACANCY_WORDS = frozenset(
 )
 # Words of a page about the visitor rather than a job (my-profile, edit-account).
 _PAGE_WORDS = frozenset({"my", "edit", "view", "manage", "your"})
+# UI / hub crumbs in a slug or code segment (own-site volume unlock, 3 December 2026).
+_UI_SLUG_WORDS = frozenset(
+    {
+        "search",
+        "results",
+        "handler",
+        "filter",
+        "login",
+        "register",
+        "saved",
+        "map",
+        "grid",
+        "list",
+        "page",
+        "pages",
+        "archive",
+        "category",
+        "categories",
+        "feed",
+        "rss",
+        "api",
+        "embed",
+        "print",
+        "share",
+        "employer",
+        "alert",
+        "webresource",
+        "viewstate",
+        "about",
+        "contact",
+        "apply",
+        "application",
+        "volunteer",
+        "working",
+        "expression",
+        "interest",
+    }
+)
+_ALLOWED_VACANCY_EXT = frozenset({"html", "htm"})
+_DENIED_VACANCY_EXT = frozenset(
+    {
+        "aspx",
+        "ashx",
+        "pdf",
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "zip",
+        "rar",
+        "csv",
+        "xml",
+        "json",
+        "js",
+        "css",
+    }
+)
+# Exact path stems that may carry a numeric job_id query (not bare /jobs roots).
+_JOB_ID_DETAIL_STEMS = frozenset(
+    {
+        "jobdescription",
+        "job-details",
+        "jobdetails",
+        "career",
+        "careers",
+        "position-details",
+        "opening-details",
+    }
+)
+# Careers / jobs roots from validate._ROOT_PATHS (keep in sync for A4).
+_ROOT_PATHS = frozenset({"", "/careers", "/jobs", "/job", "/vacancies", "/opportunities"})
+# Short locale segments allowed between a vacancy token and the final match.
+_LOCALE_SEGMENT = re.compile(r"^[a-z]{2}(?:-[a-z]{2})?$", re.IGNORECASE)
+_EMPLOYER_CODE = re.compile(
+    r"^(?:"
+    r"[A-Za-z]{1,6}-\d{2,8}"
+    r"|[A-Za-z]{1,8}\d{2,6}(?:-[A-Za-z0-9]{1,8}){1,3}"
+    r")$"
+)
+_JOB_SUFFIX_ID = re.compile(r"(?i)_job_\d{3,8}$")
 
 
 def _segments(url: str) -> list[str]:
@@ -138,6 +218,52 @@ def _non_vacancy_path(url: str) -> bool:
     return False
 
 
+def _stem_ext(segment: str) -> tuple[str, str | None]:
+    if "." not in segment:
+        return segment, None
+    stem, ext = segment.rsplit(".", 1)
+    return stem, ext.lower()
+
+
+def _hyphen_words(stem: str) -> list[str]:
+    return [word.lower() for word in stem.split("-") if word]
+
+
+def _ui_denied_stem(stem: str) -> bool:
+    return any(word in _UI_SLUG_WORDS for word in _hyphen_words(stem))
+
+
+def _extension_allowed_for_new_shape(ext: str | None) -> bool:
+    if ext is None:
+        return True
+    if ext in _DENIED_VACANCY_EXT:
+        return False
+    return ext in _ALLOWED_VACANCY_EXT
+
+
+def _intervening_ok(segments: list[str], token_index: int, final_index: int) -> bool:
+    """Segments strictly between the vacancy token and the final match: numeric id or short
+    locale only; a UI-deny word in an intervening stem kills the shape."""
+    for position in range(token_index + 1, final_index):
+        stem, _ext = _stem_ext(segments[position])
+        if _NUMERIC_ID.match(stem):
+            continue
+        if _LOCALE_SEGMENT.match(stem) and not _ui_denied_stem(stem):
+            continue
+        return False
+    return True
+
+
+def _single_numeric_job_id_values(url: str) -> list[str] | None:
+    values: list[str] = []
+    for key, items in parse_qs(urlparse(url).query, keep_blank_values=True).items():
+        if key.lower() == "job_id":
+            values.extend(items)
+    if len(values) != 1 or not _NUMERIC_ID.match(values[0]):
+        return None
+    return values
+
+
 def _numeric_job_id(url: str) -> bool:
     """A single numeric job_id counts only on jobdescription.aspx."""
     segments = _segments(url)
@@ -146,22 +272,68 @@ def _numeric_job_id(url: str) -> bool:
     stem = segments[-1].rsplit(".", 1)[0].lower()
     if stem != "jobdescription":
         return False
-    values: list[str] = []
-    for key, items in parse_qs(urlparse(url).query, keep_blank_values=True).items():
-        if key.lower() == "job_id":
-            values.extend(items)
-    return len(values) == 1 and bool(_NUMERIC_ID.match(values[0]))
+    return _single_numeric_job_id_values(url) is not None
+
+
+def _detail_job_id(url: str) -> bool:
+    """Single numeric job_id on an explicit detail-like path segment (not a bare careers root).
+
+    Path membership is by whole segment stem (job-details, career, jobdescription, …), never a
+    raw substring, so jobseeker / job-sectors / bare /jobs?job_id= do not qualify.
+    """
+    if _single_numeric_job_id_values(url) is None:
+        return False
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    if path in _ROOT_PATHS:
+        return False
+    segments = _segments(url)
+    if not segments:
+        return False
+    for segment in segments:
+        stem, _ext = _stem_ext(segment)
+        lowered = stem.lower()
+        if lowered.startswith("jobseeker") or "jobseeker" in lowered:
+            return False
+        if lowered in _JOB_ID_DETAIL_STEMS:
+            return True
+    return False
+
+
+def _new_vacancy_match(stem: str, ext: str | None) -> bool:
+    """Title slug, employer code, or _job_N suffix on a final segment (volume unlock)."""
+    if not _extension_allowed_for_new_shape(ext):
+        return False
+    if _ui_denied_stem(stem):
+        return False
+    if _JOB_SUFFIX_ID.search(stem):
+        return True
+    if _EMPLOYER_CODE.match(stem):
+        return True
+    return _title_slug(stem)
 
 
 def _vacancy_shape(url: str) -> bool:
     """One vacancy URL. The slug collapse is classification only."""
-    if _numeric_job_id(url):
+    if _numeric_job_id(url) or _detail_job_id(url):
         return True
     segments = _segments(url)
+    if not segments:
+        return False
     for index, segment in enumerate(segments):
         if segment.lower() not in _VACANCY_TOKENS:
             continue
+        # Existing C3 shape: vacancy token then a pure numeric id somewhere later.
         if any(_NUMERIC_ID.match(later) for later in segments[index + 1 :]):
+            return True
+        # Own-site unlock: final segment only; intervening numeric id or short locale.
+        final_index = len(segments) - 1
+        if final_index <= index:
+            continue
+        if not _intervening_ok(segments, index, final_index):
+            continue
+        stem, ext = _stem_ext(segments[final_index])
+        if _new_vacancy_match(stem, ext):
             return True
     return False
 

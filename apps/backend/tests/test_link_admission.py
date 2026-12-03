@@ -1,7 +1,7 @@
 """Listing-link admission. A vacancy shape still needs evidence fields."""
 from pathlib import Path
 
-from contracts.admission import admit_batch
+from contracts.admission import _vacancy_shape, admit_batch
 
 _BACKEND = Path(__file__).resolve().parents[1]
 
@@ -577,3 +577,99 @@ def test_without_a_vacancy_token_and_id_nothing_is_a_title_slug():
     admitted, rejected = admit_batch([job], "html")
     assert admitted == []
     assert _reasons(rejected) == ["non_vacancy_destination"]
+
+
+# --- Own-site volume unlock (slug / code / job_id → thin_vacancy), 3 December 2026 ---
+
+
+def test_slug_code_and_job_id_shapes_are_thin_without_evidence():
+    rows = [
+        # ACTED / WV AU / MdM / Medair title slugs
+        "https://www.acted.org/en/jobs/chad-country-project-development-officer-ndjamena/",
+        "https://careers.worldvision.com.au/jobs/cafe-2ic-cook-vic-metro-vic-australia",
+        "https://www.medecinsdumonde.org/job/coordinateur-regional-adjoint-f-h-toulouse/",
+        "https://www.medair.org/jobs/project-coordinator---bunia",
+        # AVSI employer codes
+        "https://jobs.avsi.org/en/jobs/V-209",
+        "https://jobs.avsi.org/en/jobs/NA3125-DM-MOZ",
+        # Helvetas _job_N
+        "https://www.helvetas.org/en/switzerland/who-we-are/jobs/"
+        "GLOBAL-HR-OFFICER-ADMINISTRATION-100_job_15490",
+        # MicroSave detail job_id (not jobdescription.aspx)
+        "https://www.microsave.net/career/job-details?job_id=37955000014034915",
+    ]
+    for url in rows:
+        assert _vacancy_shape(url), url
+    admitted, rejected = admit_batch(
+        [{"title": "Role", "apply_url": url} for url in rows], "html"
+    )
+    assert admitted == []
+    assert _reasons(rejected) == ["thin_vacancy"] * len(rows)
+
+
+def test_slug_shape_with_evidence_admits():
+    job = {
+        "title": "Chad: Country Project Development Officer",
+        "apply_url": (
+            "https://www.acted.org/en/jobs/"
+            "chad-country-project-development-officer-ndjamena/"
+        ),
+        "location_raw": "N'Djamena",
+    }
+    admitted, rejected = admit_batch([job], "html")
+    assert rejected == []
+    assert _urls(admitted) == [job["apply_url"]]
+
+
+def test_legacy_jobdescription_job_id_still_shapes():
+    url = "https://devnetjobsindia.org/jobdescription.aspx?job_id=304752"
+    assert _vacancy_shape(url)
+    admitted, rejected = admit_batch(
+        [{"title": "Admin Assistant", "apply_url": url}], "html"
+    )
+    assert admitted == []
+    assert _reasons(rejected) == ["thin_vacancy"]
+
+
+def test_volume_unlock_non_shapes_stay_false():
+    """Harvest keys off _vacancy_shape; these must be false even if admit would also reject."""
+    non_shapes = [
+        "https://www.example.org/en/jobs",
+        "https://careers.example.org/vacancies",
+        "https://www.example.org/jobs/finance-officer",
+        "https://www.medair.org/jobs/wash",
+        "https://careers.redcross.org.uk/vacancies/vacancy-search-results.aspx",
+        "https://careers.redcross.org.uk/vacancies/vacancy-search-results.aspx?view=list",
+        "https://careers.redcross.org.uk/vacancies/vacancy-search-handler.ashx?PositionID=28",
+        "https://www.helvetas.org/en/switzerland/who-we-are/jobs/helvetas-as-an-employer",
+        "https://www.helvetas.org/Publications-PDFs/Switzerland/Legate/Jobs/"
+        "Schweiz-MerkblattPraktikum-2019-en.pdf",
+        "https://www.example.org/jobs/category/wash-and-sanitation-roles",
+        "https://www.example.org/jobs/search-01",
+        "https://www.example.org/jobs/list-22",
+        "https://www.example.org/jobseeker/dashboard?job_id=12345",
+        "https://www.example.org/jobs?job_id=12345",
+        "https://www.example.org/vacancies?job_id=12345",
+        "https://www.microsave.net/?job_id=12345",
+    ]
+    for url in non_shapes:
+        assert not _vacancy_shape(url), url
+
+
+def test_bare_jobs_job_id_is_root_not_thin_vacancy():
+    job = {
+        "title": "Role",
+        "apply_url": "https://www.example.org/jobs?job_id=12345",
+        "location_raw": "Nairobi",
+    }
+    # Root careers with job_id is allowed through destination_rejection (Greenhouse-style),
+    # but A4 must not treat it as vacancy shape; without a family it stays no_qualifying_family.
+    assert not _vacancy_shape(job["apply_url"])
+    admitted, rejected = admit_batch([job], "html")
+    assert admitted == []
+    assert _reasons(rejected) == ["no_qualifying_family"]
+
+
+def test_numeric_vacancy_html_still_shapes():
+    url = "https://careers.redcross.org.uk/vacancies/13579/assistant-shop-manager.html"
+    assert _vacancy_shape(url)
