@@ -508,7 +508,8 @@ def test_the_crawl_reads_countries_before_saving(monkeypatch):
     assert (saved["Officer"]["country_iso"], saved["Officer"]["country"]) == ("CD", "DR Congo")
     assert saved["Adviser"]["country_iso"] is None and saved["Adviser"]["country"] is None
     for job in run.saved:
-        assert job["city"] is None and job["is_remote"] is False
+        assert job["city"] is None
+        assert job.get("is_remote") is not True
         assert "latitude" not in job
 
 
@@ -561,7 +562,8 @@ def test_the_crawler_sends_no_coordinates_and_clears_a_guessed_city(monkeypatch)
     crawler.save_jobs(jobs, "src-1", "Example", run_token="run-1")
     assert len(sent) == 2
     one, several = sent
-    assert (one["country"], one["country_iso"], one["is_remote"]) == ("Italy", "IT", False)
+    assert (one["country"], one["country_iso"]) == ("Italy", "IT")
+    assert one.get("is_remote") is not True
     assert "city" in one and one["city"] is None
     for name in ("country", "country_iso", "city"):
         assert name in several and several[name] is None
@@ -938,6 +940,7 @@ def test_ambiguous_multi_country_and_unplaceable_store_none(location, remote):
 
 def test_fallback_reads_title_and_structured_description_only_when_location_blank():
     from contracts.countries import classify_location_scope, read_location_fallback
+    from contracts.remote_modality import apply_remote_modality
     from crawler_v2.simple_crawler import place_job
 
     florence = {
@@ -950,6 +953,8 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
     place_job(florence)
     assert florence["country_iso"] == "IT"
     assert florence["country"] == "Italy"
+    assert "is_remote" not in florence  # Package R: place_job does not set modality
+    apply_remote_modality(florence)
     assert florence["is_remote"] is True
     assert florence["city"] is None
     assert florence["location_raw"] is None
@@ -963,8 +968,9 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
     }
     place_job(roster)
     assert roster["country_iso"] is None
+    assert "is_remote" not in roster
+    apply_remote_modality(roster)
     assert roster["is_remote"] is True
-
     # place_job also reads description_snippet when description is absent.
     snippet_job = {
         "title": "Field Officer",
