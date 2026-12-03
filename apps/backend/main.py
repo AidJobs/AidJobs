@@ -391,6 +391,46 @@ async def get_public_job_by_id(job_id: str):
     return result
 
 
+@app.get("/api/public/landings")
+@limiter.limit(RATE_LIMIT_SEARCH)
+async def public_landings_catalog(request: Request):
+    """UX-25: catalog of org/country/hub/sector/function/role landings (count >= 1)."""
+    from app.landings import INDEX_ON, build_live_catalog, catalog_public_view
+
+    try:
+        entries = build_live_catalog()
+        return {
+            "status": "ok",
+            "data": {
+                "items": catalog_public_view(entries),
+                "index_on": INDEX_ON,
+            },
+        }
+    except Exception as e:
+        log_failure("public_landings_catalog", e, request=request)
+        raise InternalError("Landing catalog unavailable") from e
+
+
+@app.get("/api/public/landings/{kind}/{slug}")
+@limiter.limit(RATE_LIMIT_SEARCH)
+async def public_landing_detail(request: Request, kind: str, slug: str):
+    """UX-25: one landing page payload; 404 when count is zero or unknown."""
+    from app.landings import KINDS, build_live_catalog, find_landing
+
+    kind_l = (kind or "").strip().lower()
+    if kind_l not in KINDS:
+        raise HTTPException(status_code=404, detail="Landing not found")
+    try:
+        entries = build_live_catalog()
+        found = find_landing(entries, kind_l, slug)
+    except Exception as e:
+        log_failure("public_landing_detail", e, request=request)
+        raise InternalError("Landing unavailable") from e
+    if found is None:
+        raise HTTPException(status_code=404, detail="Landing not found")
+    return {"status": "ok", "data": found}
+
+
 @app.get("/api/jobs/{job_id}")
 async def get_job_by_id(job_id: str):
     """Get a single job by ID from database (preferred) or Meilisearch fallback."""
