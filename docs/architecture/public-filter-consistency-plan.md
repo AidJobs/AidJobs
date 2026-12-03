@@ -184,9 +184,13 @@ Null/unknown language; no inflated English; tighten cues with tests.
 
 **Decided (D3):** Hint-only first on the Sector sheet.
 
-### Package D — Title-fact “Any” instead of “Not stated” — after C
+### Package D-slice — Work style drop “Not stated” — **building** (approved 3 December 2026)
 
-**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope).
+**Decided:** after Package R-hybrid, finish Work style first. Remove the selectable **Not stated** under Work style only; keep one positive option (**Remote / home-based / hybrid**); unselected = any work style. Contract / Level / Open to stay for full Package D after C.
+
+### Package D — Title-fact “Any” instead of “Not stated” — after C (Work style already Done in D-slice)
+
+**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope). Work style Not stated already removed in the D-slice.
 
 ### Package E — Small consistency tidy — with D or after
 
