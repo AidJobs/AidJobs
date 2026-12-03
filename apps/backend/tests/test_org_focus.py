@@ -11,7 +11,7 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: Package 2 set (39) plus British Red Cross W-40 onboard (40).
+# Live source IDs: prior 40 through Wave A BRC, plus unlock Live onboard (47).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -54,6 +54,13 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "751a3e33-1426-49da-9e69-aaa1d5347f3c",  # World Relief
         "6f6fcfe8-fdff-4407-a905-d522e660903e",  # WRI
         "ea96cef8-d2fa-4ff7-80b5-4fed10da8953",  # WorldFish
+        "47d26484-5ef6-459a-a9b2-913e090e8049",  # ACTED
+        "198e6312-cbcc-4d89-a6cd-4b325e14e56f",  # Fondazione AVSI
+        "8abb2d91-f6be-4cb1-afd5-df9b90d1a30b",  # World Vision Australia
+        "64c4be70-c3c5-4520-a428-c41e4ce34b99",  # Helvetas
+        "e3289d0b-51c4-48ba-83e9-cfdd698ecbcb",  # Médecins du Monde
+        "63aa4748-1823-481c-b334-62ea3589367d",  # MicroSave Consulting
+        "d183476b-f932-4419-ab07-0e97bf2c1115",  # Medair
     }
 )
 
