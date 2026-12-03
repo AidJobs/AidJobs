@@ -116,7 +116,7 @@ def test_single_job_from_meilisearch_drops_raw_and_internal_fields(monkeypatch, 
     assert "_rankingScore" not in data
     # W-42: title facts attached after the public fields are chosen.
     assert isinstance(data.get("facts"), dict)
-    assert data["facts"]["language"] is None
+    assert data["facts"]["language"] == "English"
 
 
 DRIVER_ERROR = (

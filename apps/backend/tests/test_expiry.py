@@ -53,7 +53,8 @@ def _stored(**overrides):
     row = {name: None for name in LOAD_COLUMNS}
     row.update({
         "id": "row-1", "canonical_hash": algorithm_a(TITLE, URL), "title": TITLE,
-        "apply_url": URL, "status": "active", "deleted_at": None, "source_id": "src-1",
+        "apply_url": URL, "advert_language": "en", "status": "active",
+        "deleted_at": None, "source_id": "src-1",
     })
     row.update(overrides)
     return row

@@ -769,7 +769,7 @@ CAPTURED = {
     "locations": ["Damascus, Damascus, Syria"],
     "contract_type": "Fixed Term",
     "salary_range_text": "As Per Oxfam Salary Scale",
-    "advert_language": "en-GB",
+    "advert_language": "en",
 }
 
 
