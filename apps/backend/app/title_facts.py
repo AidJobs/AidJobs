@@ -16,7 +16,7 @@ from typing import Any, Optional
 
 from app.sector_facts import merge_sector_facts
 from contracts.deadline_text import is_rolling_deadline
-from contracts.remote_modality import remote_from_texts
+from contracts.remote_modality import modality_from_texts, remote_from_texts
 from core.browse_sectors import BROWSE_SECTORS
 
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
@@ -681,6 +681,7 @@ def facts_of(
         "duration": _duration_of(title),
         "openTo": _open_to_of(title, grade),
         "remote": remote_from_texts(title, description),
+        "modality": modality_from_texts(title, description),
         "language": _language_of(title),
         "sectors": list(sector["sectors"]),
         "sdgs": list(sector["sdgs"]),
@@ -705,6 +706,8 @@ def facts_of(
 
     if is_remote is True:
         facts["remote"] = True
+        if not facts.get("modality"):
+            facts["modality"] = "Remote"
 
     mapped_lang = map_advert_language(advert_language)
     if mapped_lang is not None:

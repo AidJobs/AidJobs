@@ -54,12 +54,12 @@ import {
   matchesDeadline,
   normaliseJobs,
   recommendedOrder,
-  REMOTE_PLACE_MARK,
   sortByDeadline,
   OLD_DAYS,
   SOON_DAYS,
   STALE_DAYS,
   utcDay,
+  workModalityLabel,
   WORK_STYLE_REMOTE_LABEL,
   type DayOf,
   type DeadlineFilter,
@@ -263,7 +263,7 @@ function matchesText(job: Job, query: string): boolean {
         : job.locationScope === 'unlisted'
           ? 'country not listed'
           : '';
-  const modality = isRemoteModality(job) ? 'remote home-based' : '';
+  const modality = workModalityLabel(job)?.toLowerCase() ?? '';
   const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText} ${modality}`.toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
@@ -282,21 +282,21 @@ function placeSubtitle(job: Job): string {
     (job.locationScope === 'unlisted' || job.locationScope === 'other_places'
       ? scopeFallbackLabel(job.locationScope)
       : null);
-  const parts = [base, isRemoteModality(job) ? REMOTE_PLACE_MARK : null].filter(Boolean);
+  const parts = [base, workModalityLabel(job)].filter(Boolean);
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
-/** Place row: duty-station / scope, plus the single Remote modality mark when it applies. */
+/** Place row: duty-station / scope, plus Work style modality mark (Remote / Home-based / Hybrid). */
 function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
-  const modality = isRemoteModality(job);
+  const modalityLabel = workModalityLabel(job);
   const placeText =
     job.country ??
     job.place ??
     (job.locationScope === 'global_roster' || job.locationScope === 'other_places' || job.locationScope === 'unlisted'
       ? scopeFallbackLabel(job.locationScope)
       : (orgFallback ?? null));
-  // Avoid "Country not listed · Remote" when there is no place and the job is remote — show Remote once.
-  const showPlace = placeText && !(modality && !job.iso && !job.place && job.locationScope === 'unlisted');
+  // Avoid "Country not listed · Remote" when there is no place and the job is remote — show modality once.
+  const showPlace = placeText && !(modalityLabel && !job.iso && !job.place && job.locationScope === 'unlisted');
   return (
     <>
       {job.iso ? (
@@ -307,11 +307,11 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
         <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
       ) : null}
       {showPlace && <span className="min-w-0 truncate">{placeText}</span>}
-      {modality && (
+      {modalityLabel && (
         <>
           {showPlace && <span className="aj-faint">·</span>}
           <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          <span className="shrink-0">{REMOTE_PLACE_MARK}</span>
+          <span className="shrink-0">{modalityLabel}</span>
         </>
       )}
     </>
@@ -653,7 +653,7 @@ function JobDetail({
   };
   const mailtoPlaceParts = [
     job.place ?? (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : ''),
-    isRemoteModality(job) ? REMOTE_PLACE_MARK : '',
+    workModalityLabel(job) ?? '',
   ].filter(Boolean);
   const mailtoPlace = mailtoPlaceParts.join(', ');
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
@@ -763,17 +763,20 @@ function JobDetail({
               hint={f.openTo === 'Nationals' ? 'Open to nationals of the duty-station country' : 'Open to international candidates'}
             />
           )}
-          {isRemoteModality(job) && (
-            <FactChip
-              icon={<House size={12} />}
-              label={REMOTE_PLACE_MARK}
-              hint={
-                job.iso
-                  ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
-                  : WORK_STYLE_REMOTE_LABEL
-              }
-            />
-          )}
+          {(() => {
+            const modalityChip = workModalityLabel(job);
+            return modalityChip ? (
+              <FactChip
+                icon={<House size={12} />}
+                label={modalityChip}
+                hint={
+                  job.iso
+                    ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
+                    : WORK_STYLE_REMOTE_LABEL
+                }
+              />
+            ) : null;
+          })()}
           {f.language !== 'English' && <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />}
         </div>
       )}
@@ -1498,7 +1501,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         {...pillProps('country')}
       >
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          Place only below. Remote or home-based is Work style — one count for the whole site (shortcut under Global / Roster).
+          Place only below. Remote / home-based / hybrid is Work style — one count for the whole site (shortcut under Global / Roster).
         </p>
         {rosterOption && (
           <div className="shrink-0" role="listbox" aria-label="Global or roster places" aria-multiselectable>
