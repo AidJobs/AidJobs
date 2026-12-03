@@ -291,6 +291,93 @@ def test_a_feed_that_does_not_answer_200_is_reported(monkeypatch, no_database):
     assert result == {"ok": False, "error": "Refused: HTTP 503", "error_category": "runtime"}
 
 
+WORKDAY_BOARD = "https://nature.wd108.myworkdayjobs.com/ExternalCareers"
+
+
+def test_workday_cxs_refuse_adds_json_ld_fallback_note(monkeypatch, no_database):
+    """Pillar D: after Workday POST refuse, one GET of the board may note a dual-path candidate."""
+    reader = SimpleNamespace(budget_group="workday")
+    request = SimpleNamespace(
+        url="https://nature.wd108.myworkdayjobs.com/wday/cxs/nature/ExternalCareers/jobs",
+        accept="application/json",
+        method="POST",
+        json_body={},
+    )
+    html = (
+        '<html><head><script type="application/ld+json">'
+        '{"@type":"JobPosting","title":"Officer","url":"https://nature.wd108.myworkdayjobs.com/j/1"}'
+        "</script></head><body></body></html>"
+    )
+
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
+        return Response(0, "", stop="robots.txt refused the crawler")
+
+    async def page(url, **kwargs):
+        assert url == WORKDAY_BOARD
+        return Page(text=html)
+
+    monkeypatch.setattr(probe, "resolve_feed_request", lambda readers, source: (reader, request))
+    from crawler_v2.api_crawler import SimpleAPICrawler
+    monkeypatch.setattr(SimpleAPICrawler, "fetch_api_response", feed)
+    monkeypatch.setattr(probe, "fetch_url", page)
+
+    result = asyncio.run(probe.probe_address(WORKDAY_BOARD))
+    assert result["ok"] is False
+    assert result["error"].startswith("Refused: robots.txt refused the crawler")
+    assert "Fallback note:" in result["error"]
+    assert "JobPosting JSON-LD present" in result["error"]
+    assert "do not Activate" in result["error"]
+
+
+def test_workday_cxs_refuse_notes_when_board_html_also_refused(monkeypatch, no_database):
+    reader = SimpleNamespace(budget_group="workday")
+    request = SimpleNamespace(
+        url="https://nature.wd108.myworkdayjobs.com/wday/cxs/nature/ExternalCareers/jobs",
+        accept="application/json",
+        method="POST",
+        json_body={},
+    )
+
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
+        return Response(0, "", stop="robots.txt refused the crawler")
+
+    async def page(url, **kwargs):
+        raise FetchError("robots.txt refused the crawler")
+
+    monkeypatch.setattr(probe, "resolve_feed_request", lambda readers, source: (reader, request))
+    from crawler_v2.api_crawler import SimpleAPICrawler
+    monkeypatch.setattr(SimpleAPICrawler, "fetch_api_response", feed)
+    monkeypatch.setattr(probe, "fetch_url", page)
+
+    result = asyncio.run(probe.probe_address(WORKDAY_BOARD))
+    assert result["ok"] is False
+    assert "Fallback note:" in result["error"]
+    assert "no dual-path candidate" in result["error"]
+
+
+def test_non_workday_feed_refuse_does_not_fetch_html_fallback(monkeypatch, no_database):
+    reader = SimpleNamespace(budget_group=None)
+    request = SimpleNamespace(url="https://boards-api.greenhouse.io/v1/boards/x/jobs", accept=None)
+
+    async def feed(self, url, headers=None, budget_group=None, **kwargs):
+        return Response(0, "", stop="robots.txt refused the crawler")
+
+    async def page(url, **kwargs):
+        raise AssertionError("non-Workday feed refuse must not GET HTML for Pillar D")
+
+    monkeypatch.setattr(probe, "resolve_feed_request", lambda readers, source: (reader, request))
+    from crawler_v2.api_crawler import SimpleAPICrawler
+    monkeypatch.setattr(SimpleAPICrawler, "fetch_api_response", feed)
+    monkeypatch.setattr(probe, "fetch_url", page)
+
+    result = asyncio.run(probe.probe_address("https://job-boards.greenhouse.io/x"))
+    assert result == {
+        "ok": False,
+        "error": "Refused: robots.txt refused the crawler",
+        "error_category": "runtime",
+    }
+
+
 def _feed_setup(monkeypatch, feed, simulate=None):
     reader = SimpleNamespace(budget_group=None)
     request = SimpleNamespace(
