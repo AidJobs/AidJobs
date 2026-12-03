@@ -1,6 +1,6 @@
 # Sector coverage plan — job, organisation, and role layers
 
-**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — `94ea114` (PR #288). **Package 4 Done** — `0059c5f` (PR #292, 2 December 2026). **Package 3** in this pull request: four #275 consensus FP rules as general classifier rules (`ENRICHMENT_VERSION` 6); G1 held-out re-gate after merge (dry-run; no G2). Residual: role-chip soft ≥50%. Decisions D1–D8 accepted as written.
+**Status:** Approved by the user, 2 December 2026. Packages 0–1 merged as `e064049` (PR #284). **Package 2 Done** — `94ea114` (PR #288). **Package 4 Done** — `0059c5f` (PR #292). **Package 3 Done** — `565c3aa` (PR #294 at approved head `b1f8a1d6dc83f62c25d9d5f5ef501df25ad0271d`, 2 December 2026). Held-out G1 after Package 3: **NOT PASSED** (domain **52.4%** 11/21; SDG trail 60.0%; G2 deferred). Residual: role-chip soft ≥50%; keep job chips honest under failed G1. Decisions D1–D8 accepted as written.
 
 **Place in the order:** Growth plan section 7, after go-live (7a Done) and alongside 7b / source growth. This replaces the previous default next step of “precision round 5” on the Tier-1 job lexicon alone. It does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`; contract or UX amendments named below need the user’s explicit approval with this plan or a named follow-up.
 
@@ -186,7 +186,7 @@ Measured on active open jobs, read-only sample + full cache stats after Package 
 | ≥1 primary sector (job or org) | ~18% job-only | **≥85%** | **≥90%** |
 | ≥1 role chip | ~42% | ≥50% | ≥50% |
 | ≥1 thematic placement (sector or role) | ~60% | **≥95%** | **≥97%** |
-| Job-layer sector precision (persona gate) | 71.4% (fail) | **≥90%** before promoting job chips aggressively in UI | maintain ≥90% |
+| Job-layer sector precision (persona gate) | 52.4% after Package 3 (fail; was 71.4% post-#275) | **≥90%** before promoting job chips aggressively in UI | maintain ≥90% |
 | SDG shown | ~17% | No floor; quality only | No floor |
 | Visible “empty/not stated” sector UX | demo had it | **0** | **0** |
 
@@ -249,11 +249,11 @@ Each package is its own PR (or docs-only PR). User approves this plan once; then
 7. Independent review: **Always** (public surface + classification behaviour).
 8. Live check: sample search cards show org focus on thin titles; no “Not stated”; spot-check 10 sources.
 
-### Package 3 — Job-layer FP rules — **in this pull request**
+### Package 3 — Job-layer FP rules — **Done** (`565c3aa`, PR #294)
 
 - Four general rules from #275 consensus FPs (§8): EDI Disability wipe; agri vs weak “employment opportunities” ER; Evidence title ≠ MEAL without M&E duties; corporate governance ≠ Peacebuilding. `ENRICHMENT_VERSION` 6. Not an open-ended lexicon expansion.
-- Job-sector re-gate (G1) on a **held-out** sample after merge (dry-run only); do not require G2.
-- Independent review: classifier change → **Always**.
+- Job-sector re-gate (G1) on a held-out sample after merge (dry-run only; no G2): open 1285→65; **17** predicted; A–E+chair; **NOT PASSED** — domain **52.4% (11/21)**; SDG trail 60.0% (9/15); classifier support false job-SDG = 0. In-sample win: Enveritas Agriculture only. Residual FPs include EDI Disability, Evidence→MEAL, corporate governance→Peacebuilding, plus support/org-bleed cases (IT, accounting, cash liquidity) and thin Education misfires (First Aid Trainer; Museum Store Intern).
+- Independent review: classifier change → **Always** (APPROVE after must-fixes).
 
 ### Package 4 — Onboarding habit — **Done** (`0059c5f`, PR #292)
 
