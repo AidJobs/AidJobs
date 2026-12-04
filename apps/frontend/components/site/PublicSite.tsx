@@ -7,7 +7,6 @@ import {
   BriefcaseBusiness,
   CalendarPlus,
   CircleDashed,
-  Layers,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,16 +15,15 @@ import {
   FileSignature,
   Globe,
   GraduationCap,
-  Hourglass,
   House,
   Languages,
+  Layers,
   Mail,
   MapPin,
   Menu,
   RefreshCw,
   Search,
   Share2,
-  ShieldCheck,
   SlidersHorizontal,
   Star,
   Target,
@@ -77,21 +75,19 @@ import {
 } from '@/lib/site/landingPaths';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
-import { roleTeaser } from '@/lib/site/roleTeaser';
+import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import {
-  CONTRACT_HINT,
   EMPTY_FACTS,
-  gradeHint,
-  LEVEL_HINT,
   LEVELS,
   SECTOR_FILTER_HINT,
   SECTOR_SDG,
   sectorProvenanceHint,
-  typicalExperience,
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
+import JobFactChips from './job/JobFactChips';
+import JobOverview from './job/JobOverview';
 
 type JobF = Job & { facts: Facts };
 type View = 'all' | 'saved';
@@ -611,17 +607,6 @@ function JobRow({
   );
 }
 
-function FactChip({ icon, label, hint }: { icon: ReactNode; label: string; hint: string }) {
-  return (
-    <Tip label={hint}>
-      <span className="aj-chip" style={{ height: 26, fontSize: 12 }} tabIndex={0}>
-        {icon}
-        {label}
-      </span>
-    </Tip>
-  );
-}
-
 function JobDetail({
   job,
   saved,
@@ -690,30 +675,7 @@ function JobDetail({
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
     `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
-  const sectorChips =
-    f.sector_primary.length > 0
-      ? f.sector_primary.map((row) => ({
-          key: row.id,
-          label: row.browse || row.label,
-          provenance: row.provenance,
-        }))
-      : f.sectors.map((s) => ({
-          key: s,
-          label: s,
-          provenance: f.sector_provenance,
-        }));
-  const sdgChips = f.sdg_primary.length > 0 ? f.sdg_primary : f.sdgs;
-  const hasFacts =
-    sectorChips.length > 0 ||
-    sdgChips.length > 0 ||
-    f.roles.length > 0 ||
-    f.contract ||
-    f.level ||
-    f.grade ||
-    f.duration ||
-    f.openTo ||
-    isRemoteModality(job) ||
-    Boolean(f.language && f.language !== 'English');
+  const modalityChip = workModalityLabel(job);
 
   return (
     <div className="flex flex-col gap-4">
@@ -752,67 +714,11 @@ function JobDetail({
         <Freshness job={job} />
       </div>
 
-      {hasFacts && (
-        <div className="flex flex-wrap gap-1.5">
-          {sectorChips.map((s) => (
-            <FactChip
-              key={s.key}
-              icon={<Target size={12} />}
-              label={s.label}
-              hint={sectorProvenanceHint(s.provenance)}
-            />
-          ))}
-          {sdgChips.map((s) => {
-            const prov =
-              f.sdg_primary.find((x) => x.goal === s.goal)?.provenance ?? f.sector_provenance;
-            return (
-              <FactChip
-                key={`sdg-${s.goal}`}
-                icon={<span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />}
-                label={`SDG ${s.goal}`}
-                hint={`SDG ${s.goal}: ${s.name}. ${sectorProvenanceHint(prov)}`}
-              />
-            );
-          })}
-          {f.roles.map((role) => (
-            <FactChip key={role} icon={<Briefcase size={12} />} label={role} hint={`Function: ${role}`} />
-          ))}
-          {f.contract && <FactChip icon={<FileSignature size={12} />} label={f.contract} hint={CONTRACT_HINT[f.contract]} />}
-          {f.level && <FactChip icon={<Layers size={12} />} label={f.level} hint={`Level: ${LEVEL_HINT[f.level]}`} />}
-          {f.grade && (
-            <FactChip
-              icon={<ShieldCheck size={12} />}
-              label={typicalExperience(f.grade) ? `${f.grade} · ${typicalExperience(f.grade)}` : f.grade}
-              hint={gradeHint(f.grade)}
-            />
-          )}
-          {f.duration && <FactChip icon={<Hourglass size={12} />} label={f.duration} hint="Contract length, read from the title" />}
-          {f.openTo && (
-            <FactChip
-              icon={<Users size={12} />}
-              label={f.openTo === 'Nationals' ? 'Nationals' : 'International'}
-              hint={f.openTo === 'Nationals' ? 'Open to nationals of the duty-station country' : 'Open to international candidates'}
-            />
-          )}
-          {(() => {
-            const modalityChip = workModalityLabel(job);
-            return modalityChip ? (
-              <FactChip
-                icon={<House size={12} />}
-                label={modalityChip}
-                hint={
-                  job.iso
-                    ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
-                    : WORK_STYLE_REMOTE_LABEL
-                }
-              />
-            ) : null;
-          })()}
-          {f.language && f.language !== 'English' && (
-            <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />
-          )}
-        </div>
-      )}
+      <JobFactChips
+        facts={f}
+        modalityLabel={modalityChip}
+        showCountryRemoteHint={Boolean(job.iso && modalityChip)}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <a className="aj-ink-btn" href={job.apply_url} target="_blank" rel="noopener noreferrer">
@@ -843,24 +749,7 @@ function JobDetail({
         </Tip>
       </div>
 
-      <section className="flex flex-col gap-2" aria-label="Role overview">
-        <div className="aj-section-label" style={{ padding: '2px 0 0' }}>
-          Overview
-        </div>
-        {teaserLoading && !teaser ? (
-          <p className="aj-muted m-0 text-sm">Loading overview…</p>
-        ) : (
-          <p className="m-0 text-sm leading-relaxed" style={{ color: 'var(--text)' }}>
-            {teaser}
-          </p>
-        )}
-        <p className="m-0">
-          <Link href={leafHref} className="aj-text-btn inline-flex items-center gap-1 no-underline" style={{ fontSize: 13 }}>
-            Read more
-            <ChevronRight size={14} strokeWidth={1.8} aria-hidden />
-          </Link>
-        </p>
-      </section>
+      <JobOverview blurb={teaser} loading={teaserLoading} leafHref={leafHref} />
 
       {similar.length > 0 && (
         <section className="flex flex-col gap-1" aria-label="Similar jobs">
@@ -1321,7 +1210,17 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       });
       const text =
         result.kind === 'ok'
-          ? roleTeaser(result.job.description, fallback)
+          ? roleDecisionBlurb(
+              {
+                title: result.job.title,
+                org: result.job.org,
+                location: result.job.location,
+                is_remote: result.job.is_remote,
+                description: result.job.description,
+                salary_range_text: result.job.salary_range_text,
+              },
+              fallback,
+            )
           : fallback;
       setTeaserById((prev) => (prev[selectedId] ? prev : { ...prev, [selectedId]: text }));
       setTeaserLoadingId((cur) => (cur === selectedId ? null : cur));
