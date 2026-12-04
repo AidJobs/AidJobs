@@ -613,7 +613,7 @@ def test_host_group_budget_limits_shared_requests(monkeypatch):
     assert slept[0] > 0
 
 
-def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
+def test_ats_readers_fill_blank_deadline_from_description_and_shorten_later_structured():
     from datetime import date, datetime, timezone
 
     from crawler_v2.ats_feeds import (
@@ -651,7 +651,7 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
     enrich_jobs(w_jobs)
     assert w_jobs[0]["deadline"] == f"{y}-06-15"
 
-    # Greenhouse: structured application_deadline always wins over prose
+    # Greenhouse: later structured application_deadline yields to earlier labeled prose
     gh_jobs, _ = jobs_from_greenhouse(
         {
             "jobs": [
@@ -675,7 +675,7 @@ def test_ats_readers_fill_blank_deadline_from_description_and_keep_structured():
         "org",
     )
     enrich_jobs(gh_jobs)
-    assert gh_jobs[0]["deadline"] == f"{y}-06-25"
+    assert gh_jobs[0]["deadline"] == f"{y}-06-15"
     assert gh_jobs[1]["deadline"] == f"{y}-06-18"
 
     # merge_greenhouse_detail + centralized pipeline fills deadline from fetched content
