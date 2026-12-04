@@ -154,8 +154,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(40);
-    expect(found).toHaveLength(44);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(41);
+    expect(found).toHaveLength(45);
   });
 });
 
