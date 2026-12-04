@@ -1,6 +1,6 @@
 # Contract coverage plan
 
-**Status:** Plan drafted 4 December 2026 — **awaiting user approval to build**.  
+**Status:** **Approved to build**, 5 December 2026 (user: rules as written). Plan drafted 4 December 2026.  
 **Place:** Public filter quality (alongside `public-filter-consistency-plan.md`). Does **not** override the migration contract or crawler plan.  
 **Sequence (user, 4 December 2026):** investigate (Done) → **this plan** → code → live check → **then** Package D (drop selectable Not stated) → Package E.
 

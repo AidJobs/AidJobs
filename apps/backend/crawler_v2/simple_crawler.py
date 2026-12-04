@@ -63,7 +63,15 @@ from contracts.persist import created_ids, observable_jobs, observe_known
 from contracts.reader import Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, confirm_running, save_failure_outcome
-from crawler_v2.job_pages import SavedJob, choose_pages, link_key, saved_job
+from crawler_v2.job_pages import (
+    SITES_WAF_LISTING_PAGE_SKIP,
+    SavedJob,
+    choose_pages,
+    link_key,
+    saved_job,
+    sites_waf_known_cap,
+    sites_waf_skip_job_pages,
+)
 from crawler_v2.listing_fingerprint import (
     early_stop_details,
     listing_ids_fingerprint,
@@ -1915,6 +1923,7 @@ class SimpleCrawler:
                             reference=job.get("reference"),
                             source_id=source_id,
                             org_name=org_name,
+                            careers_url=base_url,
                             recorded=recorded,
                             seen=seen_active,
                             not_open=not_open,
@@ -2076,13 +2085,20 @@ class SimpleCrawler:
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL statement_timeout = '30s'")
                 cur.execute(
-                    "SELECT id, apply_url, deadline, deleted_at FROM jobs WHERE source_id = %s",
+                    "SELECT id, apply_url, deadline, deleted_at, description "
+                    "FROM jobs WHERE source_id = %s",
                     (str(source_id),),
                 )
                 saved: Dict[str, List[SavedJob]] = {}
-                for job_id, apply_url, deadline, deleted_at in cur.fetchall():
+                for job_id, apply_url, deadline, deleted_at, description in cur.fetchall():
+                    blank = not (isinstance(description, str) and description.strip())
                     saved.setdefault(link_key(apply_url), []).append(
-                        saved_job(job_id, deadline, hidden=deleted_at is not None)
+                        saved_job(
+                            job_id,
+                            deadline,
+                            hidden=deleted_at is not None,
+                            description_blank=blank,
+                        )
                     )
                 cur.execute(
                     "SELECT COUNT(*), (SELECT ran_at::date FROM crawl_logs WHERE id = %s)"
@@ -2133,95 +2149,14 @@ class SimpleCrawler:
         """Parse a fetched detail page (worker thread)."""
         job['page_read'] = True
 
-        soup = BeautifulSoup(html, 'html.parser')
-        
-        # UNICEF-specific extraction patterns
-        if 'unicef.org' in job['apply_url'].lower():
-            # Extract from detail page structure
-            # Look for structured fields: Job no, Contract type, Duty Station, Level, Location, Categories
-            
-            # Extract Location (preferred: Duty Station, fallback: Location)
-            location_found = False
-            
-            # Approach 1: Look for "Duty Station:" (preferred)
-            duty_station_elem = soup.find(string=re.compile(r'Duty Station[:\s]*', re.IGNORECASE))
-            if duty_station_elem:
-                parent = duty_station_elem.parent
-                # Get next sibling or parent text
-                if parent:
-                    next_sibling = parent.find_next_sibling()
-                    if next_sibling:
-                        location_text = next_sibling.get_text().strip()
-                    else:
-                        # Try to find the value in the same parent
-                        location_text = parent.get_text().replace('Duty Station:', '').replace('Duty Station', '').strip()
-                    
-                    if location_text and len(location_text) >= 3 and len(location_text) < 100:
-                        # Clean up
-                        location_text = re.sub(r'<[^>]+>', '', location_text).strip()
-                        location_text = re.sub(r'\s+', ' ', location_text)
-                        if location_text.lower() not in ['n/a', 'na', 'tbd']:
-                            job['location_raw'] = location_text
-                            location_found = True
-            
-            # Approach 2: Look for "Location:" field
-            if not location_found:
-                location_elem = soup.find(string=re.compile(r'^Location[:\s]*', re.IGNORECASE))
-                if location_elem:
-                    parent = location_elem.parent
-                    if parent:
-                        next_sibling = parent.find_next_sibling()
-                        if next_sibling:
-                            location_text = next_sibling.get_text().strip()
-                        else:
-                            location_text = parent.get_text().replace('Location:', '').replace('Location', '').strip()
-                        
-                        if location_text and len(location_text) >= 3 and len(location_text) < 100:
-                            location_text = re.sub(r'<[^>]+>', '', location_text).strip()
-                            location_text = re.sub(r'\s+', ' ', location_text)
-                            if location_text.lower() not in ['n/a', 'na', 'tbd']:
-                                job['location_raw'] = location_text
-                                location_found = True
-            
-            # Extract Deadline
-            deadline_found = False
-            
-            # Look for "Deadline:" in detail page
-            deadline_elem = soup.find(string=re.compile(r'Deadline[:\s]*', re.IGNORECASE))
-            if deadline_elem:
-                parent = deadline_elem.parent
-                if parent:
-                    # Get deadline text
-                    deadline_text = parent.get_text()
-                    # Extract date pattern: "10 Dec 2025 11:55 PM" or "10 Dec 2025"
-                    deadline_match = re.search(r'(\d{1,2}\s+\w{3}\s+\d{4})', deadline_text, re.IGNORECASE)
-                    if deadline_match:
-                        deadline_cleaned = self._parse_deadline(deadline_match.group(1))
-                        if deadline_cleaned:
-                            job['deadline'] = deadline_cleaned
-                            deadline_found = True
-            
-            # Also check for deadline in structured data fields
-            if not deadline_found:
-                # Look for "Closing date" or similar
-                closing_elem = soup.find(string=re.compile(r'Closing[:\s]*|Apply by[:\s]*', re.IGNORECASE))
-                if closing_elem:
-                    parent = closing_elem.parent
-                    if parent:
-                        deadline_text = parent.get_text()
-                        deadline_match = re.search(r'(\d{1,2}\s+\w{3}\s+\d{4})', deadline_text, re.IGNORECASE)
-                        if deadline_match:
-                            deadline_cleaned = self._parse_deadline(deadline_match.group(1))
-                            if deadline_cleaned:
-                                job['deadline'] = deadline_cleaned
-                                deadline_found = True
-        
-        # UNDP-specific extraction patterns
-        elif 'undp.org' in job['apply_url'].lower():
+        # UNDP keeps host-specific markup rules; Sites (UNICEF) and other HTML job pages
+        # use the shared detail reader (JSON-LD / microdata), which fills blank description.
+        if 'undp.org' in (job.get('apply_url') or '').lower():
+            soup = BeautifulSoup(html, 'html.parser')
             # Pattern 1: Consultancies page structure
             # Look for "DEADLINE:" label - try multiple approaches
             deadline_found = False
-            
+
             # Approach 1: Find text node with "DEADLINE:"
             deadline_elem = soup.find(string=re.compile(r'DEADLINE:', re.IGNORECASE))
             if deadline_elem:
@@ -2232,7 +2167,7 @@ class SimpleCrawler:
                     deadline_text = next_sibling.get_text()
                 else:
                     deadline_text = parent.get_text() if parent else ''
-                
+
                 # Extract date part (e.g., "03-Dec-25" or "03-Dec-25 @ 03:00 PM")
                 deadline_match = re.search(r'(\d{1,2}[-/]\w{3}[-/]\d{2,4})', deadline_text, re.IGNORECASE)
                 if deadline_match:
@@ -2240,7 +2175,7 @@ class SimpleCrawler:
                     if deadline_cleaned:
                         job['deadline'] = deadline_cleaned
                         deadline_found = True
-            
+
             # Approach 2: Look for "Apply Before:" (regular jobs)
             if not deadline_found:
                 apply_before = soup.find(string=re.compile(r'Apply Before:', re.IGNORECASE))
@@ -2255,10 +2190,10 @@ class SimpleCrawler:
                             if deadline_cleaned:
                                 job['deadline'] = deadline_cleaned
                                 deadline_found = True
-            
+
             # Location extraction
             location_found = False
-            
+
             # Approach 1: Look for "OFFICE:" (consultancies)
             office_elem = soup.find(string=re.compile(r'OFFICE:', re.IGNORECASE))
             if office_elem:
@@ -2268,7 +2203,7 @@ class SimpleCrawler:
                     office_text = next_sibling.get_text()
                 else:
                     office_text = parent.get_text() if parent else ''
-                
+
                 # Extract location (e.g., "UNDP-COL - COLOMBIA" -> "COLOMBIA")
                 # Try pattern: "UNDP-XXX - COUNTRY" or just "COUNTRY"
                 location_match = re.search(r'OFFICE:\s*[^-]*-?\s*([A-Z][A-Z\s]+)', office_text, re.IGNORECASE)
@@ -2277,7 +2212,7 @@ class SimpleCrawler:
                     if location and len(location) >= 3:
                         job['location_raw'] = location
                         location_found = True
-            
+
             # Approach 2: Look for "Locations:" (regular jobs)
             if not location_found:
                 locations_elem = soup.find(string=re.compile(r'Locations?:', re.IGNORECASE))
@@ -2288,7 +2223,7 @@ class SimpleCrawler:
                         location_text = next_sibling.get_text()
                     else:
                         location_text = parent.get_text() if parent else ''
-                    
+
                     # Extract location (e.g., "Kyiv, Ukraine")
                     location_match = re.search(r'Locations?:\s*([^\n\r<]+)', location_text, re.IGNORECASE)
                     if location_match:
@@ -2298,14 +2233,14 @@ class SimpleCrawler:
                         if location and len(location) >= 3 and len(location) < 100:
                             job['location_raw'] = location
                             location_found = True
-            
+
             # Approach 3: Look for location in title area (e.g., "DS - Kyiv")
             if not location_found and job.get('title'):
                 title_location_match = re.search(r'DS\s*-\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)', job['title'], re.IGNORECASE)
                 if title_location_match:
                     job['location_raw'] = title_location_match.group(1).strip()
                     location_found = True
-            
+
             # Look for "Grade:" (e.g., "NPSA-9")
             grade_elem = soup.find(string=re.compile(r'Grade:', re.IGNORECASE))
             if grade_elem:
@@ -2320,25 +2255,25 @@ class SimpleCrawler:
                     grade = grade_match.group(1).strip()
                     if grade:
                         job['grade'] = grade
-        
-        else:
-            try:
-                listing_deadline = job.get('deadline')
-                results, captured = read_detail_fields(html)
-                job = apply_captured_fields(apply_detail_reading(job, results), captured)
-                read_deadline = job.get('deadline')
-                # Day-first, the order the save step uses for every deadline.
-                if read_deadline and read_deadline != listing_deadline:
-                    parsed_deadline = self._parse_deadline(read_deadline)
-                    if parsed_deadline:
-                        job['deadline'] = parsed_deadline
-            except Exception as reader_error:
-                logger.warning(
-                    "Detail reader left %s unchanged: %s",
-                    job.get("apply_url"),
-                    reader_error,
-                )
-        
+            return job
+
+        try:
+            listing_deadline = job.get('deadline')
+            results, captured = read_detail_fields(html)
+            job = apply_captured_fields(apply_detail_reading(job, results), captured)
+            read_deadline = job.get('deadline')
+            # Day-first, the order the save step uses for every deadline.
+            if read_deadline and read_deadline != listing_deadline:
+                parsed_deadline = self._parse_deadline(read_deadline)
+                if parsed_deadline:
+                    job['deadline'] = parsed_deadline
+        except Exception as reader_error:
+            logger.warning(
+                "Detail reader left %s unchanged: %s",
+                job.get("apply_url"),
+                reader_error,
+            )
+
         return job
 
     async def enrich_job_from_detail_page(self, job: Dict, base_url: str) -> Dict:
@@ -2891,12 +2826,12 @@ class SimpleCrawler:
                 else:
                     logger.warning(f"No jobs extracted from listing page for {org_name}")
                 
-                # Enrich jobs from detail pages (for UNDP, UNICEF, and other sites)
-                # TEMPORARY: Skip enrichment for UNICEF due to 403 errors - save jobs from listing page only
-                # Only enrich if we have a reasonable number of jobs (avoid timeout)
-                # Skip enrichment for UNICEF since they're blocking with 403
+                # Enrich jobs from detail pages (UNDP open-all; others via choose_pages).
+                # UNICEF Sites job pages use the shared detail reader (cool-down 4 Dec 2026);
+                # the old host-wide unicef.org skip (legacy 403) is gone. Sites WAF volume
+                # (5 Dec 2026): long listing walks skip job pages; early-stop uses a tight
+                # known-page cap (crawler_v2/job_pages.py).
                 needs_enrichment = any('undp.org' in job.get('apply_url', '').lower() for job in jobs)
-                skip_enrichment = any('unicef.org' in job.get('apply_url', '').lower() for job in jobs)
                 # Early-stop (W-39): when the complete listing's URL set matches the previous
                 # complete run, never open every page (including UNDP's open-all path); use the
                 # normal new/deadline/rotation plan so sightings and counting stay honest.
@@ -2905,17 +2840,22 @@ class SimpleCrawler:
                         "Early-stop: listing ids unchanged; UNDP open-all deferred to page plan"
                     )
                     needs_enrichment = False
-                
+
                 unconfirmed = []
-                if skip_enrichment:
-                    logger.info(f"Skipping detail page enrichment for {len(jobs)} UNICEF jobs (403 errors - will save from listing page only)")
-                elif jobs:
+                sites_job_pages_skipped = False
+                is_sites = LISTING_READER.get() == "sites-engine"
+                listing_pages = (
+                    int(listing_report["pages"])
+                    if listing_report and listing_report.get("pages") is not None
+                    else None
+                )
+                if jobs:
                     if needs_enrichment:
                         logger.info(f"Enriching {len(jobs)} jobs from detail pages (UNDP requires detail page data)...")
                         to_open = {id(job) for job in jobs}
                     else:
-                        # New vacancies' pages, within a cap; saved jobs' pages near their
-                        # deadline or in rotation; the others read from the listing alone.
+                        # New vacancies' pages, within a cap; saved jobs with blank description,
+                        # near deadline, or in rotation; the others read from the listing alone.
                         if run is None:
                             raise OwnershipLost("crawl_source needs the run that owns the source")
                         try:
@@ -2929,12 +2869,16 @@ class SimpleCrawler:
                                 "Saved jobs not read for the job pages: %s", redact_exception(e)
                             )
                             saved, run_number, run_day = {}, 0, None
+                        sites_known_cap = (
+                            sites_waf_known_cap(early_stop=early_stop) if is_sites else None
+                        )
                         plan = choose_pages(
                             jobs,
                             page_verdicts(jobs, "html"),
                             saved,
                             today=run_day if isinstance(run_day, date) else date.today(),
                             run_number=run_number,
+                            known_cap=sites_known_cap,
                         )
                         to_open = {id(jobs[index]) for index in plan.open}
                         # A saved job's listing row clears nothing its page gave, unless this
@@ -2943,10 +2887,23 @@ class SimpleCrawler:
                             jobs[index]['page_not_read'] = True
                         unconfirmed = [jobs[index] for index in sorted(plan.unconfirmed)]
                         jobs = [job for index, job in enumerate(jobs) if index not in plan.unconfirmed]
+                        if is_sites and sites_waf_skip_job_pages(listing_pages):
+                            # Long Sites walks already spend the host's WAF budget; opening
+                            # job pages next trips HTTP 202 and a 24h refusal backoff.
+                            sites_job_pages_skipped = True
+                            logger.info(
+                                "Sites listing used %s pages (≥%s); "
+                                "skipping %s job pages this crawl (WAF volume)",
+                                listing_pages,
+                                SITES_WAF_LISTING_PAGE_SKIP,
+                                len(to_open),
+                            )
+                            to_open = set()
                         if early_stop:
                             logger.info(
                                 "Early-stop: listing ids unchanged; "
-                                "%s to open (new/deadline/rotation), %s listing alone, %s held back",
+                                "%s to open (new/blank-desc/deadline/rotation), "
+                                "%s listing alone, %s held back",
                                 len(to_open), len(plan.listing_only), len(unconfirmed),
                             )
                         else:
@@ -3111,6 +3068,11 @@ class SimpleCrawler:
                     # Rows whose job page was not opened may have been rejected as too thin.
                     crawl_status = 'warn'
                     crawl_message = f'{crawl_message}; job pages stopped: {detail_stop}'
+                if sites_job_pages_skipped:
+                    crawl_message = (
+                        f'{crawl_message}; job pages skipped: Sites WAF volume '
+                        f'({listing_pages} listing pages)'
+                    )
                 crawl_status, crawl_message = save_failure_outcome(
                     crawl_status, crawl_message, counts
                 )

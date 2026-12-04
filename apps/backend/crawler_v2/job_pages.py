@@ -1,15 +1,22 @@
 """Which job pages a crawl opens (crawler plan, C3 and C4 amendment of 30 October 2026; W-09, W-36).
 
 Pages are opened for the listing's new vacancies, up to NEW_PAGE_CAP a crawl. A saved job's page
-is reopened only when its deadline is within DEADLINE_WINDOW_DAYS either side of the run's day, so
-an extension is caught, or on its turn in a rotation of ROTATION_CRAWLS crawls, up to
-KNOWN_PAGE_CAP a crawl, deadlines first. When more rows qualify than a cap allows, the start of
-their order moves on by the cap each crawl (each turn, for the rotation), so no row waits behind
-the same others every time. Every other
-saved job is read from its listing row alone; a too-thin row of one is seen through the
-observation path in the writer. A new vacancy over the cap that the listing alone leaves too thin
-is held back as detail_unconfirmed and read by a later crawl; one the listing already admits is
-saved from the listing. A row whose rejection no page can cure is never opened.
+is reopened when its stored description is blank (priority within KNOWN_PAGE_CAP), when its
+deadline is within DEADLINE_WINDOW_DAYS either side of the run's day, so an extension is caught,
+or on its turn in a rotation of ROTATION_CRAWLS crawls, up to KNOWN_PAGE_CAP a crawl:
+blank-description first, then deadlines, then rotation. When more rows qualify than a cap allows,
+the start of their order moves on by the cap each crawl (each turn, for the rotation), so no row
+waits behind the same others every time. Every other saved job is read from its listing row
+alone; a too-thin row of one is seen through the observation path in the writer. A new vacancy
+over the cap that the listing alone leaves too thin is held back as detail_unconfirmed and read
+by a later crawl; one the listing already admits is saved from the listing. A row whose rejection
+no page can cure is never opened.
+
+Sites engine (WAF volume, 5 December 2026): a listing walk of SITES_WAF_LISTING_PAGE_SKIP or
+more pages skips every job-page open that crawl (listing rows still save). On W-39 early-stop
+the known-page cap for Sites is SITES_WAF_EARLY_STOP_KNOWN_CAP so a short Sites board can fill
+a few blank descriptions without a large detail burst. UNICEF's board is always long enough
+that the listing-page skip applies today; a later listing short-circuit is out of this change.
 
 No network and no database: the crawler supplies the source's saved jobs and the admission verdicts.
 """
@@ -26,18 +33,43 @@ KNOWN_PAGE_CAP = 10
 DEADLINE_WINDOW_DAYS = 3
 ROTATION_CRAWLS = 7
 
+# jobs.unicef.org (Sites) challenges after roughly 6–7 GETs in one short window
+# (Render crawl adc660d4 + local burst, 4–5 December 2026).
+SITES_WAF_LISTING_PAGE_SKIP = 4
+SITES_WAF_EARLY_STOP_KNOWN_CAP = 3
+
+
+def sites_waf_skip_job_pages(listing_pages: int | None) -> bool:
+    """True when a Sites listing walk already used enough pages that job GETs risk WAF."""
+    return (listing_pages or 0) >= SITES_WAF_LISTING_PAGE_SKIP
+
+
+def sites_waf_known_cap(*, early_stop: bool) -> int | None:
+    """Known-page cap for Sites on early-stop; None keeps choose_pages default."""
+    if early_stop:
+        return SITES_WAF_EARLY_STOP_KNOWN_CAP
+    return None
+
 
 @dataclass(frozen=True)
 class SavedJob:
     id: str
     deadline: str | None  # YYYY-MM-DD, or None
     hidden: bool
+    description_blank: bool = False
 
 
-def saved_job(job_id, deadline, hidden: bool) -> SavedJob:
+def saved_job(
+    job_id, deadline, hidden: bool, description_blank: bool = False
+) -> SavedJob:
     """A stored row as the page plan reads it; the deadline as a stored DATE or its text."""
     day = deadline.isoformat()[:10] if hasattr(deadline, "isoformat") else deadline
-    return SavedJob(id=str(job_id), deadline=str(day)[:10] if day else None, hidden=hidden)
+    return SavedJob(
+        id=str(job_id),
+        deadline=str(day)[:10] if day else None,
+        hidden=hidden,
+        description_blank=bool(description_blank),
+    )
 
 
 @dataclass
@@ -104,6 +136,7 @@ def choose_pages(
     known_cap = KNOWN_PAGE_CAP if known_cap is None else known_cap
     plan = PagePlan()
     new_rows: list[int] = []
+    blank_desc_rows: list[int] = []
     deadline_rows: list[int] = []
     rotation_rows: list[int] = []
     turn = run_number % ROTATION_CRAWLS
@@ -114,7 +147,9 @@ def choose_pages(
             continue
         plan.saved.add(index)
         visible = [job for job in known if not job.hidden]
-        if any(_near_deadline(job.deadline, today) for job in visible):
+        if any(job.description_blank for job in visible):
+            blank_desc_rows.append(index)
+        elif any(_near_deadline(job.deadline, today) for job in visible):
             deadline_rows.append(index)
         elif any(rotation_bucket(job.id) == turn for job in visible):
             rotation_rows.append(index)
@@ -125,10 +160,11 @@ def choose_pages(
     plan.unconfirmed.update(
         index for index in ordered_new[new_cap:] if verdicts[index] == "thin_vacancy"
     )
-    # Deadlines first; a rotation bucket comes round once in ROTATION_CRAWLS crawls, so its
-    # order moves on once per turn.
+    # Blank descriptions first (Sites list-only harvest); then deadlines; a rotation bucket
+    # comes round once in ROTATION_CRAWLS crawls, so its order moves on once per turn.
     known_rows = (
-        _this_crawls_order(rows, deadline_rows, run_number, known_cap)
+        _this_crawls_order(rows, blank_desc_rows, run_number, known_cap)
+        + _this_crawls_order(rows, deadline_rows, run_number, known_cap)
         + _this_crawls_order(rows, rotation_rows, run_number // ROTATION_CRAWLS, known_cap)
     )
     plan.open.update(known_rows[:known_cap])

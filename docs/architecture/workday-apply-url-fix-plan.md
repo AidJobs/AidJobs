@@ -1,7 +1,7 @@
 # Workday Apply URL fix plan
 
-**Status:** approved to build by the user, 4 December 2026 (Building).  
-**Criticality:** high — every live Workday Apply link on the public site is wrong today.
+**Status:** Done, 4 December 2026 (PR #343 reader Live + approved backfill 102 + PR #345).  
+**Criticality:** was high — live Workday Apply links omitted `/{site}` until the backfill.
 
 ## Verdict (investigation)
 
