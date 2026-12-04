@@ -192,7 +192,12 @@ def _workday_issues(
 
 def _greenhouse_board_issues(segs: List[str]) -> List[ShapeIssue]:
     # Canonical constructed fallback: /{token}/jobs/{id}
-    if len(segs) >= 3 and segs[1].lower() == "jobs" and _GH_TOKEN.match(segs[0]) and _GH_JOB_ID.match(segs[2]):
+    if (
+        len(segs) >= 3
+        and segs[1].lower() == "jobs"
+        and _GH_TOKEN.match(segs[0])
+        and _GH_JOB_ID.match(segs[2])
+    ):
         return []
     if len(segs) == 1 and _GH_TOKEN.match(segs[0]):
         return [
@@ -202,7 +207,8 @@ def _greenhouse_board_issues(segs: List[str]) -> List[ShapeIssue]:
                 "error",
             )
         ]
-    if len(segs) >= 2 and segs[1].lower() == "jobs" and (len(segs) < 3 or not _GH_JOB_ID.match(segs[2])):
+    missing_id = len(segs) < 3 or not _GH_JOB_ID.match(segs[2] if len(segs) > 2 else "")
+    if len(segs) >= 2 and segs[1].lower() == "jobs" and missing_id:
         return [
             ShapeIssue(
                 "greenhouse_missing_job_id",
