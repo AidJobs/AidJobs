@@ -89,7 +89,7 @@ From `growth-and-seo-plan.md`, which holds the reasons. The launch timing is the
 
 **Approved differences from the demo** (decision 7, delegated by the user to the agent; effective when the user explicitly approves merging the growth plan record). Each Stage B pull request marks them "intended" in its fidelity check:
 - a permanent, server-rendered page per job at `/jobs/{readable-title}-{id}`, built from the job's database id;
-- opening a job from the list still opens the sheet without a page load; browse stays on `/` with optional `?job=` (amended 4 December 2026: panel decision Overview + Read more → `/jobs/…` in a new tab; Share uses the leaf URL; leaf matches panel design with contained scroll);
+- opening a job from the list still opens the sheet without a page load; browse stays on `/` with optional `?job=` (amended 4 December 2026: panel decision Overview + Read more → `/jobs/…` in a new tab; Share uses the leaf URL; leaf matches panel actions, left-only scroll, bold JD subheads; missing stored description is stated honestly);
 - landing pages per organisation, per country, and for the hubs (UN, NGO, nonprofit, charity, humanitarian, international development); sector, function, contract, grade, and job-title pages only above a minimum job count, with "do not index" below it;
 - filter combinations stay in the browser; only combinations that become landing pages get their own address;
 - the heading widened to include nonprofit and charity jobs; the exact words are shown to the user in the fidelity check;

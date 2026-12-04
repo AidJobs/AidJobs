@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { Briefcase, Star } from 'lucide-react';
 import { formatDate } from '@/lib/dates';
 import { formatLongDate } from '@/lib/site/jobs';
+import { jobPath } from '@/lib/site/jobPath';
 import { HOME_PATH } from '@/lib/site/siteUrl';
 import type { PublicJob, PublicJobLifecycle } from '@/lib/site/loadPublicJob';
-import { factualDescription } from '@/lib/site/loadPublicJob';
 import JobActions from './job/JobActions';
 import JobDescription from './job/JobDescription';
 import JobFactChips from './job/JobFactChips';
@@ -18,7 +18,7 @@ function modalityLabel(job: PublicJob): string | null {
   return job.facts.modality || (job.is_remote || job.facts.remote ? 'Remote' : null);
 }
 
-/** AidJobs shell + panel-matching job chrome; contained scroll; desktop side column. */
+/** AidJobs shell + panel chrome; left column scrolls, right Apply rail stays. */
 export default function JobPageView({
   job,
   lifecycle,
@@ -28,10 +28,22 @@ export default function JobPageView({
 }) {
   const org = displayOrg(job.org);
   const closed = lifecycle === 'closed';
-  const body = job.description?.trim() || factualDescription(job);
+  const hasDescription = Boolean(job.description?.trim());
   const modality = modalityLabel(job);
   const place = job.locations[0] || job.location || modality;
   const f = job.facts;
+  const leafHref = jobPath(job.title, job.id);
+  const placeLabel = [place, modality && modality !== place ? modality : null].filter(Boolean).join(', ');
+
+  const actionsJob = {
+    id: job.id,
+    title: job.title,
+    org: job.org,
+    apply_url: job.apply_url,
+    deadline: job.deadline,
+    rolling: f.rolling,
+    placeLabel: placeLabel || null,
+  };
 
   const identity = (
     <JobIdentity
@@ -67,13 +79,24 @@ export default function JobPageView({
     />
   );
 
-  const apply = <JobActions applyUrl={job.apply_url} orgLabel={org} closed={closed} />;
+  const actions = (
+    <JobActions job={actionsJob} orgLabel={org} shareUrl={leafHref} closed={closed} />
+  );
 
   const disclaimer = (
     <p className="aj-muted m-0" style={{ fontSize: 11 }}>
       Listed on AidJobs from the employer’s own careers page. Always confirm details on the employer
       site before you apply.
     </p>
+  );
+
+  const description = (
+    <JobDescription
+      body={job.description}
+      missing={!hasDescription}
+      applyUrl={job.apply_url}
+      orgLabel={org}
+    />
   );
 
   return (
@@ -103,9 +126,10 @@ export default function JobPageView({
         </nav>
       </header>
 
-      <div className="aj-scroll min-h-0 flex-1">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 lg:flex-row lg:items-start lg:gap-8">
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
+      {/* Desktop: only the details column scrolls; Apply rail stays put. */}
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col lg:flex-row lg:gap-8">
+        <div className="aj-scroll min-h-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex min-w-0 flex-col gap-4">
             {closed && (
               <div
                 className="aj-muted rounded-md border px-3 py-2 aj-hair"
@@ -119,30 +143,31 @@ export default function JobPageView({
                 .
               </div>
             )}
-            <div className="lg:hidden flex flex-col gap-4">
+            <div className="flex flex-col gap-4 lg:hidden">
               {identity}
               {chips}
-              {apply}
+              {actions}
             </div>
             <div className="hidden lg:block">{identity}</div>
             <div className="hidden lg:block">{chips}</div>
-            <JobDescription body={body} />
+            {description}
             <div className="lg:hidden">{disclaimer}</div>
           </div>
-
-          <aside className="hidden w-[280px] shrink-0 lg:block">
-            <div className="sticky top-0 flex flex-col gap-4 pb-4">
-              <div className="flex flex-col gap-2">
-                <span className="aj-muted truncate">{org}</span>
-                <p className="m-0" style={{ fontSize: 15, fontWeight: 650, lineHeight: 1.35 }}>
-                  {job.title}
-                </p>
-              </div>
-              {apply}
-              {disclaimer}
-            </div>
-          </aside>
         </div>
+
+        <aside
+          className="hidden w-[280px] shrink-0 flex-col gap-4 border-l px-5 py-5 aj-hair lg:flex"
+          style={{ background: 'var(--surface)' }}
+        >
+          <div className="flex flex-col gap-2">
+            <span className="aj-muted truncate">{org}</span>
+            <p className="m-0" style={{ fontSize: 15, fontWeight: 650, lineHeight: 1.35 }}>
+              {job.title}
+            </p>
+          </div>
+          {actions}
+          {disclaimer}
+        </aside>
       </div>
     </div>
   );
