@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Next:** Contract coverage investigation (read-only; approved 4 December 2026 before Package D) → Packages D→E.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage:** investigation Done; plan **Approved to build** (`docs/architecture/contract-coverage-plan.md`, 5 December 2026). **Next after coverage build:** Packages D→E.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -264,9 +264,13 @@ Chosen for languages **popularly used when posting jobs in this sector in Africa
 
 **Live check (Verified, 3 December 2026):** Filters → Work style shows only **Remote / home-based / hybrid 265**; no Not stated.
 
-### Package D — Title-fact “Any” instead of “Not stated” — after C (Work style already Done in D-slice)
+### Package D — Title-fact “Any” instead of “Not stated” — after Contract coverage (Work style already Done in D-slice)
 
-**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope). Work style Not stated already removed in the D-slice.
+**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope). Work style Not stated already removed in the D-slice. **Sequence (4 December 2026):** Contract coverage plan/build first (`contract-coverage-plan.md`), then D.
+
+### Contract coverage — before D — **Approved to build** (5 December 2026)
+
+Honest harvest only: careful `contract_type` map expansion + labeled full-JD phrases; **never** bare Full-time → Fixed term. See `docs/architecture/contract-coverage-plan.md`.
 
 ### Package E — Small consistency tidy — with D or after
 
@@ -384,4 +388,9 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - Merged PR #331 at approved head `91b5004` as `006cf7f`. Live-checked: Sector sheet shows multi-count hint; names + counts present.
 - Same day: PR #333 fixed UX-25 OptionList width collapse (blank Sector/Organisation/Country labels).
 - Same day: PR #336 hardened landing routes (calm unavailable shell; `revalidate: 600`) and removed filter-sheet landing arrows; side-menu browse links kept.
-- Next: Contract coverage investigation (read-only; before Package D), then Package D (dr
+- Next: Contract coverage plan/build (`contract-coverage-plan.md`), then Package D (drop Not stated on Contract / Level / Open to; direction note D4).
+
+### 9.13 Contract coverage investigation (4 December 2026)
+
+- User approved investigate before Package D. Read-only probe: open 1,520 · null 898 · unmapped stored 237 · empty JD 153; Full-time family ~183 left unmapped on purpose.
+- Plan drafted the same day; **Approved to build** 5 December 2026 (rules as written).

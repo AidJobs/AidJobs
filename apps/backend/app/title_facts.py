@@ -25,6 +25,8 @@ from core.browse_sectors import BROWSE_SECTORS
 
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
 DESCRIPTION_PREFIX_LIMIT = 500
+# Contract coverage: labeled / appointment cues may read deeper than the prefix.
+DESCRIPTION_CONTRACT_SCAN_LIMIT = 12000
 
 # Curly apostrophe, matching apps/frontend/lib/site/facts.ts.
 _APOS = "\u2019"
@@ -337,13 +339,18 @@ _BATCH_RECRUITMENT_RE = re.compile(r"(?i)^\s*batch\s+recruitment\s*:\s*")
 
 # Stored employer text → demo contract union. Unmapped values leave the title result.
 # Intern uses a word boundary so "International …" is not Internship (must-fix review).
+# Contract coverage (P2): never map bare Full-time / FULL_TIME / Regular Full-time.
 _CONTRACT_TYPE_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bintern(?:ship)?s?\b", re.I), "Internship"),
     (re.compile(r"\bfellow(?:ship)?s?\b", re.I), "Fellowship"),
-    (re.compile(r"consult", re.I), "Consultancy"),
+    (
+        re.compile(r"consult|\bcontractors?\b|\bfreelance\b", re.I),
+        "Consultancy",
+    ),
     (
         re.compile(
-            r"\bTA\b|temporary|temporaire|364\s*days|temp(?:orary)?\s+appointment",
+            r"\bTA\b|temporary|temporaire|364\s*days|temp(?:orary)?\s+appointment|"
+            r"\bmax[\s-]?term\b|\blimited[\s-]?term\b|\bFTC\b",
             re.I,
         ),
         "Temporary",
@@ -357,6 +364,13 @@ _CONTRACT_TYPE_MAP: list[tuple[re.Pattern[str], str]] = [
         "Fixed term",
     ),
 ]
+
+# Labeled field lines in a job description (Contract coverage §4.2).
+_LABELED_CONTRACT_RE = re.compile(
+    r"(?i)(?:type of contract|contract type|employment type|"
+    r"contractual arrangement|appointment type)\s*[:\-–]\s*"
+    r"([^\n\r.]{1,80})"
+)
 
 def _without_mel_learning(text: str) -> str:
     return _MEL_LEARNING_RE.sub(" ", text)
@@ -531,7 +545,7 @@ def _contract_of_description(text: str) -> Optional[str]:
     """Prefer explicit consult/intern labels; staff words need an appointment cue."""
     if re.search(
         r"consult(?:ants?|ancies|ancy|ante|ance|oría|oria|ors?)\b|"
-        r"\bconsultors?\b",
+        r"\bconsultors?\b|\bcontractors?\b|\bfreelance\b",
         text,
         re.I,
     ):
@@ -547,10 +561,13 @@ def _contract_of_description(text: str) -> Optional[str]:
         return "Internship"
     # permanent/continuing/temporary only with a contract/appointment cue —
     # not "permanently based" or "temporary accommodation".
+    # Also: "this is a … fixed-term employment" (Contract coverage labeled phrases).
     if re.search(
         r"(?:\bFT\b|\bFTA\b|fixed[- ]term|"
         r"(?:continuing|permanent)\s+(?:appointment|contract|post|position)|"
-        r"(?:appointment|contract)\s+(?:is\s+)?(?:continuing|permanent))",
+        r"(?:appointment|contract)\s+(?:is\s+)?(?:continuing|permanent)|"
+        r"this is a\b[^\n.]{0,60}?fixed[- ]term\s+"
+        r"(?:appointment|contract|employment))",
         text,
         re.I,
     ):
@@ -559,11 +576,24 @@ def _contract_of_description(text: str) -> Optional[str]:
         r"(?:\bTA\b|\b364 days\b|"
         r"temporary\s+(?:appointment|contract|post|position)|"
         r"(?:appointment|contract)\s+(?:is\s+)?temporary|"
-        r"\btemporaire\b)",
+        r"\btemporaire\b|"
+        r"this is a\b[^\n.]{0,60}?temporary\s+"
+        r"(?:appointment|contract|employment))",
         text,
         re.I,
     ):
         return "Temporary"
+    return None
+
+
+def _contract_from_labeled_description(text: str) -> Optional[str]:
+    """Map ``Contract type: …`` style fields; ignore bare 'This is a … role'."""
+    if not text:
+        return None
+    for match in _LABELED_CONTRACT_RE.finditer(text):
+        mapped = map_contract_type(match.group(1))
+        if mapped is not None:
+            return mapped
     return None
 
 
@@ -590,21 +620,37 @@ def _duration_of_description(text: str) -> Optional[str]:
 
 
 def _fill_precision_gaps(
-    title_facts: dict[str, Any], description_prefix: str
+    title_facts: dict[str, Any],
+    description_prefix: str,
+    *,
+    description_full: Optional[str] = None,
 ) -> None:
-    """Fill only high-precision empty fields from a capped description prefix."""
-    if not description_prefix:
+    """Fill only high-precision empty fields from a capped description prefix.
+
+    Contract may also use labeled fields / appointment cues deeper in the JD
+    (Contract coverage plan §4.2) when still empty after the prefix.
+    """
+    if not description_prefix and not description_full:
         return
-    if title_facts["grade"] is None:
-        title_facts["grade"] = _grade_of_description(description_prefix)
-    if title_facts["contract"] is None:
-        title_facts["contract"] = _contract_of_description(description_prefix)
-    if title_facts["duration"] is None:
-        title_facts["duration"] = _duration_of_description(description_prefix)
-    if title_facts["openTo"] is None:
+    prefix = description_prefix or ""
+    if title_facts["grade"] is None and prefix:
+        title_facts["grade"] = _grade_of_description(prefix)
+    if title_facts["contract"] is None and prefix:
+        title_facts["contract"] = _contract_of_description(prefix)
+    if title_facts["contract"] is None and description_full:
+        scanned = description_full[:DESCRIPTION_CONTRACT_SCAN_LIMIT]
+        title_facts["contract"] = _contract_from_labeled_description(scanned)
+        if title_facts["contract"] is None and len(scanned) > DESCRIPTION_PREFIX_LIMIT:
+            # Appointment-cue branch only on the remainder (same detector).
+            title_facts["contract"] = _contract_of_description(
+                scanned[DESCRIPTION_PREFIX_LIMIT:]
+            )
+    if title_facts["duration"] is None and prefix:
+        title_facts["duration"] = _duration_of_description(prefix)
+    if title_facts["openTo"] is None and prefix:
         # Grade-derived open-to uses the (possibly just filled) grade; explicit
         # nationals/international phrases also apply from the description.
-        title_facts["openTo"] = _open_to_of(description_prefix, title_facts["grade"])
+        title_facts["openTo"] = _open_to_of(prefix, title_facts["grade"])
 
 
 def facts_of(
@@ -668,7 +714,7 @@ def facts_of(
 
     if description:
         prefix = description[:DESCRIPTION_PREFIX_LIMIT]
-        _fill_precision_gaps(facts, prefix)
+        _fill_precision_gaps(facts, prefix, description_full=description)
 
     mapped_contract = map_contract_type(contract_type)
     if mapped_contract is not None:
