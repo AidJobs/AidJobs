@@ -2614,7 +2614,8 @@ def test_an_active_job_is_judged_on_its_deadline_alone_for_the_description_drop(
 def test_the_daily_pass_skips_a_row_a_crawl_holds_and_finishes_it_on_the_next_round(db):
     source = _add_source()
     for n in (1, 2):
-        _store_job(source["id"], n, deadline="2000-01-01")
+        # No description: this test is about lock skipping, not the 90-day drop.
+        _store_job(source["id"], n, deadline="2000-01-01", description=None)
     holder = psycopg2.connect(ADMIN_URL)
     try:
         with holder.cursor() as cur:
