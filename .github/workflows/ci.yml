@@ -158,6 +158,8 @@ jobs:
           tests/test_data_quality_listing.py
           tests/test_apply_url_shape.py
           tests/test_apply_url_heal.py
+          tests/test_apply_url_probe.py
+          tests/test_apply_link_probe_admin.py
           tests/test_public_surface.py
           tests/test_public_job.py
           tests/test_job_url.py

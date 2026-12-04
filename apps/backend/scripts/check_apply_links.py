@@ -38,6 +38,7 @@ from psycopg2.extras import RealDictCursor
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from contracts.apply_url_heal import heal_apply_url  # noqa: E402
+from contracts.apply_url_probe import classify_probe  # noqa: E402
 from contracts.apply_url_shape import (  # noqa: E402
     classify_family,
     shape_issues,
@@ -62,19 +63,6 @@ OPEN_JOBS_SQL = """
       AND j.apply_url <> ''
     ORDER BY org_name, j.title, j.id
 """
-
-SOFT_404_MARKERS = (
-    "job not found",
-    "position not found",
-    "has been filled",
-    "no longer available",
-    "this job is closed",
-    "this posting has expired",
-    "error=true",
-    "sorry, we can't find",
-    "page not found",
-    "invalid url",
-)
 
 USER_AGENT = "AidJobsApplyLinkHealth/1.0 (+https://www.aidjobs.co; read-only check)"
 
@@ -102,24 +90,6 @@ def connect_readonly(environ) -> Any:
             conn.close()
             raise SystemExit(f"expected role {READONLY_ROLE}, got {role!r}")
     return conn
-
-
-def classify_probe(status: int | None, final_url: str, body: str) -> str:
-    lower_url = (final_url or "").lower()
-    lower_body = (body or "")[:8000].lower()
-    if status == 404:
-        return "hard_404"
-    if "error=true" in lower_url or "invalidurl" in lower_url.replace("-", ""):
-        return "hard_404"
-    if status in (202, 403, 405, 429) or status is None:
-        return "inconclusive"
-    if status >= 500:
-        return "inconclusive"
-    if any(marker in lower_body for marker in SOFT_404_MARKERS):
-        return "soft_404"
-    if status is not None and 200 <= status < 400:
-        return "ok"
-    return "inconclusive"
 
 
 def probe_url(url: str, timeout: float = 12.0) -> tuple[str, int | None, str]:
