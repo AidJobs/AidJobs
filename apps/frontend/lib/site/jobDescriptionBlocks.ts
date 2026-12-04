@@ -4,11 +4,33 @@
  */
 
 const SECTION_HEAD =
-  /^(responsibilities?|requirements?|qualifications?|about\s+(the\s+)?(role|job|position|organisation|organization)|how\s+to\s+apply|what\s+you\s+(will|'ll)|duties|skills|experience|education|benefits|competenc(?:e|ies|y)?|key\s+(tasks|accountabilities|responsibilities)|overview|summary|background|purpose|objectives?|deliverables|reporting|location|contract|application|equal\s+opportunit(?:y|ies)|diversity|safeguarding|child\s+safeguarding|we\s+offer|you\s+(bring|have|are)|essential|desirable|nice\s+to\s+have)(?:\s*:)?$/i;
+  /^(?:(?:the\s+)?(?:role|job|position)|about\s+(?:the\s+)?(?:role|job|position|organisation|organization)|responsibilities?|requirements?|qualifications?|how\s+to\s+apply|what\s+you\s+(?:will|'ll)|what\s+we\s+offer|duties|skills|experience|education|benefits|competenc(?:e|ies|y)?|key\s+(?:tasks|accountabilities|responsibilities|information)|overview|summary|background|purpose|objectives?|deliverables|reporting(?:\s+line)?|location(?:\s+of\s+(?:the\s+)?(?:role|job|post))?|duty\s+station|contract(?:\s+(?:type|details|length|duration))?|application(?:\s+(?:process|deadline|closing\s+date))?|apply\s+by(?:\s+date)?|closing\s+date|close\s+date|deadline|equal\s+opportunit(?:y|ies)|diversity|inclusion|safeguarding(?:\s+statements?)?|child\s+safeguarding|safeguarding\s+(?:policy|statement|statements)|we\s+offer|you\s+(?:bring|have|are)|essential(?:\s+(?:information|criteria|requirements?|skills|experience))?|desirable(?:\s+(?:criteria|requirements?|skills))?|nice\s+to\s+have|person\s+specification|job\s+description|important\s+information|package|remuneration|salary(?:\s+(?:and\s+benefits|range))?|equality(?:\s+and\s+diversity)?)(?:\s*:)?$/i;
+
+/** Small words allowed lowercase inside a Title Case label. */
+const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'at', 'by', 'with', 'vs']);
 
 export type DescriptionBlock =
   | { kind: 'heading'; text: string }
   | { kind: 'para'; text: string };
+
+/** Short Title Case / sentence-label lines that ATS boards use as subheads. */
+function isTitleCaseLabel(t: string): boolean {
+  const words = t.split(/\s+/);
+  if (words.length < 1 || words.length > 8 || t.length > 70) return false;
+  if (/[.!?]"?$/.test(t)) return false;
+  let capped = 0;
+  for (const w of words) {
+    const core = w.replace(/[^A-Za-z]/g, '');
+    if (!core) continue;
+    if (SMALL.has(core.toLowerCase()) && core === core.toLowerCase()) continue;
+    if (/^[A-Z]/.test(core)) {
+      capped += 1;
+      continue;
+    }
+    return false;
+  }
+  return capped >= 1;
+}
 
 /** True when a single line should render as a bold subheading. */
 export function isDescriptionHeading(line: string): boolean {
@@ -28,6 +50,7 @@ export function isDescriptionHeading(line: string): boolean {
   ) {
     return true;
   }
+  if (isTitleCaseLabel(t)) return true;
   return false;
 }
 
