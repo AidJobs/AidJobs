@@ -1,6 +1,6 @@
 # Apply-link health plan
 
-**Status:** Building, 4 December 2026 (user approved “yes lets do it now” after the Workday site-slug fix).  
+**Status:** Done, 5 December 2026 (PR #347 `daa81b6`; Render Live confirmed).  
 **Goal:** catch broken Apply URLs early — both **construction mistakes** (central shape rules + CI) and **live dead pages** (read-only probes) — without inventing expiry (§6) in this step.
 
 ## What we already have
