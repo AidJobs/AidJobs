@@ -55,7 +55,7 @@ The sheet, for launch:
 - "Apply on {organisation}", opening the official vacancy page.
 - Save, share (WhatsApp, LinkedIn, email, copy link), add the deadline to a calendar with a reminder, email the job to oneself.
 - More from the same organisation, more in the same country.
-- Opening a job changes the address to that job's own link.
+- Opening a job keeps the home address (`/?job=…`) with the panel open; Share and Read more open the permanent `/jobs/…` leaf (amended 4 December 2026). The panel shows a short role overview; the leaf holds the full description.
 
 The page, later: the same content at a permanent, server-rendered address such as `/jobs/child-protection-officer-unicef-ethiopia-596228`, with the full description and JobPosting structured data, removed from the sitemap when the job closes.
 
