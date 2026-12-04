@@ -101,17 +101,18 @@ body:has(.aj-root[data-theme='dark']) {
 }
 
 /*
-  Live collapse (data-collapsed on .aj-menu): keep a fixed 64px icon column and clip labels.
-  Do not center rows in the animating aside — that drifts icons right then snaps.
+  Live collapse: icons share one 44px column centered in the 64px rail (same x expanded or
+  collapsed). Labels clip as the rail grows. Toggle position is set in JSX (fixed under logo).
 */
 .aj-menu .aj-nav {
-  padding-left: 0;
-  padding-right: 10px;
+  padding: 0 10px 0 0;
   gap: 0;
 }
 
 .aj-menu .aj-nav-icon {
-  width: 64px;
+  width: 44px;
+  margin-left: 10px;
+  margin-right: 8px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -120,21 +121,20 @@ body:has(.aj-root[data-theme='dark']) {
 
 .aj-menu .aj-nav-label {
   min-width: 0;
-  padding-left: 0;
 }
 
-.aj-menu-toggle {
-  top: 12px;
-  right: 12px;
-  left: auto;
-  transform: none;
-  transition: top 160ms ease, left 160ms ease, right 160ms ease, transform 160ms ease;
+/* Collapsed: black active pill is a centered 44px chip, not a full-rail bar. */
+.aj-menu[data-collapsed='true'] .aj-nav {
+  width: 44px;
+  margin-left: 10px;
+  margin-right: 10px;
+  padding: 0;
+  justify-content: center;
 }
 
-.aj-menu[data-collapsed='true'] .aj-menu-toggle {
-  top: 84px;
-  left: 18px;
-  right: auto;
+.aj-menu[data-collapsed='true'] .aj-nav-icon {
+  width: 44px;
+  margin: 0;
 }
 
 .aj-menu[data-collapsed='true'] .aj-menu-rail-sections {

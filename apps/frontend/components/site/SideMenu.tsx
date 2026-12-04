@@ -40,11 +40,16 @@ type Props = {
   homeHref: string;
 };
 
-/** Layout box stays 96; collapsed paints at 63 via scale. Rail width stays 64. */
-const LOGO_BOX = 96;
-const LOGO_SCALE_COLLAPSED = 63 / 96;
+/** Layout box 86 (−10% from 96); collapsed paints at 57 (−10% from 63). Rail stays 64. */
+const LOGO_BOX = 86;
+const LOGO_COLLAPSED = 57;
+const LOGO_SCALE_COLLAPSED = LOGO_COLLAPSED / LOGO_BOX;
 const MENU_WIDTH_MS = 160;
-const HEADER_HEIGHT = 120;
+/** Logo band + toggle under it at a fixed top — toggle must not jump between states. */
+const BRAND_TOP = 8;
+const TOGGLE_SIZE = 28;
+const TOGGLE_TOP = BRAND_TOP + LOGO_BOX + 4;
+const HEADER_HEIGHT = TOGGLE_TOP + TOGGLE_SIZE + 8;
 
 function Entry({ entry, onAfterSelect }: { entry: MenuEntry; onAfterSelect: () => void }) {
   const label = entry.count !== undefined ? `${entry.label}, ${entry.count}` : entry.label;
@@ -193,15 +198,22 @@ function MenuBody({ props, collapsed, desktopRail }: { props: Props; collapsed: 
   return (
     <div className="flex h-full flex-col">
       {/*
-        Stable left logo (absolute). Collapse/expand control is absolute too — never a flex
-        sibling of the mark. Logo layout box stays 96px; collapsed paints via scale from the left.
+        Logo left-aligned; toggle always under the logo box in the 64px column (same top/left
+        expanded or collapsed — no up/down jump). Scale only changes painted size.
       */}
       <div className="aj-menu-brand relative shrink-0" style={{ height: HEADER_HEIGHT }}>
         <Link
           href={props.homeHref}
-          className="aj-menu-brand-link absolute left-0 top-3"
+          className="aj-menu-brand-link absolute"
           aria-label="AidJobs home"
-          style={{ color: 'var(--text)', textDecoration: 'none', width: LOGO_BOX, height: LOGO_BOX }}
+          style={{
+            color: 'var(--text)',
+            textDecoration: 'none',
+            top: BRAND_TOP,
+            left: 4,
+            width: LOGO_BOX,
+            height: LOGO_BOX,
+          }}
         >
           <BrandLogo
             size={LOGO_BOX}
@@ -210,12 +222,15 @@ function MenuBody({ props, collapsed, desktopRail }: { props: Props; collapsed: 
           />
         </Link>
         {desktopRail && (
-          <span className="aj-menu-toggle absolute hidden lg:inline-flex">
-            <Tip label={collapsed ? 'Expand menu' : 'Collapse menu'} side={collapsed ? 'right' : 'bottom'}>
+          <span
+            className="aj-menu-toggle absolute hidden lg:inline-flex"
+            style={{ top: TOGGLE_TOP, left: (64 - TOGGLE_SIZE) / 2 }}
+          >
+            <Tip label={collapsed ? 'Expand menu' : 'Collapse menu'} side="right">
               <button
                 type="button"
                 className="aj-icon-btn"
-                style={{ border: 'none', width: 28, height: 28 }}
+                style={{ border: 'none', width: TOGGLE_SIZE, height: TOGGLE_SIZE }}
                 onClick={props.onToggleCollapsed}
                 aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
               >
