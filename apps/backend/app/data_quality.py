@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 import psycopg2  # type: ignore
 from psycopg2.extras import RealDictCursor  # type: ignore
 
+from contracts.apply_url_shape import error_texts as apply_url_shape_errors
+
 logger = logging.getLogger(__name__)
 
 # Capture fields for fill-rate quality (growth plan §4.1 item 5 / W-39 D9).
@@ -107,6 +109,11 @@ class DataQualityValidator:
             
             if is_listing_url(apply_url):
                 errors.append(f"URL appears to be listing page: {apply_url[:80]}")
+
+            # Host-specific construction shapes (Workday site slug, ATS path forms).
+            errors.extend(
+                apply_url_shape_errors(apply_url, careers_url=source_base_url)
+            )
             
             # Check if URL is base URL
             if source_base_url:
