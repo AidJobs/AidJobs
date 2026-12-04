@@ -101,7 +101,7 @@ export default async function JobPage({ params }: PageProps): Promise<ReactEleme
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       )}
-      <div className="absolute inset-0 overflow-y-auto overscroll-contain">
+      <div className="absolute inset-0 min-h-0 overflow-hidden overscroll-contain">
         <JobPageView job={result.job} lifecycle={result.lifecycle} />
       </div>
     </>
