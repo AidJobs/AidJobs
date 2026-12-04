@@ -10,6 +10,7 @@ import {
   Layers,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
   ExternalLink,
   FileSignature,
