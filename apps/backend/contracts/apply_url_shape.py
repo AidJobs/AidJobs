@@ -2,7 +2,7 @@
 
 Catches host-specific path mistakes before they reach visitors. Readers remain
 the writers; this module only classifies. Soft-404 / HTTP probes live in
-``scripts/check_apply_links.py`` (Layer B) and never expire jobs from here.
+``scripts/check_apply_links.py`` (Layer B) and do not expire jobs from here.
 """
 from __future__ import annotations
 
