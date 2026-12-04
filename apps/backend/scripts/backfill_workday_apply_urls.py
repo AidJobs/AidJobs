@@ -39,7 +39,7 @@ from contracts.identity import both_keys, write_key  # noqa: E402
 from crawler_v2.workday import _apply_url, workday_board  # noqa: E402
 
 READONLY_URL_VAR = "AIDJOBS_READONLY_DB_URL"
-APPLY_URL_VARS = ("DATABASE_URL", "SUPABASE_DB_URL")
+APPLY_URL_VARS = ("AIDJOBS_APP_DB_URL", "DATABASE_URL", "SUPABASE_DB_URL")
 READONLY_ROLE = "aidjobs_readonly"
 APPLY_ROLE = "aidjobs_app"
 
@@ -226,7 +226,10 @@ def _resolve_apply_url(environ) -> str | None:
 
 def _one(cursor, sql: str, params: dict | None = None) -> Any:
     cursor.execute(sql, params)
-    return cursor.fetchone()[0]
+    row = cursor.fetchone()
+    if isinstance(row, dict):
+        return next(iter(row.values()))
+    return row[0]
 
 
 def main(argv=None, environ=None, connect=None, out=print) -> int:
