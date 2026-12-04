@@ -1,7 +1,8 @@
 """Deterministic deadline and rolling-window extraction from job description text.
 
-No network, no database, no dateparser. Used as a centralized fallback in the crawl
-and simulation pipeline only when the structured deadline field is blank, and by
+No network, no database, no dateparser. Used in the crawl and simulation pipeline to
+fill a blank structured deadline from description text, or to shorten a structured
+deadline when the description's labeled date is earlier (applicant-safer), and by
 title_facts for rolling/open-until-filled detection.
 """
 from __future__ import annotations
@@ -206,7 +207,9 @@ _TIER1_LABEL_RE = re.compile(
     r"|date\s+de\s+cl[oô]ture(?:\s+de\s+l['']?annonce|\s+des\s+candidatures)?"
     r"|bewerbungsschluss"
     r"|bewerbungsfrist"
-    r"|fecha\s+l[ií]mite(?:\s+de\s+(?:postulaci[oó]n|solicitud|presentaci[oó]n))?"
+    # "Fecha límite", "… de postulación", "… para postulaciones/solicitudes/candidaturas"
+    r"|fecha\s+l[ií]mite(?:\s+(?:de|para)\s+(?:postulaci[oó]n(?:es)?|solicitud(?:es)?|"
+    r"presentaci[oó]n(?:es)?|candidaturas?))?"
     r"|plazo\s+de\s+solicitud"
     r"|prazo\s+de\s+candidatura"
     r"|deadline"
@@ -220,6 +223,8 @@ _STANDALONE_HEADING_RE = re.compile(
     r"deadline\s+for\s+(?:submitting\s+)?(?:applications?|submissions?)|"
     r"date\s+limite(?:\s+de\s+(?:soumission|candidatures?))?|"
     r"date\s+limite\s+et\s+lieu\s+de\s+remise\s+des\s+candidatures|"
+    r"fecha\s+l[ií]mite(?:\s+(?:de|para)\s+(?:postulaci[oó]n(?:es)?|solicitud(?:es)?|"
+    r"presentaci[oó]n(?:es)?|candidaturas?))?|"
     r"bewerbungsschluss|bewerbungsfrist)\s*[:\-]*$",
     re.I,
 )
@@ -598,22 +603,54 @@ def extract_deadline_from_text(
     return result[0] if result is not None else None
 
 
+def structured_deadline_iso(value) -> str | None:
+    """Parse a structured deadline to YYYY-MM-DD, or None when blank/unparseable."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text[:10]).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
 def fill_deadline(job: dict, *, today: date | None = None) -> None:
-    """Fill a blank deadline from description text; structured deadlines always win."""
-    existing = job.get("deadline")
-    if isinstance(existing, str):
-        if existing.strip():
-            return
-    elif existing is not None:
-        return
+    """Fill a blank deadline from description, or shorten when description is earlier.
+
+    When the description has an explicit labeled application deadline earlier than the
+    structured field, store the earlier day (applicant-safer). Structured wins when
+    description has no clear labeled date, or when description is later or equal.
+    Unparseable non-blank structured values are left alone.
+    """
     description = job.get("description")
     if not isinstance(description, str) or not description.strip():
         return
-    deadline = extract_deadline_from_text(
+    extracted = extract_deadline_from_text(
         description, today=today, posted_on=job.get("posted_on")
     )
-    if deadline:
-        job["deadline"] = deadline
+    if not extracted:
+        return
+
+    existing = job.get("deadline")
+    # Blank / whitespace-only: fill from description.
+    if existing is None or (isinstance(existing, str) and not existing.strip()):
+        job["deadline"] = extracted
+        return
+
+    existing_iso = structured_deadline_iso(existing)
+    if existing_iso is None:
+        # Non-blank but unparseable (or unsupported type): do not overwrite.
+        return
+    if extracted < existing_iso:
+        job["deadline"] = extracted
 
 
 def rolling_match_snippet(text: str | None) -> Optional[str]:

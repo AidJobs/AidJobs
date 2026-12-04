@@ -313,7 +313,7 @@ def test_feed_fields_extract_description_deadline_fallback():
     enrich_jobs([json_job])
     assert json_job["deadline"] == f"{y}-06-14"
 
-    # Structured deadline key still wins over prose
+    # Later structured deadline yields to earlier labeled prose
     structured = job_from_json_item(
         {
             "title": "Lead",
@@ -325,7 +325,7 @@ def test_feed_fields_extract_description_deadline_fallback():
     )
     assert structured is not None
     enrich_jobs([structured])
-    assert structured["deadline"] == f"{y}-06-22"
+    assert structured["deadline"] == f"{y}-06-14"
 
     # Simulate / probe also sees description fallback deadlines and fill rates
     payload = json.dumps(
