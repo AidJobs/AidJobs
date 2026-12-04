@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C** building (this PR): Sector sheet hint for multi-count semantics. **Next after C:** Packages D→E.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Next:** Packages D→E.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -248,13 +248,15 @@ Chosen for languages **popularly used when posting jobs in this sector in Africa
 
 **Sequence:** B2 before Package C (language credibility first). C→D→E unchanged after B2.
 
-### Package C — Sector count semantics — **in this pull request** (after B2)
+### Package C — Sector count semantics — **Done** (PR #331, `006cf7f`)
 
 **Decided (D3):** Hint-only first on the Sector sheet.
 
 1. Keep option counts as today (each browse label on a job increments that sector’s count; up to two labels per job).
 2. Replace the Sector filter sheet intro with `SECTOR_FILTER_HINT`: explain that a job can count in more than one sector, so option totals can exceed open roles; keep “browse from the role or the organisation’s focus”.
 3. No change to filter matching, backend merge, or list/detail sector display.
+
+**Live check (Verified, 4 December 2026):** Sector sheet shows the multi-count hint; option names and counts visible (after PR #333 label fix). Filter-sheet landing chevrons removed in PR #336 (side-menu browse links kept; landings fail calmly).
 
 ### Package D-slice — Work style drop “Not stated” — **Done** (PR #312, `2b91adf`)
 
@@ -376,4 +378,11 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 - User approved Package C (“Package C when you approve. approve”).
 - Building on `ux/filter-sector-count-package-c`: `SECTOR_FILTER_HINT` on the Sector sheet (D3 hint-only); no count-math change; unit test on the exported string.
 - After merge: live check that Sector sheet shows the multi-count hint; then Package D.
+
+### 9.12 Package C Done + live check + follow-ons (4 December 2026)
+
+- Merged PR #331 at approved head `91b5004` as `006cf7f`. Live-checked: Sector sheet shows multi-count hint; names + counts present.
+- Same day: PR #333 fixed UX-25 OptionList width collapse (blank Sector/Organisation/Country labels).
+- Same day: PR #336 hardened landing routes (calm unavailable shell; `revalidate: 600`) and removed filter-sheet landing arrows; side-menu browse links kept.
+- Next: Package D (drop Not stated on Contract / Level / Open to; direction note D4).
 
