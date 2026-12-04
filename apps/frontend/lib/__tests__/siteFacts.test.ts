@@ -2,6 +2,7 @@ import {
   EMPTY_FACTS,
   factsOf,
   parseFacts,
+  SECTOR_FILTER_HINT,
   sectorProvenanceHint,
   typicalExperience,
 } from '../site/facts';
@@ -115,6 +116,8 @@ describe('parseFacts (server wire shape)', () => {
     expect(sectorProvenanceHint('org')).toBe(
       'This organisation works in this area; the posting does not place the role more narrowly.',
     );
+    expect(SECTOR_FILTER_HINT).toContain('more than one sector');
+    expect(SECTOR_FILTER_HINT).toContain('more than the number of open roles');
   });
 });
 
