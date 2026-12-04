@@ -1522,15 +1522,20 @@ def test_the_run_route_starts_a_crawl_returns_the_open_run_and_refuses_an_unknow
 COMPLETE = {"pages": 2, "expected": 3, "complete": True, "stop": "no More Jobs link"}
 
 
-def _store_job(source_id, n, *, status="active", hidden=False, deadline=None):
+def _store_job(
+    source_id, n, *, status="active", hidden=False, deadline=None, description="Stored description"
+):
+    """Store a job. Default description is non-blank so blank-description page priority
+    does not open every saved row in ownership tests; pass description='' to exercise that path.
+    """
     title, url = f"Programme Officer {n}", f"https://example.org/jobs/{n}"
     _sql(
         """
         INSERT INTO jobs (source_id, org_name, title, apply_url, canonical_hash, status,
-                          deleted_at, deadline)
-        VALUES (%s, 'Example', %s, %s, %s, %s, CASE WHEN %s THEN NOW() END, %s)
+                          deleted_at, deadline, description)
+        VALUES (%s, 'Example', %s, %s, %s, %s, CASE WHEN %s THEN NOW() END, %s, %s)
         """,
-        (source_id, title, url, algorithm_a(title, url), status, hidden, deadline),
+        (source_id, title, url, algorithm_a(title, url), status, hidden, deadline, description),
     )
 
 
@@ -2609,7 +2614,8 @@ def test_an_active_job_is_judged_on_its_deadline_alone_for_the_description_drop(
 def test_the_daily_pass_skips_a_row_a_crawl_holds_and_finishes_it_on_the_next_round(db):
     source = _add_source()
     for n in (1, 2):
-        _store_job(source["id"], n, deadline="2000-01-01")
+        # No description: this test is about lock skipping, not the 90-day drop.
+        _store_job(source["id"], n, deadline="2000-01-01", description=None)
     holder = psycopg2.connect(ADMIN_URL)
     try:
         with holder.cursor() as cur:
