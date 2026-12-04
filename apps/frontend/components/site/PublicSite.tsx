@@ -27,7 +27,6 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
-  Star,
   Target,
   Timer,
   TriangleAlert,
@@ -37,6 +36,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
+import BrandLogo from './BrandLogo';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
 import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
@@ -1812,8 +1812,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
               <div>
                 <div className="flex items-center justify-between px-4 pt-3">
                   <Link href={HOME} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
-                    <Star size={18} strokeWidth={2} style={{ color: 'var(--sage-7)' }} />
-                    <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>
+                    <BrandLogo size={36} />
                   </Link>
                   <button
                     type="button"

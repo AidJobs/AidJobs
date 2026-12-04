@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboard, Database, FileText, Settings, Network, LogOut, Menu, ChevronLeft, Shield, Briefcase } from 'lucide-react';
+import BrandLogo from '@/components/site/BrandLogo';
 import {
   classifySession,
   loginPathFor,
@@ -348,9 +349,7 @@ export default function AdminLayoutClient({
       >
         {/* Sidebar Header */}
         <div className="h-16 flex items-center justify-between px-4 border-b border-[#D2D2D7] flex-shrink-0">
-          {!sidebarCollapsed && (
-            <h1 className="text-lg font-semibold text-[#1D1D1F]">AidJobs</h1>
-          )}
+          <BrandLogo size={sidebarCollapsed ? 28 : 40} />
           <ExpandCollapseButton 
             sidebarCollapsed={sidebarCollapsed}
             onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
