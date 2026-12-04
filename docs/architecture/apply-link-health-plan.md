@@ -64,7 +64,7 @@ Script `apps/backend/scripts/check_apply_links.py`:
 
 ### PR 2 (later, own approve)
 
-Wire Layer B into admin or a gated schedule; report only. Expiry remains a third step under §6.
+Wire Layer B into admin or a gated schedule; report only. Expiry remains a third step under §6. **Not started** as of the 5 December 2026 healable census (shape stock clean; probe schedule still separate).
 
 ## Acceptance (PR 1)
 

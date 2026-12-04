@@ -1,6 +1,6 @@
 # Apply-link auto-heal plan
 
-**Status:** Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). PR 1 shipped; stock backfill / probe schedule / §6 expiry remain later.  
+**Status:** PR 1 Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). **PR 2 (stock backfill) skipped**, 5 December 2026 — read-only census: 1,533 open Apply URLs, **0** shape errors / healable **0**. PR 3 (probe schedule + §6 expiry) remains later, each with its own approve.  
 **Goal:** before a job is stored for the public site, centrally **check** the Apply URL’s construction; when the correct URL is **deterministic**, **rewrite** it (and `canonical_hash`) automatically; when it is wrong and **not** healable, **do not publish** that candidate. Live “page is dead” handling stays a later §6 step (expire, do not invent a link).
 
 ## What the user asked for (layman)
@@ -98,11 +98,11 @@ In `contracts/persist.py` `persist_candidate`, **before** `both_keys` / upsert (
 5. Ledger/plan status; CI lists.  
 6. **No** production `--apply` in this PR; **no** §6 expiry; **no** schedule.
 
-### PR 2 — stock backfill (own approve after Live)
+### PR 2 — stock backfill — **Skipped**, 5 December 2026
 
-- Dry-run as `aidjobs_readonly`; if any healable open rows remain, `pg_dump` + `--apply` as `aidjobs_app` (Workday-class / other deterministic healers only). Skip if census is 0.
+- Census as `aidjobs_readonly` (`check_apply_links.py`, shape only): **1,533** open / **0** shape errors / healable **0**. No dry-run apply script, no `pg_dump`, no `--apply`. New crawls stay covered by persist heal (PR 1).
 
-### PR 3 — later (own approve)
+### PR 3 — later (own approve each)
 
 - Admin or gated schedule: Layer B probe **report only** (from health plan).  
 - Soft-404 / closed-banner → expiry under §6 (contract decision).
