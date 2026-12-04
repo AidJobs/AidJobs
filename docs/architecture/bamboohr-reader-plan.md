@@ -1,6 +1,6 @@
 # BambooHR listing reader plan
 
-**Status:** investigate Done 4 December 2026; **awaiting plan approve** (covers build + independent code review + review fixes once plan is approved and this docs PR has merged after its independent plan review).  
+**Status:** investigate Done 4 December 2026; plan approved by the user 4 December 2026; independent plan review **Approve** (should-fixes taken in this docs PR). Awaiting merge naming head. Approving the plan covers later reader build + code review + fixes after merge; not capture / Live / W-40.  
 
 **Growth §7 step 6 reader order:** after Jobvite — **BambooHR** (step-f-systems: **12** orgs, **~117** UNjobs jobs benchmark). Next after BambooHR: Taleo, then Oracle / Cornerstone.  
 **Base tip when written:** `origin/main` = `d41b0d8` (PR #327 advert-language backfill records).  
@@ -60,8 +60,8 @@ UNjobs benchmark sum for the ten non-zero rows = **117** (IDinsight 18 + CLEAR G
 | Risk | Why reject |
 | --- | --- |
 | **Evidence Action** BambooHR (`evidenceaction.bamboohr.com`, step E **low**, “possibly an earlier system”) | Already live on **Workable** (`apply.workable.com/evidence-action/`, 60 jobs). One primary board. |
-| **Wateraid America** BambooHR (`wateraidamerica.bamboohr.com`, step E high, first-wave) | **WaterAid** already live on **Workable**. Do not onboard a second primary for the same network without an explicit user decision. |
-| **World Vision** BambooHR tenant | step E **reject-tenant** (which office unknown). World Vision Australia already live on own-site. |
+| **Wateraid America Inc.** BambooHR (`wateraidamerica.bamboohr.com`, first-wave / step E **high**, `irs:300181674`) | Distinct national member, not the same org row as live **WaterAid** Workable. Hold pending an **explicit user decision** that this board is a separate primary (or confirm it is the same hiring stream). Do not auto-onboard as dual-primary. |
+| **World Vision** BambooHR tenant (`BambooHR:worldvision`, step E **reject-tenant** `irs:951922279`) | Rejected because which World Vision office (if any) owns the tenant is unknown — not because WV Australia is live. Separately: WV Australia is already live on own-site; WVI’s step F primary is Workday. Still do not onboard this ambiguous BambooHR slug. |
 | SFCG closed → marketing host | Not an employer listing (same class as Jobvite IREX bounce). |
 | Own-site ActionAid **and** `actionaidinternational` as two sources | One primary = the BambooHR careers board after confirm. |
 
@@ -88,7 +88,7 @@ No BambooHR employer is already live on AidJobs today (Verified from Live source
 | Closed / fake slug | Missing tenant often **302 → www.bamboohr.com** (not 404). Following the redirect yields marketing HTML | Fail closed unless final URL stays on the same `{tenant}.bamboohr.com` and body has a `result` array envelope |
 | List fields | Typical: `id`, `jobOpeningName`, `departmentLabel`, `employmentStatusLabel`, `location` / `atsLocation`, `isRemote`, `locationType`. **No** description, **no** posted date on the list | Listing: `title`, `apply_url` (`/careers/{id}`), `location_raw` (+ employment type when labelled). Do not invent remote from null `isRemote` |
 | Detail | Optional `GET /careers/{id}/detail` (JSON) or HTML job page; description / date / pay live there | First reader PR: listing complete from `/careers/list` only; detail via **existing** job-page enrich within caps. If HTML detail is an empty SPA shell, a follow-on may add GET detail JSON — still GET-only, own small PR after capture evidence |
-| Pagination | None; `meta.totalCount` should match `len(result)` | Completeness: complete when `result` parsed and `len(jobs) == totalCount` (or totalCount absent and every row parsed). Incomplete if rows skipped or total mismatches |
+| Pagination | Industry notes: none; `meta.totalCount` should match `len(result)` in one response. **Provisional until cool-down** | Completeness: complete when `result` parsed and `len(jobs) == totalCount` (or totalCount absent and every row parsed). Incomplete if rows skipped or total mismatches. **Capture fallback:** if `/careers/list` is not a single-response `meta`/`result` JSON envelope (HTML despite JSON Accept, paging params required, or auth), **stop and revise the plan before coding** — do not invent POST or a second undocumented path in the reader PR |
 
 ### Repository pattern to mirror (Verified)
 
@@ -185,6 +185,7 @@ Tighten later with `HOST_GROUP_LIMITS["bamboohr"] = (12, 60.0)` only if Live sho
    - One GET of each Wave A `…/careers/list` with JSON Accept (and, optionally, one GET of `/careers` HTML to confirm the shell — not required for the feed fixture).
    - Optional alias/safety: one GET of a known-closed pattern is **not** required; do not hammer `www.bamboohr.com`.
    - Save verbatim JSON outside git (`raw-html/` / survey archive); commit fixture copies under `apps/backend/tests/fixtures/bamboohr/` in the reader PR.
+   - If any Wave A list response is not the expected `meta`/`result` envelope, **stop** (see §0 listing-shape capture fallback); do not proceed to P2 against a different shape.
 2. **Tests:** eligible URL / allowlist; parse fixtures (row counts, sample titles/links, totalCount completeness); empty `result`; marketing/non-JSON refuse; marks weaker than claim; `api_readers` order; **no network**.
 3. **Canary:** `marks()` true on BambooHR envelope chrome when claim fails or admission drops all rows → existing canary path warns.
 4. **Probe / Simulate:** no new admin UI; API probe already resolves `first_request` readers. Onboard with `source_type` **`api`**. Probe remains first-page-only (single list response is the whole catalogue).
