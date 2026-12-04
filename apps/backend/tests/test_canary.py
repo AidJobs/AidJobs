@@ -10,6 +10,7 @@ from contracts.canary import (
     previous_reader_from_logs,
 )
 from crawler_v2.readers import (
+    BambooHRFeedReader,
     GeneralReader,
     IcimsReader,
     JobviteReader,
@@ -86,6 +87,15 @@ def test_jobvite_marks_its_board_chrome_alone():
     )
     assert not JobviteReader(_FakeCrawler()).marks("<html>mentions jobvite only</html>")
     assert not JobviteReader(_FakeCrawler()).marks("<html>no marks</html>")
+
+
+def test_bamboohr_marks_its_envelope_chrome_alone():
+    reader = BambooHRFeedReader()
+    assert reader.marks('{"meta":{"totalCount":0},"result":[]}')
+    assert reader.marks('{"jobOpeningName":"Analyst"}')
+    assert reader.marks("https://eastwestcenter.bamboohr.com/careers")
+    assert not reader.marks("<html>mentions bamboohr only</html>")
+    assert not reader.marks("<html>no marks</html>")
 
 
 def test_general_marks_never():
