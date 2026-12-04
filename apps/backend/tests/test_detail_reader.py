@@ -446,13 +446,16 @@ def test_saved_vacancy_pages_fill_blank_fields_in_reader_order():
         assert updated["reference"] == "keep-me"
 
 
-def test_generic_branch_uses_the_reader_and_keeps_unicef_and_undp():
+def test_generic_branch_covers_unicef_sites_and_keeps_undp_host_rules():
+    """Sites/UNICEF uses the shared detail reader; UNDP keeps host-specific markup."""
+    from contracts.captured import clean_description
     from crawler_v2.simple_crawler import SimpleCrawler
 
+    sites_jsonld = (
+        Path(__file__).resolve().parent / "fixtures" / "unicef_sites" / "job-page-jsonld.html"
+    ).read_text(encoding="utf-8")
     pages = {
-        "https://jobs.unicef.org/role/1": (
-            "<div>Duty Station:</div><div>Nairobi</div><p>Deadline: 10 Dec 2025</p>"
-        ),
+        "https://jobs.unicef.org/role/1": sites_jsonld,
         "https://jobs.undp.org/role/1": (
             "<span>DEADLINE:</span><span>03-Dec-2025</span>"
             "<span>OFFICE: UNDP-COL - COLOMBIA</span>"
@@ -472,7 +475,11 @@ def test_generic_branch_uses_the_reader_and_keeps_unicef_and_undp():
 
     unicef = asyncio.run(
         crawler.enrich_job_from_detail_page(
-            _listing(apply_url="https://jobs.unicef.org/role/1"),
+            _listing(
+                apply_url="https://jobs.unicef.org/role/1",
+                location_raw="Croatia",
+                deadline="2026-12-31",
+            ),
             "https://jobs.unicef.org/listing",
         )
     )
@@ -489,8 +496,10 @@ def test_generic_branch_uses_the_reader_and_keeps_unicef_and_undp():
         )
     )
 
-    assert unicef["location_raw"] == "Nairobi"
-    assert unicef["deadline"] == "2025-12-10"
+    assert unicef["location_raw"] == "Croatia"
+    assert unicef["deadline"] == "2026-12-31"
+    description = clean_description(unicef.get("description"))
+    assert description and "UNICEF works in some of the world" in description
     assert undp["location_raw"] == "COL"
     assert undp["deadline"] == "2025-12-03"
     assert generic["location_raw"] == "Afghanistan, various sites"

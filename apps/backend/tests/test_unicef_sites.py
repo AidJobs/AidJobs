@@ -365,3 +365,35 @@ def test_the_crawl_chooses_this_reader_by_the_page_not_the_address():
     jobs, report = asyncio.run(crawler._listing_jobs(html, "https://careers.example.org/"))
     assert [job["record_class"] for job in jobs] == ["reader_card", "reader_card"]
     assert report["complete"] is True
+
+
+# ---------------------------------------------------------------------------
+# Job-page description (cool-down 4 December 2026; shared detail reader).
+# ---------------------------------------------------------------------------
+
+
+def test_sites_job_page_jsonld_fills_description_without_clobbering_listing_fields():
+    from contracts.captured import clean_description
+
+    html = _excerpt("job-page-jsonld")
+    listing = {
+        "title": "National consultant Face-to-Face (F2F) Fundraiser",
+        "apply_url": (
+            "https://jobs.unicef.org/jobs/"
+            "national-consultant-face-to-face-f2f-fundraiser-for-croatia-country-office"
+            "-m-f-zagreb-croatia-for-croatian-nationals-only-croatia"
+        ),
+        "location_raw": "Croatia",
+        "deadline": "2026-12-31",
+        "record_class": "reader_card",
+    }
+    crawler = SimpleCrawler("postgresql://unused")
+    before = dict(listing)
+    enriched = crawler._enrich_job_from_detail_sync(dict(listing), html)
+    assert listing == before, "caller listing dict is unchanged"
+    assert enriched["page_read"] is True
+    assert enriched["location_raw"] == "Croatia"
+    assert enriched["deadline"] == "2026-12-31"
+    description = clean_description(enriched.get("description"))
+    assert description and len(description) > 1000
+    assert "UNICEF works in some of the world" in description
