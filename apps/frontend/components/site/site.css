@@ -100,72 +100,11 @@ body:has(.aj-root[data-theme='dark']) {
   visibility: hidden;
 }
 
-/*
-  Live collapse: icons share one 44px column centered in the 64px rail (same x expanded or
-  collapsed). Labels clip as the rail grows. Toggle position is set in JSX (fixed under logo).
-*/
-.aj-menu .aj-nav {
-  padding: 0 10px 0 0;
-  gap: 0;
-}
-
-.aj-menu .aj-nav-icon {
-  width: 44px;
-  margin-left: 10px;
-  margin-right: 8px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.aj-menu .aj-nav-label {
-  min-width: 0;
-}
-
-/* Collapsed: black active pill is a centered 44px chip, not a full-rail bar. */
+/* Collapsed rail: square active chips centered in the 64px column (labels not in the DOM). */
 .aj-menu[data-collapsed='true'] .aj-nav {
-  width: 44px;
-  margin-left: 10px;
-  margin-right: 10px;
+  width: 40px;
+  height: 34px;
   padding: 0;
-  justify-content: center;
-}
-
-.aj-menu[data-collapsed='true'] .aj-nav-icon {
-  width: 44px;
-  margin: 0;
-}
-
-.aj-menu[data-collapsed='true'] .aj-menu-rail-sections {
-  display: flex;
-}
-
-.aj-menu[data-collapsed='true'] .aj-menu-full-sections {
-  visibility: hidden;
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.aj-menu:not([data-collapsed='true']) .aj-menu-rail-sections {
-  visibility: hidden;
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.aj-menu:not([data-collapsed='true']) .aj-menu-full-sections {
-  display: block;
-}
-
-.aj-menu[data-collapsed='true'] .aj-menu-footer {
-  padding-left: 0;
-  padding-right: 0;
   justify-content: center;
 }
 

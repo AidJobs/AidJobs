@@ -348,16 +348,14 @@ export default function AdminLayoutClient({
         style={{ overflow: 'visible' }}
       >
         {/* Sidebar Header */}
-        <div className="relative h-[134px] flex-shrink-0 border-b border-[#D2D2D7]">
-          <div className="absolute left-1 top-2">
-            <BrandLogo size={86} scale={sidebarCollapsed ? 57 / 86 : 1} scaleDurationMs={300} />
+        <div className={`flex flex-shrink-0 items-center border-b border-[#D2D2D7] ${sidebarCollapsed ? 'h-20 flex-col justify-center gap-1 px-1' : 'h-20 justify-between px-3'}`}>
+          <div className="overflow-hidden" style={{ width: sidebarCollapsed ? 48 : 72, height: sidebarCollapsed ? 48 : 72 }}>
+            <BrandLogo size={72} scale={sidebarCollapsed ? 48 / 72 : 1} scaleDurationMs={300} />
           </div>
-          <div className="absolute left-[18px] top-[98px]">
-            <ExpandCollapseButton
-              sidebarCollapsed={sidebarCollapsed}
-              onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-            />
-          </div>
+          <ExpandCollapseButton
+            sidebarCollapsed={sidebarCollapsed}
+            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+          />
         </div>
 
         {/* Menu Items */}
