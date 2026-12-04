@@ -561,6 +561,51 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="071b6651-0a95-46aa-bce1-cd5c52f65648",
         names=("Prosper Global", "Mercy Corps"),
     ),
+    _p(
+        "Education",
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(4, 16, 17),
+        evidence=(
+            "eastwestcenter.org / eastwestcenter.bamboohr.com: East-West "
+            "Center — education, research, and dialogue for US–Asia-Pacific "
+            "understanding"
+        ),
+        source_id="d132ba58-4fab-4ea2-b064-d2f2c5306128",
+        names=("East-West Center",),
+    ),
+    _p(
+        "Protection",
+        "Humanitarian",
+        "Peace & governance",
+        sdgs=(16,),
+        evidence=(
+            "civiliansinconflict.org / civilians.bamboohr.com: Center for "
+            "Civilians in Conflict (CIVIC) — protection of civilians in "
+            "armed conflict and advisory to armed actors"
+        ),
+        source_id="b13cc73b-8a44-4543-9774-4545be15cabc",
+        names=(
+            "Center for Civilians in Conflict",
+            "CIVIC",
+            "Center for Civilians in Conflict (CIVIC)",
+        ),
+    ),
+    _p(
+        "Climate & nature",
+        "Evidence & learning",
+        sdgs=(13, 11, 7),
+        evidence=(
+            "theicct.org / icct.bamboohr.com: International Council on Clean "
+            "Transportation — independent research on clean transport and "
+            "climate mitigation"
+        ),
+        source_id="620c845d-dc8e-495f-8756-4f8e08cf08d6",
+        names=(
+            "International Council on Clean Transportation",
+            "ICCT",
+        ),
+    ),
 )
 
 

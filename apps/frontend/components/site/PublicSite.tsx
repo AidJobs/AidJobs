@@ -5,25 +5,21 @@ import {
   Bookmark,
   Briefcase,
   BriefcaseBusiness,
-  CalendarPlus,
   CircleDashed,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
-  ExternalLink,
   FileSignature,
   Globe,
   GraduationCap,
   House,
   Languages,
   Layers,
-  Mail,
   MapPin,
   Menu,
   RefreshCw,
   Search,
-  Share2,
   SlidersHorizontal,
   Star,
   Target,
@@ -86,6 +82,7 @@ import {
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
+import JobActions from './job/JobActions';
 import JobFactChips from './job/JobFactChips';
 import JobOverview from './job/JobOverview';
 
@@ -323,35 +320,6 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
       )}
     </>
   );
-}
-
-function icsFor(job: Job): string {
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n');
-  const day = (job.deadline ?? '').replace(/-/g, '');
-  const next = new Date(`${job.deadline}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  const end = next.toISOString().slice(0, 10).replace(/-/g, '');
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//AidJobs//AidJobs//EN',
-    'BEGIN:VEVENT',
-    `UID:${job.id}@aidjobs.co`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;VALUE=DATE:${day}`,
-    `DTEND;VALUE=DATE:${end}`,
-    `SUMMARY:${esc(`Deadline: ${job.title} (${displayOrg(job.org)})`)}`,
-    `DESCRIPTION:${esc(`Apply: ${job.apply_url}`)}`,
-    `URL:${job.apply_url}`,
-    'BEGIN:VALARM',
-    'TRIGGER:-P2D',
-    'ACTION:DISPLAY',
-    'DESCRIPTION:Application deadline in 2 days',
-    'END:VALARM',
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].join('\r\n');
 }
 
 export function FilterPill({
@@ -630,41 +598,12 @@ function JobDetail({
 }) {
   const org = displayOrg(job.org);
   const f = job.facts;
-  const share = async () => {
-    const url = `${window.location.origin}${leafHref}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: job.title, text: `${job.title} at ${org}`, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      onToast('Link copied');
-    } catch {
-      /* share sheet dismissed */
-    }
-  };
-  const calendar = () => {
-    const blob = new Blob([icsFor(job)], { type: 'text/calendar;charset=utf-8' });
-    const href = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = href;
-    a.download = `deadline-${job.id.slice(0, 8)}.ics`;
-    // Firefox needs the link in the page, and Safari cancels the download if the file is released at once.
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 60_000);
-    onToast('Calendar file downloaded');
-  };
+  const modalityChip = workModalityLabel(job);
   const mailtoPlaceParts = [
     job.place ?? (job.locationScope === 'global_roster' ? scopeFallbackLabel(job.locationScope) : ''),
-    workModalityLabel(job) ?? '',
+    modalityChip ?? '',
   ].filter(Boolean);
   const mailtoPlace = mailtoPlaceParts.join(', ');
-  const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
-    `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
-  )}`;
-  const modalityChip = workModalityLabel(job);
 
   return (
     <div className="flex flex-col gap-4">
@@ -709,34 +648,22 @@ function JobDetail({
         showCountryRemoteHint={Boolean(job.iso && modalityChip)}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <a className="aj-ink-btn" href={job.apply_url} target="_blank" rel="noopener noreferrer">
-          Apply on {org}
-          <ExternalLink size={13} strokeWidth={2} />
-        </a>
-        <Tip label={saved ? 'Saved on this device. Remove' : 'Save on this device'}>
-          <button type="button" className="aj-icon-btn" data-active={saved} onClick={onToggleSave} aria-label={saved ? 'Remove from saved' : 'Save job'} aria-pressed={saved}>
-            <Bookmark size={15} strokeWidth={1.8} fill={saved ? 'currentColor' : 'none'} />
-          </button>
-        </Tip>
-        {job.deadline && (
-          <Tip label="Add the deadline to my calendar, reminder 2 days before">
-            <button type="button" className="aj-icon-btn" onClick={calendar} aria-label="Add deadline to calendar">
-              <CalendarPlus size={15} strokeWidth={1.8} />
-            </button>
-          </Tip>
-        )}
-        <Tip label="Share: WhatsApp, LinkedIn, email, or copy link">
-          <button type="button" className="aj-icon-btn" onClick={share} aria-label="Share job">
-            <Share2 size={15} strokeWidth={1.8} />
-          </button>
-        </Tip>
-        <Tip label="Email this job to myself">
-          <a className="aj-icon-btn" href={mailto} aria-label="Email this job">
-            <Mail size={15} strokeWidth={1.8} />
-          </a>
-        </Tip>
-      </div>
+      <JobActions
+        job={{
+          id: job.id,
+          title: job.title,
+          org: job.org,
+          apply_url: job.apply_url,
+          deadline: job.deadline,
+          rolling: f.rolling,
+          placeLabel: mailtoPlace || null,
+        }}
+        orgLabel={org}
+        shareUrl={leafHref}
+        saved={saved}
+        onToggleSave={onToggleSave}
+        onToast={onToast}
+      />
 
       <JobOverview blurb={teaser} loading={teaserLoading} leafHref={leafHref} />
 
