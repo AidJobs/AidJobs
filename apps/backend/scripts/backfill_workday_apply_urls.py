@@ -226,7 +226,10 @@ def _resolve_apply_url(environ) -> str | None:
 
 def _one(cursor, sql: str, params: dict | None = None) -> Any:
     cursor.execute(sql, params)
-    return cursor.fetchone()[0]
+    row = cursor.fetchone()
+    if isinstance(row, dict):
+        return next(iter(row.values()))
+    return row[0]
 
 
 def main(argv=None, environ=None, connect=None, out=print) -> int:
