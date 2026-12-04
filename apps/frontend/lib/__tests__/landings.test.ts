@@ -170,3 +170,19 @@ describe('landing JSON-LD', () => {
     expect(json.mainEntity.itemListElement[0].url).toContain('/jobs/health-officer-');
   });
 });
+
+describe('OptionList landing chevron layout (UX-25 regression)', () => {
+  it('keeps filter labels visible beside the landing link', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
+    expect(site).toContain('aj-option-row');
+    expect(site).toContain('aj-option-land');
+    expect(site).not.toMatch(/className="aj-option shrink-0/);
+    expect(css).toContain('.aj-option-row > .aj-option');
+    expect(css).toContain('width: auto');
+  });
+});
+
