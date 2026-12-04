@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 
 from contracts.advert_language import apply_advert_language
 from contracts.apply_url_heal import heal_apply_url
+from contracts.apply_url_shape import has_error as apply_url_has_shape_error
 from contracts.expiry import return_on_sight
 from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
@@ -121,8 +122,12 @@ def persist_candidate(
         return "rejected"
     if healed.action == "healed":
         payload["apply_url"] = healed.url
+        # Healed URL must still pass shape rules (no silent bad rewrite).
+        if apply_url_has_shape_error(healed.url, careers_url=careers_url):
+            return "rejected"
     apply_url = payload.get("apply_url") or ""
     healed_keys = list(both_keys(title, apply_url, reference))
+    healed_keyset = set(healed_keys)
     keys = list(healed_keys)
     # When healing changes the URL, also load a row stored under the old hash.
     if healed.action == "healed" and original_url and original_url != apply_url:
@@ -136,7 +141,6 @@ def persist_candidate(
     catalog = [_as_row(record) for record in cursor.fetchall()]
     # Upsert matches only healed keys; alias a sole legacy-hash row so it updates.
     if healed.action == "healed" and original_url and original_url != apply_url:
-        healed_keyset = set(healed_keys)
         original_keyset = set(both_keys(title, original_url, reference))
         if not any(row.get("canonical_hash") in healed_keyset for row in catalog):
             legacy = [
@@ -163,8 +167,13 @@ def persist_candidate(
         _insert(cursor, catalog[-1], payload)
         _remember(recorded, decision, catalog[-1].get("id"))
         return decision
+
+    matched = [row for row in catalog if row.get("canonical_hash") in healed_keyset]
+    if not matched and catalog:
+        matched = [catalog[0]]
+    row = matched[0]
+
     if decision in ("unchanged", "seen_again"):
-        row = catalog[0]
         if healed.action == "healed" and original_url != apply_url:
             # Upsert keeps canonical_hash stable on match; heal must rewrite both.
             _update(
@@ -201,7 +210,6 @@ def persist_candidate(
         _return_if_expired(cursor, before.get(row["id"]), returned)
         return decision
 
-    row = catalog[0]
     prior = before[row["id"]]
     _note_seen(seen, not_open, prior, payload.get("source_id"), _open_on(open_on, observed_at))
     assignments = {
