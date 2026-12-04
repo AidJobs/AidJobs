@@ -224,6 +224,33 @@ def test_total_count_mismatch_is_incomplete():
     assert "kept 1 of 3" in (report["stop"] or "")
 
 
+def test_more_candidates_than_stated_is_incomplete():
+    data = {
+        "meta": {"totalCount": 1},
+        "result": [
+            {
+                "id": "1",
+                "jobOpeningName": "One",
+                "location": {},
+                "atsLocation": {},
+                "employmentStatusLabel": "Full-Time",
+            },
+            {
+                "id": "2",
+                "jobOpeningName": "Two",
+                "location": {},
+                "atsLocation": {},
+                "employmentStatusLabel": "Full-Time",
+            },
+        ],
+    }
+    jobs, report = jobs_from_bamboohr(data, "civilians")
+    assert len(jobs) == 2
+    assert report["complete"] is False
+    assert report["expected"] == 1
+    assert report["stop"] == "more candidates than stated"
+
+
 def test_skipped_row_is_incomplete():
     data = {
         "meta": {"totalCount": 2},

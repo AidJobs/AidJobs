@@ -6,7 +6,9 @@ never by organisation name. Expanding the allowlist needs its own confirmed cool
 
 Stored careers_url stays `https://{tenant}.bamboohr.com/careers`; `first_request`
 maps it to `GET …/careers/list` with JSON Accept. Listing fields only — no remote
-invented from null `isRemote`. Nothing here makes a request.
+invented from null `isRemote`. `employmentStatusLabel` is kept only when it clearly
+looks like an employment label (full-/part-time, intern, contract, …); non-labels
+such as RFP are dropped. Nothing here makes a request.
 """
 from __future__ import annotations
 
