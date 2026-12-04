@@ -1,6 +1,6 @@
 # BambooHR listing reader plan
 
-**Status:** investigate Done 4 December 2026; plan approved by the user 4 December 2026; independent plan review **Approve** (should-fixes taken in this docs PR). Awaiting merge naming head. Approving the plan covers later reader build + code review + fixes after merge; not capture / Live / W-40.  
+**Status:** plan **Done** (merged PR #330, 4 December 2026); independent plan review Approve (should-fixes taken). Approving the plan covers later reader build + code review + fixes; not capture / Live / W-40 until separately approved.  
 
 **Growth §7 step 6 reader order:** after Jobvite — **BambooHR** (step-f-systems: **12** orgs, **~117** UNjobs jobs benchmark). Next after BambooHR: Taleo, then Oracle / Cornerstone.  
 **Base tip when written:** `origin/main` = `d41b0d8` (PR #327 advert-language backfill records).  

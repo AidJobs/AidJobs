@@ -83,6 +83,7 @@ import {
   gradeHint,
   LEVEL_HINT,
   LEVELS,
+  SECTOR_FILTER_HINT,
   SECTOR_SDG,
   sectorProvenanceHint,
   typicalExperience,
@@ -1604,7 +1605,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         {...pillProps('sector')}
       >
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          Browse sectors from the role or the organisation&rsquo;s focus. Jobs without a sector are not listed here.
+          {SECTOR_FILTER_HINT}
         </p>
         <OptionList options={sectorOptions} selected={sectors} searchable placeholder="Find a sector" onPick={toggler(setSectors)} />
       </FilterPill>
