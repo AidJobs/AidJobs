@@ -100,6 +100,75 @@ body:has(.aj-root[data-theme='dark']) {
   visibility: hidden;
 }
 
+/*
+  Live collapse (data-collapsed on .aj-menu): keep a fixed 64px icon column and clip labels.
+  Do not center rows in the animating aside — that drifts icons right then snaps.
+*/
+.aj-menu .aj-nav {
+  padding-left: 0;
+  padding-right: 10px;
+  gap: 0;
+}
+
+.aj-menu .aj-nav-icon {
+  width: 64px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aj-menu .aj-nav-label {
+  min-width: 0;
+  padding-left: 0;
+}
+
+.aj-menu-toggle {
+  top: 12px;
+  right: 12px;
+  left: auto;
+  transform: none;
+  transition: top 160ms ease, left 160ms ease, right 160ms ease, transform 160ms ease;
+}
+
+.aj-menu[data-collapsed='true'] .aj-menu-toggle {
+  top: 84px;
+  left: 18px;
+  right: auto;
+}
+
+.aj-menu[data-collapsed='true'] .aj-menu-rail-sections {
+  display: flex;
+}
+
+.aj-menu[data-collapsed='true'] .aj-menu-full-sections {
+  visibility: hidden;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aj-menu:not([data-collapsed='true']) .aj-menu-rail-sections {
+  visibility: hidden;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aj-menu:not([data-collapsed='true']) .aj-menu-full-sections {
+  display: block;
+}
+
+.aj-menu[data-collapsed='true'] .aj-menu-footer {
+  padding-left: 0;
+  padding-right: 0;
+  justify-content: center;
+}
+
 .aj-root[data-contrast='high'] {
   --text-2: var(--text);
   --text-3: #3b4139;

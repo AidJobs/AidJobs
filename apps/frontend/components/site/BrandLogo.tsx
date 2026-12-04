@@ -2,15 +2,15 @@
 export default function BrandLogo({
   size = 32,
   className = '',
-  /** Match the parent rail width transition so the mark does not jump ahead of the rail. */
-  animateSize = false,
+  /** Painted size as a fraction of `size` (layout box stays `size`; use with transform-origin). */
+  scale = 1,
   /** Keep in sync with the menu/aside width transition (public 160ms, admin 300ms). */
-  sizeDurationMs = 160,
+  scaleDurationMs = 160,
 }: {
   size?: number;
   className?: string;
-  animateSize?: boolean;
-  sizeDurationMs?: number;
+  scale?: number;
+  scaleDurationMs?: number;
 }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static brand asset; avoid Image optimiser on SVG mark
@@ -26,13 +26,9 @@ export default function BrandLogo({
         display: 'block',
         width: size,
         height: size,
-        maxWidth: '100%',
-        ...(animateSize
-          ? {
-              transition: `width ${sizeDurationMs}ms ease, height ${sizeDurationMs}ms ease`,
-              willChange: 'width, height',
-            }
-          : null),
+        transform: `scale(${scale})`,
+        transformOrigin: 'left center',
+        transition: `transform ${scaleDurationMs}ms ease`,
       }}
     />
   );
