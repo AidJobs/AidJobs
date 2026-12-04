@@ -8,10 +8,14 @@ from contracts.expiry import RETURN_ON_SIGHT_SQL
 from contracts.persist import observation_link, observe_known
 from crawler_v2.job_pages import (
     ROTATION_CRAWLS,
+    SITES_WAF_EARLY_STOP_KNOWN_CAP,
+    SITES_WAF_LISTING_PAGE_SKIP,
     PagePlan,
     choose_pages,
     rotation_bucket,
     saved_job,
+    sites_waf_known_cap,
+    sites_waf_skip_job_pages,
 )
 
 TODAY = date(2026, 11, 11)
@@ -208,6 +212,46 @@ def test_blank_description_saved_jobs_rotate_within_the_known_cap():
     for run_number in range(5):
         opened |= _plan(rows, saved, run_number=run_number, known_cap=1).open
     assert opened == set(range(5))
+
+
+def test_sites_waf_skip_job_pages_from_listing_length():
+    assert SITES_WAF_LISTING_PAGE_SKIP == 4
+    assert sites_waf_skip_job_pages(None) is False
+    assert sites_waf_skip_job_pages(0) is False
+    assert sites_waf_skip_job_pages(3) is False
+    assert sites_waf_skip_job_pages(4) is True
+    assert sites_waf_skip_job_pages(6) is True
+
+
+def test_sites_waf_known_cap_only_on_early_stop():
+    assert sites_waf_known_cap(early_stop=False) is None
+    assert sites_waf_known_cap(early_stop=True) == SITES_WAF_EARLY_STOP_KNOWN_CAP
+    assert SITES_WAF_EARLY_STOP_KNOWN_CAP == 3
+
+
+def test_sites_early_stop_known_cap_limits_blank_description_opens():
+    rows = [_row(n) for n in range(1, 8)]
+    saved = {
+        row["apply_url"]: saved_job(
+            f"blank-{i}", None, hidden=False, description_blank=True
+        )
+        for i, row in enumerate(rows)
+    }
+    plan = _plan(rows, saved, known_cap=SITES_WAF_EARLY_STOP_KNOWN_CAP)
+    assert len(plan.open) == SITES_WAF_EARLY_STOP_KNOWN_CAP
+    assert len(plan.listing_only) == len(rows) - SITES_WAF_EARLY_STOP_KNOWN_CAP
+
+
+def test_sites_waf_budget_wired_in_simple_crawler():
+    source = (
+        __import__("pathlib").Path(__file__).resolve().parents[1]
+        / "crawler_v2"
+        / "simple_crawler.py"
+    ).read_text(encoding="utf-8")
+    assert "sites_waf_skip_job_pages" in source
+    assert "sites_waf_known_cap" in source
+    assert "job pages skipped: Sites WAF volume" in source
+    assert 'LISTING_READER.get() == "sites-engine"' in source
 
 
 def test_a_hidden_saved_job_is_not_reopened():

@@ -63,7 +63,15 @@ from contracts.persist import created_ids, observable_jobs, observe_known
 from contracts.reader import Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, confirm_running, save_failure_outcome
-from crawler_v2.job_pages import SavedJob, choose_pages, link_key, saved_job
+from crawler_v2.job_pages import (
+    SITES_WAF_LISTING_PAGE_SKIP,
+    SavedJob,
+    choose_pages,
+    link_key,
+    saved_job,
+    sites_waf_known_cap,
+    sites_waf_skip_job_pages,
+)
 from crawler_v2.listing_fingerprint import (
     early_stop_details,
     listing_ids_fingerprint,
@@ -2820,7 +2828,9 @@ class SimpleCrawler:
                 
                 # Enrich jobs from detail pages (UNDP open-all; others via choose_pages).
                 # UNICEF Sites job pages use the shared detail reader (cool-down 4 Dec 2026);
-                # the old host-wide unicef.org skip (legacy 403) is gone.
+                # the old host-wide unicef.org skip (legacy 403) is gone. Sites WAF volume
+                # (5 Dec 2026): long listing walks skip job pages; early-stop uses a tight
+                # known-page cap (crawler_v2/job_pages.py).
                 needs_enrichment = any('undp.org' in job.get('apply_url', '').lower() for job in jobs)
                 # Early-stop (W-39): when the complete listing's URL set matches the previous
                 # complete run, never open every page (including UNDP's open-all path); use the
@@ -2832,6 +2842,13 @@ class SimpleCrawler:
                     needs_enrichment = False
 
                 unconfirmed = []
+                sites_job_pages_skipped = False
+                is_sites = LISTING_READER.get() == "sites-engine"
+                listing_pages = (
+                    int(listing_report["pages"])
+                    if listing_report and listing_report.get("pages") is not None
+                    else None
+                )
                 if jobs:
                     if needs_enrichment:
                         logger.info(f"Enriching {len(jobs)} jobs from detail pages (UNDP requires detail page data)...")
@@ -2852,12 +2869,16 @@ class SimpleCrawler:
                                 "Saved jobs not read for the job pages: %s", redact_exception(e)
                             )
                             saved, run_number, run_day = {}, 0, None
+                        sites_known_cap = (
+                            sites_waf_known_cap(early_stop=early_stop) if is_sites else None
+                        )
                         plan = choose_pages(
                             jobs,
                             page_verdicts(jobs, "html"),
                             saved,
                             today=run_day if isinstance(run_day, date) else date.today(),
                             run_number=run_number,
+                            known_cap=sites_known_cap,
                         )
                         to_open = {id(jobs[index]) for index in plan.open}
                         # A saved job's listing row clears nothing its page gave, unless this
@@ -2866,6 +2887,18 @@ class SimpleCrawler:
                             jobs[index]['page_not_read'] = True
                         unconfirmed = [jobs[index] for index in sorted(plan.unconfirmed)]
                         jobs = [job for index, job in enumerate(jobs) if index not in plan.unconfirmed]
+                        if is_sites and sites_waf_skip_job_pages(listing_pages):
+                            # Long Sites walks already spend the host's WAF budget; opening
+                            # job pages next trips HTTP 202 and a 24h refusal backoff.
+                            sites_job_pages_skipped = True
+                            logger.info(
+                                "Sites listing used %s pages (≥%s); "
+                                "skipping %s job pages this crawl (WAF volume)",
+                                listing_pages,
+                                SITES_WAF_LISTING_PAGE_SKIP,
+                                len(to_open),
+                            )
+                            to_open = set()
                         if early_stop:
                             logger.info(
                                 "Early-stop: listing ids unchanged; "
@@ -3035,6 +3068,11 @@ class SimpleCrawler:
                     # Rows whose job page was not opened may have been rejected as too thin.
                     crawl_status = 'warn'
                     crawl_message = f'{crawl_message}; job pages stopped: {detail_stop}'
+                if sites_job_pages_skipped:
+                    crawl_message = (
+                        f'{crawl_message}; job pages skipped: Sites WAF volume '
+                        f'({listing_pages} listing pages)'
+                    )
                 crawl_status, crawl_message = save_failure_outcome(
                     crawl_status, crawl_message, counts
                 )
