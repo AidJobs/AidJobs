@@ -11,7 +11,7 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 40 through Wave A BRC, plus unlock Live onboard (47).
+# Live source IDs: prior 48 through Prosper Jobvite Wave A, plus BambooHR Wave A (51).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -62,6 +62,9 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "63aa4748-1823-481c-b334-62ea3589367d",  # MicroSave Consulting
         "d183476b-f932-4419-ab07-0e97bf2c1115",  # Medair
         "071b6651-0a95-46aa-bce1-cd5c52f65648",  # Prosper Global
+        "d132ba58-4fab-4ea2-b064-d2f2c5306128",  # East-West Center
+        "b13cc73b-8a44-4543-9774-4545be15cabc",  # CIVIC
+        "620c845d-dc8e-495f-8756-4f8e08cf08d6",  # ICCT
     }
 )
 
