@@ -179,16 +179,51 @@ function RailSection({ section }: { section: MenuSection }) {
   );
 }
 
+/** Collapsed 55×1.15 ≈ 63 (fits 64px rail); expanded 80×1.2 = 96. Keep in sync with aside width transition. */
+const LOGO_COLLAPSED = 63;
+const LOGO_EXPANDED = 96;
+const MENU_WIDTH_MS = 160;
+
+/** Labels/icons swap after the rail finishes expanding; hide labels immediately when collapsing. */
+function useNavCollapsed(collapsed: boolean): boolean {
+  const [navCollapsed, setNavCollapsed] = useState(collapsed);
+  useEffect(() => {
+    if (collapsed) {
+      setNavCollapsed(true);
+      return;
+    }
+    const t = window.setTimeout(() => setNavCollapsed(false), MENU_WIDTH_MS);
+    return () => window.clearTimeout(t);
+  }, [collapsed]);
+  return navCollapsed;
+}
+
 function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
   const [openSections, setOpenSections] = usePersistentState<Record<string, boolean>>('aidjobs.menuSections', {});
+  const navCollapsed = useNavCollapsed(collapsed);
   const after = props.onCloseDrawer;
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
   return (
     <div className="flex h-full flex-col">
-      <div className={`flex items-center ${collapsed ? 'justify-center px-1' : 'justify-between px-3'} pb-2 pt-4`}>
-        <Link href={props.homeHref} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
-          {/* Expanded rail is 248px — mark needs ~80px to read AID/JOBS; collapsed rail is 64px. */}
-          <BrandLogo size={collapsed ? 55 : 80} />
+      {/*
+        Logo size used to flip instantly while the rail width animated 160ms.
+        On expand that briefly crushed the large mark into 64px (looked tiny / stuck).
+        Size now transitions with the same duration as the rail.
+      */}
+      <div
+        className={`flex items-center pt-3 pb-2 ${collapsed ? 'justify-center px-0' : 'justify-between px-3'}`}
+        style={{
+          minHeight: (collapsed ? LOGO_COLLAPSED : LOGO_EXPANDED) + 12,
+          transition: `min-height ${MENU_WIDTH_MS}ms ease`,
+        }}
+      >
+        <Link
+          href={props.homeHref}
+          className="flex shrink-0 items-center justify-center"
+          aria-label="AidJobs home"
+          style={{ color: 'var(--text)', textDecoration: 'none' }}
+        >
+          <BrandLogo size={collapsed ? LOGO_COLLAPSED : LOGO_EXPANDED} animateSize />
         </Link>
         {!collapsed && (
           <span className="hidden lg:inline-flex">
@@ -205,9 +240,8 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
           </button>
         </span>
       </div>
-
       {collapsed && (
-        <div className="flex justify-center pb-2">
+        <div className="hidden justify-center pb-2 lg:flex">
           <Tip label="Expand menu" side="right">
             <button type="button" className="aj-icon-btn" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onToggleCollapsed} aria-label="Expand menu">
               <PanelLeftOpen size={15} strokeWidth={1.7} />
@@ -219,10 +253,10 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
       <nav className="aj-scroll flex-1 px-2 pb-3" aria-label="Main">
         <div className="flex flex-col gap-0.5">
           {props.primary.map((e) => (
-            <Entry key={e.key} entry={e} collapsed={collapsed} onAfterSelect={after} />
+            <Entry key={e.key} entry={e} collapsed={navCollapsed} onAfterSelect={after} />
           ))}
         </div>
-        {collapsed && props.sections && props.sections.some((s) => s.icon) && (
+        {navCollapsed && props.sections && props.sections.some((s) => s.icon) && (
           <div className="mt-2 flex flex-col gap-0.5 border-t pt-2 aj-hair">
             {props.sections
               .filter((s) => s.icon && s.entries.length > 0)
@@ -231,7 +265,7 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
               ))}
           </div>
         )}
-        {!collapsed &&
+        {!navCollapsed &&
           props.sections?.map((s) => (
             <div key={s.title}>
               <div className="aj-section-label flex items-center gap-1">
@@ -282,7 +316,12 @@ export default function SideMenu(props: Props) {
     <>
       <aside
         className="aj-menu hidden h-full shrink-0 border-r lg:block aj-hair"
-        style={{ width: props.collapsed ? 64 : 248, background: 'var(--surface)', transition: 'width 160ms ease' }}
+        style={{
+          width: props.collapsed ? 64 : 248,
+          background: 'var(--surface)',
+          transition: `width ${MENU_WIDTH_MS}ms ease`,
+          overflowX: 'hidden',
+        }}
       >
         <MenuBody props={props} collapsed={props.collapsed} />
       </aside>
