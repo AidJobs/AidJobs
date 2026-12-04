@@ -192,7 +192,7 @@ Since PR #58 (27 October 2026) there is no AI step and no plugin registry (W-11,
 
 Job pages, for a listing of 1–50 candidates or any UNDP listing (`enrich_job_from_detail_page`): UNDP has its own rules; Sites/UNICEF and every other site use the shared detail-page reader (JSON-LD / microdata). The old host-wide `unicef.org` skip (legacy 403) is removed (UNICEF Sites description capture, cool-down 4 December 2026). Saved jobs with a blank `description` are preferred within `KNOWN_PAGE_CAP` before deadline and rotation opens.
 
-The organisation-specific exceptions (UNICEF and UNDP, chosen by web address) are the part that does not scale. The direction is platform readers chosen by what the page shows, not by organisation (W-19).
+The remaining organisation-specific exception is UNDP (chosen by web address); Sites/UNICEF now uses the shared detail reader. The direction is platform readers chosen by what the page shows, not by organisation (W-19).
 
 Rule, agreed 19 October 2026: do not edit a source's URL to work around one site's behaviour. Knowledge such as a platform's page size or paging belongs once in that platform's reader, and sources keep their normal listing URLs. The earlier suggestion to change the UNICEF source URL to `?page-items=50` was withdrawn for this reason.
 
