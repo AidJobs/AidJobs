@@ -171,18 +171,26 @@ describe('landing JSON-LD', () => {
   });
 });
 
-describe('OptionList landing chevron layout (UX-25 regression)', () => {
-  it('keeps filter labels visible beside the landing link', () => {
+describe('landing load hardening', () => {
+  it('does not put landing chevrons on filter OptionList rows', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
-    const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
-    expect(site).toContain('aj-option-row');
-    expect(site).toContain('aj-option-land');
-    expect(site).not.toMatch(/className="aj-option shrink-0/);
-    expect(css).toContain('.aj-option-row > .aj-option');
-    expect(css).toContain('width: auto');
+    // OptionList itself must not render landing links (href may still exist for the side menu).
+    const optionList = site.slice(site.indexOf('export function OptionList'), site.indexOf('function JobRow'));
+    expect(optionList).not.toContain('aj-option-land');
+    expect(optionList).not.toContain('ChevronRight');
+    expect(optionList).not.toContain('<Link');
+  });
+
+  it('landing routes fail calmly instead of throwing', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const route = fs.readFileSync(path.join(root, 'lib/site/landingRoute.tsx'), 'utf8');
+    expect(route).toContain('LandingUnavailableView');
+    expect(route).not.toContain('throw new Error(result.message)');
   });
 });
 

@@ -10,7 +10,6 @@ import {
   Layers,
   Check,
   ChevronDown,
-  ChevronRight,
   Clock,
   ExternalLink,
   FileSignature,
@@ -35,7 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
@@ -459,28 +458,17 @@ export function OptionList({
   const rest = options.filter((o) => o.label.toLowerCase().includes(needle) && (needle !== '' || !pinned.includes(o.key)));
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
+    // Filter sheets pick only — landing URLs stay in the side menu (UX-25) until
+    // landings are reliably cached; chevrons here linked to hard server errors.
     return (
-      <div key={o.key} className="aj-option-row">
-        <button type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
-          {o.lead}
-          <span className="min-w-0 flex-1 truncate">{o.label}</span>
-          <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {o.count}
-          </span>
-          <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
-        </button>
-        {o.href && o.count > 0 ? (
-          <Link
-            href={o.href}
-            className="aj-option-land"
-            aria-label={`Open ${o.label} landing page`}
-            title={`Open ${o.label} page`}
-            onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
-          >
-            <ChevronRight size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />
-          </Link>
-        ) : null}
-      </div>
+      <button key={o.key} type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
+        {o.lead}
+        <span className="min-w-0 flex-1 truncate">{o.label}</span>
+        <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          {o.count}
+        </span>
+        <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
+      </button>
     );
   };
   return (
