@@ -19,6 +19,7 @@ from contracts.reader import CANDIDATE_FIELDS, UNSAVED_FIELDS, Request, Response
 from crawler_v2 import ats_feeds
 from crawler_v2.readers import (
     GREENHOUSE_DETAIL_CAP,
+    BambooHRFeedReader,
     GreenhouseFeedReader,
     JsonApiReader,
     LeverFeedReader,
@@ -56,6 +57,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "lever-feed",
         "personio-feed",
         "workday",
+        "bamboohr-feed",
         "json-api",
     ]
     assert [type(r) for r in api_readers()] == [
@@ -65,6 +67,7 @@ def test_api_readers_order_puts_ats_before_generic():
         LeverFeedReader,
         PersonioFeedReader,
         WorkdayReader,
+        BambooHRFeedReader,
         JsonApiReader,
     ]
 

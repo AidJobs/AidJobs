@@ -1,10 +1,10 @@
 # BambooHR listing reader plan
 
-**Status:** plan **Done** (merged PR #330, 4 December 2026); independent plan review Approve (should-fixes taken). Approving the plan covers later reader build + code review + fixes; not capture / Live / W-40 until separately approved.  
+**Status:** plan **Done** (merged PR #330, 4 December 2026); Wave A cool-down capture **Done** 4 December 2026 (ops); reader **built** this PR (P2; awaiting merge naming head → Render Live → W-40 Wave A onboard separately). Independent plan review Approve (should-fixes taken). Approving the plan covered reader build + code review + fixes; not Live / W-40 until separately approved.  
 
 **Growth §7 step 6 reader order:** after Jobvite — **BambooHR** (step-f-systems: **12** orgs, **~117** UNjobs jobs benchmark). Next after BambooHR: Taleo, then Oracle / Cornerstone.  
-**Base tip when written:** `origin/main` = `d41b0d8` (PR #327 advert-language backfill records).  
-**Capture:** not started (separate approval after this plan merges).
+**Base tip when written:** `origin/main` = `d41b0d8` (PR #327 advert-language backfill records). Reader base tip: `origin/main` = `5db10d3` (PR #333).  
+**Capture:** **Done** 4 December 2026 under AidJobsBot + care@aidjobs.co. Verbatim gitignored `raw-html/bamboohr-cooldown-2026-12-04/` (eastwestcenter / civilians / icct robots Allow; GET `/careers/list` 200 JSON meta/result; counts 10/10, 12/12, 5/5; stopped null; no challenge). Shape matches plan §0 — proceed with GET-only feed reader.
 
 **Path choice:** `docs/architecture/bamboohr-reader-plan.md` (same class as `jobvite-reader-plan.md` / `coverage-unlock-plan.md`), not a ledger appendix. One named file holds the full build sequence, Wave A list, capture gates, and rejected alternatives; the ledger stays the tracker (How to resume + Done lines); growth §7 gets a short pointer.
 

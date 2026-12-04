@@ -21,6 +21,10 @@ works (the RSS crawler does not call `resolve_feed_request`).
 Workday (growth plan step 6): recognised from a `*.myworkdayjobs.com` board URL; `first_request`
 is the one approved search POST (contract §9). Paging uses offset POSTs through `fetch`.
 
+BambooHR (growth plan step 6): recognised from allowlisted `{tenant}.bamboohr.com/careers`;
+`first_request` is GET `/careers/list` with JSON Accept (no §9). No shared host-group budget in
+the first reader (per-tenant hosts).
+
 The UN careers site's job feed (W-41 part 1) is recognised by its address in the RSS path, ahead
 of the generic RSS reader; its dates are read month first, as the site writes them.
 
@@ -40,6 +44,14 @@ import feedparser
 from contracts.admission import page_verdicts
 from contracts.persist import observation_link
 from contracts.reader import Fetch, ListingResult, Reader, Request, Response
+from crawler.plugins.bamboohr import (
+    careers_list_url,
+    eligible_careers_url,
+    jobs_from_bamboohr,
+    looks_like_bamboohr,
+    marks_bamboohr_body,
+    tenant_from_url,
+)
 from crawler.plugins.un_careers_feed import is_un_careers_feed, un_feed_jobs
 from crawler_v2 import job_pages
 from crawler_v2.ats_feeds import (
@@ -131,6 +143,14 @@ def _workable_feed_jobs(body: str, careers_url: str):
         jobs, data=data, raw_item_count=len(raw_items), allow_dedupe=True
     )
     return jobs, report
+
+
+def _bamboohr_feed_jobs(body: str, careers_url: str):
+    data = json.loads(body)
+    if not looks_like_bamboohr(data):
+        return None, None
+    tenant = tenant_from_url(careers_url) or "unknown"
+    return jobs_from_bamboohr(data, tenant)
 
 
 def _greenhouse_list_jobs(body: str, token: str):
@@ -849,6 +869,47 @@ class WorkdayReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class BambooHRFeedReader(Reader):
+    """BambooHR public careers list (GET /careers/list JSON). Wave A allowlist only."""
+
+    name = "bamboohr-feed"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    # Per-tenant hosts: no shared budget_group in the first reader PR.
+    label = "BambooHR feed reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        careers_url = source.get("careers_url") or ""
+        if not eligible_careers_url(careers_url):
+            return None
+        tenant = tenant_from_url(careers_url)
+        if not tenant:
+            return None
+        return Request(careers_list_url(tenant), accept="application/json")
+
+    def marks(self, page: str) -> bool:
+        return marks_bamboohr_body(page)
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        recognised = self.first_request(source) is not None
+        if not recognised:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        try:
+            jobs, report = await asyncio.to_thread(
+                _bamboohr_feed_jobs, first.body, source.get("careers_url") or ""
+            )
+        except (TypeError, ValueError):
+            # Marketing HTML / non-JSON after a closed-tenant redirect — no claim.
+            return None
+        if jobs is None:
+            return None
+        logger.info("BambooHR feed reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class UnCareersFeedReader(Reader):
     """The UN careers site's job feed (careers.un.org/jobfeed; growth plan step 6, W-41 part 1).
 
@@ -905,6 +966,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         LeverFeedReader(),
         PersonioFeedReader(),
         WorkdayReader(),
+        BambooHRFeedReader(),
         JsonApiReader(),
     ]
 
