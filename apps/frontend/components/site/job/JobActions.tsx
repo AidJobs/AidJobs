@@ -54,8 +54,8 @@ function icsFor(job: JobActionsJob, orgLabel: string): string {
 }
 
 /**
- * Apply + save / calendar / share / email — same controls as the home panel.
- * On the leaf, save uses `aidjobs.saved` when `onToggleSave` is omitted.
+ * Apply on its own row; Save / Calendar / Share / Email underneath.
+ * Shared by the home panel and the job leaf so every job gets the same chrome.
  */
 export default function JobActions({
   job,
@@ -65,7 +65,6 @@ export default function JobActions({
   saved: savedProp,
   onToggleSave,
   onToast,
-  wrapClassName = 'flex flex-wrap items-center gap-2',
 }: {
   job: JobActionsJob;
   orgLabel: string;
@@ -75,7 +74,6 @@ export default function JobActions({
   saved?: boolean;
   onToggleSave?: () => void;
   onToast?: (msg: string) => void;
-  wrapClassName?: string;
 }) {
   const [savedIds, setSavedIds] = usePersistentState<string[]>('aidjobs.saved', []);
   const [localToast, setLocalToast] = useState<string | null>(null);
@@ -145,50 +143,54 @@ export default function JobActions({
     }Apply: ${job.apply_url}\n${absoluteShare()}\n`,
   )}`;
 
+  const icons = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Tip label={saved ? 'Saved on this device. Remove' : 'Save on this device'}>
+        <button
+          type="button"
+          className="aj-icon-btn"
+          data-active={saved}
+          onClick={toggleSave}
+          aria-label={saved ? 'Remove from saved' : 'Save job'}
+          aria-pressed={saved}
+        >
+          <Bookmark size={15} strokeWidth={1.8} fill={saved ? 'currentColor' : 'none'} />
+        </button>
+      </Tip>
+      {job.deadline && (
+        <Tip label="Add the deadline to my calendar, reminder 2 days before">
+          <button type="button" className="aj-icon-btn" onClick={calendar} aria-label="Add deadline to calendar">
+            <CalendarPlus size={15} strokeWidth={1.8} />
+          </button>
+        </Tip>
+      )}
+      <Tip label="Share: WhatsApp, LinkedIn, email, or copy link">
+        <button type="button" className="aj-icon-btn" onClick={share} aria-label="Share job">
+          <Share2 size={15} strokeWidth={1.8} />
+        </button>
+      </Tip>
+      <Tip label="Email this job to myself">
+        <a className="aj-icon-btn" href={mailto} aria-label="Email this job">
+          <Mail size={15} strokeWidth={1.8} />
+        </a>
+      </Tip>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-2">
-      <div className={wrapClassName}>
-        {!closed && (
-          <a
-            className="aj-ink-btn inline-flex items-center gap-2 no-underline"
-            href={job.apply_url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Apply on {orgLabel}
-            <ExternalLink size={13} strokeWidth={2} aria-hidden />
-          </a>
-        )}
-        <Tip label={saved ? 'Saved on this device. Remove' : 'Save on this device'}>
-          <button
-            type="button"
-            className="aj-icon-btn"
-            data-active={saved}
-            onClick={toggleSave}
-            aria-label={saved ? 'Remove from saved' : 'Save job'}
-            aria-pressed={saved}
-          >
-            <Bookmark size={15} strokeWidth={1.8} fill={saved ? 'currentColor' : 'none'} />
-          </button>
-        </Tip>
-        {job.deadline && (
-          <Tip label="Add the deadline to my calendar, reminder 2 days before">
-            <button type="button" className="aj-icon-btn" onClick={calendar} aria-label="Add deadline to calendar">
-              <CalendarPlus size={15} strokeWidth={1.8} />
-            </button>
-          </Tip>
-        )}
-        <Tip label="Share: WhatsApp, LinkedIn, email, or copy link">
-          <button type="button" className="aj-icon-btn" onClick={share} aria-label="Share job">
-            <Share2 size={15} strokeWidth={1.8} />
-          </button>
-        </Tip>
-        <Tip label="Email this job to myself">
-          <a className="aj-icon-btn" href={mailto} aria-label="Email this job">
-            <Mail size={15} strokeWidth={1.8} />
-          </a>
-        </Tip>
-      </div>
+      {!closed && (
+        <a
+          className="aj-ink-btn inline-flex w-fit items-center gap-2 no-underline"
+          href={job.apply_url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Apply on {orgLabel}
+          <ExternalLink size={13} strokeWidth={2} aria-hidden />
+        </a>
+      )}
+      {icons}
       {localToast && (
         <p className="aj-muted m-0" style={{ fontSize: 11 }} role="status">
           {localToast}
