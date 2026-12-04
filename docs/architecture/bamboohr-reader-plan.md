@@ -1,6 +1,6 @@
 # BambooHR listing reader plan
 
-**Status:** plan **Done** (merged PR #330, 4 December 2026); Wave A cool-down capture **Done** 4 December 2026 (ops); reader **built** this PR (P2; awaiting merge naming head → Render Live → W-40 Wave A onboard separately). Independent plan review Approve (should-fixes taken). Approving the plan covered reader build + code review + fixes; not Live / W-40 until separately approved.  
+**Status:** plan **Done** (merged PR #330, 4 December 2026); Wave A cool-down capture **Done** 4 December 2026 (ops); reader **Done** (merged PR #334 `a16565b`; Render Live confirmed); **P3 W-40 Wave A onboard Done** 4 December 2026 (East-West Center + CIVIC + ICCT; +27 jobs; Live sources 51; Package 4 org_focus in the records PR). Independent plan review Approve (should-fixes taken). Wave B still needs its own cool-down/approve.  
 
 **Growth §7 step 6 reader order:** after Jobvite — **BambooHR** (step-f-systems: **12** orgs, **~117** UNjobs jobs benchmark). Next after BambooHR: Taleo, then Oracle / Cornerstone.  
 **Base tip when written:** `origin/main` = `d41b0d8` (PR #327 advert-language backfill records). Reader base tip: `origin/main` = `5db10d3` (PR #333).  
@@ -199,7 +199,7 @@ Tighten later with `HOST_GROUP_LIMITS["bamboohr"] = (12, 60.0)` only if Live sho
 | **P0** | This plan (docs) + ledger “Last verified” / How to resume + growth §7 BambooHR pointer | Plan approve + merge naming head. Independent **plan** review (large plan rule). Docs-only CI = Secrets. |
 | **P1** | Cool-down capture for Wave A tenants (ops; no code) | Explicit capture approval. Fail closed on refuse/challenge. |
 | **P2** | Reader code PR (`BambooHRFeedReader` + parse module + fixtures + tests + ledger/growth Done notes) | Covered by plan approve; independent **code** review (platform reader); merge naming head; then user confirms **Render Live**. **No W-40 onboard in P2.** |
-| **P3** | W-40 Wave A onboard: East-West Center + CIVIC + ICCT | Separate onboard approval after Render Live; signed-in admin probe → pending → activate → first crawl → review per source. Records in next docs PR. Package 4 `org_focus` for each new `source_id`. |
+| **P3** | W-40 Wave A onboard: East-West Center + CIVIC + ICCT | **Done** 4 December 2026 after Render Live on `a16565b` and onboard approval. Sources `d132ba58` / `b13cc73b` / `620c845d`; crawls `99f32631` / `db5c0c00` / `cc9f7f12`; +27 jobs; Package 4 `org_focus` in the records PR. |
 | **P4** (optional later) | Confirm CLEAR Global / ActionAid BambooHR URL / sign-in→`/careers` unlocks; allowlist expand + onboard | Own investigate/confirm + approvals |
 
 **Default after P0 merges:** start the **build in a new chat** (plan is large enough; handover = ledger + this file). Same chat only if the user explicitly asks to continue immediately after merge.
@@ -234,7 +234,7 @@ No fourth Wave A board. CLEAR Global / ActionAid / sign-in unlocks wait for Wave
 | --- | --- |
 | This plan PR | Ledger “Last verified” / How to resume: BambooHR plan drafted, awaiting approve; tip reconciled to `d41b0d8`; growth §7 BambooHR bullet points at this file |
 | Reader PR merge | Done line for BambooHR reader; growth §7 marks reader Done, onboard pending |
-| After onboard | Records PR: Live sources +N, job counts, crawl ids, org_focus |
+| After onboard | Records PR: Live sources 51, +27 jobs, crawl ids, Package 4 org_focus (this PR) |
 
 ---
 
