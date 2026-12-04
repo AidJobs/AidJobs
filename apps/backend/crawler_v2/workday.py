@@ -135,13 +135,28 @@ def workday_request(
     )
 
 
-def _apply_url(host: str, external_path: str) -> Optional[str]:
+def _apply_url(host: str, site: str, external_path: str) -> Optional[str]:
+    """Public job URL: https://{host}/{site}{externalPath}.
+
+    Workday's CXS ``externalPath`` is ``/job/...`` without the board site. Visitors need
+    ``/{site}/job/...`` (Nature ``ExternalCareers``, WRI ``WRI``). Paths that already
+    begin with ``/{site}/`` are left alone (no double-prefix).
+    """
     path = (external_path or "").strip()
-    if not path or path.startswith("//") or "://" in path:
+    site = (site or "").strip()
+    if not path or not site or path.startswith("//") or "://" in path:
+        return None
+    if not _SITE.match(site):
         return None
     if path[0] != "/":
         path = "/" + path
-    joined = urljoin(f"https://{host}/", path)
+    site_prefix = f"/{site}"
+    path_segments = [part for part in path.split("/") if part]
+    if path_segments and path_segments[0].lower() == site.lower():
+        prefixed = path
+    else:
+        prefixed = f"{site_prefix}{path}"
+    joined = urljoin(f"https://{host}/", prefixed)
     try:
         parts = urlparse(joined)
     except ValueError:
@@ -170,7 +185,7 @@ def _reference(item: Dict) -> Optional[str]:
     return None
 
 
-def job_from_workday_item(item: Dict, host: str) -> Optional[Dict]:
+def job_from_workday_item(item: Dict, host: str, site: str) -> Optional[Dict]:
     """One candidate from a jobPostings row; None when title or same-host link is missing."""
     if not isinstance(item, dict):
         return None
@@ -178,7 +193,7 @@ def job_from_workday_item(item: Dict, host: str) -> Optional[Dict]:
     path = str(item.get("externalPath") or "").strip()
     if not title or not path:
         return None
-    apply_url = _apply_url(host, path)
+    apply_url = _apply_url(host, site, path)
     if not apply_url:
         return None
     job: Dict[str, Any] = {
@@ -210,7 +225,7 @@ def jobs_from_workday_page(
     parsed = workday_board(careers_url)
     if not parsed:
         return None, None, 0
-    host, _tenant, _site = parsed
+    host, _tenant, site = parsed
     try:
         data = json.loads(body)
     except (TypeError, ValueError):
@@ -223,7 +238,7 @@ def jobs_from_workday_page(
     jobs: List[Dict] = []
     seen: set[str] = set()
     for item in raw:
-        job = job_from_workday_item(item, host) if isinstance(item, dict) else None
+        job = job_from_workday_item(item, host, site) if isinstance(item, dict) else None
         if not job:
             continue
         key = str(job.get("reference") or job.get("apply_url") or "")

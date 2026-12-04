@@ -11,6 +11,7 @@ from contracts.reader import Request, Response
 from crawler_v2.readers import WorkdayReader, api_readers, read_listing, resolve_feed_request
 from crawler_v2.workday import (
     WORKDAY_PAGE_LIMIT,
+    _apply_url,
     job_from_workday_item,
     jobs_from_workday_page,
     looks_like_workday,
@@ -79,12 +80,46 @@ def test_parse_sample_fixture():
     jobs, total, raw = jobs_from_workday_page(_body("sample.json"), BOARD)
     assert total == 3 and raw == 3 and jobs is not None and len(jobs) == 3
     assert jobs[0]["title"]
-    assert jobs[0]["apply_url"].startswith("https://path.wd1.myworkdayjobs.com/job/")
+    assert jobs[0]["apply_url"].startswith(
+        "https://path.wd1.myworkdayjobs.com/External/job/"
+    )
     assert jobs[0].get("location_raw")
     assert jobs[0]["record_class"] == "api"
     assert jobs[0].get("reference")
     # Relative Workday "Posted Today" must not become a guessed calendar day.
     assert "posted_on" not in jobs[0]
+
+
+def test_apply_url_includes_board_site():
+    host = "wri.wd501.myworkdayjobs.com"
+    assert (
+        _apply_url(host, "WRI", "/job/The-Hague/Role_JR1")
+        == "https://wri.wd501.myworkdayjobs.com/WRI/job/The-Hague/Role_JR1"
+    )
+    assert (
+        _apply_url(host, "WRI", "/WRI/job/The-Hague/Role_JR1")
+        == "https://wri.wd501.myworkdayjobs.com/WRI/job/The-Hague/Role_JR1"
+    )
+    assert (
+        _apply_url(
+            "nature.wd108.myworkdayjobs.com",
+            "ExternalCareers",
+            "/job/PALMYRA/Preserve-Manager_JR103499-1",
+        )
+        == (
+            "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/"
+            "PALMYRA/Preserve-Manager_JR103499-1"
+        )
+    )
+    # Locale board still yields only the site segment in the Apply URL.
+    jobs, _, _ = jobs_from_workday_page(
+        _body("sample.json"),
+        "https://path.wd1.myworkdayjobs.com/en-US/External",
+    )
+    assert jobs is not None
+    assert jobs[0]["apply_url"].startswith(
+        "https://path.wd1.myworkdayjobs.com/External/job/"
+    )
 
 
 @pytest.mark.asyncio
@@ -280,6 +315,7 @@ async def test_recognised_empty_does_not_fall_through():
 
 def test_apply_url_rejects_off_host_paths():
     host = "path.wd1.myworkdayjobs.com"
+    site = "External"
     assert job_from_workday_item(
         {
             "title": "X",
@@ -287,6 +323,7 @@ def test_apply_url_rejects_off_host_paths():
             "locationsText": "Nairobi",
         },
         host,
+        site,
     ) is None
     assert job_from_workday_item(
         {
@@ -295,7 +332,10 @@ def test_apply_url_rejects_off_host_paths():
             "locationsText": "Nairobi",
         },
         host,
+        site,
     ) is None
+    assert _apply_url(host, "", "/job/City/Role_JR1") is None
+    assert _apply_url(host, "External", "https://evil.example/job/1") is None
 
 
 def test_marks_workday_json_not_generic_html():
