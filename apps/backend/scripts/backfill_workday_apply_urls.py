@@ -39,7 +39,7 @@ from contracts.identity import both_keys, write_key  # noqa: E402
 from crawler_v2.workday import _apply_url, workday_board  # noqa: E402
 
 READONLY_URL_VAR = "AIDJOBS_READONLY_DB_URL"
-APPLY_URL_VARS = ("DATABASE_URL", "SUPABASE_DB_URL")
+APPLY_URL_VARS = ("AIDJOBS_APP_DB_URL", "DATABASE_URL", "SUPABASE_DB_URL")
 READONLY_ROLE = "aidjobs_readonly"
 APPLY_ROLE = "aidjobs_app"
 
