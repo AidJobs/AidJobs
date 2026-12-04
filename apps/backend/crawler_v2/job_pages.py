@@ -12,6 +12,12 @@ over the cap that the listing alone leaves too thin is held back as detail_uncon
 by a later crawl; one the listing already admits is saved from the listing. A row whose rejection
 no page can cure is never opened.
 
+Sites engine (WAF volume, 5 December 2026): a listing walk of SITES_WAF_LISTING_PAGE_SKIP or
+more pages skips every job-page open that crawl (listing rows still save). On W-39 early-stop
+the known-page cap for Sites is SITES_WAF_EARLY_STOP_KNOWN_CAP so a short Sites board can fill
+a few blank descriptions without a large detail burst. UNICEF's board is always long enough
+that the listing-page skip applies today; a later listing short-circuit is out of this change.
+
 No network and no database: the crawler supplies the source's saved jobs and the admission verdicts.
 """
 from __future__ import annotations
@@ -26,6 +32,23 @@ NEW_PAGE_CAP = 40
 KNOWN_PAGE_CAP = 10
 DEADLINE_WINDOW_DAYS = 3
 ROTATION_CRAWLS = 7
+
+# jobs.unicef.org (Sites) challenges after roughly 6–7 GETs in one short window
+# (Render crawl adc660d4 + local burst, 4–5 December 2026).
+SITES_WAF_LISTING_PAGE_SKIP = 4
+SITES_WAF_EARLY_STOP_KNOWN_CAP = 3
+
+
+def sites_waf_skip_job_pages(listing_pages: int | None) -> bool:
+    """True when a Sites listing walk already used enough pages that job GETs risk WAF."""
+    return (listing_pages or 0) >= SITES_WAF_LISTING_PAGE_SKIP
+
+
+def sites_waf_known_cap(*, early_stop: bool) -> int | None:
+    """Known-page cap for Sites on early-stop; None keeps choose_pages default."""
+    if early_stop:
+        return SITES_WAF_EARLY_STOP_KNOWN_CAP
+    return None
 
 
 @dataclass(frozen=True)
