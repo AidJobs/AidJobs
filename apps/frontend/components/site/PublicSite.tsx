@@ -460,8 +460,8 @@ export function OptionList({
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
     return (
-      <div key={o.key} className="flex items-stretch gap-0">
-        <button type="button" className="aj-option min-w-0 flex-1" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
+      <div key={o.key} className="aj-option-row">
+        <button type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
           {o.lead}
           <span className="min-w-0 flex-1 truncate">{o.label}</span>
           <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -472,7 +472,7 @@ export function OptionList({
         {o.href && o.count > 0 ? (
           <Link
             href={o.href}
-            className="aj-option shrink-0 px-2"
+            className="aj-option-land"
             aria-label={`Open ${o.label} landing page`}
             title={`Open ${o.label} page`}
             onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
