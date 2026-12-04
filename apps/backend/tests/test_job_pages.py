@@ -8,12 +8,17 @@ from contracts.expiry import RETURN_ON_SIGHT_SQL
 from contracts.persist import observation_link, observe_known
 from crawler_v2.job_pages import (
     ROTATION_CRAWLS,
+    SITES_WAF_BLANK_DESC_ENRICH_CAP,
     SITES_WAF_EARLY_STOP_KNOWN_CAP,
+    SITES_WAF_ENRICH_QUIET_SECONDS,
     SITES_WAF_LISTING_PAGE_SKIP,
     PagePlan,
+    blank_desc_enrich_candidate,
     choose_pages,
+    is_unicef_sites_careers_url,
     rotation_bucket,
     saved_job,
+    select_blank_desc_jobs,
     sites_waf_known_cap,
     sites_waf_skip_job_pages,
 )
@@ -252,6 +257,63 @@ def test_sites_waf_budget_wired_in_simple_crawler():
     assert "sites_waf_known_cap" in source
     assert "job pages skipped: Sites WAF volume" in source
     assert 'LISTING_READER.get() == "sites-engine"' in source
+    assert "enrich_blank_descriptions" in source
+    assert "blank-desc enrich:" in source
+
+
+def test_unicef_sites_host_gate():
+    assert is_unicef_sites_careers_url("https://jobs.unicef.org/en-us/listing/")
+    assert is_unicef_sites_careers_url("https://JOBS.UNICEF.ORG/jobs/x")
+    assert not is_unicef_sites_careers_url("https://careers.unicef.org/listing/")
+    assert not is_unicef_sites_careers_url("https://example.com/")
+    assert not is_unicef_sites_careers_url(None)
+
+
+def test_select_blank_desc_jobs_caps_and_rotates():
+    assert SITES_WAF_BLANK_DESC_ENRICH_CAP == 3
+    assert SITES_WAF_ENRICH_QUIET_SECONDS == 3600
+    rows = [
+        {"title": f"T{i}", "apply_url": f"https://jobs.unicef.org/jobs/{i}/x"}
+        for i in range(10)
+    ]
+    first = select_blank_desc_jobs(rows, run_number=0, cap=3)
+    second = select_blank_desc_jobs(rows, run_number=1, cap=3)
+    assert len(first) == 3
+    assert len(second) == 3
+    assert {r["apply_url"] for r in first} != {r["apply_url"] for r in second}
+    opened = set()
+    for run_number in range(4):
+        opened |= {
+            r["apply_url"] for r in select_blank_desc_jobs(rows, run_number=run_number, cap=3)
+        }
+    assert len(opened) == 10
+
+
+def test_blank_desc_enrich_candidate_keeps_stored_identity_and_skips_empty_detail():
+    stored = {
+        "title": "Programme Officer",
+        "apply_url": "https://jobs.unicef.org/jobs/abc/programme-officer",
+        "source_id": "src-1",
+        "org_name": "UNICEF",
+    }
+    detail = {
+        "title": "Should not replace",
+        "apply_url": "https://evil.example/other",
+        "description": "Full JD text here",
+        "deadline": "",
+        "location_raw": None,
+        "posted_on": "2026-12-01",
+        "is_remote": False,
+    }
+    candidate = blank_desc_enrich_candidate(stored, detail)
+    assert candidate["title"] == "Programme Officer"
+    assert candidate["apply_url"] == stored["apply_url"]
+    assert candidate["admitted"] is True
+    assert candidate["description"] == "Full JD text here"
+    assert candidate["posted_on"] == "2026-12-01"
+    assert "deadline" not in candidate
+    assert "location_raw" not in candidate
+    assert "is_remote" not in candidate
 
 
 def test_a_hidden_saved_job_is_not_reopened():

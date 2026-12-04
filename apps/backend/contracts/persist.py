@@ -81,6 +81,7 @@ def persist_candidate(
     not_open: list | None = None,
     open_on: date | None = None,
     returned: list | None = None,
+    update_only: bool = False,
 ) -> str:
     """Validate, decide with the contract upsert, then write that decision.
 
@@ -96,6 +97,7 @@ def persist_candidate(
 
     careers_url is the source board URL used to heal deterministic Apply-URL shape
     mistakes before identity (apply-link auto-heal plan).
+    update_only: when True, a hash miss is not inserted (blank-desc enrich must not create).
     """
     if candidate.get("admitted") is not True:
         return "rejected"
@@ -164,6 +166,10 @@ def persist_candidate(
     if decision == "identity_conflict":
         return decision
     if decision == "created":
+        if update_only:
+            # upsert appended a provisional row; drop it and write nothing.
+            catalog.pop()
+            return "skipped_create"
         _insert(cursor, catalog[-1], payload)
         _remember(recorded, decision, catalog[-1].get("id"))
         return decision
@@ -317,6 +323,11 @@ def _deadline_before(deadline, day: date) -> bool:
 def created_ids(recorded) -> list:
     """The ids a save created, from the list persist_candidate records them in."""
     return [entry["job_id"] for entry in recorded or () if entry.get("outcome") == "created"]
+
+
+def updated_ids(recorded) -> list:
+    """The ids a save updated, from the list persist_candidate records them in."""
+    return [entry["job_id"] for entry in recorded or () if entry.get("outcome") == "updated"]
 
 
 def _open_on(open_on, observed_at: datetime) -> date:

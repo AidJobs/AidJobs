@@ -147,6 +147,7 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
             FROM crawl_logs
             WHERE source_id = s.id
               AND status IS DISTINCT FROM 'running'
+              AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
             ORDER BY ran_at DESC
             LIMIT 1
         ) r ON TRUE

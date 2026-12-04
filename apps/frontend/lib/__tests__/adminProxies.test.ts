@@ -52,6 +52,7 @@ const CASES: Case[] = [
   { module: 'search/init', method: 'POST', backendPath: '/api/admin/search/init' },
   { module: 'search/reindex', method: 'POST', backendPath: '/api/admin/search/reindex' },
   { module: 'crawl/run', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/run' },
+  { module: 'crawl/enrich_blank', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/enrich_blank' },
   { module: 'crawl/run_due', method: 'POST', backendPath: '/api/admin/crawl/run_due' },
   { module: 'crawl/status', method: 'GET', backendPath: '/api/admin/crawl/status' },
   { module: 'crawl/logs', method: 'GET', query: `?source_id=src-7&limit=10&${NOTE}`, backendPath: `/api/admin/crawl/logs?source_id=src-7&limit=10&${NOTE}` },

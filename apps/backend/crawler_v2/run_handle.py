@@ -27,6 +27,7 @@ class RunHandle:
         self.saved = dict.fromkeys(_TOTALS, 0)
         self.seen_active: set = set()
         self.created: set = set()
+        self.updated: set = set()
         self.not_open: set = set()
         self.returned: set = set()
         self._pending: set = set()
@@ -51,6 +52,7 @@ class RunHandle:
             self.saved[name] += result.get(name, 0) or 0
         self.seen_active.update(result.get("seen_active") or ())
         self.created.update(result.get("created_ids") or ())
+        self.updated.update(result.get("updated_ids") or ())
         self.not_open.update(result.get("not_open_ids") or ())
         self.returned.update(result.get("returned_ids") or ())
 

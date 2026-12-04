@@ -15,6 +15,11 @@ from psycopg2.extras import RealDictCursor
 from app.log_safety import REQUEST_ID, redact_exception, redact_text, stored_text
 from contracts.expiry import daily_pass, expire_absent
 from contracts.lifecycle import run_lifecycle
+from crawler_v2.job_pages import (
+    BLANK_DESC_ENRICH_RUN_KIND,
+    SITES_WAF_ENRICH_QUIET_SECONDS,
+    is_unicef_sites_careers_url,
+)
 from crawler_v2.run_handle import RunHandle, crawl_budget
 from crawler_v2.simple_crawler import SimpleCrawler
 from crawler_v2.rss_crawler import SimpleRSSCrawler
@@ -846,10 +851,32 @@ class CrawlerOrchestrator:
         )
         return expired_ids
 
+    def _floor_next_run_for_enrich(self, cur, source_id, *, refused: bool) -> None:
+        """Floor next_run_at only; never recompute listing cadence or failure counters."""
+        # Interval as text so psycopg2 does not need an adapted timedelta type.
+        floor = (
+            f"{int(REFUSAL_WAIT.total_seconds())} seconds"
+            if refused
+            else f"{int(SITES_WAF_ENRICH_QUIET_SECONDS)} seconds"
+        )
+        cur.execute(
+            """
+            UPDATE sources SET
+                next_run_at = GREATEST(
+                    COALESCE(next_run_at, NOW()),
+                    NOW() + (%s)::interval
+                ),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (floor, source_id),
+        )
+
     def _finish(self, source_id, run_id, result: Dict, *, mode: str, health) -> bool:
         """Close the run if it is still ours. False, with nothing written, when it is not.
 
-        mode: 'normal', 'interrupted' (shutdown), or 'no_slot' (a manual run that never started).
+        mode: 'normal', 'interrupted' (shutdown), 'no_slot' (manual run that never started),
+        or 'enrich' (blank-desc fill: floor next_run only, no listing cadence rewrite).
         """
         counts = result.get("counts", {}) or {}
         terminal_status = result.get("status", "unknown")
@@ -908,7 +935,15 @@ class CrawlerOrchestrator:
                         """,
                         (source_id, run_id),
                     )
-                    if mode != "no_slot":
+                    if mode == "enrich":
+                        # Quiet floor on success/warn; 24h on refusal. Never touch failures /
+                        # nochange / last_crawl_* / status (listing cadence stays honest).
+                        self._floor_next_run_for_enrich(
+                            cur,
+                            source_id,
+                            refused=bool(result.get("refused")),
+                        )
+                    elif mode != "no_slot":
                         if mode == "interrupted":
                             outcome = "interrupted"
                         elif terminal_status in {"fail", "failed"}:
@@ -953,6 +988,7 @@ class CrawlerOrchestrator:
                         from app.search_indexing import schedule_notify_after_finish
                         schedule_notify_after_finish(
                             updated_ids=list(result.get("created_ids") or ())
+                            + list(result.get("updated_ids") or ())
                             + list(result.get("returned_ids") or ()),
                             deleted_ids=list(result.get("expired_ids") or ()),
                             succeeded=True,
@@ -980,6 +1016,11 @@ class CrawlerOrchestrator:
         result["matched_active"] = run.matched_active()
         result["returned"] = len(run.returned)
         result["created_ids"] = list(run.created)
+        result["updated_ids"] = list(
+            dict.fromkeys(
+                list(result.get("updated_ids") or ()) + list(run.updated)
+            )
+        )
         result["returned_ids"] = list(run.returned)
         try:
             await self.finish_run(source, run.token, result, mode=mode)
@@ -1076,6 +1117,190 @@ class CrawlerOrchestrator:
             deadline = loop.time() + self.time_limit.total_seconds()
             self._track(self._manual_run(source, run_id, deadline))
         return run_id, started
+
+    def _acquire_enrich(self, source_id: str):
+        """Take the lock for a blank-desc enrich run, or refuse when still in the quiet window.
+
+        Returns (run_id, True, None), (live_run_id, False, 'locked'), or
+        (None, False, 'quiet'|'pending'|'not_unicef').
+        """
+        conn = self._get_db_conn()
+        try:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(_STEP_TIMEOUTS_SQL)
+                    cur.execute(
+                        """
+                        INSERT INTO crawl_locks (source_id, locked_at)
+                        VALUES (%s, NOW())
+                        ON CONFLICT (source_id) DO NOTHING
+                        RETURNING source_id
+                        """,
+                        (source_id,),
+                    )
+                    if cur.fetchone() is None:
+                        conn.rollback()
+                        return None, False, "locked"
+                    cur.execute(
+                        "SELECT status, careers_url FROM sources WHERE id = %s",
+                        (source_id,),
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        conn.rollback()
+                        return None, False, "missing"
+                    status, careers_url = row[0], row[1]
+                    if status == "pending_validation":
+                        conn.rollback()
+                        return None, False, "pending"
+                    if status == "deleted":
+                        conn.rollback()
+                        return None, False, "deleted"
+                    if not is_unicef_sites_careers_url(careers_url):
+                        conn.rollback()
+                        return None, False, "not_unicef"
+                    cur.execute(
+                        """
+                        SELECT EXTRACT(EPOCH FROM (NOW() - ran_at))
+                        FROM crawl_logs
+                        WHERE source_id = %s
+                          AND status IS DISTINCT FROM 'running'
+                        ORDER BY ran_at DESC
+                        LIMIT 1
+                        """,
+                        (source_id,),
+                    )
+                    age_row = cur.fetchone()
+                    if age_row and age_row[0] is not None:
+                        age = float(age_row[0])
+                        if age < SITES_WAF_ENRICH_QUIET_SECONDS:
+                            conn.rollback()
+                            return None, False, "quiet"
+                    cur.execute(
+                        """
+                        INSERT INTO crawl_logs (
+                            source_id, ran_at, found, inserted, updated,
+                            skipped, status, message, active_at_start, run_kind
+                        ) VALUES (
+                            %s, NOW(), 0, 0, 0, 0, 'running', 'queued',
+                            (SELECT COUNT(*) FROM jobs
+                             WHERE source_id = %s AND status = 'active' AND deleted_at IS NULL
+                               AND (deadline IS NULL OR deadline >= CURRENT_DATE)),
+                            %s
+                        )
+                        RETURNING id
+                        """,
+                        (source_id, source_id, BLANK_DESC_ENRICH_RUN_KIND),
+                    )
+                    run_id = _row_id(cur.fetchone())
+                conn.commit()
+                return run_id, True, None
+            except Exception:
+                conn.rollback()
+                raise
+        finally:
+            conn.close()
+
+    def _begin_enrich(self, source_id: str):
+        """Acquire an enrich lock; a live lock returns its open run without queuing another."""
+        for _attempt in range(3):
+            run_id, started, reason = self._acquire_enrich(source_id)
+            if started or reason in {
+                "quiet",
+                "pending",
+                "deleted",
+                "not_unicef",
+                "missing",
+            }:
+                return run_id, started, reason
+            lock = self._read_lock(source_id)
+            if lock is None:
+                continue
+            _locked_at, expired, live_run = lock
+            if not expired:
+                return live_run, False, "locked"
+            self._take_over(source_id, self.health_score(source_id))
+        return None, False, "locked"
+
+    async def start_manual_enrich_run(self, source: Dict):
+        """Blank-desc enrich on the same per-source lock; mutually exclusive with listing crawl."""
+        loop = asyncio.get_running_loop()
+        run_id, started, reason = await asyncio.to_thread(
+            self._begin_enrich, source["id"]
+        )
+        if reason == "quiet":
+            return None, False, "quiet"
+        if reason in {"pending", "deleted", "not_unicef", "missing"}:
+            return None, False, reason
+        if started:
+            deadline = loop.time() + self.time_limit.total_seconds()
+            self._track(self._manual_enrich_run(source, run_id, deadline))
+        return run_id, started, "locked" if not started else None
+
+    async def _manual_enrich_run(self, source: Dict, run_id, deadline: float):
+        loop = asyncio.get_running_loop()
+        wait = deadline - loop.time() - MANUAL_MIN_REMAINING.total_seconds()
+        try:
+            if wait <= 0:
+                raise TimeoutError
+            async with asyncio.timeout(wait):
+                await self.semaphore.acquire()
+        except (TimeoutError, asyncio.CancelledError) as exc:
+            cancelled = isinstance(exc, asyncio.CancelledError)
+            message = SHUTDOWN_MESSAGE if cancelled else NO_SLOT_MESSAGE
+            closing = self._keep_closing(
+                self.finish_run(
+                    source, run_id, _interrupted_result(message), mode="no_slot"
+                )
+            )
+            await asyncio.shield(closing)
+            if cancelled:
+                raise
+            return
+        try:
+            await self.execute_enrich_run(source, run_id, deadline=deadline)
+        finally:
+            self.semaphore.release()
+
+    async def execute_enrich_run(self, source: Dict, run_id, *, deadline: Optional[float] = None):
+        """Run blank-desc enrich as owner of run_id, then finish with mode=enrich."""
+        loop = asyncio.get_running_loop()
+        if deadline is None:
+            deadline = loop.time() + self.time_limit.total_seconds()
+        run = RunHandle(run_id, source["id"])
+        REQUEST_ID.set(f"run-{run_id}")
+        mode = "enrich"
+        result = _failed_result("Enrich ended without a result")
+        try:
+            async with asyncio.timeout_at(deadline):
+                start_time = time.time()
+                with crawl_budget() as budget:
+                    result = await self.html_crawler.enrich_blank_descriptions(
+                        source, run
+                    )
+                    result["duration_ms"] = int((time.time() - start_time) * 1000)
+                    if budget.refused:
+                        result["refused"] = True
+        except TimeoutError:
+            mode = "interrupted"
+            result = _interrupted_result("Interrupted: enrich time limit")
+        except asyncio.CancelledError:
+            mode = "interrupted"
+            result = _interrupted_result(SHUTDOWN_MESSAGE)
+            await self._close_run(source, run, result, mode)
+            raise
+        except Exception as e:
+            logger.error(
+                "[orchestrator] Error enriching %s: %s",
+                source.get("org_name"),
+                redact_exception(e),
+            )
+            result = {
+                "status": "fail",
+                "message": stored_text(e, 500),
+                "counts": {"found": 0, "inserted": 0, "updated": 0, "skipped": 0},
+            }
+        await self._close_run(source, run, result, mode)
 
     async def _manual_run(self, source: Dict, run_id, deadline: float):
         loop = asyncio.get_running_loop()

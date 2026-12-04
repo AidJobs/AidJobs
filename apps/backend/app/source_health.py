@@ -126,6 +126,7 @@ class SourceHealthScorer:
                 FROM crawl_logs
                 WHERE source_id::text = %s
                 AND ran_at >= NOW() - INTERVAL '30 days'
+                AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
                 ORDER BY ran_at DESC
                 LIMIT 10
             ) recent_logs
@@ -166,6 +167,7 @@ class SourceHealthScorer:
             FROM crawl_logs
             WHERE source_id::text = %s
             AND ran_at >= NOW() - INTERVAL '30 days'
+            AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
         """, (source_id,))
         result = cur.fetchone()
         
