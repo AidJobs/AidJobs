@@ -1812,7 +1812,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
               <div>
                 <div className="flex items-center justify-between px-4 pt-3">
                   <Link href={HOME} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
-                    <BrandLogo size={36} />
+                    <BrandLogo size={48} />
                   </Link>
                   <button
                     type="button"
