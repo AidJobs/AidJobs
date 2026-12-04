@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). Come back for backfill **apply**, or Packages C→E.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Next:** Packages C→E.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -353,6 +353,16 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ### 9.9 Package B2 Done + live check (3 December 2026)
 
 - Merged PR #323 at approved head 304dfe0 as ed92943. User confirmed Render/Vercel Live on `ed92943`.
-- Live API (idjobs-backend.onrender.com /api/search/query, paged complete): open **1,445**; Advert language English **1,362** · French **45** · Spanish **33** · German **4** · Portuguese **1**; **null 0** / missing facts **0**.
-- Read-only dry-run ackfill_advert_language.py as idjobs_readonly: active **1,445**; would change **1,255** (to_en 1,198 · to_fr 28 · to_es 25 · to_de 4); already_en 178 · already_fr 5 · already_es 7. **--apply needs separate approval + pg_dump.**
+- Live API (aidjobs-backend.onrender.com /api/search/query, paged complete): open **1,445**; Advert language English **1,362** · French **45** · Spanish **33** · German **4** · Portuguese **1**; **null 0** / missing facts **0**.
+- Read-only dry-run `backfill_advert_language.py` as `aidjobs_readonly`: active **1,445**; would change **1,255** (to_en 1,198 · to_fr 28 · to_es 25 · to_de 4); already_en 178 · already_fr 5 · already_es 7. **--apply needs separate approval + pg_dump.**
 - Next: Package C (or apply backfill first if approved).
+
+### 9.10 Package B2 advert-language backfill applied (4 December 2026)
+
+- User approved `backfill_advert_language.py --apply` (with `pg_dump`) for the stored-language fills.
+- Backup: `C:\Users\DELL\aidjobs-backups\jobs-before-advert-language-backfill-20261204-150348.dump` (2,395,451 bytes; `TABLE DATA public jobs`).
+- Pre-apply dry-run: active **1,402**; would_change **635** (to_en 604 · to_es 18 · to_fr 13); already en 730 / fr 18 / es 16 / de 3 (down from 1,255 after Live crawls wrote language).
+- Applied as `aidjobs_app`: **634** updates (only `advert_language` + `updated_at`; active **1,401** at apply).
+- Post dry-run: **0** would_change; already en **1,333** · fr **31** · es **34** · de **3**.
+- `AIDJOBS_APP_DB_URL` removed from the vault. No crawl.
+- Next: Package C.
