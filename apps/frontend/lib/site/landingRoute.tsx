@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactElement } from 'react';
 import LandingPageView from '@/components/site/LandingPageView';
+import LandingUnavailableView from '@/components/site/LandingUnavailableView';
 import {
   buildLandingJsonLd,
   landingDescription,
@@ -27,7 +28,7 @@ export function landingGenerateMetadata(kind: LandingKind) {
     const result = await loadFor(kind, slug);
     if (result.kind !== 'ok') {
       return {
-        title: 'Landing | AidJobs',
+        title: 'Temporarily unavailable | AidJobs',
         robots: { index: false, follow: false },
       };
     }
@@ -59,7 +60,13 @@ export function LandingPage(kind: LandingKind) {
     const { slug } = await params;
     const result = await loadFor(kind, slug);
     if (result.kind === 'missing') notFound();
-    if (result.kind === 'error') throw new Error(result.message);
+    if (result.kind === 'error') {
+      return (
+        <div className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <LandingUnavailableView kind={kind} slug={slug} />
+        </div>
+      );
+    }
     const { landing } = result;
     const jsonLd = buildLandingJsonLd(landing, SITE_URL);
     return (

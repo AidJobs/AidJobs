@@ -185,9 +185,15 @@ export async function loadLanding(
   const timeoutMs = options.timeoutMs ?? 40_000;
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
+    const init: RequestInit & { next?: { revalidate: number } } = {
+      signal: timeoutSignal(timeoutMs),
+      headers: { accept: 'application/json' },
+    };
+    // Cache successful landing payloads like the home list (ISR); mocks omit `next`.
+    if (fetchImpl === fetch) init.next = { revalidate: 600 };
     const res = await fetchImpl(
       `${origin}/api/public/landings/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`,
-      { signal: timeoutSignal(timeoutMs), headers: { accept: 'application/json' } },
+      init,
     );
     if (res.status === 404) return { kind: 'missing' };
     if (!res.ok) return { kind: 'error', message: `landing answered ${res.status}` };
