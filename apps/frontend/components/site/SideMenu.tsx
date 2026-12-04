@@ -185,10 +185,10 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
   return (
     <div className="flex h-full flex-col">
-      <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
+      <div className={`flex items-center ${collapsed ? 'justify-center px-1' : 'justify-between px-3'} pb-2 pt-4`}>
         <Link href={props.homeHref} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
           {/* Expanded rail is 248px — mark needs ~80px to read AID/JOBS; collapsed rail is 64px. */}
-          <BrandLogo size={collapsed ? 44 : 80} />
+          <BrandLogo size={collapsed ? 55 : 80} />
         </Link>
         {!collapsed && (
           <span className="hidden lg:inline-flex">
