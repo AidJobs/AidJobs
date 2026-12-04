@@ -7,7 +7,6 @@ import {
   BriefcaseBusiness,
   CalendarPlus,
   CircleDashed,
-  Layers,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,16 +15,15 @@ import {
   FileSignature,
   Globe,
   GraduationCap,
-  Hourglass,
   House,
   Languages,
+  Layers,
   Mail,
   MapPin,
   Menu,
   RefreshCw,
   Search,
   Share2,
-  ShieldCheck,
   SlidersHorizontal,
   Star,
   Target,
@@ -35,7 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
@@ -67,7 +65,7 @@ import {
   type Job,
   type RawJob,
 } from '@/lib/site/jobs';
-import { jobPath, parseJobSlugId } from '@/lib/site/jobPath';
+import { jobPath } from '@/lib/site/jobPath';
 import {
   HUBS,
   countryLandingSlug,
@@ -76,20 +74,20 @@ import {
   slugifyLabel,
 } from '@/lib/site/landingPaths';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
+import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
+import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import {
-  CONTRACT_HINT,
   EMPTY_FACTS,
-  gradeHint,
-  LEVEL_HINT,
   LEVELS,
   SECTOR_FILTER_HINT,
   SECTOR_SDG,
   sectorProvenanceHint,
-  typicalExperience,
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
+import JobFactChips from './job/JobFactChips';
+import JobOverview from './job/JobOverview';
 
 type JobF = Job & { facts: Facts };
 type View = 'all' | 'saved';
@@ -459,28 +457,17 @@ export function OptionList({
   const rest = options.filter((o) => o.label.toLowerCase().includes(needle) && (needle !== '' || !pinned.includes(o.key)));
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
+    // Filter sheets pick only — landing URLs stay in the side menu (UX-25) until
+    // landings are reliably cached; chevrons here linked to hard server errors.
     return (
-      <div key={o.key} className="aj-option-row">
-        <button type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
-          {o.lead}
-          <span className="min-w-0 flex-1 truncate">{o.label}</span>
-          <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {o.count}
-          </span>
-          <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
-        </button>
-        {o.href && o.count > 0 ? (
-          <Link
-            href={o.href}
-            className="aj-option-land"
-            aria-label={`Open ${o.label} landing page`}
-            title={`Open ${o.label} page`}
-            onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
-          >
-            <ChevronRight size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />
-          </Link>
-        ) : null}
-      </div>
+      <button key={o.key} type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
+        {o.lead}
+        <span className="min-w-0 flex-1 truncate">{o.label}</span>
+        <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          {o.count}
+        </span>
+        <span className="flex w-[14px] shrink-0 justify-center">{on && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
+      </button>
     );
   };
   return (
@@ -609,23 +596,15 @@ function JobRow({
   );
 }
 
-function FactChip({ icon, label, hint }: { icon: ReactNode; label: string; hint: string }) {
-  return (
-    <Tip label={hint}>
-      <span className="aj-chip" style={{ height: 26, fontSize: 12 }} tabIndex={0}>
-        {icon}
-        {label}
-      </span>
-    </Tip>
-  );
-}
-
 function JobDetail({
   job,
   saved,
   sameOrg,
   sameCountry,
   similar,
+  teaser,
+  teaserLoading,
+  leafHref,
   onOpenJob,
   onToggleSave,
   onClose,
@@ -638,6 +617,10 @@ function JobDetail({
   sameOrg: number;
   sameCountry: number;
   similar: Similar[];
+  /** Concise role overview; full text lives on the job leaf. */
+  teaser: string | null;
+  teaserLoading: boolean;
+  leafHref: string;
   onOpenJob: (id: string) => void;
   onToggleSave: () => void;
   onClose: () => void;
@@ -648,7 +631,7 @@ function JobDetail({
   const org = displayOrg(job.org);
   const f = job.facts;
   const share = async () => {
-    const url = window.location.href;
+    const url = `${window.location.origin}${leafHref}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: job.title, text: `${job.title} at ${org}`, url });
@@ -681,30 +664,7 @@ function JobDetail({
   const mailto = `mailto:?subject=${encodeURIComponent(`${job.title} – ${org}`)}&body=${encodeURIComponent(
     `${job.title}\n${org}${mailtoPlace ? `, ${mailtoPlace}` : ''}\n${job.deadline ? `Deadline: ${formatDate(job.deadline)}\n` : f.rolling ? 'Deadline: Rolling / open until filled\n' : ''}Apply: ${job.apply_url}\n`,
   )}`;
-  const sectorChips =
-    f.sector_primary.length > 0
-      ? f.sector_primary.map((row) => ({
-          key: row.id,
-          label: row.browse || row.label,
-          provenance: row.provenance,
-        }))
-      : f.sectors.map((s) => ({
-          key: s,
-          label: s,
-          provenance: f.sector_provenance,
-        }));
-  const sdgChips = f.sdg_primary.length > 0 ? f.sdg_primary : f.sdgs;
-  const hasFacts =
-    sectorChips.length > 0 ||
-    sdgChips.length > 0 ||
-    f.roles.length > 0 ||
-    f.contract ||
-    f.level ||
-    f.grade ||
-    f.duration ||
-    f.openTo ||
-    isRemoteModality(job) ||
-    Boolean(f.language && f.language !== 'English');
+  const modalityChip = workModalityLabel(job);
 
   return (
     <div className="flex flex-col gap-4">
@@ -743,67 +703,11 @@ function JobDetail({
         <Freshness job={job} />
       </div>
 
-      {hasFacts && (
-        <div className="flex flex-wrap gap-1.5">
-          {sectorChips.map((s) => (
-            <FactChip
-              key={s.key}
-              icon={<Target size={12} />}
-              label={s.label}
-              hint={sectorProvenanceHint(s.provenance)}
-            />
-          ))}
-          {sdgChips.map((s) => {
-            const prov =
-              f.sdg_primary.find((x) => x.goal === s.goal)?.provenance ?? f.sector_provenance;
-            return (
-              <FactChip
-                key={`sdg-${s.goal}`}
-                icon={<span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />}
-                label={`SDG ${s.goal}`}
-                hint={`SDG ${s.goal}: ${s.name}. ${sectorProvenanceHint(prov)}`}
-              />
-            );
-          })}
-          {f.roles.map((role) => (
-            <FactChip key={role} icon={<Briefcase size={12} />} label={role} hint={`Function: ${role}`} />
-          ))}
-          {f.contract && <FactChip icon={<FileSignature size={12} />} label={f.contract} hint={CONTRACT_HINT[f.contract]} />}
-          {f.level && <FactChip icon={<Layers size={12} />} label={f.level} hint={`Level: ${LEVEL_HINT[f.level]}`} />}
-          {f.grade && (
-            <FactChip
-              icon={<ShieldCheck size={12} />}
-              label={typicalExperience(f.grade) ? `${f.grade} · ${typicalExperience(f.grade)}` : f.grade}
-              hint={gradeHint(f.grade)}
-            />
-          )}
-          {f.duration && <FactChip icon={<Hourglass size={12} />} label={f.duration} hint="Contract length, read from the title" />}
-          {f.openTo && (
-            <FactChip
-              icon={<Users size={12} />}
-              label={f.openTo === 'Nationals' ? 'Nationals' : 'International'}
-              hint={f.openTo === 'Nationals' ? 'Open to nationals of the duty-station country' : 'Open to international candidates'}
-            />
-          )}
-          {(() => {
-            const modalityChip = workModalityLabel(job);
-            return modalityChip ? (
-              <FactChip
-                icon={<House size={12} />}
-                label={modalityChip}
-                hint={
-                  job.iso
-                    ? `${WORK_STYLE_REMOTE_LABEL} (duty-station country also listed)`
-                    : WORK_STYLE_REMOTE_LABEL
-                }
-              />
-            ) : null;
-          })()}
-          {f.language && f.language !== 'English' && (
-            <FactChip icon={<Languages size={12} />} label={f.language} hint={`Advert written in ${f.language}`} />
-          )}
-        </div>
-      )}
+      <JobFactChips
+        facts={f}
+        modalityLabel={modalityChip}
+        showCountryRemoteHint={Boolean(job.iso && modalityChip)}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <a className="aj-ink-btn" href={job.apply_url} target="_blank" rel="noopener noreferrer">
@@ -833,6 +737,8 @@ function JobDetail({
           </a>
         </Tip>
       </div>
+
+      <JobOverview blurb={teaser} loading={teaserLoading} leafHref={leafHref} />
 
       {similar.length > 0 && (
         <section className="flex flex-col gap-1" aria-label="Similar jobs">
@@ -1149,10 +1055,10 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     lastScroll.current = top;
   };
 
+  /** Browse stays on `/` with optional `?job=`; the `/jobs/…` leaf is a separate page (Share / Read more). */
   const syncFromUrl = useCallback(() => {
-    const parsed = parseJobSlugId(window.location.pathname.replace(/^\/jobs\//, '').replace(/\/$/, ''));
-    if (window.location.pathname.startsWith('/jobs/') && parsed) {
-      setSelectedId(parsed.id);
+    if (window.location.pathname !== '/' && window.location.pathname !== '') {
+      setSelectedId(null);
       return;
     }
     const id = new URLSearchParams(window.location.search).get('job');
@@ -1223,14 +1129,12 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   }, [dragging, setSplit]);
 
   /**
-   * Opening a job from the list adds one history entry and sets the address to the canonical job page
-   * (`/jobs/{slug}-{id}`) without a page load (UX-24 / growth decision 7). Moving to another job
-   * replaces that entry so Back or Close returns to the list.
+   * Opening a job keeps the home address (`/?job=…`) so refresh stays on the list+panel.
+   * Share and Read more use the canonical `/jobs/…` leaf (growth decision 7, amended 4 Dec 2026).
    */
   const openJob = (id: string) => {
-    const job = jobs.find((j) => j.id === id);
-    const url = job ? jobPath(job.title, job.id) : `${HOME}?job=${encodeURIComponent(id)}`;
-    if (selectedId) window.history.replaceState({ ...window.history.state }, '', url);
+    const url = `${HOME}?job=${encodeURIComponent(id)}`;
+    if (selectedId) window.history.replaceState({ ...window.history.state, ajJob: true }, '', url);
     else window.history.pushState({ ajJob: true }, '', url);
     setSelectedId(id);
   };
@@ -1276,15 +1180,44 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     setToast('That job is no longer open');
   }, [load, selectedId, selected]);
 
-  // Legacy `/?job=` links and wrong slugs upgrade to the canonical `/jobs/{slug}-{id}` address.
+  const [teaserById, setTeaserById] = useState<Record<string, string>>({});
+  const [teaserLoadingId, setTeaserLoadingId] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!selected) return;
-    const canonical = jobPath(selected.title, selected.id);
-    if (window.location.pathname + window.location.search === canonical) return;
-    if (window.location.pathname.startsWith('/jobs/') || window.location.search.includes('job=')) {
-      window.history.replaceState({ ...window.history.state, ajJob: window.history.state?.ajJob }, '', canonical);
-    }
-  }, [selected]);
+    if (!selectedId || !selected) return;
+    if (teaserById[selectedId]) return;
+    let cancelled = false;
+    setTeaserLoadingId(selectedId);
+    void (async () => {
+      const result = await loadPublicJob(selectedId, { origin: '', timeoutMs: 15_000 });
+      if (cancelled) return;
+      const fallback = factualDescription({
+        title: selected.title,
+        org: selected.org,
+        location: selected.location,
+        is_remote: selected.is_remote === true,
+      });
+      const text =
+        result.kind === 'ok'
+          ? roleDecisionBlurb(
+              {
+                title: result.job.title,
+                org: result.job.org,
+                location: result.job.location,
+                is_remote: result.job.is_remote,
+                description: result.job.description,
+                salary_range_text: result.job.salary_range_text,
+              },
+              fallback,
+            )
+          : fallback;
+      setTeaserById((prev) => (prev[selectedId] ? prev : { ...prev, [selectedId]: text }));
+      setTeaserLoadingId((cur) => (cur === selectedId ? null : cur));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, selected, teaserById]);
 
   useEffect(() => {
     if (!selectedTitle) return;
@@ -1752,6 +1685,9 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       sameOrg={sameOrg}
       sameCountry={sameCountry}
       similar={similarJobs(selected, jobs)}
+      teaser={teaserById[selected.id] ?? null}
+      teaserLoading={teaserLoadingId === selected.id && !teaserById[selected.id]}
+      leafHref={jobPath(selected.title, selected.id)}
       onOpenJob={openJob}
       onToggleSave={() => toggleSave(selected.id)}
       onClose={closeJob}

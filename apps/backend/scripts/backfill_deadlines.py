@@ -1,10 +1,17 @@
-"""One-time safe backfill of missing deadlines from stored job descriptions.
+"""Backfill or shorten job deadlines from stored job descriptions.
 
 Defaults to --dry-run (no database writes). Pass --apply explicitly to update
-active non-deleted rows whose deadline IS NULL in a single transaction.
+active non-deleted rows in a single transaction.
+
+Modes:
+- blank (default): fill rows whose deadline IS NULL from a labeled description date.
+- --shorten: only shorten an existing deadline when the description's labeled date
+  is earlier (applicant-safer). Never lengthens a deadline.
 
 Safety invariants:
-- Never overwrites an existing deadline (WHERE deadline IS NULL).
+- Blank mode never overwrites an existing deadline (WHERE deadline IS NULL).
+- Shorten mode only updates when the stored deadline is strictly later than the
+  extracted day (WHERE deadline > %s::date).
 - Never modifies job status (past extracted deadlines are naturally hidden by
   the public OPEN_JOBS_SQL filter without mutating status).
 - Idempotent: re-running after --apply finds 0 matching rows to update.
@@ -25,7 +32,10 @@ _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
-from contracts.deadline_text import extract_deadline_match_from_text  # noqa: E402
+from contracts.deadline_text import (  # noqa: E402
+    extract_deadline_match_from_text,
+    structured_deadline_iso,
+)
 
 BATCH_SIZE = 35
 
@@ -61,6 +71,52 @@ def plan_backfill_updates(
                 "title": str(row.get("title") or ""),
                 "posted_on": posted_iso,
                 "deadline": iso_date,
+                "previous_deadline": None,
+                "upcoming": iso_date >= ref_today.isoformat(),
+                "tier": tier,
+                "snippet": snippet,
+            }
+        )
+    return planned
+
+
+def plan_shorten_updates(
+    rows: Sequence[Dict[str, Any]],
+    *,
+    today: Optional[date] = None,
+) -> List[Dict[str, Any]]:
+    """Pure planner: shorten only when description label is earlier than stored day."""
+    ref_today = today or date.today()
+    planned: List[Dict[str, Any]] = []
+    for row in rows:
+        desc = row.get("description") or ""
+        if not desc.strip():
+            continue
+        existing_iso = structured_deadline_iso(row.get("deadline"))
+        if existing_iso is None:
+            continue
+        posted_on = row.get("posted_on")
+        posted_iso = (
+            posted_on.isoformat()
+            if isinstance(posted_on, date)
+            else (str(posted_on)[:10] if posted_on else None)
+        )
+        match = extract_deadline_match_from_text(
+            desc, today=ref_today, posted_on=posted_iso
+        )
+        if match is None:
+            continue
+        iso_date, snippet, tier = match
+        if iso_date >= existing_iso:
+            continue
+        planned.append(
+            {
+                "id": str(row["id"]),
+                "source": str(row.get("source_name") or row.get("org_name") or "unknown"),
+                "title": str(row.get("title") or ""),
+                "posted_on": posted_iso,
+                "deadline": iso_date,
+                "previous_deadline": existing_iso,
                 "upcoming": iso_date >= ref_today.isoformat(),
                 "tier": tier,
                 "snippet": snippet,
@@ -70,7 +126,7 @@ def plan_backfill_updates(
 
 
 def apply_backfill_updates(conn, updates: Sequence[Dict[str, Any]]) -> int:
-    """Apply planned deadline updates in one transaction; return rows updated."""
+    """Apply planned blank-deadline fills in one transaction; return rows updated."""
     if not updates:
         return 0
     updated_count = 0
@@ -88,6 +144,31 @@ def apply_backfill_updates(conn, updates: Sequence[Dict[str, Any]]) -> int:
                       AND deadline IS NULL
                     """,
                     (item["deadline"], item["id"]),
+                )
+                updated_count += cur.rowcount
+    return updated_count
+
+
+def apply_shorten_updates(conn, updates: Sequence[Dict[str, Any]]) -> int:
+    """Apply planned deadline shortenings in one transaction; return rows updated."""
+    if not updates:
+        return 0
+    updated_count = 0
+    with conn:
+        with conn.cursor() as cur:
+            for item in updates:
+                cur.execute(
+                    """
+                    UPDATE jobs
+                    SET deadline = %s::date,
+                        updated_at = NOW()
+                    WHERE id = %s::uuid
+                      AND status = 'active'
+                      AND deleted_at IS NULL
+                      AND deadline IS NOT NULL
+                      AND deadline > %s::date
+                    """,
+                    (item["deadline"], item["id"], item["deadline"]),
                 )
                 updated_count += cur.rowcount
     return updated_count
@@ -114,26 +195,7 @@ def _get_db_url(*, apply: bool) -> str:
     return url
 
 
-def _fetch_blank_rows(conn) -> List[Dict[str, Any]]:
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute(
-            """
-            SELECT
-                j.id::text AS id,
-                j.title,
-                j.org_name,
-                j.posted_on,
-                COALESCE(s.org_name, j.org_name, 'unknown') AS source_name
-            FROM jobs j
-            LEFT JOIN sources s ON s.id = j.source_id
-            WHERE j.status = 'active'
-              AND j.deleted_at IS NULL
-              AND j.deadline IS NULL
-            ORDER BY source_name, j.title, j.id
-            """
-        )
-        rows = [dict(r) for r in cur.fetchall()]
-
+def _attach_descriptions(conn, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     by_id = {r["id"]: r for r in rows}
     ids = [r["id"] for r in rows]
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -154,6 +216,51 @@ def _fetch_blank_rows(conn) -> List[Dict[str, Any]]:
     return rows
 
 
+def _fetch_blank_rows(conn) -> List[Dict[str, Any]]:
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT
+                j.id::text AS id,
+                j.title,
+                j.org_name,
+                j.posted_on,
+                COALESCE(s.org_name, j.org_name, 'unknown') AS source_name
+            FROM jobs j
+            LEFT JOIN sources s ON s.id = j.source_id
+            WHERE j.status = 'active'
+              AND j.deleted_at IS NULL
+              AND j.deadline IS NULL
+            ORDER BY source_name, j.title, j.id
+            """
+        )
+        rows = [dict(r) for r in cur.fetchall()]
+    return _attach_descriptions(conn, rows)
+
+
+def _fetch_dated_rows(conn) -> List[Dict[str, Any]]:
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT
+                j.id::text AS id,
+                j.title,
+                j.org_name,
+                j.posted_on,
+                j.deadline,
+                COALESCE(s.org_name, j.org_name, 'unknown') AS source_name
+            FROM jobs j
+            LEFT JOIN sources s ON s.id = j.source_id
+            WHERE j.status = 'active'
+              AND j.deleted_at IS NULL
+              AND j.deadline IS NOT NULL
+            ORDER BY source_name, j.title, j.id
+            """
+        )
+        rows = [dict(r) for r in cur.fetchall()]
+    return _attach_descriptions(conn, rows)
+
+
 def _safe_ascii(text: str, limit: int = 90) -> str:
     cleaned = " ".join((text or "").split())
     if len(cleaned) > limit:
@@ -163,12 +270,23 @@ def _safe_ascii(text: str, limit: int = 90) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Backfill missing job deadlines from descriptions (dry-run by default)."
+        description=(
+            "Backfill missing job deadlines from descriptions, or shorten mismatches "
+            "(dry-run by default)."
+        )
     )
     parser.add_argument(
         "--apply",
         action="store_true",
-        help="Write extracted deadlines to jobs.deadline (default is dry-run).",
+        help="Write deadline updates to jobs.deadline (default is dry-run).",
+    )
+    parser.add_argument(
+        "--shorten",
+        action="store_true",
+        help=(
+            "Shorten existing deadlines when description label is earlier "
+            "(default mode fills blank deadlines only)."
+        ),
     )
     parser.add_argument(
         "--today",
@@ -193,34 +311,49 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 f"Refusing --apply: DB session for user {user} is read-only."
             )
 
-        rows = _fetch_blank_rows(conn)
-        if args.apply:
-            # Close the implicit read transaction before Python parsing so no
-            # connection sits idle-in-transaction prior to apply_backfill_updates.
-            conn.rollback()
-        updates = plan_backfill_updates(rows, today=ref_today)
+        if args.shorten:
+            rows = _fetch_dated_rows(conn)
+            if args.apply:
+                conn.rollback()
+            updates = plan_shorten_updates(rows, today=ref_today)
+            mode_label = "SHORTEN"
+        else:
+            rows = _fetch_blank_rows(conn)
+            if args.apply:
+                conn.rollback()
+            updates = plan_backfill_updates(rows, today=ref_today)
+            mode_label = "BLANK-FILL"
+
         upcoming = sum(1 for u in updates if u["upcoming"])
         past = len(updates) - upcoming
 
         mode = "APPLY" if args.apply else "DRY-RUN"
-        print(f"=== Deadline Backfill ({mode}, {ref_today.isoformat()}) ===")
-        print(f"DB user: {user} | blank active rows scanned: {len(rows)}")
+        print(f"=== Deadline Backfill ({mode}, {mode_label}, {ref_today.isoformat()}) ===")
+        print(f"DB user: {user} | active rows scanned: {len(rows)}")
         print(
             f"Planned updates: {len(updates)} "
             f"(upcoming: {upcoming}, past: {past})"
         )
         for u in updates:
             tag = "UPCOMING" if u["upcoming"] else "PAST    "
+            prev = u.get("previous_deadline")
+            change = f"{prev}->{u['deadline']}" if prev else u["deadline"]
             print(
-                f"[{tag}] {u['deadline']} | {_safe_ascii(u['source'], 20):<20} | "
+                f"[{tag}] {change} | {_safe_ascii(u['source'], 20):<20} | "
                 f"{u['id'][:8]} | {_safe_ascii(u['title'], 40):<40} | {u['tier']}"
             )
 
         if not args.apply:
-            print("Dry-run complete. Re-run with --apply to write these deadlines.")
+            print(
+                "Dry-run complete. Re-run with --apply to write these deadlines"
+                + (" (shorten mode)." if args.shorten else ".")
+            )
             return 0
 
-        updated = apply_backfill_updates(conn, updates)
+        if args.shorten:
+            updated = apply_shorten_updates(conn, updates)
+        else:
+            updated = apply_backfill_updates(conn, updates)
         print(f"Applied {updated} deadline updates in one transaction.")
         print(
             "Next: refresh the title-facts cache (restart/rebuild) and reindex search if needed."

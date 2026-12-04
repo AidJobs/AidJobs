@@ -15,7 +15,12 @@ from contracts.deadline_text import (
     rolling_match_snippet,
 )
 from scripts import backfill_deadlines
-from scripts.backfill_deadlines import apply_backfill_updates, plan_backfill_updates
+from scripts.backfill_deadlines import (
+    apply_backfill_updates,
+    apply_shorten_updates,
+    plan_backfill_updates,
+    plan_shorten_updates,
+)
 
 TODAY = date(2026, 11, 28)
 
@@ -102,6 +107,9 @@ def test_reap_program_support_officer_ignores_project_span_and_reads_closing_dat
         ),
         # Spanish & Portuguese
         ("Fecha límite de postulación: 15 de diciembre de 2026", "2026-12-15"),
+        ("Fecha límite para postulaciones: 03 de diciembre 2026", "2026-12-03"),
+        ("Fecha límite para solicitudes: 8 de enero de 2027", "2027-01-08"),
+        ("Fecha límite para candidaturas: 12 de febrero de 2027", "2027-02-12"),
         ("Prazo de candidatura: 20 de dezembro de 2026", "2026-12-20"),
         ("Prazo de candidatura: 15 de maio de 2026", "2026-05-15"),
         # Same-line multi-column metadata with adjacent Posted / Start Date fields
@@ -351,6 +359,61 @@ def test_backfill_planner_and_apply_invariants():
     assert apply_backfill_updates(conn2, updates) == 0
 
 
+def test_shorten_planner_and_apply_invariants():
+    rows = [
+        {
+            "id": "0e59ae55-c8fd-4842-94b7-0d35dba03257",
+            "title": "Analista Financiera/o",
+            "source_name": "Plan International",
+            "posted_on": date(2026, 11, 26),
+            "deadline": date(2026, 12, 4),
+            "description": (
+                "Duración del contrato: 1 año\n"
+                "Fecha límite para postulaciones: 03 de diciembre 2026\n"
+            ),
+        },
+        {
+            "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "title": "Keep earlier structured",
+            "source_name": "Example",
+            "posted_on": date(2026, 11, 20),
+            "deadline": "2026-12-03",
+            "description": "Closing Date: 10 December 2026",
+        },
+        {
+            "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "title": "No labeled deadline",
+            "source_name": "Example",
+            "posted_on": date(2026, 11, 20),
+            "deadline": "2026-12-20",
+            "description": "Contract start date: 1 January 2027.",
+        },
+    ]
+    updates = plan_shorten_updates(rows, today=TODAY)
+    assert len(updates) == 1
+    assert updates[0]["id"] == "0e59ae55-c8fd-4842-94b7-0d35dba03257"
+    assert updates[0]["deadline"] == "2026-12-03"
+    assert updates[0]["previous_deadline"] == "2026-12-04"
+
+    conn = _FakeConn()
+    applied = apply_shorten_updates(conn, updates)
+    assert applied == 1
+    assert conn.committed == 1
+    sql, params = conn.cur.executed[0]
+    assert "AND deadline IS NOT NULL" in sql
+    assert "AND deadline > %s::date" in sql
+    set_clause = sql.lower().split("where", 1)[0]
+    assert "status" not in set_clause
+    assert params == (
+        "2026-12-03",
+        "0e59ae55-c8fd-4842-94b7-0d35dba03257",
+        "2026-12-03",
+    )
+
+    conn2 = _FakeConn(rowcount_fn=lambda _s, _p: 0)
+    assert apply_shorten_updates(conn2, updates) == 0
+
+
 def test_backfill_main_refuses_apply_on_readonly_session(monkeypatch):
     class _ReadOnlyCur:
         def __init__(self):
@@ -393,20 +456,57 @@ def test_fill_deadline_and_fast_path(monkeypatch):
     from contracts import deadline_text
     from contracts.deadline_text import fill_deadline
 
-    # Structured deadline always wins (both ISO string and date object)
+    # Description earlier than structured → prefer earlier (applicant-safer)
     structured = {
         "deadline": "2026-12-20",
         "description": "Closing Date: 10 December 2026",
     }
     fill_deadline(structured, today=TODAY)
-    assert structured["deadline"] == "2026-12-20"
+    assert structured["deadline"] == "2026-12-10"
 
     structured_date = {
         "deadline": date(2026, 12, 20),
         "description": "Closing Date: 10 December 2026",
     }
     fill_deadline(structured_date, today=TODAY)
-    assert structured_date["deadline"] == date(2026, 12, 20)
+    assert structured_date["deadline"] == "2026-12-10"
+
+    # Structured earlier than description → keep structured
+    earlier_structured = {
+        "deadline": "2026-12-03",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(earlier_structured, today=TODAY)
+    assert earlier_structured["deadline"] == "2026-12-03"
+
+    # Equal dates → leave structured as written
+    equal = {
+        "deadline": "2026-12-10",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(equal, today=TODAY)
+    assert equal["deadline"] == "2026-12-10"
+
+    # Plan International style: listing Dec 4 vs body Dec 3
+    plan_style = {
+        "deadline": "2026-12-04",
+        "posted_on": "2026-11-26",
+        "description": (
+            "Duración del contrato: 1 año\n"
+            "Fecha límite para postulaciones: 03 de diciembre 2026\n"
+            "Click en el siguiente enlace para conocer el Descriptor Completo"
+        ),
+    }
+    fill_deadline(plan_style, today=TODAY)
+    assert plan_style["deadline"] == "2026-12-03"
+
+    # Non-deadline date in body must not shorten a structured deadline
+    noise = {
+        "deadline": "2026-12-20",
+        "description": "Contract start date: 1 January 2027. Interviews in December 2026.",
+    }
+    fill_deadline(noise, today=TODAY)
+    assert noise["deadline"] == "2026-12-20"
 
     # Blank, None, or whitespace-only deadline is filled from description
     for initial in (None, "", "   "):
@@ -422,6 +522,14 @@ def test_fill_deadline_and_fast_path(monkeypatch):
     empty = {"description": ""}
     fill_deadline(empty, today=TODAY)
     assert "deadline" not in empty
+
+    # Unparseable non-blank structured value is left alone
+    garbage = {
+        "deadline": "soon",
+        "description": "Closing Date: 10 December 2026",
+    }
+    fill_deadline(garbage, today=TODAY)
+    assert garbage["deadline"] == "soon"
 
     # Fast path: HTML description without any 4-digit year skips BeautifulSoup
     def _boom(_value):

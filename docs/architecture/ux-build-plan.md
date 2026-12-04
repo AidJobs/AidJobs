@@ -89,7 +89,7 @@ From `growth-and-seo-plan.md`, which holds the reasons. The launch timing is the
 
 **Approved differences from the demo** (decision 7, delegated by the user to the agent; effective when the user explicitly approves merging the growth plan record). Each Stage B pull request marks them "intended" in its fidelity check:
 - a permanent, server-rendered page per job at `/jobs/{readable-title}-{id}`, built from the job's database id;
-- opening a job from the list still opens the sheet without a page load, but the address becomes the job page's address instead of `?job=`;
+- opening a job from the list still opens the sheet without a page load; browse stays on `/` with optional `?job=` (amended 4 December 2026: panel decision Overview + Read more → `/jobs/…` in a new tab; Share uses the leaf URL; leaf matches panel design with contained scroll);
 - landing pages per organisation, per country, and for the hubs (UN, NGO, nonprofit, charity, humanitarian, international development); sector, function, contract, grade, and job-title pages only above a minimum job count, with "do not index" below it;
 - filter combinations stay in the browser; only combinations that become landing pages get their own address;
 - the heading widened to include nonprofit and charity jobs; the exact words are shown to the user in the fidelity check;
@@ -624,7 +624,7 @@ Approved plan, 23 October 2026:
 
 **Moved before the switch (UX-29)** on 30 October 2026; rules for addresses, structured data, closed jobs, and caching in `growth-and-seo-plan.md`, section 4.5.
 
-**Status:** Done, 3 December 2026. PR 1 Done (PR #285 / `53dad01`; live Verified). PR 2 Done (PR #301 / `426d245` at approved head `6b8bb46`; Render Live confirmed by the user; IndexNow key URL exact match on www; Render `search_indexing` notify lines Verified). IndexNow + Google Indexing API after crawl finish / daily pass; Google `URL_UPDATED` only when `posted_on` present; soft 200/day cap; IndexNow key file on the public site; feature off when env unset. Plan choices for PR 1: full UUID; sheet + URL sync; closed noindex 30 days then 410; `posted_on` required for schema `datePosted`.
+**Status:** Done, 3 December 2026 (pages + IndexNow). **Follow-on Building, 4 December 2026:** panel decision Overview + Read more (new tab) → leaf; browse URL stays on `/`; job leaf matches panel design with contained scroll and desktop Apply column (decision 7 amendment). PR 1 Done (PR #285 / `53dad01`; live Verified). PR 2 Done (PR #301 / `426d245` at approved head `6b8bb46`; Render Live confirmed by the user; IndexNow key URL exact match on www; Render `search_indexing` notify lines Verified). IndexNow + Google Indexing API after crawl finish / daily pass; Google `URL_UPDATED` only when `posted_on` present; soft 200/day cap; IndexNow key file on the public site; feature off when env unset. Plan choices for PR 1: full UUID; sheet + URL sync; closed noindex 30 days then 410; `posted_on` required for schema `datePosted`.
 
 - **Scope:** a permanent server-rendered page per job, such as `/jobs/child-protection-officer-{jobs.id}`, with JobPosting structured data (id is `jobs.id` UUID; growth plan, decision 7), listed in the sitemap while open and removed when closed.
 - **Depends on:** UX-23; the expiry policy (W-06) so closed jobs leave search and the sitemap.
