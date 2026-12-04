@@ -393,4 +393,4 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ### 9.13 Contract coverage investigation (4 December 2026)
 
 - User approved investigate before Package D. Read-only probe: open 1,520 · null 898 · unmapped stored 237 · empty JD 153; Full-time family ~183 left unmapped on purpose.
-- Plan drafted the same day; build gated on user approve of that plan.
+- Plan drafted the same day; **Approved to build** 5 December 2026 (rules as written).
