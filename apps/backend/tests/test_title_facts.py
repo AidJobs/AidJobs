@@ -258,12 +258,12 @@ def test_title_contract_and_open_to_win_over_description():
     assert f["openTo"] == "International"
 
 
-def test_description_prefix_cap_stops_late_grade():
-    # Grade only appears after the 500-character cap.
+def test_description_prefix_cap_stops_late_grade_not_contract():
+    # Grade stays prefix-only; Contract coverage may read appointment cues deeper.
     padding = "x" * DESCRIPTION_PREFIX_LIMIT
     f = facts_of("Specialist", padding + " appointment at P-3 Fixed Term")
     assert f["grade"] is None
-    assert f["contract"] is None
+    assert f["contract"] == "Fixed term"
 
 
 def test_stored_contract_type_maps_when_known():
@@ -290,6 +290,61 @@ def test_unmapped_contract_type_leaves_title_result():
     assert f["contract"] == "Fixed term"
     assert map_contract_type("Full-time") is None
     assert map_contract_type("FULL_TIME") is None
+
+
+def test_contract_coverage_stored_map_expansion():
+    """Contract coverage plan: careful ATS maps; never bare Full-time."""
+    assert map_contract_type("CONTRACTOR") == "Consultancy"
+    assert map_contract_type("Contractor") == "Consultancy"
+    assert map_contract_type("freelance") == "Consultancy"
+    assert map_contract_type("Max term contract") == "Temporary"
+    assert map_contract_type("Limited Term, Full-time") == "Temporary"
+    assert map_contract_type("FTC -UK 1 (End Date: 30 June 2027)") == "Temporary"
+    assert map_contract_type("Full-time") is None
+    assert map_contract_type("FULL_TIME") is None
+    assert map_contract_type("Regular, Full-time") is None
+    # BambooHR hours string — not Limited Term; stay unmapped (P2).
+    assert (
+        map_contract_type("Regular or Limited Full-Time - 40 hours per week") is None
+    )
+    assert map_contract_type("Contract") is None
+    assert map_contract_type("Other") is None
+    assert map_contract_type("Indefinite") is None
+    assert facts_of("Case Manager", contract_type="CONTRACTOR")["contract"] == (
+        "Consultancy"
+    )
+    assert facts_of("Finance Officer", contract_type="Full-time")["contract"] is None
+
+
+def test_contract_coverage_labeled_description_and_deeper_cues():
+    pad = "x" * 520
+    labeled = (
+        pad
+        + " Contract type: Fixed Term Appointment. Duties include reporting."
+    )
+    assert facts_of("Team Leader", description=labeled)["contract"] == "Fixed term"
+    employment = pad + " Employment type: CONTRACTOR\nRole summary follows."
+    assert facts_of("Staff Attorney", description=employment)["contract"] == (
+        "Consultancy"
+    )
+    fixed_emp = (
+        pad + " This is a one year fixed-term employment role based in Nairobi."
+    )
+    assert facts_of("Field Coordinator", description=fixed_emp)["contract"] == (
+        "Fixed term"
+    )
+    # Bare "This is a … role" must not invent a contract.
+    builder = pad + " This is a builder role in a fast-growing startup."
+    assert facts_of("Chief of Staff", description=builder)["contract"] is None
+    # Full-time stored still does not map over an empty title/desc.
+    assert (
+        facts_of(
+            "Officer",
+            description=builder,
+            contract_type="Full-time",
+        )["contract"]
+        is None
+    )
 
 
 def test_is_remote_true_overrides_title_false_does_not():
