@@ -417,6 +417,37 @@ body:has(.aj-root[data-theme='dark']) {
   background: var(--surface);
 }
 
+/* OptionList row: filter pick + optional UX-25 landing chevron.
+   Both used to share .aj-option { width: 100% }, so the link ate the row
+   and the label truncated to zero width. */
+.aj-option-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.aj-option-row > .aj-option {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.aj-option-land {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 7px 8px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .aj-option-land:hover {
+    background: var(--sage-1);
+  }
+}
+
 .aj-option {
   display: flex;
   align-items: center;
