@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight, Info, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { ChevronRight, Info, PanelLeftClose, PanelLeftOpen, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import BrandLogo from './BrandLogo';
 import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
 import { usePersistentState } from './SiteRoot';
 import Tip from './Tip';
@@ -40,12 +39,6 @@ type Props = {
   homeHref: string;
 };
 
-const LOGO_EXPANDED = 72;
-const LOGO_COLLAPSED = 48;
-const MENU_WIDTH_MS = 160;
-const RAIL_WIDTH = 64;
-const MENU_EXPANDED = 248;
-
 function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapsed: boolean; onAfterSelect: () => void }) {
   const inner = (
     <>
@@ -61,7 +54,7 @@ function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapse
     'aria-current': entry.active ? ('page' as const) : undefined,
   };
   const node = entry.href ? (
-    <Link href={entry.href} {...common} onClick={onAfterSelect} style={collapsed ? { justifyContent: 'center', padding: 0 } : undefined}>
+    <Link href={entry.href} {...common} onClick={onAfterSelect} style={collapsed ? { justifyContent: 'center' } : undefined}>
       {inner}
     </Link>
   ) : (
@@ -72,7 +65,7 @@ function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapse
         entry.onSelect?.();
         onAfterSelect();
       }}
-      style={collapsed ? { justifyContent: 'center', padding: 0 } : undefined}
+      style={collapsed ? { justifyContent: 'center' } : undefined}
     >
       {inner}
     </button>
@@ -80,7 +73,7 @@ function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapse
   if (!collapsed) return node;
   return (
     <Tip label={entry.count !== undefined ? `${entry.label} · ${entry.count}` : entry.label} side="right">
-      <span className="flex w-full justify-center px-2">{node}</span>
+      <span className="block w-full">{node}</span>
     </Tip>
   );
 }
@@ -123,13 +116,13 @@ function RailSection({ section }: { section: MenuSection }) {
   return (
     <>
       <Tip label={open ? section.title : `${section.title}: ${section.entries.length} options`} side="right">
-        <span className="flex w-full justify-center px-2">
+        <span className="block w-full">
           <button
             ref={button}
             type="button"
             className="aj-nav"
             data-active={active || open ? 'true' : 'false'}
-            style={{ justifyContent: 'center', padding: 0 }}
+            style={{ justifyContent: 'center' }}
             onClick={() => setOpen(!open)}
             aria-label={section.title}
             aria-haspopup="menu"
@@ -185,50 +178,44 @@ function RailSection({ section }: { section: MenuSection }) {
   );
 }
 
-function MenuBody({ props, collapsed, desktopRail }: { props: Props; collapsed: boolean; desktopRail: boolean }) {
+function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
   const [openSections, setOpenSections] = usePersistentState<Record<string, boolean>>('aidjobs.menuSections', {});
   const after = props.onCloseDrawer;
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
-  const logoPx = collapsed ? LOGO_COLLAPSED : LOGO_EXPANDED;
-
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className={`flex shrink-0 ${collapsed ? 'flex-col items-center gap-1 px-1 pt-3 pb-2' : 'items-center justify-between gap-2 px-3 pt-3 pb-2'}`}>
-        <Link
-          href={props.homeHref}
-          aria-label="AidJobs home"
-          className="block shrink-0 overflow-hidden"
-          style={{
-            color: 'var(--text)',
-            textDecoration: 'none',
-            width: logoPx,
-            height: logoPx,
-            transition: `width ${MENU_WIDTH_MS}ms ease, height ${MENU_WIDTH_MS}ms ease`,
-          }}
-        >
-          <BrandLogo size={LOGO_EXPANDED} scale={logoPx / LOGO_EXPANDED} scaleDurationMs={MENU_WIDTH_MS} />
+    <div className="flex h-full flex-col">
+      <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
+        <Link href={props.homeHref} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
+          <Star size={18} strokeWidth={2} style={{ color: 'var(--sage-7)' }} />
+          {!collapsed && <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>}
         </Link>
-        {desktopRail && (
-          <Tip label={collapsed ? 'Expand menu' : 'Collapse menu'} side={collapsed ? 'right' : 'bottom'}>
-            <button
-              type="button"
-              className="aj-icon-btn shrink-0"
-              style={{ border: 'none', width: 28, height: 28 }}
-              onClick={props.onToggleCollapsed}
-              aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
-            >
-              {collapsed ? <PanelLeftOpen size={15} strokeWidth={1.7} /> : <PanelLeftClose size={15} strokeWidth={1.7} />}
-            </button>
-          </Tip>
+        {!collapsed && (
+          <span className="hidden lg:inline-flex">
+            <Tip label="Collapse menu" side="bottom">
+              <button type="button" className="aj-icon-btn" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onToggleCollapsed} aria-label="Collapse menu">
+                <PanelLeftClose size={15} strokeWidth={1.7} />
+              </button>
+            </Tip>
+          </span>
         )}
-        {!desktopRail && (
-          <button type="button" className="aj-icon-btn shrink-0 lg:hidden" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onCloseDrawer} aria-label="Close menu">
+        <span className="lg:hidden">
+          <button type="button" className="aj-icon-btn" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onCloseDrawer} aria-label="Close menu">
             <X size={15} strokeWidth={1.7} />
           </button>
-        )}
+        </span>
       </div>
 
-      <nav className="aj-scroll min-w-0 flex-1 px-2 pb-3" aria-label="Main" style={{ overflowX: 'hidden' }}>
+      {collapsed && (
+        <div className="flex justify-center pb-2">
+          <Tip label="Expand menu" side="right">
+            <button type="button" className="aj-icon-btn" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onToggleCollapsed} aria-label="Expand menu">
+              <PanelLeftOpen size={15} strokeWidth={1.7} />
+            </button>
+          </Tip>
+        </div>
+      )}
+
+      <nav className="aj-scroll flex-1 px-2 pb-3" aria-label="Main">
         <div className="flex flex-col gap-0.5">
           {props.primary.map((e) => (
             <Entry key={e.key} entry={e} collapsed={collapsed} onAfterSelect={after} />
@@ -256,11 +243,7 @@ function MenuBody({ props, collapsed, desktopRail }: { props: Props; collapsed: 
                 >
                   <ChevronRight size={11} strokeWidth={2.2} style={{ transform: isOpen(s) ? 'rotate(90deg)' : 'none', transition: 'transform 120ms ease' }} />
                   {s.title}
-                  {!isOpen(s) && (
-                    <span className="ml-auto" style={{ textTransform: 'none', letterSpacing: 0 }}>
-                      {s.entries.length}
-                    </span>
-                  )}
+                  {!isOpen(s) && <span className="ml-auto" style={{ textTransform: 'none', letterSpacing: 0 }}>{s.entries.length}</span>}
                 </button>
                 {s.hint && (
                   <Tip label={s.hint} side="right">
@@ -284,7 +267,7 @@ function MenuBody({ props, collapsed, desktopRail }: { props: Props; collapsed: 
           ))}
       </nav>
 
-      <div className={`flex items-center gap-1 border-t px-3 py-3 aj-hair ${collapsed ? 'flex-col' : ''}`}>
+      <div className={`flex ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}>
         <ThemeToggle side={collapsed ? 'right' : 'top'} />
         <AccessibilityPanel side={collapsed ? 'right' : 'top'} />
       </div>
@@ -297,22 +280,16 @@ export default function SideMenu(props: Props) {
   return (
     <>
       <aside
-        className="aj-menu hidden h-full min-w-0 shrink-0 border-r lg:block aj-hair"
-        data-collapsed={props.collapsed ? 'true' : 'false'}
-        style={{
-          width: props.collapsed ? RAIL_WIDTH : MENU_EXPANDED,
-          background: 'var(--surface)',
-          transition: `width ${MENU_WIDTH_MS}ms ease`,
-          overflow: 'hidden',
-        }}
+        className="aj-menu hidden h-full shrink-0 border-r lg:block aj-hair"
+        style={{ width: props.collapsed ? 64 : 248, background: 'var(--surface)', transition: 'width 160ms ease' }}
       >
-        <MenuBody props={props} collapsed={props.collapsed} desktopRail />
+        <MenuBody props={props} collapsed={props.collapsed} />
       </aside>
       {props.drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0" style={{ background: 'var(--scrim)' }} onClick={props.onCloseDrawer} aria-hidden />
-          <aside className="aj-menu absolute inset-y-0 left-0 w-[84%] max-w-[300px] overflow-hidden" data-collapsed="false" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
-            <MenuBody props={{ ...props, sections: props.drawerSections ?? props.sections }} collapsed={false} desktopRail={false} />
+          <aside className="absolute inset-y-0 left-0 w-[84%] max-w-[300px]" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
+            <MenuBody props={{ ...props, sections: props.drawerSections ?? props.sections }} collapsed={false} />
           </aside>
         </div>
       )}

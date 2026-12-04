@@ -27,6 +27,7 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Star,
   Target,
   Timer,
   TriangleAlert,
@@ -36,7 +37,6 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
-import BrandLogo from './BrandLogo';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
 import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
@@ -83,6 +83,7 @@ import {
   gradeHint,
   LEVEL_HINT,
   LEVELS,
+  SECTOR_FILTER_HINT,
   SECTOR_SDG,
   sectorProvenanceHint,
   typicalExperience,
@@ -459,8 +460,8 @@ export function OptionList({
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
     return (
-      <div key={o.key} className="flex items-stretch gap-0">
-        <button type="button" className="aj-option min-w-0 flex-1" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
+      <div key={o.key} className="aj-option-row">
+        <button type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
           {o.lead}
           <span className="min-w-0 flex-1 truncate">{o.label}</span>
           <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -471,7 +472,7 @@ export function OptionList({
         {o.href && o.count > 0 ? (
           <Link
             href={o.href}
-            className="aj-option shrink-0 px-2"
+            className="aj-option-land"
             aria-label={`Open ${o.label} landing page`}
             title={`Open ${o.label} page`}
             onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => e.stopPropagation()}
@@ -1604,7 +1605,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         {...pillProps('sector')}
       >
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          Browse sectors from the role or the organisation&rsquo;s focus. Jobs without a sector are not listed here.
+          {SECTOR_FILTER_HINT}
         </p>
         <OptionList options={sectorOptions} selected={sectors} searchable placeholder="Find a sector" onPick={toggler(setSectors)} />
       </FilterPill>
@@ -1812,7 +1813,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
               <div>
                 <div className="flex items-center justify-between px-4 pt-3">
                   <Link href={HOME} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
-                    <BrandLogo size={48} />
+                    <Star size={18} strokeWidth={2} style={{ color: 'var(--sage-7)' }} />
+                    <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>
                   </Link>
                   <button
                     type="button"
