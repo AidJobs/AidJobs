@@ -7,8 +7,9 @@ import json
 from datetime import date, datetime, timezone
 
 from contracts.advert_language import apply_advert_language
+from contracts.apply_url_heal import heal_apply_url
 from contracts.expiry import return_on_sight
-from contracts.identity import both_keys
+from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.remote_modality import apply_remote_modality
 from contracts.upsert import VALIDATED_FIELDS, calendar_day, upsert
@@ -73,6 +74,7 @@ def persist_candidate(
     reference: str | None = None,
     source_id: str | None = None,
     org_name: str | None = None,
+    careers_url: str | None = None,
     recorded: list | None = None,
     seen: list | None = None,
     not_open: list | None = None,
@@ -90,6 +92,9 @@ def persist_candidate(
     one that was in not_open earlier in the run (a row can change a job's deadline).
     A matched job that was expired returns on sight, after this write (contracts.expiry);
     returned receives its id.
+
+    careers_url is the source board URL used to heal deterministic Apply-URL shape
+    mistakes before identity (apply-link auto-heal plan).
     """
     if candidate.get("admitted") is not True:
         return "rejected"
@@ -108,13 +113,39 @@ def persist_candidate(
     apply_advert_language(payload)
 
     title = payload.get("title") or ""
+    original_url = (payload.get("apply_url") or "").strip()
+    healed = heal_apply_url(
+        original_url, careers_url=careers_url, reference=reference
+    )
+    if healed.action == "reject":
+        return "rejected"
+    if healed.action == "healed":
+        payload["apply_url"] = healed.url
     apply_url = payload.get("apply_url") or ""
-    keys = list(both_keys(title, apply_url, reference))
+    healed_keys = list(both_keys(title, apply_url, reference))
+    keys = list(healed_keys)
+    # When healing changes the URL, also load a row stored under the old hash.
+    if healed.action == "healed" and original_url and original_url != apply_url:
+        for key in both_keys(title, original_url, reference):
+            if key not in keys:
+                keys.append(key)
     cursor.execute(
         f"SELECT {', '.join(LOAD_COLUMNS)} FROM jobs WHERE canonical_hash = ANY(%s)",
         (keys,),
     )
     catalog = [_as_row(record) for record in cursor.fetchall()]
+    # Upsert matches only healed keys; alias a sole legacy-hash row so it updates.
+    if healed.action == "healed" and original_url and original_url != apply_url:
+        healed_keyset = set(healed_keys)
+        original_keyset = set(both_keys(title, original_url, reference))
+        if not any(row.get("canonical_hash") in healed_keyset for row in catalog):
+            legacy = [
+                row for row in catalog if row.get("canonical_hash") in original_keyset
+            ]
+            if len(legacy) == 1:
+                legacy[0]["canonical_hash"] = write_key(
+                    title, apply_url, reference, heuristics=heuristics
+                )
     before = {row.get("id"): dict(row) for row in catalog}
     crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
     decision = upsert(
@@ -134,6 +165,31 @@ def persist_candidate(
         return decision
     if decision in ("unchanged", "seen_again"):
         row = catalog[0]
+        if healed.action == "healed" and original_url != apply_url:
+            # Upsert keeps canonical_hash stable on match; heal must rewrite both.
+            _update(
+                cursor,
+                row["id"],
+                {
+                    "apply_url": apply_url,
+                    "canonical_hash": write_key(
+                        title, apply_url, reference, heuristics=heuristics
+                    ),
+                    "last_seen_at": observed_at,
+                    "updated_at": observed_at,
+                },
+                allow_hash=True,
+            )
+            _remember(recorded, "updated", row.get("id"))
+            _note_seen(
+                seen,
+                not_open,
+                before.get(row["id"]),
+                payload.get("source_id"),
+                _open_on(open_on, observed_at),
+            )
+            _return_if_expired(cursor, before.get(row["id"]), returned)
+            return "updated"
         cursor.execute(
             "UPDATE jobs SET last_seen_at = %s WHERE id = %s",
             (observed_at, row["id"]),
@@ -155,10 +211,17 @@ def persist_candidate(
     }
     assignments["last_seen_at"] = observed_at
     assignments["updated_at"] = observed_at
+    allow_hash = False
+    if healed.action == "healed" and original_url != apply_url:
+        assignments["apply_url"] = apply_url
+        assignments["canonical_hash"] = write_key(
+            title, apply_url, reference, heuristics=heuristics
+        )
+        allow_hash = True
     for name in SUPPLEMENTARY_FIELDS:
         if name in payload and payload[name] is not None:
             assignments[name] = payload[name]
-    _update(cursor, row["id"], assignments)
+    _update(cursor, row["id"], assignments, allow_hash=allow_hash)
     _remember(recorded, decision, row.get("id"))
     _return_if_expired(cursor, prior, returned)
     return decision
@@ -314,8 +377,12 @@ def _insert(cursor, row: dict, candidate: dict) -> None:
     )
 
 
-def _update(cursor, row_id, assignments: dict) -> None:
-    forbidden = {"id", "canonical_hash", "deleted_at", "deleted_by", "deletion_reason", "status"}
+def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False) -> None:
+    # Identity hash is normally frozen on match; Apply-URL heal may rewrite it
+    # together with apply_url (auto-heal plan) so the next crawl does not duplicate.
+    forbidden = {"id", "deleted_at", "deleted_by", "deletion_reason", "status"}
+    if not allow_hash:
+        forbidden.add("canonical_hash")
     names = [name for name in assignments if name not in forbidden]
     set_clause = ", ".join(f"{name} = %s" for name in names)
     values = [_bind(name, assignments[name]) for name in names]

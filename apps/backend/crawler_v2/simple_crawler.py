@@ -1915,6 +1915,7 @@ class SimpleCrawler:
                             reference=job.get("reference"),
                             source_id=source_id,
                             org_name=org_name,
+                            careers_url=base_url,
                             recorded=recorded,
                             seen=seen_active,
                             not_open=not_open,

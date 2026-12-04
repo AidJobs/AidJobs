@@ -37,6 +37,7 @@ from psycopg2.extras import RealDictCursor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from contracts.apply_url_heal import heal_apply_url  # noqa: E402
 from contracts.apply_url_shape import (  # noqa: E402
     classify_family,
     shape_issues,
@@ -155,6 +156,11 @@ def run_shape(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], Counter
             continue
         for issue in errors:
             by_code[issue.code] += 1
+        healed = heal_apply_url(
+            url,
+            careers_url=row.get("careers_url"),
+            reference=None,
+        )
         failures.append(
             {
                 "id": row.get("id"),
@@ -163,6 +169,7 @@ def run_shape(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], Counter
                 "apply_url": url,
                 "family": family,
                 "codes": [i.code for i in errors],
+                "heal": healed.action,
             }
         )
     return failures, by_family, by_code
@@ -252,7 +259,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {code:28} {count}")
     for item in failures[:40]:
         print(
-            f"  FAIL {item['family']:12} {','.join(item['codes']):28} "
+            f"  FAIL {item['family']:12} heal={item.get('heal', '?'):7} "
+            f"{','.join(item['codes']):28} "
             f"{item['org_name'][:24]:24}  {item['apply_url'][:90]}"
         )
     if len(failures) > 40:
