@@ -1,6 +1,6 @@
 # Apply-link auto-heal plan
 
-**Status:** approved to build by the user, 5 December 2026 (“approve plan for auto heal”), after Apply-link health PR 1 Live on `daa81b6`.  
+**Status:** Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). PR 1 shipped; stock backfill / probe schedule / §6 expiry remain later.  
 **Goal:** before a job is stored for the public site, centrally **check** the Apply URL’s construction; when the correct URL is **deterministic**, **rewrite** it (and `canonical_hash`) automatically; when it is wrong and **not** healable, **do not publish** that candidate. Live “page is dead” handling stays a later §6 step (expire, do not invent a link).
 
 ## What the user asked for (layman)
