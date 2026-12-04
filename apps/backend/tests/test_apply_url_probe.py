@@ -18,7 +18,10 @@ def test_workday_invalid_url_redirect():
 
 
 def test_soft_404_body():
-    assert classify_probe(200, "https://example.com/job/1", "This job has been filled.") == "soft_404"
+    assert (
+        classify_probe(200, "https://example.com/job/1", "This job has been filled.")
+        == "soft_404"
+    )
 
 
 def test_ok_200():

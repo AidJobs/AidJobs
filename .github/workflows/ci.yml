@@ -202,7 +202,7 @@ jobs:
           scripts/evaluate_sector_coverage.py
           core/sector_classifier.py
           core/browse_sectors.py
-          core/org_focus.py
+          core/org_focus.py core/apply_link_probe.py
           app/sector_facts.py
           app/log_safety.py
           app/errors.py
