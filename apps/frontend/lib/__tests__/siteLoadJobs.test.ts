@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { loadOpenJobs, PAGE_SIZE } from '../site/loadJobs';
+import { loadOpenJobs, OPEN_JOBS_PARALLEL_CONCURRENCY, PAGE_SIZE } from '../site/loadJobs';
 
 type Item = Record<string, unknown>;
 
@@ -28,17 +28,31 @@ function body(items: Item[], total: number, source = 'db') {
   return { status: 'ok', data: { items, total, page: 1, size: PAGE_SIZE, source }, error: null };
 }
 
-/** A fetch that answers each page from `pages` in order and records the URLs asked for. */
+function pageFromUrl(url: string): number {
+  const m = url.match(/[?&]page=(\d+)/);
+  return m ? Number(m[1]) : 1;
+}
+
+/** A fetch that answers each page from `pages` (index = page − 1) and records the URLs asked for. */
 function fakeFetch(pages: Array<unknown | Error | number>) {
   const urls: string[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
   const impl = (async (url: string) => {
     urls.push(url);
-    const next = pages[urls.length - 1];
-    if (next instanceof Error) throw next;
-    if (typeof next === 'number') return new Response('fail', { status: next });
-    return new Response(JSON.stringify(next), { status: 200, headers: { 'content-type': 'application/json' } });
+    const page = pageFromUrl(url);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      const next = pages[page - 1];
+      if (next instanceof Error) throw next;
+      if (typeof next === 'number') return new Response('fail', { status: next });
+      return new Response(JSON.stringify(next), { status: 200, headers: { 'content-type': 'application/json' } });
+    } finally {
+      inFlight -= 1;
+    }
   }) as unknown as typeof fetch;
-  return { impl, urls };
+  return { impl, urls, maxInFlight: () => maxInFlight };
 }
 
 describe('loadOpenJobs', () => {
@@ -46,10 +60,10 @@ describe('loadOpenJobs', () => {
     const { impl, urls } = fakeFetch([body(range(0, 100), 185), body(range(100, 185), 185)]);
     const jobs = await loadOpenJobs({ origin: 'https://backend.example', timeoutMs: 5000, fetchImpl: impl });
     expect(jobs).toHaveLength(185);
-    expect(urls).toEqual([
+    expect(urls.sort()).toEqual([
       'https://backend.example/api/search/query?size=100&page=1',
       'https://backend.example/api/search/query?size=100&page=2',
-    ]);
+    ].sort());
     expect(jobs[0]).toEqual({
       id: 'job-0',
       title: 'Officer 0',
@@ -175,5 +189,29 @@ describe('loadOpenJobs', () => {
     const { impl } = fakeFetch([body([...range(0, 2), item(2, { apply_url: null })], 3)]);
     const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl });
     expect(jobs.map((j) => j.id)).toEqual(['job-0', 'job-1']);
+  });
+
+  it('fetches three or more pages in parallel with a bounded concurrency', async () => {
+    const pages = [
+      body(range(0, 100), 285),
+      body(range(100, 200), 285),
+      body(range(200, 285), 285),
+    ];
+    const { impl, urls, maxInFlight } = fakeFetch(pages);
+    const jobs = await loadOpenJobs({ origin: 'https://api.example', timeoutMs: 5000, fetchImpl: impl });
+    expect(jobs).toHaveLength(285);
+    expect(urls).toHaveLength(3);
+    expect(urls.some((u) => u.includes('page=1'))).toBe(true);
+    expect(urls.filter((u) => !u.includes('page=1')).length).toBe(2);
+    expect(maxInFlight()).toBeLessThanOrEqual(OPEN_JOBS_PARALLEL_CONCURRENCY);
+  });
+
+  it('fails completeness when parallel pages still leave ids missing', async () => {
+    const { impl } = fakeFetch([
+      body(range(0, 100), 250),
+      body(range(100, 200), 250),
+      body(range(200, 240), 250),
+    ]);
+    await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('240 of 250');
   });
 });
