@@ -79,6 +79,12 @@ def test_orchestrator_wires_enrich_path():
     assert "execute_enrich_run" in source
     assert "_floor_next_run_for_enrich" in source
     assert "mode == \"enrich\"" in source or "mode == 'enrich'" in source
+    # Timeout / cancel / fail must keep mode=enrich (no listing _update_source).
+    assert 'mode = "interrupted"' not in source.split("async def execute_enrich_run")[1].split(
+        "async def _manual_run"
+    )[0]
+    assert "BLANK_DESC_ENRICH_RUN_KIND" in source
+    assert "owner_kind == BLANK_DESC_ENRICH_RUN_KIND" in source
 
 
 def test_admin_enrich_endpoint_host_gate_wired():
@@ -90,6 +96,16 @@ def test_admin_enrich_endpoint_host_gate_wired():
     assert 'enrich_blank' in source
     assert "is_unicef_sites_careers_url" in source
     assert "ENRICH_QUIET" in source
+
+
+def test_simple_crawler_excludes_enrich_from_kept_row_and_gates_apply_host():
+    source = (
+        __import__("pathlib").Path(__file__).resolve().parents[1]
+        / "crawler_v2"
+        / "simple_crawler.py"
+    ).read_text(encoding="utf-8")
+    assert "run_kind IS NULL OR run_kind <> %s" in source
+    assert "Blank-desc enrich skipped non-UNICEF apply URL" in source
 
 
 def test_candidate_does_not_clear_deadline_when_detail_omits_it():

@@ -615,7 +615,7 @@ class CrawlerOrchestrator:
                     cur.execute("SET LOCAL lock_timeout = '5s'")
                     cur.execute(
                         """
-                        SELECT id, ran_at FROM crawl_logs
+                        SELECT id, ran_at, run_kind FROM crawl_logs
                         WHERE source_id = %s AND status = 'running'
                         ORDER BY id FOR UPDATE
                         """,
@@ -635,12 +635,12 @@ class CrawlerOrchestrator:
                         conn.rollback()
                         return False
                     locked_at = lock[0]
-                    owner = [row[0] for row in running if row[1] == locked_at]
+                    owners = [row for row in running if row[1] == locked_at]
                     orphans = [row[0] for row in running if row[1] != locked_at]
-                    if owner:
+                    if owners:
                         cur.execute(
                             "UPDATE crawl_logs SET status = 'fail', message = %s WHERE id = %s",
-                            (EXPIRED_MESSAGE, owner[0]),
+                            (EXPIRED_MESSAGE, owners[0][0]),
                         )
                     for orphan in orphans:
                         cur.execute(
@@ -652,11 +652,18 @@ class CrawlerOrchestrator:
                         "DELETE FROM crawl_locks WHERE source_id = %s AND locked_at = %s",
                         (source_id, locked_at),
                     )
-                    if owner:
-                        self._update_source(
-                            cur, source_id, outcome="fail", run_status="fail",
-                            message=EXPIRED_MESSAGE, counts={}, health=health,
-                        )
+                    if owners:
+                        owner_kind = owners[0][2]
+                        if owner_kind == BLANK_DESC_ENRICH_RUN_KIND:
+                            # Enrich must not rewrite listing cadence / failure counters.
+                            self._floor_next_run_for_enrich(
+                                cur, source_id, refused=False
+                            )
+                        else:
+                            self._update_source(
+                                cur, source_id, outcome="fail", run_status="fail",
+                                message=EXPIRED_MESSAGE, counts={}, health=health,
+                            )
                 conn.commit()
                 logger.warning(
                     "[orchestrator] Took over an expired lock for source %s (%d running rows)",
@@ -1269,6 +1276,7 @@ class CrawlerOrchestrator:
             deadline = loop.time() + self.time_limit.total_seconds()
         run = RunHandle(run_id, source["id"])
         REQUEST_ID.set(f"run-{run_id}")
+        # Always finish as enrich: floor next_run only; never rewrite listing cadence.
         mode = "enrich"
         result = _failed_result("Enrich ended without a result")
         try:
@@ -1282,10 +1290,8 @@ class CrawlerOrchestrator:
                     if budget.refused:
                         result["refused"] = True
         except TimeoutError:
-            mode = "interrupted"
             result = _interrupted_result("Interrupted: enrich time limit")
         except asyncio.CancelledError:
-            mode = "interrupted"
             result = _interrupted_result(SHUTDOWN_MESSAGE)
             await self._close_run(source, run, result, mode)
             raise

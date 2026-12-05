@@ -524,10 +524,11 @@ class SimpleCrawler:
                     FROM crawl_logs
                     WHERE source_id = %s
                       AND status IS DISTINCT FROM 'running'
+                      AND (run_kind IS NULL OR run_kind <> %s)
                     ORDER BY ran_at DESC NULLS LAST, id DESC
                     LIMIT 1
                     """,
-                    (source_id,),
+                    (source_id, BLANK_DESC_ENRICH_RUN_KIND),
                 )
                 return cur.fetchone()
         except Exception:
@@ -2410,10 +2411,16 @@ class SimpleCrawler:
                 if stopped:
                     detail_stop = _budget_stop_text(budget)
                     break
+            apply_url = stored.get("apply_url") or ""
+            if not is_unicef_sites_careers_url(apply_url):
+                logger.warning(
+                    "Blank-desc enrich skipped non-UNICEF apply URL: %s", apply_url
+                )
+                continue
             opened += 1
             job = {
                 "title": stored["title"],
-                "apply_url": stored["apply_url"],
+                "apply_url": apply_url,
                 "source_id": stored["source_id"],
                 "org_name": org_name,
             }

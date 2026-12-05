@@ -880,8 +880,10 @@ export default function AdminSourcesPage() {
             await refreshCrawlDetails(id, true);
           }, 1500);
         }
+      } else if (json.status === 'warn') {
+        toast.info(json.message || json.data?.message || 'Source already locked');
       } else {
-        throw new Error(json.error || 'Failed to start enrich');
+        throw new Error(json.error || json.message || 'Failed to start enrich');
       }
     } catch (error) {
       console.error('Failed to enrich blank descriptions:', error);
