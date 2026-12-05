@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Package D Contract-only Done** (PR #361, `6a77ae70`). **Package D Level** in this PR: **Any level · N** (facet-specific clear; drop Not stated); Open to unchanged. **Next:** Open to (separate approve), then Package E. **Later (parked):** Opportunity Intelligence (`opportunity-intelligence-plan.md`) — Format / duration / characteristics; not Package D/E scope.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Package D Contract-only Done** (PR #361, `6a77ae70`). **Package D Level Done** (PR #362, `880f4c81`; **Any level · N**; live-checked). **Package D Open to** in this PR: **International candidates** only (Work style style; drop Nationals + Not stated; deep JD phrases). **Next:** Package E. **Later (parked):** Opportunity Intelligence (`opportunity-intelligence-plan.md`) — Format / duration / characteristics; not Package D/E scope.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -264,9 +264,9 @@ Chosen for languages **popularly used when posting jobs in this sector in Africa
 
 **Live check (Verified, 3 December 2026):** Filters → Work style shows only **Remote / home-based / hybrid 265**; no Not stated.
 
-### Package D — Contract **All open roles** Done; Level **Any level** — **in this pull request** (Work style Done in D-slice)
+### Package D — Contract / Level Done; Open to **International candidates** — **in this pull request** (Work style Done in D-slice)
 
-**Decided (D4 + user, 5 December 2026):** clear row with matching open-job count; not renaming Not stated. **Narrowed same day:** one facet at a time. **Contract Done** (PR #361): **All open roles · N**. **Level (this PR, user 5 December 2026):** same behaviour with facet-specific label **Any level · N** (repeating All open roles on every facet is not credible); drop selectable Not stated; named levels stay multi-select. **Open to** still Not stated until a later approve. Work style Not stated already removed in the D-slice.
+**Decided (D4 + user, 5 December 2026):** clear row with matching open-job count; not renaming Not stated; one facet at a time. **Contract Done** (PR #361): **All open roles · N**. **Level Done** (PR #362): **Any level · N**. **Open to (this PR, user 5 December 2026 revised after investigate):** Work style style — one positive **International candidates** (UN P/D grade + explicit phrases, including deep JD cues such as internationally recruited / all nationalities); drop selectable **Nationals** and **Not stated**; unselected = any. Do **not** map Country Global/Roster → International. Phrase-only “International specified” rejected (investigate: ~1 explicit phrase vs ~61 grade). Work style Not stated already removed in the D-slice.
 
 ### Contract coverage — before D — **Done** (PR #352, `a0389d6`)
 
@@ -414,6 +414,14 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 
 ### 9.17 Package D Level — Any level (5 December 2026)
 
-- User approved Level with **Any level · N** (facet-specific clear; not All open roles on every facet; not a rename of Not stated). Open to later.
-- This PR (`ux/filter-package-d-level-only`): `facetSection('level', …)` omitNone + clear row labeled Any level; Open to unchanged; shared helper gains `clearRowLabel`.
-- After merge: live check Level (Any level · N; no Not stated; Open to still Not stated); then Open to (separate approve), then Package E.
+- User approved Level with **Any level · N** (facet-specific clear; not All open roles on every facet; not a rename of Not stated).
+- Merged PR #362 at `bcb0f5c2` as `880f4c81`; `facetSection('level', …)` omitNone + clear row labeled Any level.
+- **Live check (Verified, 5 December 2026, production; user confirmed):** Filters → Level **Any level · 1524**, no Not stated; Contract still All open roles; Open to still Not stated then.
+- Next: Open to (separate approve), then Package E.
+
+### 9.18 Package D Open to — International candidates (5 December 2026)
+
+- Investigate (read-only): open 1,526; current International **62** (61 grade-only); deep scan with old phrases **0** new International; safe extras ~8–12 (`internationally recruited`, all nationalities); phrase-only filter not viable.
+- User approved revised build: International candidates + deep phrases; drop Nationals + Not stated; no Global/Roster shortcut.
+- This PR (`ux/filter-package-d-open-to-only`): deepen `_open_to_of` phrases + deep remainder fill; UI maps only International into the Open to facet (`omitNone`); Nationals fold into any.
+- After merge: live check Open to (International candidates · N; no Nationals / Not stated; Contract + Level unchanged); then Package E.

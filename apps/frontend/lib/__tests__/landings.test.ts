@@ -195,7 +195,7 @@ describe('landing load hardening', () => {
 });
 
 describe('Package D title-fact clear row', () => {
-  it('uses All open roles on Contract and Any level on Level; Open to keeps Not stated', () => {
+  it('uses All open roles on Contract, Any level on Level, International-only on Open to', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
@@ -206,10 +206,13 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain('key: `${f}-all-open-roles`');
     expect(site).toMatch(/facetSection\(\s*'contract'[\s\S]*?true,\s*true,/);
     expect(site).toMatch(/facetSection\(\s*'level'[\s\S]*?true,\s*true,\s*ANY_LEVEL_LABEL,/);
-    const afterLevel = site.slice(site.indexOf("facetSection(\n      'openTo'"));
-    expect(afterLevel).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
-    expect(site).toContain('Contract uses All open roles; Level uses Any level');
-    expect(site).toContain('&ldquo;Not stated&rdquo; means the title does not say');
+    expect(site).toContain("j.facts.openTo === 'International' ? 'International' : NONE");
+    expect(site).toContain("() => 'International candidates'");
+    const afterOpenTo = site.slice(site.indexOf("facetSection(\n      'openTo'"));
+    expect(afterOpenTo).toMatch(/facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*\),/);
+    expect(afterOpenTo).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
+    expect(site).toContain('Open to offers International candidates only');
+    expect(site).not.toContain('Nationals of the country');
   });
 });
 

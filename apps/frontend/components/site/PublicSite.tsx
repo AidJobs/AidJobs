@@ -819,7 +819,8 @@ function countryFilterKey(j: JobF): string {
 function facetValue(j: JobF, f: Facet): string {
   if (f === 'contract') return j.facts.contract ?? NONE;
   if (f === 'level') return j.facts.level ?? NONE;
-  if (f === 'openTo') return j.facts.openTo ?? NONE;
+  // Package D Open to: only International is a positive filter; nationals fold into any.
+  if (f === 'openTo') return j.facts.openTo === 'International' ? 'International' : NONE;
   if (f === 'work') return isRemoteModality(j) ? 'Remote' : NONE;
   return j.facts.language ?? NONE;
 }
@@ -1239,7 +1240,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
    * One menu section per facet: positive values by count; choices combinable.
    * Package D: omit Not stated; optional clear row with full matching count (active when
    * this facet has no picks). Clear label is facet-specific (Contract: All open roles;
-   * Level: Any level). Open to still shows Not stated until its own step.
+   * Level: Any level). Open to: International candidates only (Work style style).
    * Work style (D-slice) / Advert language (B2): omit Not stated; leave unselected for any.
    */
   const facetSection = (
@@ -1330,9 +1331,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'openTo',
       'Open to',
       <Users size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} UN National Officer and General Service grades count as nationals.`,
-      (v) => (v === 'Nationals' ? 'Nationals of the country' : 'International candidates'),
+      `${FACTS_HINT} International candidates covers UN P/D grades and explicit wording (including deeper in the advert). Leave unselected for any eligibility. Global / Roster stays under Country.`,
+      () => 'International candidates',
       () => <Users size={15} strokeWidth={1.8} />,
+      undefined,
+      true,
     ),
     facetSection(
       'work',
@@ -1884,7 +1887,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         >
           <div className="aj-scroll min-h-0 flex-1 px-1 pb-3">
             <p className="aj-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-              Contract uses All open roles; Level uses Any level. Open to: &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
+              Contract uses All open roles; Level uses Any level; Open to offers International candidates only. Leave a section unselected for any. Choose as many named options as you like.
             </p>
             {facetSections.map((s) => (
               <section key={s.title} className="pt-3" aria-label={s.title}>
