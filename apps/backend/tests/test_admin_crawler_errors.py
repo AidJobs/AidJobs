@@ -91,6 +91,7 @@ CONVERTED = [  # (method, path, JSON body, fixed message)
     ("GET", f"/api/admin/data-quality/source/{SID}", None, "Failed to get quality report"),
     ("POST", "/api/admin/crawl/delete-jobs-by-org?org_name=Probe", None, "Failed to delete jobs"),
     ("GET", "/api/admin/data-quality/global", None, "Failed to get global quality report"),
+    ("POST", "/api/admin/data-quality/apply-link-probe", {}, "Apply-link probe failed"),
     ("GET", "/api/admin/crawl/analytics/overview", None, "Failed to get analytics"),
     ("GET", f"/api/admin/crawl/analytics/source/{SID}", None, "Failed to get source analytics"),
     ("POST", "/api/admin/link-validation/validate", {"job_ids": [SID]}, "Link validation failed"),
