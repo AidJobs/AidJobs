@@ -194,3 +194,20 @@ describe('landing load hardening', () => {
   });
 });
 
+describe('Package D title-fact clear row', () => {
+  it('uses All open roles and omits Not stated on Contract / Level / Open to', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    expect(site).toContain("const ALL_OPEN_ROLES_LABEL = 'All open roles'");
+    expect(site).toContain('allOpenRoles = false');
+    expect(site).toContain('key: `${f}-all-open-roles`');
+    // Contract / Level / Open to call omitNone + allOpenRoles; sheet copy no longer explains Not stated.
+    expect(site).toMatch(/facetSection\(\s*'contract'[\s\S]*?true,\s*true,/);
+    expect(site).toMatch(/facetSection\(\s*'level'[\s\S]*?true,\s*true,/);
+    expect(site).toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
+    expect(site).not.toContain('&ldquo;Not stated&rdquo; means the title does not say');
+  });
+});
+
