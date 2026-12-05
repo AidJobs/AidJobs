@@ -60,6 +60,8 @@ describe('loadOpenJobs', () => {
       deadline: '2026-11-01',
       apply_url: 'https://jobs.example.org/0',
       last_seen_at: '2026-10-22T10:00:00+00:00',
+      // UX-32: org_type kept for hub membership in the composer.
+      org_type: null,
       facts: {
         contract: null,
         grade: null,
@@ -79,6 +81,13 @@ describe('loadOpenJobs', () => {
         sector_provenance: null,
       },
     });
+  });
+
+  it('whitelists org_type from search items for hub counts', async () => {
+    const { impl } = fakeFetch([body([item(0, { org_type: 'un' }), item(1, { org_type: 12 })], 2)]);
+    const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl });
+    expect(jobs[0].org_type).toBe('un');
+    expect(jobs[1].org_type).toBeNull();
   });
 
   it('whitelists boolean is_remote from search items', async () => {
