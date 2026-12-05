@@ -88,6 +88,17 @@ _STEP_TIMEOUTS_SQL = (
 )
 
 
+def blank_desc_enrich_autopilot_enabled() -> bool:
+    """Render env BLANK_DESC_ENRICH_AUTOPILOT; off unless explicitly enabled."""
+    return os.getenv("BLANK_DESC_ENRICH_AUTOPILOT", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+# Consecutive finished enrich runs with zero updates while blanks remain → pause autopilot.
+ENRICH_AUTOPILOT_ZERO_STREAK = 3
+
+
 def _minutes_setting(name: str, default: int) -> timedelta:
     raw = os.getenv(name, "").strip()
     return timedelta(minutes=float(raw) if raw else default)
@@ -860,13 +871,15 @@ class CrawlerOrchestrator:
         return expired_ids
 
     def _floor_next_run_for_enrich(self, cur, source_id, *, refused: bool) -> None:
-        """Floor next_run_at only; never recompute listing cadence or failure counters."""
+        """On WAF refuse only: floor listing next_run by 24h.
+
+        Enrich success must not slide next_run_at (autopilot would starve listings).
+        Quiet between enriches is enforced from crawl_logs ages in _acquire_enrich.
+        """
+        if not refused:
+            return
         # Interval as text so psycopg2 does not need an adapted timedelta type.
-        floor = (
-            f"{int(REFUSAL_WAIT.total_seconds())} seconds"
-            if refused
-            else f"{int(SITES_WAF_ENRICH_QUIET_SECONDS)} seconds"
-        )
+        floor = f"{int(REFUSAL_WAIT.total_seconds())} seconds"
         cur.execute(
             """
             UPDATE sources SET
@@ -884,7 +897,7 @@ class CrawlerOrchestrator:
         """Close the run if it is still ours. False, with nothing written, when it is not.
 
         mode: 'normal', 'interrupted' (shutdown), 'no_slot' (manual run that never started),
-        or 'enrich' (blank-desc fill: floor next_run only, no listing cadence rewrite).
+        or 'enrich' (blank-desc fill: refuse floors next_run; success does not slide it).
         """
         counts = result.get("counts", {}) or {}
         terminal_status = result.get("status", "unknown")
@@ -944,8 +957,8 @@ class CrawlerOrchestrator:
                         (source_id, run_id),
                     )
                     if mode == "enrich":
-                        # Quiet floor on success/warn; 24h on refusal. Never touch failures /
-                        # nochange / last_crawl_* / status (listing cadence stays honest).
+                        # Refuse → 24h listing floor. Success: no next_run slide (quiet via logs).
+                        # Never touch failures / nochange / last_crawl_* / status.
                         self._floor_next_run_for_enrich(
                             cur,
                             source_id,
@@ -1234,16 +1247,20 @@ class CrawlerOrchestrator:
     async def start_manual_enrich_run(self, source: Dict):
         """Blank-desc enrich on the same per-source lock; mutually exclusive with listing crawl."""
         loop = asyncio.get_running_loop()
+        source_id = source["id"]
         run_id, started, reason = await asyncio.to_thread(
-            self._begin_enrich, source["id"]
+            self._begin_enrich, source_id
         )
         if reason == "quiet":
             return None, False, "quiet"
         if reason in {"pending", "deleted", "not_unicef", "missing"}:
             return None, False, reason
         if started:
+            # Keep listing run_due from also queueing this source while enrich runs.
+            self._queued.add(source_id)
             deadline = loop.time() + self.time_limit.total_seconds()
-            self._track(self._manual_enrich_run(source, run_id, deadline))
+            task = self._track(self._manual_enrich_run(source, run_id, deadline))
+            task.add_done_callback(lambda _t, sid=source_id: self._queued.discard(sid))
         return run_id, started, "locked" if not started else None
 
     async def _manual_enrich_run(self, source: Dict, run_id, deadline: float):
@@ -1278,7 +1295,7 @@ class CrawlerOrchestrator:
             deadline = loop.time() + self.time_limit.total_seconds()
         run = RunHandle(run_id, source["id"])
         REQUEST_ID.set(f"run-{run_id}")
-        # Always finish as enrich: floor next_run only; never rewrite listing cadence.
+        # Always finish as enrich: refuse floors listing next_run; success does not slide it.
         mode = "enrich"
         result = _failed_result("Enrich ended without a result")
         try:
@@ -1555,6 +1572,103 @@ class CrawlerOrchestrator:
                 logger.error(f"[orchestrator] Recovery error: {redact_exception(e)}", exc_info=True)
             await asyncio.sleep(RECOVERY_INTERVAL_SECONDS)
 
+    def _enrich_autopilot_candidates(self) -> List[Dict]:
+        """Active UNICEF Sites sources with blank open jobs, when listing is not due."""
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                cur.execute(
+                    """
+                    SELECT s.id, s.org_name, s.careers_url, s.source_type, s.org_type,
+                           s.parser_hint, s.crawl_frequency_days, s.consecutive_failures,
+                           s.consecutive_nochange, s.status, s.last_crawl_status,
+                           s.next_run_at
+                    FROM sources s
+                    WHERE s.status = 'active'
+                      AND (s.next_run_at IS NULL OR s.next_run_at > NOW())
+                      AND EXISTS (
+                          SELECT 1 FROM jobs j
+                          WHERE j.source_id = s.id
+                            AND j.status = 'active'
+                            AND j.deleted_at IS NULL
+                            AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+                            AND j.apply_url IS NOT NULL
+                            AND btrim(j.apply_url) <> ''
+                            AND (j.description IS NULL OR btrim(j.description) = '')
+                      )
+                    ORDER BY s.org_name
+                    """
+                )
+                rows = [dict(row) for row in cur.fetchall()]
+            conn.rollback()
+        finally:
+            conn.close()
+        return [row for row in rows if is_unicef_sites_careers_url(row.get("careers_url"))]
+
+    def _enrich_autopilot_zero_streak(self, source_id: str) -> bool:
+        """True when the last N finished enrich runs updated nothing (pause autopilot)."""
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                cur.execute(
+                    """
+                    SELECT COALESCE(updated, 0)
+                    FROM crawl_logs
+                    WHERE source_id = %s
+                      AND run_kind = %s
+                      AND status IS DISTINCT FROM 'running'
+                      AND (message IS NULL OR message <> %s)
+                    ORDER BY ran_at DESC
+                    LIMIT %s
+                    """,
+                    (
+                        str(source_id),
+                        BLANK_DESC_ENRICH_RUN_KIND,
+                        NO_SLOT_MESSAGE,
+                        ENRICH_AUTOPILOT_ZERO_STREAK,
+                    ),
+                )
+                rows = [int(r[0] or 0) for r in cur.fetchall()]
+            conn.rollback()
+        finally:
+            conn.close()
+        return (
+            len(rows) >= ENRICH_AUTOPILOT_ZERO_STREAK
+            and all(updated == 0 for updated in rows)
+        )
+
+    async def enrich_blank_due_once(self) -> Dict:
+        """Scheduler: at most one UNICEF blank-desc enrich when env-enabled and eligible."""
+        if not blank_desc_enrich_autopilot_enabled():
+            return {"started": 0, "reason": "disabled"}
+        candidates = await asyncio.to_thread(self._enrich_autopilot_candidates)
+        if not candidates:
+            return {"started": 0, "reason": "none"}
+        source = candidates[0]
+        source_id = source["id"]
+        if source_id in self._queued:
+            return {"started": 0, "reason": "queued"}
+        if await asyncio.to_thread(self._enrich_autopilot_zero_streak, str(source_id)):
+            logger.warning(
+                "[orchestrator] Blank-desc enrich autopilot paused for %s "
+                "(%d zero-fill enrich runs); use admin Enrich or clear blanks",
+                source.get("org_name"),
+                ENRICH_AUTOPILOT_ZERO_STREAK,
+            )
+            return {"started": 0, "reason": "paused_zero_fills"}
+        # start_manual_enrich_run reuses listing/enrich locks + quiet gates.
+        run_id, started, reason = await self.start_manual_enrich_run(source)
+        if started:
+            logger.info(
+                "[orchestrator] Blank-desc enrich autopilot started for %s run=%s",
+                source.get("org_name"),
+                run_id,
+            )
+            return {"started": 1, "run_id": str(run_id)}
+        return {"started": 0, "reason": reason or "not_started"}
+
     async def scheduler_loop(self):
         """Background scheduler loop with resilient error handling"""
         logger.info("[orchestrator] Scheduler started")
@@ -1593,6 +1707,15 @@ class CrawlerOrchestrator:
                     consecutive_errors = 0
                     await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS * 2)
                     continue
+
+            try:
+                await self.enrich_blank_due_once()
+            except Exception as e:
+                logger.error(
+                    "[orchestrator] Blank-desc enrich autopilot error: %s",
+                    redact_exception(e),
+                    exc_info=True,
+                )
 
             await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS)
 

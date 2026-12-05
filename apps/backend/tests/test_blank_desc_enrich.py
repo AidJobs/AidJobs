@@ -1,5 +1,7 @@
 """Blank-description enrich path (UNICEF Sites): helpers, persist update-only, lifecycle."""
+import asyncio
 from datetime import datetime, timezone
+from unittest.mock import MagicMock
 
 from contracts.lifecycle import run_lifecycle
 from contracts.persist import persist_candidate, updated_ids
@@ -7,6 +9,11 @@ from crawler_v2.job_pages import (
     BLANK_DESC_ENRICH_RUN_KIND,
     SITES_WAF_BLANK_DESC_ENRICH_CAP,
     blank_desc_enrich_candidate,
+)
+from orchestrator import (
+    ENRICH_AUTOPILOT_ZERO_STREAK,
+    CrawlerOrchestrator,
+    blank_desc_enrich_autopilot_enabled,
 )
 
 
@@ -84,6 +91,140 @@ def test_orchestrator_wires_enrich_path():
     )[0]
     assert "BLANK_DESC_ENRICH_RUN_KIND" in source
     assert "owner_kind == BLANK_DESC_ENRICH_RUN_KIND" in source
+    assert "enrich_blank_due_once" in source
+    assert "BLANK_DESC_ENRICH_AUTOPILOT" in source
+    assert "await self.enrich_blank_due_once()" in source
+    floor_body = source.split("def _floor_next_run_for_enrich")[1].split(
+        "def _finish"
+    )[0]
+    assert "if not refused:" in floor_body
+    assert "SITES_WAF_ENRICH_QUIET_SECONDS" not in floor_body
+
+
+def test_blank_desc_enrich_autopilot_enabled(monkeypatch):
+    monkeypatch.delenv("BLANK_DESC_ENRICH_AUTOPILOT", raising=False)
+    assert blank_desc_enrich_autopilot_enabled() is False
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "0")
+    assert blank_desc_enrich_autopilot_enabled() is False
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    assert blank_desc_enrich_autopilot_enabled() is True
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "YES")
+    assert blank_desc_enrich_autopilot_enabled() is True
+    assert ENRICH_AUTOPILOT_ZERO_STREAK == 3
+
+
+def test_floor_next_run_for_enrich_success_is_noop():
+    orch = object.__new__(CrawlerOrchestrator)
+    cur = MagicMock()
+    orch._floor_next_run_for_enrich(cur, "sid", refused=False)
+    assert cur.execute.call_count == 0
+    orch._floor_next_run_for_enrich(cur, "sid", refused=True)
+    assert cur.execute.call_count == 1
+    sql, params = cur.execute.call_args[0]
+    assert "UPDATE sources SET" in sql
+    assert "next_run_at" in sql
+    assert params[1] == "sid"
+
+
+def test_enrich_blank_due_once_disabled(monkeypatch):
+    monkeypatch.delenv("BLANK_DESC_ENRICH_AUTOPILOT", raising=False)
+    orch = object.__new__(CrawlerOrchestrator)
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "disabled",
+    }
+
+
+def test_enrich_blank_due_once_skips_queued(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = {"unicef-1"}
+    orch._enrich_autopilot_candidates = lambda: [
+        {
+            "id": "unicef-1",
+            "org_name": "UNICEF",
+            "careers_url": "https://jobs.unicef.org/jobs/search",
+        }
+    ]
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "queued",
+    }
+
+
+def test_enrich_blank_due_once_pauses_on_zero_streak(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = set()
+    orch._enrich_autopilot_candidates = lambda: [
+        {
+            "id": "unicef-1",
+            "org_name": "UNICEF",
+            "careers_url": "https://jobs.unicef.org/jobs/search",
+        }
+    ]
+    orch._enrich_autopilot_zero_streak = lambda _sid: True
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "paused_zero_fills",
+    }
+
+
+def test_enrich_blank_due_once_skips_quiet(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = set()
+    orch._enrich_autopilot_candidates = lambda: [
+        {
+            "id": "unicef-1",
+            "org_name": "UNICEF",
+            "careers_url": "https://jobs.unicef.org/jobs/search",
+        }
+    ]
+    orch._enrich_autopilot_zero_streak = lambda _sid: False
+
+    async def quiet(_source):
+        return None, False, "quiet"
+
+    orch.start_manual_enrich_run = quiet
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "quiet",
+    }
+
+
+def test_enrich_blank_due_once_starts(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = set()
+    orch._enrich_autopilot_candidates = lambda: [
+        {
+            "id": "unicef-1",
+            "org_name": "UNICEF",
+            "careers_url": "https://jobs.unicef.org/jobs/search",
+        }
+    ]
+    orch._enrich_autopilot_zero_streak = lambda _sid: False
+
+    async def start(_source):
+        return "run-abc", True, None
+
+    orch.start_manual_enrich_run = start
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 1,
+        "run_id": "run-abc",
+    }
+
+
+def test_enrich_blank_due_once_none_when_no_candidates(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = set()
+    orch._enrich_autopilot_candidates = lambda: []
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "none",
+    }
 
 
 def test_admin_enrich_endpoint_host_gate_wired():
