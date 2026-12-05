@@ -367,7 +367,7 @@ def test_a_masker_is_used_only_where_crawl_outcomes_are_stored():
     outside = {path.relative_to(BACKEND).as_posix(): _masker_calls(path)
                for path in _backend_modules() if path not in crawl}
     assert not {rel: lines for rel, lines in outside.items() if lines}
-    assert sum(len(_masker_calls(path)) for path in crawl) == 6
+    assert sum(len(_masker_calls(path)) for path in crawl) == 7
 
 
 @pytest.mark.parametrize("stored, found", [
