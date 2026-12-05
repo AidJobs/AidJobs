@@ -641,9 +641,9 @@ Approved plan, 23 October 2026:
 
 ### UX-32. Public discovery — composer, slim menu, Recent
 
-**Status:** Plan approved, 5 December 2026; **PR 1 Building** (slim menu). Full decisions and PR split: `docs/architecture/public-discovery-direction.md`.
+**Status:** Plan approved, 5 December 2026; **PR 1 Done** (PR #366); **desktop facets restore Building**. Full decisions and PR split: `docs/architecture/public-discovery-direction.md`.
 
-- **Scope:** slim side menu (Brand · All jobs · Saved · settings; Recent ×10 when expanded); Filters sheet only for title-fact facets on desktop and phone; composer in today’s search slot (grow-while-typing; starters; grouped suggestions; `@` searchable pickers); device-local Recent; no Trinity/LLM; landings unchanged as destinations.
+- **Scope:** slim side menu (Brand · All jobs · Saved · settings; desktop title-fact sections kept; Recent ×10 when expanded); phone Filters sheet for title-fact facets; composer in today’s search slot (grow-while-typing; starters; grouped suggestions; `@` searchable pickers); device-local Recent; no Trinity/LLM; landings unchanged as destinations.
 - **Depends on:** UX-25 first landings (URLs exist).
 - **Acceptance:** live check in `public-discovery-direction.md` §3.
 

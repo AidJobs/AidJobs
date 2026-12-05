@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Building** (slim menu + Filters on main panel only).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366). **Desktop facets restore Building** (user: keep Contract / Level / Open to / Work style / Advert language in the desktop rail).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -16,15 +16,18 @@
 | --- | --- |
 | Brand / logo | Closing soon (already on main panel + day strip) |
 | All jobs | Catalogue sections: Organisations, Countries, Hubs, Sector, Function, Role |
-| Saved (with count) | Title-fact filter sections: Contract, Level, Open to, Work style, Advert language |
+| Saved (with count) | |
 | Settings / accessibility | |
+| **Desktop only:** Contract, Level, Open to, Work style, Advert language (individual sections, as before) | |
 
-Desktop expanded menu also shows **Recent** (below). Collapsed icon rail: Brand · All jobs · Saved · settings — **no** Recent.
+Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed icon rail: Brand · All jobs · Saved · settings · facet section icons — **no** Recent.
 
-### 1.2 Filters — main panel only
+**Amended 5 December 2026 (evening):** user restored desktop title-fact sections in the rail; they do **not** stay Filters-sheet-only on desktop. Phone still uses the Filters sheet (no title-fact lists in the drawer).
 
-- **Pills** stay with the composer on the main panel: Organisation · Country · Deadline · **Filters** (and Sector if already a pill — keep current pill set; do not reintroduce pills that only lived in the rail).
-- **Filters sheet** (phone and desktop the same): Contract · Level · Open to · Work style · Advert language. Desktop opens from the Filters pill — **not** from the rail.
+### 1.2 Filters — pills + phone sheet
+
+- **Pills** stay with the composer on the main panel: Organisation · Country · Deadline · Sector; **Filters** pill is **phone-only** (`lg:hidden`) and opens Contract / Level / Open to / Work style / Advert language.
+- **Desktop:** those five facets live in the **side menu** (individual sections), not duplicated as a Filters pill.
 - Composer does **not** replace hard filters; it replaces **menu catalogues**.
 
 ### 1.3 Composer (centre of discovery)
@@ -59,13 +62,13 @@ Desktop expanded menu also shows **Recent** (below). Collapsed icon rail: Brand 
 
 **Working method:** new worktree from current `origin/main`; one PR stream below; self-review + CI + tests; preview at 390px and 1366px; live check after merge; update this file’s §3, `ux-build-plan.md` (UX-32), and the ledger.
 
-### PR 1 — Slim menu + Filters on main panel only
+### PR 1 — Slim menu (catalogues out; desktop facets stay) — **Done** (PR #366); **follow-on** restores desktop facets (this PR)
 
-1. Remove catalogue sections and title-fact sections from the public side menu (desktop + phone drawer).
-2. Ensure desktop title-fact facets exist only in the Filters sheet opened from the Filters pill (parity with phone).
-3. Side menu content: Brand · All jobs · Saved · settings/accessibility.
-4. Prefer desktop **collapsed icon rail** as the comfortable default width behaviour already supported; do not refill the rail.
-5. Tests: menu no longer renders catalogue/title-fact section lists; Filters sheet still exposes those facets on desktop.
+1. Remove **catalogue** sections from the public side menu (desktop + phone drawer).
+2. **Desktop:** keep Contract / Level / Open to / Work style / Advert language as individual rail sections. **Phone:** those facets only in the Filters sheet; drawer has no facet lists (`drawerSections={[]}`).
+3. Filters pill phone-only; Sector / Organisation / Country / Deadline pills unchanged on the main panel.
+4. Do not refill the rail with catalogues.
+5. Tests: no browse catalogues in the menu; desktop `sections={facetSections}`; phone drawer empty of facets; Filters pill `lg:hidden`.
 6. Fidelity: mark differences from the demo tag as **intended** (this document).
 
 ### PR 2 — Composer + starters + grouped suggestions + `@` pickers
@@ -101,8 +104,8 @@ Desktop expanded menu also shows **Recent** (below). Collapsed icon rail: Brand 
 
 On `www.aidjobs.co` at 390px and 1366px:
 
-1. Side menu: only Brand · All jobs · Saved · settings; no catalogues; no Contract/Level/Open to/Work style/language lists.
-2. Filters pill → sheet has those facets on **desktop and** phone.
+1. Side menu: Brand · All jobs · Saved · settings; **desktop** also Contract / Level / Open to / Work style / Advert language; no catalogues on either.
+2. Phone Filters pill → sheet has those facets; desktop has no Filters pill (rail instead).
 3. Composer grows while typing; starters show; typed suggestions group; `@org` (etc.) opens searchable picker.
 4. Open a landing and a job → Recent shows them (max 10) when menu expanded; collapsed rail has no Recent.
 5. Existing landings still HTTP 200; Closing soon still on main panel / day strip.
