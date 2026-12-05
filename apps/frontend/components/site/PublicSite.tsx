@@ -96,9 +96,8 @@ const SORTS: Record<Sort, { label: string; hint: string }> = {
   closing: { label: 'Soonest deadline', hint: 'Strictly by deadline, soonest first' },
 };
 
-/** Package D: title-fact sheets — clear control shows the full open count; no “Not stated”. */
-const FACTS_HINT =
-  'Read from titles and listing details when they name a type. All open roles shows every matching job; choose types to narrow.';
+/** Shared title-fact lead-in. Package D (Contract only): All open roles clear row; Level / Open to still offer Not stated. */
+const FACTS_HINT = 'Read from titles and listing details when they name a type.';
 const ALL_OPEN_ROLES_LABEL = 'All open roles';
 
 export function displayOrg(name: string): string {
@@ -1236,8 +1235,9 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
 
   /**
    * One menu section per facet: positive values by count; choices combinable.
-   * Package D (Contract / Level / Open to): omit Not stated; lead with All open roles · N
+   * Package D (Contract only, one facet at a time): omit Not stated; lead with All open roles · N
    * (clear control; count = jobs matching other filters; active when this facet has no picks).
+   * Level / Open to: still show Not stated until their own later steps.
    * Work style (D-slice) / Advert language (B2): omit Not stated; leave unselected for any.
    */
   const facetSection = (
@@ -1304,7 +1304,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'contract',
       'Contract',
       <FileSignature size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Choose several named types to combine them.`,
+      `${FACTS_HINT} All open roles shows every matching job; choose several named types to combine them.`,
       (v) => (v === 'Consultancy' ? 'Consultancies' : v === 'Internship' ? 'Internships' : v === 'Fellowship' ? 'Fellowships' : v),
       (v) => CONTRACT_ICONS[v as Contract],
       undefined,
@@ -1315,12 +1315,10 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'level',
       'Level',
       <Layers size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several named levels to combine them.`,
+      `${FACTS_HINT} Levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
       (v) => v,
       () => <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
-      true,
-      true,
     ),
     facetSection(
       'openTo',
@@ -1329,9 +1327,6 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       `${FACTS_HINT} UN National Officer and General Service grades count as nationals.`,
       (v) => (v === 'Nationals' ? 'Nationals of the country' : 'International candidates'),
       () => <Users size={15} strokeWidth={1.8} />,
-      undefined,
-      true,
-      true,
     ),
     facetSection(
       'work',
@@ -1883,7 +1878,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         >
           <div className="aj-scroll min-h-0 flex-1 px-1 pb-3">
             <p className="aj-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-              {FACTS_HINT} Choose as many named types as you like.
+              Contract uses All open roles for the full count. Level and Open to: &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
             </p>
             {facetSections.map((s) => (
               <section key={s.title} className="pt-3" aria-label={s.title}>

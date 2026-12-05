@@ -195,7 +195,7 @@ describe('landing load hardening', () => {
 });
 
 describe('Package D title-fact clear row', () => {
-  it('uses All open roles and omits Not stated on Contract / Level / Open to', () => {
+  it('uses All open roles only on Contract; Level and Open to keep Not stated', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
@@ -203,11 +203,13 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain("const ALL_OPEN_ROLES_LABEL = 'All open roles'");
     expect(site).toContain('allOpenRoles = false');
     expect(site).toContain('key: `${f}-all-open-roles`');
-    // Contract / Level / Open to call omitNone + allOpenRoles; sheet copy no longer explains Not stated.
     expect(site).toMatch(/facetSection\(\s*'contract'[\s\S]*?true,\s*true,/);
-    expect(site).toMatch(/facetSection\(\s*'level'[\s\S]*?true,\s*true,/);
-    expect(site).toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
-    expect(site).not.toContain('&ldquo;Not stated&rdquo; means the title does not say');
+    // Level / Open to: no omitNone + allOpenRoles (defaults); Not stated remains selectable.
+    const afterContract = site.slice(site.indexOf("facetSection(\n      'level'"));
+    expect(afterContract).toMatch(/facetSection\(\s*'level'[\s\S]*?\[\.\.\.LEVELS\],\s*\),/);
+    expect(afterContract).not.toMatch(/facetSection\(\s*'level'[\s\S]*?true,\s*true,/);
+    expect(afterContract).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
+    expect(site).toContain('&ldquo;Not stated&rdquo; means the title does not say');
   });
 });
 
