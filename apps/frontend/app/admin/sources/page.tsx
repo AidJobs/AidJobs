@@ -13,7 +13,15 @@ import {
   scheduleModeFromStored,
   type ScheduleMode,
 } from '@/lib/admin/schedule';
-import { Plus, Upload, Play, Pause, Edit, TestTube, FileCode, Download, X, ChevronDown, ChevronUp, Check, XCircle, Info, History, AlertCircle, CheckCircle, Search } from 'lucide-react';
+import { Plus, Upload, Play, Pause, Edit, TestTube, FileCode, Download, X, ChevronDown, ChevronUp, Check, XCircle, Info, History, AlertCircle, CheckCircle, Search, FileText } from 'lucide-react';
+
+function isUnicefSitesCareersUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === 'jobs.unicef.org';
+  } catch {
+    return false;
+  }
+}
 
 type Source = {
   id: string;
@@ -816,10 +824,83 @@ export default function AdminSourcesPage() {
   };
 
   const [runningSourceId, setRunningSourceId] = useState<string | null>(null);
+  const [enrichingSourceId, setEnrichingSourceId] = useState<string | null>(null);
+
+  const handleEnrichBlank = async (id: string, orgName: string | null) => {
+    if (runningSourceId || enrichingSourceId) {
+      toast.info('A crawl or enrich is already in progress. Please wait...');
+      return;
+    }
+    const label = orgName || 'this source';
+    const confirmed = window.confirm(
+      `Enrich blank descriptions for ${label}?\n\n` +
+        'Opens at most 3 job pages (no listing walk). Wait at least one hour after the last UNICEF crawl or enrich. This is not Run crawl now.'
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setEnrichingSourceId(id);
+    setRecentlyRanSourceId(id);
+    try {
+      toast.info('Starting blank-description enrich...');
+      const res = await fetch(`/api/admin/crawl/enrich_blank`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ source_id: id }),
+      });
+
+      if (res.status === 401) {
+        router.push('/admin/login');
+        return;
+      }
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ error: 'Unknown error' }));
+        const errorMsg =
+          errorData.error || errorData.detail || `HTTP ${res.status}: Failed to start enrich`;
+        throw new Error(errorMsg);
+      }
+
+      const json = await res.json();
+      if (json.status === 'ok') {
+        toast.success(
+          json.message ||
+            json.data?.message ||
+            'Blank-desc enrich started. Open crawl details for the result.'
+        );
+        fetchSources();
+        if (showCrawlDetails && selectedSourceForDetails?.id === id) {
+          await refreshCrawlDetails(id, false);
+          setTimeout(async () => {
+            await refreshCrawlDetails(id, true);
+          }, 500);
+          setTimeout(async () => {
+            await refreshCrawlDetails(id, true);
+          }, 1500);
+        }
+      } else if (json.status === 'warn') {
+        toast.info(json.message || json.data?.message || 'Source already locked');
+      } else {
+        throw new Error(json.error || json.message || 'Failed to start enrich');
+      }
+    } catch (error) {
+      console.error('Failed to enrich blank descriptions:', error);
+      const errorMsg =
+        error instanceof Error ? error.message : 'Failed to start blank-description enrich';
+      toast.error(errorMsg);
+    } finally {
+      setEnrichingSourceId(null);
+      setTimeout(() => {
+        setRecentlyRanSourceId((current) => (current === id ? null : current));
+      }, 8000);
+    }
+  };
 
   const handleRunNow = async (id: string) => {
-    if (runningSourceId) {
-      toast.info('A crawl is already in progress. Please wait...');
+    if (runningSourceId || enrichingSourceId) {
+      toast.info('A crawl or enrich is already in progress. Please wait...');
       return;
     }
 
@@ -1140,7 +1221,7 @@ export default function AdminSourcesPage() {
                           {sourceRowActions(source.status).run && (
                           <button
                             onClick={() => handleRunNow(source.id)}
-                            disabled={runningSourceId === source.id}
+                            disabled={runningSourceId === source.id || enrichingSourceId === source.id}
                             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#0071E3] bg-opacity-10 hover:bg-opacity-20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group border border-[#0071E3] border-opacity-30"
                             title="Run crawl now"
                           >
@@ -1151,6 +1232,26 @@ export default function AdminSourcesPage() {
                             )}
                             <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50 shadow-lg">
                               Run crawl now
+                            </span>
+                          </button>
+                          )}
+                          {sourceRowActions(source.status).run &&
+                            isUnicefSitesCareersUrl(source.careers_url) && (
+                          <button
+                            onClick={() => handleEnrichBlank(source.id, source.org_name)}
+                            disabled={
+                              runningSourceId === source.id || enrichingSourceId === source.id
+                            }
+                            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#FF9F0A] bg-opacity-10 hover:bg-opacity-20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group border border-[#FF9F0A] border-opacity-30"
+                            title="Enrich blank descriptions (cap 3)"
+                          >
+                            {enrichingSourceId === source.id ? (
+                              <div className="w-4 h-4 border-2 border-[#FF9F0A] border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <FileText className="w-4 h-4 text-[#FF9F0A]" />
+                            )}
+                            <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50 shadow-lg">
+                              Enrich blank descriptions (cap 3)
                             </span>
                           </button>
                           )}

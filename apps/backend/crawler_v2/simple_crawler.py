@@ -59,16 +59,21 @@ from contracts.outbound import (
     fetch_url,
 )
 from contracts.persist import persist_candidate
-from contracts.persist import created_ids, observable_jobs, observe_known
+from contracts.persist import created_ids, observable_jobs, observe_known, updated_ids
 from contracts.reader import Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, confirm_running, save_failure_outcome
 from crawler_v2.job_pages import (
+    BLANK_DESC_ENRICH_RUN_KIND,
+    SITES_WAF_BLANK_DESC_ENRICH_CAP,
     SITES_WAF_LISTING_PAGE_SKIP,
     SavedJob,
+    blank_desc_enrich_candidate,
     choose_pages,
+    is_unicef_sites_careers_url,
     link_key,
     saved_job,
+    select_blank_desc_jobs,
     sites_waf_known_cap,
     sites_waf_skip_job_pages,
 )
@@ -519,10 +524,11 @@ class SimpleCrawler:
                     FROM crawl_logs
                     WHERE source_id = %s
                       AND status IS DISTINCT FROM 'running'
+                      AND (run_kind IS NULL OR run_kind <> %s)
                     ORDER BY ran_at DESC NULLS LAST, id DESC
                     LIMIT 1
                     """,
-                    (source_id,),
+                    (source_id, BLANK_DESC_ENRICH_RUN_KIND),
                 )
                 return cur.fetchone()
         except Exception:
@@ -1652,6 +1658,7 @@ class SimpleCrawler:
         run_token: Optional[str] = None,
         loop=None,
         thin: Optional[List[Dict]] = None,
+        update_only: bool = False,
     ) -> Dict:
         """
         Save jobs as the run that owns the source, one savepoint per job.
@@ -1662,6 +1669,7 @@ class SimpleCrawler:
         search projection (this method runs in a worker thread). thin: the listing rows
         admission rejected as too thin; each that is a saved job of the source is observed
         (W-36), in the same transaction, after the admitted rows.
+        update_only: when True, a hash miss is not inserted (blank-desc enrich).
 
         Returns:
             Dict with counts: {inserted, updated, skipped, failed, validated, observed, ...}
@@ -1929,11 +1937,14 @@ class SimpleCrawler:
                             not_open=not_open,
                             open_on=open_on,
                             returned=returned,
+                            update_only=update_only,
                         )
                         cur.execute("RELEASE SAVEPOINT job_save")
                         in_savepoint = False
                         if outcome == "created":
                             inserted += 1
+                        elif outcome == "skipped_create":
+                            skipped += 1
                         elif outcome == "updated":
                             updated += 1
                         elif outcome == "unchanged":
@@ -2073,6 +2084,7 @@ class SimpleCrawler:
             'seen_active': seen_active,
             'not_open_ids': not_open,
             'created_ids': created_ids(recorded),
+            'updated_ids': updated_ids(recorded),
             'returned_ids': returned,
         }
     
@@ -2100,10 +2112,12 @@ class SimpleCrawler:
                             description_blank=blank,
                         )
                     )
+                # Listing crawls only: enrich rows must not advance choose_pages rotation.
                 cur.execute(
                     "SELECT COUNT(*), (SELECT ran_at::date FROM crawl_logs WHERE id = %s)"
-                    " FROM crawl_logs WHERE source_id = %s",
-                    (str(run_token), str(source_id)),
+                    " FROM crawl_logs WHERE source_id = %s"
+                    " AND (run_kind IS NULL OR run_kind <> %s)",
+                    (str(run_token), str(source_id), BLANK_DESC_ENRICH_RUN_KIND),
                 )
                 run_number, run_day = cur.fetchone()
             conn.rollback()
@@ -2298,7 +2312,209 @@ class SimpleCrawler:
             logger.warning(f"Error enriching job from detail page {job.get('apply_url')}: {e}")
         
         return job
-    
+
+    def _blank_desc_jobs_for_enrich(self, source_id: str, run_token) -> Tuple[List[Dict], int]:
+        """Open blank-description rows for enrich, plus listing-only crawl count for rotation."""
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SET LOCAL statement_timeout = '30s'")
+                cur.execute(
+                    """
+                    SELECT id, title, apply_url, description, source_id,
+                           deadline, location_raw, locations, country, country_iso,
+                           city, is_remote
+                    FROM jobs
+                    WHERE source_id = %s
+                      AND status = 'active'
+                      AND deleted_at IS NULL
+                      AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                      AND apply_url IS NOT NULL
+                      AND btrim(apply_url) <> ''
+                      AND (description IS NULL OR btrim(description) = '')
+                    """,
+                    (str(source_id),),
+                )
+                rows = []
+                for (
+                    job_id,
+                    title,
+                    apply_url,
+                    description,
+                    row_source,
+                    deadline,
+                    location_raw,
+                    locations,
+                    country,
+                    country_iso,
+                    city,
+                    is_remote,
+                ) in cur.fetchall():
+                    day = (
+                        deadline.isoformat()[:10]
+                        if hasattr(deadline, "isoformat")
+                        else deadline
+                    )
+                    rows.append(
+                        {
+                            "id": str(job_id),
+                            "title": title or "",
+                            "apply_url": apply_url or "",
+                            "description": description,
+                            "source_id": str(row_source),
+                            "deadline": str(day)[:10] if day else None,
+                            "location_raw": location_raw,
+                            "locations": locations,
+                            "country": country,
+                            "country_iso": country_iso,
+                            "city": city,
+                            "is_remote": is_remote,
+                        }
+                    )
+                cur.execute(
+                    "SELECT COUNT(*) FROM crawl_logs WHERE source_id = %s"
+                    " AND (run_kind IS NULL OR run_kind <> %s)",
+                    (str(source_id), BLANK_DESC_ENRICH_RUN_KIND),
+                )
+                run_number = int(cur.fetchone()[0] or 0)
+            conn.rollback()
+            return rows, run_number
+        finally:
+            conn.close()
+
+    async def enrich_blank_descriptions(self, source: Dict, run=None) -> Dict:
+        """Fill blank descriptions from job pages only (no listing walk; UNICEF Sites).
+
+        Cap SITES_WAF_BLANK_DESC_ENRICH_CAP job GETs. robots.txt may add one GET when cold.
+        Refusal or a spent budget stops further job pages. Writes are update-only.
+        """
+        if run is None:
+            raise OwnershipLost("enrich_blank_descriptions needs the run that owns the source")
+        source_id = str(source["id"])
+        org_name = source.get("org_name", "Unknown")
+        careers_url = source.get("careers_url") or ""
+        if not is_unicef_sites_careers_url(careers_url):
+            return {
+                "status": "failed",
+                "message": "Blank-desc enrich is only for jobs.unicef.org",
+                "counts": {
+                    "found": 0,
+                    "inserted": 0,
+                    "updated": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                },
+            }
+
+        blanks, run_number = await asyncio.to_thread(
+            self._blank_desc_jobs_for_enrich, source_id, run.token
+        )
+        chosen = select_blank_desc_jobs(
+            blanks, run_number=run_number, cap=SITES_WAF_BLANK_DESC_ENRICH_CAP
+        )
+        if not chosen:
+            return {
+                "status": "ok",
+                "message": (
+                    f"blank-desc enrich: opened 0, filled 0 "
+                    f"(cap {SITES_WAF_BLANK_DESC_ENRICH_CAP})"
+                ),
+                "counts": {
+                    "found": 0,
+                    "inserted": 0,
+                    "updated": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                },
+                "updated_ids": [],
+            }
+
+        budget = current_budget()
+        detail_stop = ""
+        opened = 0
+        to_save: List[Dict] = []
+        for stored in chosen:
+            if budget is not None:
+                stopped = budget.stopped()
+                if stopped:
+                    detail_stop = _budget_stop_text(budget)
+                    break
+            apply_url = stored.get("apply_url") or ""
+            if not is_unicef_sites_careers_url(apply_url):
+                logger.warning(
+                    "Blank-desc enrich skipped non-UNICEF apply URL: %s", apply_url
+                )
+                continue
+            opened += 1
+            job = {
+                "title": stored["title"],
+                "apply_url": apply_url,
+                "source_id": stored["source_id"],
+                "org_name": org_name,
+            }
+            try:
+                detail = await self.enrich_job_from_detail_page(job, careers_url)
+            except Exception as e:
+                logger.warning(
+                    "Blank-desc enrich failed for %s: %s",
+                    stored.get("apply_url"),
+                    redact_exception(e),
+                )
+                continue
+            if budget is not None and budget.refused and not detail_stop:
+                detail_stop = _budget_stop_text(budget)
+            if not detail.get("page_read"):
+                if detail_stop:
+                    break
+                continue
+            candidate = blank_desc_enrich_candidate(stored, detail)
+            candidate["org_name"] = org_name
+            to_save.append(candidate)
+            if detail_stop:
+                break
+
+        counts = {
+            "found": 0,
+            "inserted": 0,
+            "updated": 0,
+            "skipped": 0,
+            "failed": 0,
+            "observed": 0,
+            "unrecorded": 0,
+        }
+        notify_ids: List[str] = []
+        if to_save:
+            enrich_jobs(to_save)
+            saved = await run.save(
+                self.save_jobs,
+                to_save,
+                source_id,
+                org_name,
+                base_url=careers_url,
+                thin=[],
+                update_only=True,
+            )
+            for key in ("inserted", "updated", "skipped", "failed", "observed", "unrecorded"):
+                counts[key] = int(saved.get(key) or 0)
+            notify_ids = list(saved.get("updated_ids") or ())
+
+        filled = int(counts.get("updated") or 0)
+        message = (
+            f"blank-desc enrich: opened {opened}, filled {filled} "
+            f"(cap {SITES_WAF_BLANK_DESC_ENRICH_CAP})"
+        )
+        status = "ok"
+        if detail_stop:
+            status = "warn"
+            message = f"{message}; job pages stopped: {detail_stop}"
+        return {
+            "status": status,
+            "message": message,
+            "counts": counts,
+            "updated_ids": notify_ids,
+            # No listing report: never counted, no fingerprint, no absence expiry.
+        }
+
     async def _listing_jobs(
         self, html: str, careers_url: str
     ) -> Tuple[List[Dict], Optional[Dict]]:

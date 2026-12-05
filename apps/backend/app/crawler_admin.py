@@ -17,8 +17,19 @@ from psycopg2 import errors as psycopg2_errors  # type: ignore
 from app.errors import InternalError
 from app.log_safety import redact_exception
 from app.sources import DELETED_SOURCE, PENDING, PENDING_CRAWL
+from crawler_v2.job_pages import (
+    SITES_WAF_BLANK_DESC_ENRICH_CAP,
+    SITES_WAF_ENRICH_QUIET_SECONDS,
+    is_unicef_sites_careers_url,
+)
 from security.admin_auth import admin_required
 from orchestrator import get_orchestrator
+
+ENRICH_QUIET = (
+    "Wait at least one hour after the last UNICEF crawl or enrich before "
+    "opening job pages again (Sites WAF volume)."
+)
+ENRICH_HOST_ONLY = "Blank-description enrich is only available for jobs.unicef.org."
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +144,66 @@ async def run_source(request: RunSourceRequest, admin=Depends(admin_required)):
         message = f"Crawl started for {source['org_name']}"
     else:
         message = f"Crawl already running for {source['org_name']}"
+    return {
+        "status": "ok",
+        "message": message,
+        "data": {"crawl_run_id": str(run_id), "started": started},
+    }
+
+
+@router.post("/enrich_blank")
+async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(admin_required)):
+    """Capped blank-description enrich for UNICEF Sites (no listing walk)."""
+    db_url = get_db_url()
+    orchestrator = get_orchestrator(db_url)
+
+    conn = get_db_conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT id, org_name, careers_url, source_type, org_type,
+                       parser_hint, crawl_frequency_days, consecutive_failures,
+                       consecutive_nochange, status, last_crawl_status
+                FROM sources
+                WHERE id::text = %s
+                """,
+                (request.source_id,),
+            )
+            source = cur.fetchone()
+            if not source:
+                raise HTTPException(status_code=404, detail="Source not found")
+            if source["status"] == "deleted":
+                raise HTTPException(status_code=409, detail=DELETED_SOURCE)
+            if source["status"] == PENDING:
+                raise HTTPException(status_code=409, detail=PENDING_CRAWL)
+            if not is_unicef_sites_careers_url(source["careers_url"]):
+                raise HTTPException(status_code=409, detail=ENRICH_HOST_ONLY)
+    finally:
+        conn.close()
+
+    run_id, started, reason = await orchestrator.start_manual_enrich_run(dict(source))
+    if reason == "quiet":
+        raise HTTPException(status_code=409, detail=ENRICH_QUIET)
+    if reason == "not_unicef":
+        raise HTTPException(status_code=409, detail=ENRICH_HOST_ONLY)
+    if reason == "pending":
+        raise HTTPException(status_code=409, detail=PENDING_CRAWL)
+    if reason == "deleted":
+        raise HTTPException(status_code=409, detail=DELETED_SOURCE)
+    if run_id is None:
+        return {
+            "status": "warn",
+            "message": "Source already locked",
+            "data": {"crawl_run_id": None, "started": False},
+        }
+    if started:
+        message = (
+            f"Blank-desc enrich started for {source['org_name']} "
+            f"(cap {SITES_WAF_BLANK_DESC_ENRICH_CAP}; quiet {SITES_WAF_ENRICH_QUIET_SECONDS}s)"
+        )
+    else:
+        message = f"Crawl or enrich already running for {source['org_name']}"
     return {
         "status": "ok",
         "message": message,

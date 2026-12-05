@@ -16,7 +16,8 @@ Sites engine (WAF volume, 5 December 2026): a listing walk of SITES_WAF_LISTING_
 more pages skips every job-page open that crawl (listing rows still save). On W-39 early-stop
 the known-page cap for Sites is SITES_WAF_EARLY_STOP_KNOWN_CAP so a short Sites board can fill
 a few blank descriptions without a large detail burst. UNICEF's board is always long enough
-that the listing-page skip applies today; a later listing short-circuit is out of this change.
+that the listing-page skip applies today; blank descriptions are filled by a separate capped
+enrich path (no listing walk) after a quiet period.
 
 No network and no database: the crawler supplies the source's saved jobs and the admission verdicts.
 """
@@ -25,6 +26,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from datetime import date
+from urllib.parse import urlparse
 
 from contracts.persist import observation_link
 
@@ -37,6 +39,28 @@ ROTATION_CRAWLS = 7
 # (Render crawl adc660d4 + local burst, 4–5 December 2026).
 SITES_WAF_LISTING_PAGE_SKIP = 4
 SITES_WAF_EARLY_STOP_KNOWN_CAP = 3
+# Separate admin enrich: ≤3 job-page GETs, never in the same window as a listing walk.
+SITES_WAF_BLANK_DESC_ENRICH_CAP = SITES_WAF_EARLY_STOP_KNOWN_CAP
+SITES_WAF_ENRICH_QUIET_SECONDS = 3600
+BLANK_DESC_ENRICH_RUN_KIND = "blank_desc_enrich"
+UNICEF_SITES_HOST = "jobs.unicef.org"
+
+# Detail fields that may fill a stored blank on enrich; never send empty values (would clear).
+_BLANK_DESC_ENRICH_FILL_FIELDS = (
+    "description",
+    "description_snippet",
+    "posted_on",
+    "location_raw",
+    "locations",
+    "country",
+    "country_iso",
+    "city",
+    "is_remote",
+    "deadline",
+    "contract_type",
+    "salary_range_text",
+    "advert_language",
+)
 
 
 def sites_waf_skip_job_pages(listing_pages: int | None) -> bool:
@@ -49,6 +73,70 @@ def sites_waf_known_cap(*, early_stop: bool) -> int | None:
     if early_stop:
         return SITES_WAF_EARLY_STOP_KNOWN_CAP
     return None
+
+
+def is_unicef_sites_careers_url(url: str | None) -> bool:
+    """True only for the UNICEF Sites board host (API gate; UI is not the gate)."""
+    host = (urlparse(url or "").hostname or "").lower().rstrip(".")
+    return host == UNICEF_SITES_HOST
+
+
+def select_blank_desc_jobs(
+    rows: list[dict],
+    *,
+    run_number: int,
+    cap: int | None = None,
+) -> list[dict]:
+    """Rotate blank-description rows (by Apply URL digest) and take at most `cap`."""
+    limit = SITES_WAF_BLANK_DESC_ENRICH_CAP if cap is None else cap
+    if not rows or limit <= 0:
+        return []
+    indexes = list(range(len(rows)))
+    ordered = _this_crawls_order(rows, indexes, run_number, limit)
+    return [rows[index] for index in ordered[:limit]]
+
+
+def blank_desc_enrich_candidate(stored: dict, detail: dict) -> dict:
+    """Update-only candidate: stored identity and fields, then non-empty detail fills only.
+
+    Stored deadline/location (when loaded) must be seeded so enrich_jobs() does not treat
+    them as blank and invent values from the new JD text.
+    """
+    candidate = {
+        "title": stored.get("title") or "",
+        "apply_url": stored.get("apply_url") or "",
+        "source_id": stored.get("source_id"),
+        "org_name": stored.get("org_name"),
+        "admitted": True,
+    }
+    for name in _BLANK_DESC_ENRICH_FILL_FIELDS:
+        value = stored.get(name)
+        if value in (None, "", []):
+            continue
+        if name == "is_remote" and value is not True:
+            continue
+        candidate[name] = value
+    for name in _BLANK_DESC_ENRICH_FILL_FIELDS:
+        if name not in detail:
+            continue
+        value = detail.get(name)
+        if value in (None, "", []):
+            continue
+        if name == "is_remote" and value is not True:
+            continue
+        # Never replace a stored deadline/location with detail on this path.
+        if name in candidate and name in {
+            "deadline",
+            "location_raw",
+            "locations",
+            "country",
+            "country_iso",
+            "city",
+            "is_remote",
+        }:
+            continue
+        candidate[name] = value
+    return candidate
 
 
 @dataclass(frozen=True)
