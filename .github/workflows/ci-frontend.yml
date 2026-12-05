@@ -1,5 +1,6 @@
 name: CI frontend
 # Package B2 CI note: path-filter synchronize for advert language.
+# UX-32 PR 2: keep path filter sensitive to apps/frontend composer changes.
 
 # Runs only when something it checks changes, to stay within GitHub's free Actions minutes
 # (decided by the user, 11 November 2026). Branch work is checked through its pull request;

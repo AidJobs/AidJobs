@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366). **Desktop facets restore Building** (user: keep Contract / Level / Open to / Work style / Advert language in the desktop rail).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Building** (composer + starters + grouped suggestions + `@` pickers).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -71,7 +71,7 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 5. Tests: no browse catalogues in the menu; desktop `sections={facetSections}`; phone drawer empty of facets; Filters pill `lg:hidden`.
 6. Fidelity: mark differences from the demo tag as **intended** (this document).
 
-### PR 2 — Composer + starters + grouped suggestions + `@` pickers
+### PR 2 — Composer + starters + grouped suggestions + `@` pickers — **Building**
 
 1. Upgrade the existing search field into the composer (same locations as §1.3).
 2. Multi-line grow-while-typing; query text never clipped.

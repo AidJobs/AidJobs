@@ -31,11 +31,13 @@ import AidJobsLogo from '@/components/AidJobsLogo';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type UIEvent } from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
+import Composer from './Composer';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
 import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
 import { usePersistentState } from './SiteRoot';
 import Tip from './Tip';
+import { buildCatalog, type ComposerPick } from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
 import {
   countBy,
@@ -1536,26 +1538,35 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     </div>
   );
 
-  const searchBox = (
-    <div className="relative min-w-0 flex-1">
-      <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
-      <input
-        className="aj-input"
-        enterKeyHint="search"
-        placeholder="Search roles, organisations, places"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-        aria-label="Search jobs"
-      />
-      {query && (
-        <button type="button" className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 aj-faint" style={{ border: 'none', background: 'transparent' }} onClick={() => setQuery('')} aria-label="Clear search">
-          <X size={14} />
-        </button>
-      )}
-    </div>
+  const composerCatalog = useMemo(() => buildCatalog(jobs), [jobs]);
+  const onComposerPick = (pick: ComposerPick) => {
+    if (pick.action === 'filter') {
+      if (pick.facet === 'org') setOrgs([pick.key]);
+      else if (pick.facet === 'country') setCountries([pick.key]);
+      else setSectors([pick.key]);
+      setView('all');
+      return;
+    }
+    if (pick.action === 'work') {
+      setPicks((prev) => ({ ...prev, work: prev.work.includes('Remote') ? prev.work : [...prev.work, 'Remote'] }));
+      setView('all');
+      return;
+    }
+    if (pick.action === 'navigate') {
+      window.location.assign(pick.href);
+      return;
+    }
+    setQuery(pick.text);
+  };
+  const searchBox = (grow: 'up' | 'down') => (
+    <Composer
+      catalog={composerCatalog}
+      remoteCount={workRemoteCount}
+      query={query}
+      onQueryChange={setQuery}
+      onPick={onComposerPick}
+      grow={grow}
+    />
   );
 
   const sameOrg = selected ? jobs.filter((j) => j.org === selected.org && j.id !== selected.id).length : 0;
@@ -1708,7 +1719,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
                 />
               </div>
             )}
-            <div className="mt-3 hidden items-center gap-2 lg:flex">{searchBox}</div>
+            <div className="mt-3 hidden items-center gap-2 lg:flex">{searchBox('down')}</div>
             <div className="mt-3">{pills}</div>
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
@@ -1757,13 +1768,13 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 lg:hidden" style={{ background: 'linear-gradient(to top, var(--page) 70%, transparent)' }}>
-        <div className="aj-card flex items-center gap-2 p-1.5" style={{ borderRadius: 999 }}>
+        <div className="aj-card flex items-end gap-2 p-1.5" style={{ borderRadius: 22 }}>
           <Tip label="Menu">
-            <button type="button" className="aj-icon-btn" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
+            <button type="button" className="aj-icon-btn shrink-0 mb-0.5" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
               <Menu size={16} strokeWidth={1.8} />
             </button>
           </Tip>
-          {searchBox}
+          {searchBox('up')}
         </div>
       </div>
 
