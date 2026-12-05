@@ -1,6 +1,6 @@
 import PublicSite from '@/components/site/PublicSite';
 import { utcDay, type RawJob } from '@/lib/site/jobs';
-import { backendOrigin, loadOpenJobs } from '@/lib/site/loadJobs';
+import { backendOrigin, loadOpenJobs, OPEN_JOBS_TIMEOUT_MS } from '@/lib/site/loadJobs';
 
 /** Rebuilt in the background at most every 10 minutes; a failed rebuild keeps the last good page. */
 export const revalidate = 600;
@@ -11,7 +11,7 @@ export default async function SitePage() {
   const building = process.env.NEXT_PHASE === 'phase-production-build';
   let jobs: RawJob[] | null = null;
   try {
-    jobs = await loadOpenJobs({ origin: backendOrigin(), timeoutMs: building ? 40_000 : 50_000 });
+    jobs = await loadOpenJobs({ origin: backendOrigin(), timeoutMs: building ? 40_000 : OPEN_JOBS_TIMEOUT_MS });
   } catch (error) {
     // Throwing during a background rebuild keeps the cached page. During a deploy there is no page to keep,
     // so the deploy ships the frame and the browser loads the jobs.

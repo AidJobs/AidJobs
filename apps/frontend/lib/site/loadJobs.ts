@@ -5,6 +5,12 @@ import { EMPTY_FACTS, parseFacts } from './facts';
 export const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
+/** Parallel fetches for pages 2+ while page 1 runs alone for `total`. */
+export const OPEN_JOBS_PARALLEL_CONCURRENCY = 6;
+
+/** Default server timeout for all pages together (under Vercel `maxDuration` 60s). */
+export const OPEN_JOBS_TIMEOUT_MS = 55_000;
+
 type SearchItem = {
   id?: unknown;
   title?: unknown;
@@ -72,31 +78,74 @@ function timeoutSignal(ms: number): AbortSignal {
   return controller.signal;
 }
 
+function ingestItems(items: SearchItem[], seen: Set<string>, byId: Map<string, RawJob>): void {
+  for (const item of items) {
+    const id = text(item.id);
+    if (id) seen.add(id);
+    const job = toRawJob(item);
+    if (job) byId.set(job.id, job);
+  }
+}
+
+function assertSearchPage(body: SearchBody, page: number): { items: SearchItem[]; total: number } {
+  const data = body.data;
+  if (body.status !== 'ok' || !data || !Array.isArray(data.items)) throw new Error(`search returned no data on page ${page}`);
+  if (data.source === 'none') throw new Error('search has no data source');
+  if (typeof data.total !== 'number' || data.total <= 0) throw new Error('search reported no open jobs');
+  return { items: data.items as SearchItem[], total: data.total };
+}
+
+async function fetchSearchPage(
+  origin: string,
+  page: number,
+  signal: AbortSignal,
+  fetchImpl: typeof fetch,
+): Promise<SearchBody> {
+  const res = await fetchImpl(`${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}`, {
+    signal,
+    headers: { accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`search answered ${res.status} on page ${page}`);
+  return (await res.json()) as SearchBody;
+}
+
+async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (true) {
+      const i = next;
+      next += 1;
+      if (i >= items.length) break;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 export async function loadOpenJobs({ origin, timeoutMs, fetchImpl = fetch }: LoadOptions): Promise<RawJob[]> {
   const signal = timeoutSignal(timeoutMs);
   const byId = new Map<string, RawJob>();
   const seen = new Set<string>();
-  let total: number | null = null;
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const res = await fetchImpl(`${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}`, { signal, headers: { accept: 'application/json' } });
-    if (!res.ok) throw new Error(`search answered ${res.status} on page ${page}`);
-    const body = (await res.json()) as SearchBody;
-    const data = body.data;
-    if (body.status !== 'ok' || !data || !Array.isArray(data.items)) throw new Error(`search returned no data on page ${page}`);
-    if (data.source === 'none') throw new Error('search has no data source');
-    if (typeof data.total !== 'number' || data.total <= 0) throw new Error('search reported no open jobs');
-    total ??= data.total;
+  const firstBody = await fetchSearchPage(origin, 1, signal, fetchImpl);
+  const first = assertSearchPage(firstBody, 1);
+  const total = first.total;
+  ingestItems(first.items, seen, byId);
 
-    for (const item of data.items as SearchItem[]) {
-      const id = text(item.id);
-      if (id) seen.add(id);
-      const job = toRawJob(item);
-      if (job) byId.set(job.id, job);
-    }
-    if (data.items.length < PAGE_SIZE || page * PAGE_SIZE >= total) break;
+  const lastPage = Math.min(MAX_PAGES, Math.ceil(total / PAGE_SIZE));
+  if (lastPage > 1) {
+    const extraPages = Array.from({ length: lastPage - 1 }, (_, i) => i + 2);
+    await mapWithConcurrency(extraPages, OPEN_JOBS_PARALLEL_CONCURRENCY, async (page) => {
+      const body = await fetchSearchPage(origin, page, signal, fetchImpl);
+      const parsed = assertSearchPage(body, page);
+      if (parsed.total !== total) throw new Error(`search total changed from ${total} to ${parsed.total} on page ${page}`);
+      ingestItems(parsed.items, seen, byId);
+    });
   }
 
-  if (total === null || seen.size < total) throw new Error(`search returned ${seen.size} of ${total ?? 0} open jobs`);
+  if (seen.size < total) throw new Error(`search returned ${seen.size} of ${total} open jobs`);
   return [...byId.values()];
 }

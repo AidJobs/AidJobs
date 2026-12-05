@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { jobPath } from '@/lib/site/jobPath';
 import { loadLandingsCatalog } from '@/lib/site/landings';
-import { backendOrigin, loadOpenJobs } from '@/lib/site/loadJobs';
+import { backendOrigin, loadOpenJobs, OPEN_JOBS_TIMEOUT_MS } from '@/lib/site/loadJobs';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 
 export const revalidate = 600;
@@ -13,7 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const building = process.env.NEXT_PHASE === 'phase-production-build';
   const origin = backendOrigin();
-  const timeoutMs = building ? 40_000 : 50_000;
+  const timeoutMs = building ? 40_000 : OPEN_JOBS_TIMEOUT_MS;
 
   try {
     const jobs = await loadOpenJobs({ origin, timeoutMs });
