@@ -96,7 +96,9 @@ const SORTS: Record<Sort, { label: string; hint: string }> = {
   closing: { label: 'Soonest deadline', hint: 'Strictly by deadline, soonest first' },
 };
 
-const FACTS_HINT = 'Read from job titles. Today mostly UNICEF titles carry this, so some jobs are not counted.';
+/** Shared title-fact lead-in. Package D (Contract only): All open roles clear row; Level / Open to still offer Not stated. */
+const FACTS_HINT = 'Read from titles and listing details when they name a type.';
+const ALL_OPEN_ROLES_LABEL = 'All open roles';
 
 export function displayOrg(name: string): string {
   return name.replace(/\s*\(.*?\)\s*/g, ' ').trim();
@@ -1232,10 +1234,11 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   };
 
   /**
-   * One menu section per facet: values by count, "Not stated" last, every choice combinable.
-   * Work style omits Not stated (Package D-slice): only the positive Remote/home-based/hybrid
-   * option; clearing the pick means any work style.
-   * Advert language omits Not stated (Package B2): every job has a language; leave unselected for any.
+   * One menu section per facet: positive values by count; choices combinable.
+   * Package D (Contract only, one facet at a time): omit Not stated; lead with All open roles · N
+   * (clear control; count = jobs matching other filters; active when this facet has no picks).
+   * Level / Open to: still show Not stated until their own later steps.
+   * Work style (D-slice) / Advert language (B2): omit Not stated; leave unselected for any.
    */
   const facetSection = (
     f: Facet,
@@ -1246,9 +1249,12 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     iconOf: (v: string) => ReactNode,
     order?: string[],
     omitNone = false,
+    /** Package D clear row: All open roles with the full matching count. */
+    allOpenRoles = false,
   ): MenuSection => {
+    const matching = jobs.filter((x) => matches(x, f));
     const counts = new Map<string, number>();
-    for (const j of jobs.filter((x) => matches(x, f))) {
+    for (const j of matching) {
       const v = facetValue(j, f);
       if (omitNone && v === NONE) continue;
       counts.set(v, (counts.get(v) ?? 0) + 1);
@@ -1259,18 +1265,32 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     }
     const rank = (v: string) => (order ? order.indexOf(v) : -(counts.get(v) ?? 0));
     const keys = [...counts.keys()].sort((a, b) => Number(a === NONE) - Number(b === NONE) || rank(a) - rank(b));
+    const typeEntries = keys.map((v) => ({
+      key: `${f}-${v}`,
+      label: v === NONE ? 'Not stated' : labelOf(v),
+      icon: v === NONE ? <CircleDashed size={15} strokeWidth={1.8} /> : iconOf(v),
+      count: counts.get(v) ?? 0,
+      active: picks[f].includes(v),
+      onSelect: () => togglePick(f, v),
+    }));
+    const entries = allOpenRoles
+      ? [
+          {
+            key: `${f}-all-open-roles`,
+            label: ALL_OPEN_ROLES_LABEL,
+            icon: <Briefcase size={15} strokeWidth={1.8} />,
+            count: matching.length,
+            active: picks[f].length === 0,
+            onSelect: () => setPicks((prev) => ({ ...prev, [f]: [] })),
+          },
+          ...typeEntries,
+        ]
+      : typeEntries;
     return {
       title,
       icon,
       hint,
-      entries: keys.map((v) => ({
-        key: `${f}-${v}`,
-        label: v === NONE ? 'Not stated' : labelOf(v),
-        icon: v === NONE ? <CircleDashed size={15} strokeWidth={1.8} /> : iconOf(v),
-        count: counts.get(v) ?? 0,
-        active: picks[f].includes(v),
-        onSelect: () => togglePick(f, v),
-      })),
+      entries,
     };
   };
   const inSaved = view === 'saved';
@@ -1284,15 +1304,18 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'contract',
       'Contract',
       <FileSignature size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Choose several to combine them.`,
+      `${FACTS_HINT} All open roles shows every matching job; choose several named types to combine them.`,
       (v) => (v === 'Consultancy' ? 'Consultancies' : v === 'Internship' ? 'Internships' : v === 'Fellowship' ? 'Fellowships' : v),
       (v) => CONTRACT_ICONS[v as Contract],
+      undefined,
+      true,
+      true,
     ),
     facetSection(
       'level',
       'Level',
       <Layers size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Read from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
+      `${FACTS_HINT} Levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
       (v) => v,
       () => <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
@@ -1855,7 +1878,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         >
           <div className="aj-scroll min-h-0 flex-1 px-1 pb-3">
             <p className="aj-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-              Read from job titles. &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
+              Contract uses All open roles for the full count. Level and Open to: &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
             </p>
             {facetSections.map((s) => (
               <section key={s.title} className="pt-3" aria-label={s.title}>

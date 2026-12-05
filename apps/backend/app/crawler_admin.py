@@ -800,6 +800,52 @@ async def get_global_quality(admin=Depends(admin_required)):
         raise InternalError("Failed to get global quality report", cause=e)
 
 
+class ApplyLinkProbeRequest(BaseModel):
+    limit: int = Field(25, ge=1, le=30)
+    per_host: int = Field(2, ge=1, le=5)
+    delay_s: float = Field(1.0, ge=0.75, le=5.0)
+
+
+@quality_router.post("/apply-link-probe")
+async def apply_link_probe(request: ApplyLinkProbeRequest, admin=Depends(admin_required)):
+    """Paced live probe of open Apply URLs. Report only; never expires or writes jobs."""
+    from core.apply_link_probe import (
+        OPEN_JOBS_SQL,
+        ProbeBusyError,
+        end_probe,
+        run_apply_link_probe,
+        try_begin_probe,
+    )
+
+    get_db_url()
+    try:
+        await try_begin_probe()
+    except ProbeBusyError:
+        raise HTTPException(status_code=409, detail="Apply-link probe already running")
+
+    conn = None
+    try:
+        conn = get_db_conn()
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(OPEN_JOBS_SQL)
+            rows = list(cur.fetchall())
+        report = await run_apply_link_probe(
+            rows,
+            limit=request.limit,
+            per_host=request.per_host,
+            delay_s=request.delay_s,
+        )
+        return {"status": "ok", **report}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise InternalError("Apply-link probe failed", cause=e)
+    finally:
+        if conn is not None:
+            conn.close()
+        await end_probe()
+
+
 # Crawl analytics endpoints
 
 @router.get("/analytics/overview")

@@ -1,6 +1,6 @@
 # Contract coverage plan
 
-**Status:** **Approved to build**, 5 December 2026 (user: rules as written). Plan drafted 4 December 2026.  
+**Status:** **Done**, 5 December 2026 (PR #352, `a0389d6`; Render Live confirmed; live-checked). Plan drafted 4 December 2026; **Approved to build** the same day (rules as written).  
 **Place:** Public filter quality (alongside `public-filter-consistency-plan.md`). Does **not** override the migration contract or crawler plan.  
 **Sequence (user, 4 December 2026):** investigate (Done) → **this plan** → code → live check → **then** Package D (drop selectable Not stated) → Package E.
 
@@ -114,7 +114,8 @@ Small script under `apps/backend/scripts/` (dry-run only, `AIDJOBS_READONLY_DB_U
 | --- | --- |
 | Map Full-time → Fixed term | Invents contract family from hours |
 | Sixth bucket (Open-ended / permanent) or soft Staff chip | Product design; can revisit after Package D |
-| LLM / embedding classifiers | Honesty + cost; not needed for labeled harvest |
+| Opportunity Intelligence (Format, duration, characteristics; multi-layer model) | **Parked** — user direction 5 December 2026; start only when volume is large and the user unparks. See `opportunity-intelligence-plan.md` |
+| LLM / embedding classifiers | Honesty + cost; not needed for labeled harvest (revisit only under Opportunity Intelligence if approved) |
 | Org priors | Wrong too often across UN agencies |
 | Persisting inferred contract on `jobs` | Title-facts remain derived; stored column stays employer text |
 | Description capture / UNICEF / Workday re-crawl | Separate crawler track already ordered |
@@ -150,3 +151,11 @@ Small script under `apps/backend/scripts/` (dry-run only, `AIDJOBS_READONLY_DB_U
 Approve this plan as written (recommended), which locks P1–P8 and §4.
 
 Only ask if you disagree with a rule — especially **P2** (no Full-time map) or **P3/P4** (no sixth / soft Staff bucket in this build). Recommendation: keep P2–P4 as written.
+
+## 10. Live check (Verified, 5 December 2026)
+
+- Merged PR #352 at approved head `dfce846` as `a0389d6`. User confirmed Render Live on `a0389d6`.
+- Public `/api/search/query` after title-facts cache warm: open **1,533** · Contract null **735** (baseline **898**; **−163**) · Consultancy **320** · Fixed term **240** · Internship **126** · Temporary **102** · Fellowship **10**.
+- First public read immediately after deploy showed a colder cache (null ~1,072); re-measure matched the read-only `facts_of` recompute.
+- Spot-checks: `CONTRACTOR` / `freelance` → Consultancy; Limited / Max term / `FTC` → Temporary; bare Full-time / `FULL_TIME` still null (P2).
+- Selectable Not stated remains until Package D.

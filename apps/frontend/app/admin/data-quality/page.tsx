@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { RefreshCw, AlertTriangle, CheckCircle, XCircle, Database, TrendingDown, TrendingUp, Info, FileSearch } from 'lucide-react';
+import { RefreshCw, AlertTriangle, CheckCircle, XCircle, Database, TrendingDown, TrendingUp, Info, FileSearch, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   COUNT_LABELS,
@@ -41,6 +41,23 @@ export default function DataQualityPage() {
   const [reviewLogId, setReviewLogId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  const [probeLoading, setProbeLoading] = useState(false);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeReport, setProbeReport] = useState<{
+    open_jobs: number;
+    probed: number;
+    counts: { ok: number; hard_404: number; soft_404: number; inconclusive: number };
+    stopped: string;
+    definitive: Array<{
+      id: string;
+      org_name: string;
+      title: string;
+      apply_url: string;
+      label: string;
+      status_code: number | null;
+    }>;
+    caps: { limit: number; per_host: number; delay_s: number };
+  } | null>(null);
 
   const fetchGlobalQuality = useCallback(async () => {
     setGlobalError(null);
@@ -143,6 +160,40 @@ export default function DataQualityPage() {
       }
     } catch {
       // Latest crawl summary is supplemental; source quality still loads.
+    }
+  }, []);
+
+  const runApplyLinkProbe = useCallback(async () => {
+    setProbeLoading(true);
+    setProbeError(null);
+    try {
+      const response = await fetch('/api/admin/data-quality/apply-link-probe', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 25, per_host: 2, delay_s: 1.0 }),
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 409) {
+        throw new Error(data?.detail || 'Probe already running');
+      }
+      if (!response.ok || data?.status !== 'ok') {
+        throw new Error(data?.detail || data?.error || `HTTP ${response.status}`);
+      }
+      setProbeReport({
+        open_jobs: data.open_jobs,
+        probed: data.probed,
+        counts: data.counts,
+        stopped: data.stopped,
+        definitive: data.definitive || [],
+        caps: data.caps,
+      });
+      toast.success(`Probed ${data.probed} Apply links (report only)`);
+    } catch (error) {
+      setProbeError(error instanceof Error ? error.message : 'Probe failed');
+      toast.error(error instanceof Error ? error.message : 'Probe failed');
+    } finally {
+      setProbeLoading(false);
     }
   }, []);
 
@@ -427,6 +478,77 @@ export default function DataQualityPage() {
             />
           </div>
         )}
+
+        {/* Apply link probe (Layer B — report only; never expires) */}
+        <div className="mb-8 p-6 rounded-xl border border-[#D2D2D7] bg-white">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-semibold text-[#1D1D1F] flex items-center gap-2">
+                <Link2 className="w-5 h-5 text-[#86868B]" />
+                Apply link probe
+              </h2>
+              <p className="text-sm text-[#86868B] mt-1 max-w-2xl">
+                Live GET sample of open Apply URLs. Labels: ok, hard 404, soft 404, inconclusive
+                (WAF/202/429/timeout). Report only — does not expire or change jobs. Caps: 25 URLs,
+                2 per host, 1s pace.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => runApplyLinkProbe()}
+              disabled={probeLoading}
+              className="px-4 py-2 bg-[#007AFF] text-white rounded-lg hover:bg-[#0051D5] transition-colors disabled:opacity-50 flex items-center gap-2 shrink-0"
+            >
+              {probeLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Probing…
+                </>
+              ) : (
+                'Run probe'
+              )}
+            </button>
+          </div>
+          {probeError && (
+            <p className="text-sm text-red-700 mt-4">{probeError}</p>
+          )}
+          {probeReport && (
+            <div className="mt-4 space-y-3">
+              <p className="text-sm text-[#1D1D1F]">
+                Open jobs {probeReport.open_jobs.toLocaleString()} · Probed {probeReport.probed} ·
+                Stopped {probeReport.stopped} · ok {probeReport.counts.ok} · hard 404{' '}
+                {probeReport.counts.hard_404} · soft 404 {probeReport.counts.soft_404} ·
+                inconclusive {probeReport.counts.inconclusive}
+              </p>
+              {probeReport.definitive.length === 0 ? (
+                <p className="text-sm text-[#86868B]">No definitive failures in this sample.</p>
+              ) : (
+                <div className="overflow-x-auto border border-[#D2D2D7] rounded-lg">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-[#F5F5F7] text-left text-[#86868B]">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Label</th>
+                        <th className="px-3 py-2 font-medium">Organisation</th>
+                        <th className="px-3 py-2 font-medium">Title</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {probeReport.definitive.map((row) => (
+                        <tr key={`${row.id}-${row.label}`} className="border-t border-[#D2D2D7]">
+                          <td className="px-3 py-2 font-mono text-xs">{row.label}</td>
+                          <td className="px-3 py-2">{row.org_name}</td>
+                          <td className="px-3 py-2">{row.title}</td>
+                          <td className="px-3 py-2">{row.status_code ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Sources List */}
         <div className="bg-white rounded-xl border border-[#D2D2D7] overflow-hidden">

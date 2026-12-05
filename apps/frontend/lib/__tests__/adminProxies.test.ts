@@ -63,6 +63,7 @@ const CASES: Case[] = [
   { module: 'crawl/analytics/overview', method: 'GET', backendPath: '/api/admin/crawl/analytics/overview' },
   { module: 'crawl/analytics/source/[sourceId]', method: 'GET', params: { sourceId: 'src-8' }, backendPath: '/api/admin/crawl/analytics/source/src-8' },
   { module: 'data-quality/global', method: 'GET', backendPath: '/api/admin/data-quality/global' },
+  { module: 'data-quality/apply-link-probe', method: 'POST', body: { limit: 25, note: PLANTED }, backendPath: '/api/admin/data-quality/apply-link-probe' },
   { module: 'data-quality/source/[sourceId]', method: 'GET', params: { sourceId: 'src-9' }, backendPath: '/api/admin/data-quality/source/src-9' },
   { module: 'domain_policies/[host]', method: 'GET', params: { host: 'jobs.example.org' }, backendPath: '/api/admin/domain_policies/jobs.example.org' },
   { module: 'domain_policies/[host]', method: 'POST', params: { host: 'jobs.example.org' }, body: { max_concurrency: 1, note: PLANTED }, backendPath: '/api/admin/domain_policies/jobs.example.org' },
@@ -154,8 +155,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(41);
-    expect(found).toHaveLength(45);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(42);
+    expect(found).toHaveLength(46);
   });
 });
 
