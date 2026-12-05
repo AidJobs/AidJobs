@@ -22,7 +22,9 @@ describe('UX-32 slim menu', () => {
   });
 
   it('keeps the Filters pill phone-only (desktop uses the rail)', () => {
-    const filtersBtn = site.slice(site.indexOf('aria-label={pickCount ? `Filters'), site.indexOf('label="Sector"'));
+    // Include the wrapping span (lg:hidden sits outside the aria-label).
+    const from = site.lastIndexOf('<span', site.indexOf('aria-label={pickCount ? `Filters'));
+    const filtersBtn = site.slice(from, site.indexOf('label="Sector"'));
     expect(filtersBtn).toContain('Filters');
     expect(filtersBtn).toContain('lg:hidden');
   });
