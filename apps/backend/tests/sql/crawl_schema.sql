@@ -84,6 +84,8 @@ CREATE TABLE public.crawl_logs (
     -- Added by infra/migrations/w39_listing_ids_hash.sql (W-39).
     "listing_ids_hash" text,
     "listing_id_count" integer,
+    -- Added by infra/migrations/unicef_blank_desc_enrich_run_kind.sql.
+    "run_kind" text,
     CONSTRAINT "crawl_logs_pkey" PRIMARY KEY (id),
     CONSTRAINT "crawl_logs_source_id_fkey" FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
 );

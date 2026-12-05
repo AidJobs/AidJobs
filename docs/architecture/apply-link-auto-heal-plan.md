@@ -1,6 +1,7 @@
 # Apply-link auto-heal plan
 
-**Status:** PR 1 Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). **PR 2 (stock backfill) skipped**, 5 December 2026 — read-only census: 1,533 open Apply URLs, **0** shape errors / healable **0**. PR 3a admin Layer B probe Building (health plan PR 2); schedule + §6 expiry remain later, each with its own approve.  
+**Status:** PR 1 Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). **PR 2 (stock backfill) skipped**, 5 December 2026 — read-only census: 1,533 open Apply URLs, **0** shape errors / healable **0**. **PR 3a (admin Layer B probe) Done** (health plan PR 2 / PR #354 `237244d`; live-check all inconclusive → stream parked). Optional schedule + §6 expiry remain later, each with its own approve.  
+
 **Goal:** before a job is stored for the public site, centrally **check** the Apply URL’s construction; when the correct URL is **deterministic**, **rewrite** it (and `canonical_hash`) automatically; when it is wrong and **not** healable, **do not publish** that candidate. Live “page is dead” handling stays a later §6 step (expire, do not invent a link).
 
 ## What the user asked for (layman)
@@ -104,9 +105,10 @@ In `contracts/persist.py` `persist_candidate`, **before** `both_keys` / upsert (
 
 ### PR 3 — Layer B admin / schedule / §6
 
-- **3a (Building):** admin gated Layer B probe on Data Quality (health plan PR 2).  
+- **3a Done** (5 December 2026): admin gated Layer B probe on Data Quality (health plan PR 2 / PR #354); live-check Verified (all inconclusive); stream parked.  
 - **Later:** optional low-frequency schedule (own approve).  
-- Soft-404 / closed-banner → expiry under §6 (contract decision).
+- Soft-404 / closed-banner → expiry under §6 (contract decision; not while samples stay inconclusive).
+
 
 ## Acceptance (PR 1)
 

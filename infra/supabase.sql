@@ -252,6 +252,10 @@ ALTER TABLE crawl_logs
     ADD COLUMN IF NOT EXISTS expired INTEGER,
     ADD COLUMN IF NOT EXISTS returned INTEGER;
 
+-- Capped blank-description enrich runs (infra/migrations/unicef_blank_desc_enrich_run_kind.sql)
+ALTER TABLE crawl_logs
+    ADD COLUMN IF NOT EXISTS run_kind TEXT;
+
 -- Create index for crawl_logs table
 CREATE INDEX IF NOT EXISTS idx_crawl_logs_source_id ON crawl_logs(source_id, ran_at DESC);
 

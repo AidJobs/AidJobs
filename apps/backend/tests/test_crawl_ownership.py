@@ -426,7 +426,7 @@ def test_the_schema_has_every_column_the_crawl_writes(db):
             "consecutive_nochange", "last_crawl_status", "last_crawl_message",
             "last_crawled_at", "next_run_at", "updated_at"} <= columns("sources")
     assert {"id", "source_id", "ran_at", "status", "message", "duration_ms", "found",
-            "inserted", "updated", "skipped"} <= columns("crawl_logs")
+            "inserted", "updated", "skipped", "run_kind"} <= columns("crawl_logs")
     assert set(LIFECYCLE_COLUMNS) | {"observed", "expired", "returned"} <= columns("crawl_logs")
     assert "expired_at" in columns("jobs")
     assert columns("crawl_locks") == {"source_id", "locked_at"}
