@@ -1,6 +1,6 @@
 # Apply-link health plan
 
-**Status:** Done, 5 December 2026 (PR #347 `daa81b6`; Render Live confirmed).  
+**Status:** PR 1 Done (PR #347 `daa81b6`). **PR 2 (admin Layer B probe) Done**, 5 December 2026 (PR #354 `237244d`; live-check Verified: 1524 open / 12 probed / all inconclusive / `time_budget`). Stream parked; schedule and §6 later.  
 **Goal:** catch broken Apply URLs early — both **construction mistakes** (central shape rules + CI) and **live dead pages** (read-only probes) — without inventing expiry (§6) in this step.
 
 ## What we already have
@@ -62,9 +62,9 @@ Script `apps/backend/scripts/check_apply_links.py`:
 4. Ledger + this plan status Building → Done on merge.
 5. No production write; no Render schedule yet.
 
-### PR 2 (later, own approve)
+### PR 2 — admin gated probe — **Done**, 5 December 2026
 
-Wire Layer B into admin or a gated schedule; report only. Expiry remains a third step under §6. **Not started** as of the 5 December 2026 healable census (shape stock clean; probe schedule still separate).
+Wired Layer B into Data Quality as a signed-in **Run probe** button (not a schedule). Shared classifier; GET via outbound; caps limit 25 / per_host 2 / delay 1s; in-process lock; time budget; **no DB write**, no expiry. Merged PR #354 `237244d`; live-check Verified (1524 / 12 / all inconclusive / `time_budget`). Optional schedule remains a later approve. Expiry remains under §6.
 
 ## Acceptance (PR 1)
 
