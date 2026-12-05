@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight, Info, PanelLeftClose, PanelLeftOpen, Star, X } from 'lucide-react';
+import { ChevronRight, Info, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
@@ -186,8 +187,7 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
     <div className="flex h-full flex-col">
       <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
         <Link href={props.homeHref} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
-          <Star size={18} strokeWidth={2} style={{ color: 'var(--sage-7)' }} />
-          {!collapsed && <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>}
+          <AidJobsLogo starSize={collapsed ? 21 : 22} showWordmark={!collapsed} wordmarkSize={17} />
         </Link>
         {!collapsed && (
           <span className="hidden lg:inline-flex">
