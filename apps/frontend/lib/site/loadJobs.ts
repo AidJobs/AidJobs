@@ -15,6 +15,7 @@ type SearchItem = {
   deadline?: unknown;
   apply_url?: unknown;
   last_seen_at?: unknown;
+  org_type?: unknown;
   facts?: unknown;
 };
 
@@ -41,7 +42,8 @@ function toRawJob(item: SearchItem): RawJob | null {
     deadline: text(item.deadline)?.slice(0, 10) ?? null,
     apply_url: applyUrl,
     last_seen_at: text(item.last_seen_at),
-    // Whitelist: keep facts; strip every other enrichment field from the search item.
+    // Whitelist: org_type (hubs) + facts; strip every other enrichment field.
+    org_type: text(item.org_type),
     facts: parseFacts(item.facts) ?? EMPTY_FACTS,
   };
 }
