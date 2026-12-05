@@ -134,6 +134,61 @@ def test_floor_next_run_for_enrich_success_is_noop():
     assert params[1] == "sid"
 
 
+def test_finish_enrich_stamps_refused_into_message(monkeypatch):
+    """Timeout/error replacements must still store refused: for the 24h autopilot gate."""
+    orch = object.__new__(CrawlerOrchestrator)
+    captured = {}
+
+    class _Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            if "UPDATE crawl_logs SET" in sql and "duration_ms" in sql:
+                captured["message"] = params[6]
+                self._fetch = ("run-1", 0)
+            else:
+                self._fetch = None
+
+        def fetchone(self):
+            return getattr(self, "_fetch", None)
+
+    class _Conn:
+        def cursor(self):
+            return _Cur()
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    orch._get_db_conn = lambda: _Conn()
+    orch._record_lifecycle = lambda *a, **k: {"counted": False}
+    orch._record_expiry = lambda *a, **k: []
+    orch._floor_next_run_for_enrich = lambda *a, **k: None
+    ok = orch._finish(
+        "sid",
+        "run-1",
+        {
+            "status": "interrupted",
+            "message": "Interrupted: enrich time limit",
+            "refused": True,
+            "counts": {},
+        },
+        mode="enrich",
+        health=0,
+    )
+    assert ok is True
+    assert captured["message"].lower().startswith("refused:")
+
+
 def test_enrich_blank_due_once_disabled(monkeypatch):
     monkeypatch.delenv("BLANK_DESC_ENRICH_AUTOPILOT", raising=False)
     orch = object.__new__(CrawlerOrchestrator)

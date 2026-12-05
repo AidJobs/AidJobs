@@ -651,9 +651,14 @@ class CrawlerOrchestrator:
                     owners = [row for row in running if row[1] == locked_at]
                     orphans = [row[0] for row in running if row[1] != locked_at]
                     if owners:
+                        owner_kind = owners[0][2]
+                        expired_message = EXPIRED_MESSAGE
+                        if owner_kind == BLANK_DESC_ENRICH_RUN_KIND:
+                            # Takeover assumes WAF hang; stamp refused: for autopilot 24h wait.
+                            expired_message = f"refused: {EXPIRED_MESSAGE}"
                         cur.execute(
                             "UPDATE crawl_logs SET status = 'fail', message = %s WHERE id = %s",
-                            (EXPIRED_MESSAGE, owners[0][0]),
+                            (expired_message, owners[0][0]),
                         )
                     for orphan in orphans:
                         cur.execute(
@@ -669,7 +674,7 @@ class CrawlerOrchestrator:
                         owner_kind = owners[0][2]
                         if owner_kind == BLANK_DESC_ENRICH_RUN_KIND:
                             # Enrich must not rewrite listing cadence / failure counters.
-                            # Assume refusal on takeover: safer quiet floor after a hang.
+                            # Assume refusal on takeover: 24h listing floor after a hang.
                             self._floor_next_run_for_enrich(
                                 cur, source_id, refused=True
                             )
@@ -904,6 +909,11 @@ class CrawlerOrchestrator:
         counts = result.get("counts", {}) or {}
         terminal_status = result.get("status", "unknown")
         message = result.get("message") or "Crawl completed"
+        # Autopilot refuse_wait keys on "refused:" in the stored message; keep that marker
+        # when timeout/cancel/error replaced the crawler text but budget.refused stayed true.
+        if mode == "enrich" and result.get("refused") and "refused:" not in message.lower():
+            message = f"refused: {message}"
+            result["message"] = message
         conn = self._get_db_conn()
         try:
             try:
