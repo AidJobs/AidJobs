@@ -331,7 +331,7 @@ function SuggestRow({
         role="option"
         aria-selected={active}
         onMouseEnter={onHover}
-        onClick={(e) => {
+        onClick={(e: MouseEvent<HTMLAnchorElement>) => {
           e.preventDefault();
           onPick();
         }}
