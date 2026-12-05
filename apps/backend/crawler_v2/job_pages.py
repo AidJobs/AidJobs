@@ -97,7 +97,11 @@ def select_blank_desc_jobs(
 
 
 def blank_desc_enrich_candidate(stored: dict, detail: dict) -> dict:
-    """Update-only candidate: stored title/Apply URL plus non-empty detail fields only."""
+    """Update-only candidate: stored identity and fields, then non-empty detail fills only.
+
+    Stored deadline/location (when loaded) must be seeded so enrich_jobs() does not treat
+    them as blank and invent values from the new JD text.
+    """
     candidate = {
         "title": stored.get("title") or "",
         "apply_url": stored.get("apply_url") or "",
@@ -106,12 +110,30 @@ def blank_desc_enrich_candidate(stored: dict, detail: dict) -> dict:
         "admitted": True,
     }
     for name in _BLANK_DESC_ENRICH_FILL_FIELDS:
+        value = stored.get(name)
+        if value in (None, "", []):
+            continue
+        if name == "is_remote" and value is not True:
+            continue
+        candidate[name] = value
+    for name in _BLANK_DESC_ENRICH_FILL_FIELDS:
         if name not in detail:
             continue
         value = detail.get(name)
         if value in (None, "", []):
             continue
         if name == "is_remote" and value is not True:
+            continue
+        # Never replace a stored deadline/location with detail on this path.
+        if name in candidate and name in {
+            "deadline",
+            "location_raw",
+            "locations",
+            "country",
+            "country_iso",
+            "city",
+            "is_remote",
+        }:
             continue
         candidate[name] = value
     return candidate

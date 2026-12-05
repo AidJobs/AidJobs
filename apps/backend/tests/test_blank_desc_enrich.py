@@ -1,6 +1,5 @@
 """Blank-description enrich path (UNICEF Sites): helpers, persist update-only, lifecycle."""
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 from contracts.lifecycle import run_lifecycle
 from contracts.persist import persist_candidate, updated_ids
@@ -113,10 +112,23 @@ def test_candidate_does_not_clear_deadline_when_detail_omits_it():
         "title": "T",
         "apply_url": "https://jobs.unicef.org/jobs/1/t",
         "source_id": "s",
+        "deadline": "2026-12-20",
+        "location_raw": "Croatia",
+        "country": "Croatia",
+        "country_iso": "HR",
     }
     candidate = blank_desc_enrich_candidate(
-        stored, {"description": "Body", "deadline": None, "location_raw": ""}
+        stored,
+        {
+            "description": "Body. Closing date: 1 January 2026.",
+            "deadline": "2026-01-01",
+            "location_raw": "Somewhere else",
+            "country": "Kenya",
+            "country_iso": "KE",
+        },
     )
-    assert candidate["description"] == "Body"
-    assert "deadline" not in candidate
-    assert "location_raw" not in candidate
+    assert candidate["description"] == "Body. Closing date: 1 January 2026."
+    assert candidate["deadline"] == "2026-12-20"
+    assert candidate["location_raw"] == "Croatia"
+    assert candidate["country"] == "Croatia"
+    assert candidate["country_iso"] == "HR"

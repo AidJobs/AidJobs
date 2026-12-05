@@ -295,6 +295,11 @@ def test_blank_desc_enrich_candidate_keeps_stored_identity_and_skips_empty_detai
         "apply_url": "https://jobs.unicef.org/jobs/abc/programme-officer",
         "source_id": "src-1",
         "org_name": "UNICEF",
+        "deadline": "2026-12-15",
+        "location_raw": "Nairobi, Kenya",
+        "country": "Kenya",
+        "country_iso": "KE",
+        "city": "Nairobi",
     }
     detail = {
         "title": "Should not replace",
@@ -304,6 +309,7 @@ def test_blank_desc_enrich_candidate_keeps_stored_identity_and_skips_empty_detai
         "location_raw": None,
         "posted_on": "2026-12-01",
         "is_remote": False,
+        "city": "Other City",
     }
     candidate = blank_desc_enrich_candidate(stored, detail)
     assert candidate["title"] == "Programme Officer"
@@ -311,8 +317,10 @@ def test_blank_desc_enrich_candidate_keeps_stored_identity_and_skips_empty_detai
     assert candidate["admitted"] is True
     assert candidate["description"] == "Full JD text here"
     assert candidate["posted_on"] == "2026-12-01"
-    assert "deadline" not in candidate
-    assert "location_raw" not in candidate
+    assert candidate["deadline"] == "2026-12-15"
+    assert candidate["location_raw"] == "Nairobi, Kenya"
+    assert candidate["country_iso"] == "KE"
+    assert candidate["city"] == "Nairobi"
     assert "is_remote" not in candidate
 
 

@@ -2321,7 +2321,9 @@ class SimpleCrawler:
                 cur.execute("SET LOCAL statement_timeout = '30s'")
                 cur.execute(
                     """
-                    SELECT id, title, apply_url, description, source_id
+                    SELECT id, title, apply_url, description, source_id,
+                           deadline, location_raw, locations, country, country_iso,
+                           city, is_remote
                     FROM jobs
                     WHERE source_id = %s
                       AND status = 'active'
@@ -2333,16 +2335,42 @@ class SimpleCrawler:
                     """,
                     (str(source_id),),
                 )
-                rows = [
-                    {
-                        "id": str(job_id),
-                        "title": title or "",
-                        "apply_url": apply_url or "",
-                        "description": description,
-                        "source_id": str(row_source),
-                    }
-                    for job_id, title, apply_url, description, row_source in cur.fetchall()
-                ]
+                rows = []
+                for (
+                    job_id,
+                    title,
+                    apply_url,
+                    description,
+                    row_source,
+                    deadline,
+                    location_raw,
+                    locations,
+                    country,
+                    country_iso,
+                    city,
+                    is_remote,
+                ) in cur.fetchall():
+                    day = (
+                        deadline.isoformat()[:10]
+                        if hasattr(deadline, "isoformat")
+                        else deadline
+                    )
+                    rows.append(
+                        {
+                            "id": str(job_id),
+                            "title": title or "",
+                            "apply_url": apply_url or "",
+                            "description": description,
+                            "source_id": str(row_source),
+                            "deadline": str(day)[:10] if day else None,
+                            "location_raw": location_raw,
+                            "locations": locations,
+                            "country": country,
+                            "country_iso": country_iso,
+                            "city": city,
+                            "is_remote": is_remote,
+                        }
+                    )
                 cur.execute(
                     "SELECT COUNT(*) FROM crawl_logs WHERE source_id = %s"
                     " AND (run_kind IS NULL OR run_kind <> %s)",

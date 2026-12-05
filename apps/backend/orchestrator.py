@@ -656,8 +656,9 @@ class CrawlerOrchestrator:
                         owner_kind = owners[0][2]
                         if owner_kind == BLANK_DESC_ENRICH_RUN_KIND:
                             # Enrich must not rewrite listing cadence / failure counters.
+                            # Assume refusal on takeover: safer quiet floor after a hang.
                             self._floor_next_run_for_enrich(
-                                cur, source_id, refused=False
+                                cur, source_id, refused=True
                             )
                         else:
                             self._update_source(
@@ -1172,10 +1173,11 @@ class CrawlerOrchestrator:
                         FROM crawl_logs
                         WHERE source_id = %s
                           AND status IS DISTINCT FROM 'running'
+                          AND message IS DISTINCT FROM %s
                         ORDER BY ran_at DESC
                         LIMIT 1
                         """,
-                        (source_id,),
+                        (source_id, NO_SLOT_MESSAGE),
                     )
                     age_row = cur.fetchone()
                     if age_row and age_row[0] is not None:
