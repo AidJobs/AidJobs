@@ -38,7 +38,7 @@ The user approved the look of the design demo (UX-00) on their phone on 21 Octob
 
 **Removed from the plan, because they are not in the demo.** Each could return later only as a new step with the user's approval:
 
-- Search chips inside the bar, typed suggestions with counts, and smart views on an empty bar (previously UX-11, UX-12). The demo's search is a plain text box that filters as you type.
+- Search chips inside the bar, typed suggestions with counts, and smart views on an empty bar (previously UX-11, UX-12). The demo's search is a plain text box that filters as you type. **Exception (5 December 2026):** returned as **UX-32** / `public-discovery-direction.md` (composer + `@` pickers + slim menu + Recent); user approved the plan the same day.
 - A strip of counts with "new this week" and "closing this week" (previously UX-10). The demo shows the number of open roles and the 10-day switch. "New on AidJobs" stays parked until the backend records a first-seen date.
 - A saved-list link, meaning a web address that reopens the same saved jobs on another device, and moving saved jobs closing soon to the top (previously UX-15). The demo's Saved list itself stays exactly as it is: the bookmark, the Saved entry with its count, saves kept on the device.
 
@@ -634,10 +634,18 @@ Approved plan, 23 October 2026:
 
 **Split on 30 October 2026:** landing pages per organisation, per country, and the hubs come before the switch (UX-29); the rest after launch (`growth-and-seo-plan.md`, sections 4.5 and 7).
 
-**Status:** Building (first landings), 3 December 2026. Plan approved: org + country + hubs + sector + function + **role chips**; free-text job-title pages deferred; index when open-job count ≥ 5 (exist ≥ 1, else 404). PR A backend catalog/API Done (`ae7574f` / PR #320, Render Live confirmed). PR B frontend pages + sitemap + filter/menu links + `llms.txt` (this branch).
+**Status:** Building (first landings), 3 December 2026. Plan approved: org + country + hubs + sector + function + **role chips**; free-text job-title pages deferred; index when open-job count ≥ 5 (exist ≥ 1, else 404). PR A backend catalog/API Done (`ae7574f` / PR #320, Render Live confirmed). PR B frontend pages + sitemap + filter/menu links + `llms.txt` (this branch). **5 December 2026:** catalogue browse moves out of the side menu into UX-32 composer; landing **URLs and pages stay**; landing chrome redesign deferred.
 
-- **Scope (first landings):** `/org/{slug}`, `/country/{iso}`, `/hubs/{slug}`, `/sector/{slug}`, `/function/{slug}`, `/role/{slug}`; centralised from open jobs; sitemap only when indexable. Deferred: free-text title pages; pairs; contract/grade; evergreen guides; full keyword Planner work.
+- **Scope (first landings):** `/org/{slug}`, `/country/{iso}`, `/hubs/{slug}`, `/sector/{slug}`, `/function/{slug}`, `/role/{slug}`; centralised from open jobs; sitemap only when indexable. Deferred: free-text title pages; pairs; contract/grade; evergreen guides; full keyword Planner work; landing chrome redesign (open main UI with filter preselected).
 - **Depends on:** UX-24.
+
+### UX-32. Public discovery — composer, slim menu, Recent
+
+**Status:** Plan approved, 5 December 2026; **PR 1 Done** (PR #366); **desktop facets restore Building**. Full decisions and PR split: `docs/architecture/public-discovery-direction.md`.
+
+- **Scope:** slim side menu (Brand · All jobs · Saved · settings; desktop title-fact sections kept; Recent ×10 when expanded); phone Filters sheet for title-fact facets; composer in today’s search slot (grow-while-typing; starters; grouped suggestions; `@` searchable pickers); device-local Recent; no Trinity/LLM; landings unchanged as destinations.
+- **Depends on:** UX-25 first landings (URLs exist).
+- **Acceptance:** live check in `public-discovery-direction.md` §3.
 
 ## Later decisions
 

@@ -63,7 +63,6 @@ import {
 } from '@/lib/site/jobs';
 import { jobPath } from '@/lib/site/jobPath';
 import {
-  HUBS,
   countryLandingSlug,
   orgLandingPath,
   pathFor,
@@ -429,8 +428,8 @@ export function OptionList({
   const rest = options.filter((o) => o.label.toLowerCase().includes(needle) && (needle !== '' || !pinned.includes(o.key)));
   const row = (o: (typeof options)[number]) => {
     const on = picked.includes(o.key);
-    // Filter sheets pick only — landing URLs stay in the side menu (UX-25) until
-    // landings are reliably cached; chevrons here linked to hard server errors.
+    // Filter sheets pick only — landing discovery moves to the composer (UX-32);
+    // OptionList must not render landing chevrons (see landings.test).
     return (
       <button key={o.key} type="button" className="aj-option" data-active={on} onClick={() => onPick(o.key)} role="option" aria-selected={on}>
         {o.lead}
@@ -968,6 +967,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [saved, setSaved] = usePersistentState<string[]>('aidjobs.saved', []);
+  // UX-32: catalogues left the rail; title-fact facets stay on desktop (user, 5 Dec 2026).
   const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
   const [split, setSplit] = usePersistentState<number>('aidjobs.split', 56);
   const [dragging, setDragging] = useState(false);
@@ -1359,84 +1359,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     ),
   ].filter((s) => s.entries.length > 0);
 
-  const functionCounts = new Map<string, number>();
-  const roleCounts = new Map<string, number>();
-  for (const j of jobs) {
-    for (const fn of j.facts.functions) functionCounts.set(fn, (functionCounts.get(fn) ?? 0) + 1);
-    for (const role of j.facts.roles) roleCounts.set(role, (roleCounts.get(role) ?? 0) + 1);
-  }
-
-  const browseSections: MenuSection[] = [
-    {
-      title: 'Organisations',
-      icon: <BriefcaseBusiness size={15} strokeWidth={1.8} />,
-      hint: 'Open the organisation landing page. Use the Organisation filter to combine employers on the home list.',
-      entries: orgOptions
-        .filter((o) => o.count > 0 && o.href)
-        .map((o) => ({
-          key: `browse-org-${o.key}`,
-          label: o.label,
-          icon: o.lead ?? <BriefcaseBusiness size={15} strokeWidth={1.8} />,
-          count: o.count,
-          href: o.href,
-        })),
-    },
-    {
-      title: 'Countries',
-      icon: <Globe size={15} strokeWidth={1.8} />,
-      hint: 'Open a country landing page. Global / roster and catch-alls stay as filters only.',
-      entries: countryPlaceOptions
-        .filter((o) => o.count > 0 && 'href' in o && o.href)
-        .map((o) => ({
-          key: `browse-country-${o.key}`,
-          label: o.label,
-          icon: o.lead ?? <Globe size={15} strokeWidth={1.8} />,
-          count: o.count,
-          href: (o as { href?: string }).href,
-        })),
-    },
-    {
-      title: 'Hubs',
-      icon: <Target size={15} strokeWidth={1.8} />,
-      hint: 'UN, NGO, nonprofit, charity, humanitarian, and international development hubs.',
-      entries: HUBS.map((h) => ({
-        key: `browse-hub-${h.slug}`,
-        label: h.label,
-        icon: <Target size={15} strokeWidth={1.8} />,
-        href: pathFor('hub', h.slug),
-      })),
-    },
-    {
-      title: 'Functions',
-      icon: <Layers size={15} strokeWidth={1.8} />,
-      hint: 'Title-fact function landings (Finance, HR, M&E, and the rest).',
-      entries: [...functionCounts.entries()]
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([label, n]) => ({
-          key: `browse-function-${label}`,
-          label,
-          icon: <Layers size={15} strokeWidth={1.8} />,
-          count: n,
-          href: pathFor('function', slugifyLabel(label)),
-        })),
-    },
-    {
-      title: 'Roles',
-      icon: <Briefcase size={15} strokeWidth={1.8} />,
-      hint: 'Role-chip landings from the classifier family list.',
-      entries: [...roleCounts.entries()]
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([label, n]) => ({
-          key: `browse-role-${label}`,
-          label,
-          icon: <Briefcase size={15} strokeWidth={1.8} />,
-          count: n,
-          href: pathFor('role', slugifyLabel(label)),
-        })),
-    },
-  ].filter((s) => s.entries.length > 0);
+  // UX-32: catalogue browse left for the composer (PR 2). Title-fact facets: desktop rail + phone Filters sheet.
 
   const sectorPool = jobs.filter((j) => matches(j, 'sector'));
   const sectorCounts = new Map<string, number>();
@@ -1677,23 +1600,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     <div className="flex h-full">
       <SideMenu
         primary={primary}
-        sections={[...browseSections, ...facetSections]}
-        drawerSections={[
-          {
-            title: 'Refine',
-            entries: [
-              {
-                key: 'filters',
-                label: 'Filters',
-                icon: <SlidersHorizontal size={15} strokeWidth={1.8} />,
-                count: pickCount || undefined,
-                active: pickCount > 0,
-                onSelect: () => setFiltersOpen(true),
-              },
-            ],
-          },
-          ...browseSections,
-        ]}
+        sections={facetSections}
+        drawerSections={[]}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed(!collapsed)}
         drawerOpen={drawerOpen}
