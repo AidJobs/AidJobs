@@ -114,7 +114,8 @@ Small script under `apps/backend/scripts/` (dry-run only, `AIDJOBS_READONLY_DB_U
 | --- | --- |
 | Map Full-time → Fixed term | Invents contract family from hours |
 | Sixth bucket (Open-ended / permanent) or soft Staff chip | Product design; can revisit after Package D |
-| LLM / embedding classifiers | Honesty + cost; not needed for labeled harvest |
+| Opportunity Intelligence (Format, duration, characteristics; multi-layer model) | **Parked** — user direction 5 December 2026; start only when volume is large and the user unparks. See `opportunity-intelligence-plan.md` |
+| LLM / embedding classifiers | Honesty + cost; not needed for labeled harvest (revisit only under Opportunity Intelligence if approved) |
 | Org priors | Wrong too often across UN agencies |
 | Persisting inferred contract on `jobs` | Title-facts remain derived; stored column stays employer text |
 | Description capture / UNICEF / Workday re-crawl | Separate crawler track already ordered |
