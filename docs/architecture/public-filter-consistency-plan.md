@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Next:** Packages D→E.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Package D** (#360) over-applied to Level / Open to; **this PR** narrows to **Contract only** (All open roles · N). **Next:** Level then Open to (one at a time), then Package E. **Later (parked):** Opportunity Intelligence (`opportunity-intelligence-plan.md`) — Format / duration / characteristics; not Package D/E scope.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -264,9 +264,9 @@ Chosen for languages **popularly used when posting jobs in this sector in Africa
 
 **Live check (Verified, 3 December 2026):** Filters → Work style shows only **Remote / home-based / hybrid 265**; no Not stated.
 
-### Package D — Title-fact “Any” instead of “Not stated” — after Contract coverage (Work style already Done in D-slice)
+### Package D — “All open roles · N” on Contract only — **in this pull request** (after #360; Work style already Done in D-slice)
 
-**Decided (D4):** Short amendment note in `public-ux-direction.md` when D ships (presentation under existing UX-08 title-fact scope). Work style Not stated already removed in the D-slice. **Sequence (4 December 2026):** Contract coverage plan/build first (`contract-coverage-plan.md`), then D.
+**Decided (D4 + user, 5 December 2026):** All open roles · N clear row; not renaming Not stated. **Narrowed same day (user):** one facet at a time — **Contract only** drops Not stated and leads with **All open roles** + matching open-job count (active when no named type picked). PR #360 had also changed Level / Open to; this fix restores their selectable Not stated. Level and Open to follow later as separate steps. Work style Not stated already removed in the D-slice. Direction note in `public-ux-direction.md` updated with this PR.
 
 ### Contract coverage — before D — **Done** (PR #352, `a0389d6`)
 
@@ -398,4 +398,15 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 ### 9.14 Contract coverage Done + live check (5 December 2026)
 
 - Merged PR #352 at `dfce846` as `a0389d6`; Render Live confirmed; after cache warm, Contract null **735** (−163 vs 898).
-- Next: Package D (drop Not stated on Contract / Level / Open to; direction note D4).
+- Next: Package D (drop Not stated on Contract / Level / Open to; All open roles · N; direction note D4).
+
+### 9.15 Package D build start (5 December 2026)
+
+- User approved Package D to build; locked **All open roles · N** (full matching count) as clear row, not “Open Opportunity” / not renaming Not stated.
+- Merged PR #360 at `ee38c8da` as `9fbd6fe5` (had applied Contract + Level + Open to).
+
+### 9.16 Package D Contract-only narrow (5 December 2026)
+
+- User: do only one facet at a time; Level / Open to should not have changed yet.
+- This PR (`ux/filter-package-d-contract-only`): keep Contract All open roles · N; restore Level / Open to Not stated; update direction + plan.
+- After merge: live check Contract only; next Level (separate approve), then Open to, then Package E.

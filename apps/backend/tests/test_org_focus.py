@@ -11,7 +11,7 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 48 through Prosper Jobvite Wave A, plus BambooHR Wave A (51).
+# Live source IDs: prior 51 through BambooHR Wave A, plus US NGO feed wave (55).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -65,6 +65,10 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "d132ba58-4fab-4ea2-b064-d2f2c5306128",  # East-West Center
         "b13cc73b-8a44-4543-9774-4545be15cabc",  # CIVIC
         "620c845d-dc8e-495f-8756-4f8e08cf08d6",  # ICCT
+        "1d770eec-745a-4d48-98a3-5b8e2f4e3389",  # Acumen Fund
+        "0ea4afde-863e-4455-a6b8-92959bd01a75",  # Educate!
+        "04649f3e-3c1f-4138-b759-66185e953981",  # ICARDA
+        "ecf1abcd-988d-4d70-9bd4-338b4129365f",  # Water.org
     }
 )
 

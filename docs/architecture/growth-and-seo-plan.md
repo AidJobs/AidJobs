@@ -328,6 +328,7 @@ A keep-alive monitor every 5 minutes (UX-08 item 5) was skipped by the user unti
 
 ## 10. Still open, for later decisions
 
+- **Opportunity Intelligence** (parked 5 December 2026): three-layer model — Employment Type (conservative), Opportunity Format (signature multi-label), Characteristics (duration, funding when explicit, work environment, seniority). Do not invent many contract types for missing employer wording; derive taxonomy from real job-description language once volume is large. See `opportunity-intelligence-plan.md`. Not in section 7 order until the user unparks it.
 - W-33: direction updated on 30 October 2026 (ledger W-33): fixed together with the reader interface (W-35), with no separate "plain public JSON" step.
 - Workday's POST search under §9: decided by the user on 6 November 2026 (contract §9, amendment of that date).
 - Stage 6 implementation timing.
