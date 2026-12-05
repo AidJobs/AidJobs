@@ -1173,7 +1173,7 @@ class CrawlerOrchestrator:
                         FROM crawl_logs
                         WHERE source_id = %s
                           AND status IS DISTINCT FROM 'running'
-                          AND message IS DISTINCT FROM %s
+                          AND (message IS NULL OR message <> %s)
                         ORDER BY ran_at DESC
                         LIMIT 1
                         """,
