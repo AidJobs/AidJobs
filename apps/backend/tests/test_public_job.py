@@ -83,6 +83,20 @@ def test_payload_whitelists_public_fields():
     assert "expired_at" not in out
 
 
+def test_payload_rewrites_legacy_contact_marker():
+    from contracts.captured import CONTACT_REMOVED, CONTACT_REMOVED_LEGACY
+
+    job = {
+        "id": "abc",
+        "title": "Officer",
+        "org_name": "British Council",
+        "description": f"Please email {CONTACT_REMOVED_LEGACY}.",
+    }
+    out = public_job_payload(job)
+    assert out["description"] == f"Please email {CONTACT_REMOVED}."
+    assert CONTACT_REMOVED_LEGACY not in out["description"]
+
+
 def test_public_job_http_lifecycle(monkeypatch):
     """HTTP shape for /api/jobs/{id}/public (open / closed / gone / missing)."""
     from datetime import datetime, timedelta, timezone

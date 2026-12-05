@@ -17,7 +17,10 @@ DESCRIPTION_LIMIT = 20_000
 _READ_LIMIT = DESCRIPTION_LIMIT * 4
 SHORT_TEXT_LIMIT = 300
 LOCATION_LIMIT = 50
-CONTACT_REMOVED = "[contact removed]"
+# Positive stand-in when a recruiter email/phone is stripped (never store the real contact).
+CONTACT_REMOVED = "[contact available on job link]"
+# Older crawls used this negative phrase; rewrite to CONTACT_REMOVED on clean/serve.
+CONTACT_REMOVED_LEGACY = "[contact removed]"
 
 _DROPPED = frozenset({
     "script", "style", "noscript", "template", "iframe", "object", "embed", "svg", "head",
@@ -65,7 +68,13 @@ _NORTH_AMERICAN_PHONE = re.compile(
     + _NOT_RUNNING_ON
 )
 _EXTENSION = re.compile(
-    re.escape(CONTACT_REMOVED) + r"(\s{0,3}(?:ext\.?|extension|x)\s{0,3}\d{1,6})\b", re.I
+    r"(?:"
+    + re.escape(CONTACT_REMOVED)
+    + r"|"
+    + re.escape(CONTACT_REMOVED_LEGACY)
+    + r")"
+    + r"(\s{0,3}(?:ext\.?|extension|x)\s{0,3}\d{1,6})\b",
+    re.I,
 )
 # A run that holds one of these is a date, a year range or an amount, never a phone.
 _NOT_A_PHONE = (
@@ -142,7 +151,15 @@ def remove_contacts(text: str) -> str:
         lambda m: _phone(m, 9, 15 if m.group(0).lstrip("(").startswith("00") else 12), text
     )
     text = _NORTH_AMERICAN_PHONE.sub(lambda m: _phone(m, 10, 11), text)
-    return _EXTENSION.sub(CONTACT_REMOVED, text)
+    text = _EXTENSION.sub(CONTACT_REMOVED, text)
+    return present_contact_placeholder(text)
+
+
+def present_contact_placeholder(text: str) -> str:
+    """Rewrite the legacy negative marker to the positive public phrasing."""
+    if CONTACT_REMOVED_LEGACY in text:
+        return text.replace(CONTACT_REMOVED_LEGACY, CONTACT_REMOVED)
+    return text
 
 
 def _labelled_phone(match: re.Match) -> str:

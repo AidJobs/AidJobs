@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from contracts.captured import present_contact_placeholder
+
 CLOSED_GRACE_DAYS = 30
 
 # Whitelist for the public page JSON only. Lifecycle (open/closed/gone) is in the
@@ -127,5 +129,8 @@ def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key in _PUBLIC_FIELDS:
         if key in job:
-            out[key] = job[key]
+            value = job[key]
+            if key == "description" and isinstance(value, str):
+                value = present_contact_placeholder(value)
+            out[key] = value
     return out

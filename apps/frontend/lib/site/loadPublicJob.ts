@@ -1,5 +1,6 @@
 import { EMPTY_FACTS, parseFacts, type Facts } from './facts';
 import { backendOrigin } from './loadJobs';
+import { presentContactPlaceholder } from './presentContactPlaceholder';
 
 export type PublicJobLifecycle = 'open' | 'closed';
 
@@ -59,7 +60,10 @@ function mapJob(data: Record<string, unknown>): PublicJob | null {
     last_seen_at: text(data.last_seen_at),
     posted_on: text(data.posted_on)?.slice(0, 10) ?? null,
     created_at: text(data.created_at),
-    description: text(data.description),
+    description: (() => {
+      const d = text(data.description);
+      return d ? presentContactPlaceholder(d) : null;
+    })(),
     contract_type: text(data.contract_type),
     work_modality: text(data.work_modality),
     salary_range_text: text(data.salary_range_text),
