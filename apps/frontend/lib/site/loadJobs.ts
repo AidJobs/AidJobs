@@ -101,10 +101,13 @@ async function fetchSearchPage(
   signal: AbortSignal,
   fetchImpl: typeof fetch,
 ): Promise<SearchBody> {
-  const res = await fetchImpl(`${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}`, {
+  const res = await fetchImpl(
+    `${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}&view=card`,
+    {
     signal,
-    headers: { accept: 'application/json' },
-  });
+      headers: { accept: 'application/json' },
+    },
+  );
   if (!res.ok) throw new Error(`search answered ${res.status} on page ${page}`);
   return (await res.json()) as SearchBody;
 }

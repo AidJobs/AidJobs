@@ -275,6 +275,10 @@ async def search_query(
     impact_domain: Optional[list[str]] = Query(None, description="Filter by impact domain"),
     functional_role: Optional[list[str]] = Query(None, description="Filter by functional role"),
     experience_level: Optional[str] = Query(None, description="Filter by experience level"),
+    view: Optional[str] = Query(
+        None,
+        description='Response shape: "card" returns only public list fields (homepage); default is full',
+    ),
 ):
     return await search_service.search_query(
         q=q,
@@ -297,6 +301,7 @@ async def search_query(
         impact_domain=impact_domain,
         functional_role=functional_role,
         experience_level=experience_level,
+        view=view,
     )
 
 

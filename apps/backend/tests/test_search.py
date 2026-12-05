@@ -292,3 +292,92 @@ class TestSearchFacets:
                 os.environ["AIDJOBS_ENABLE_SEARCH"] = original_search
             else:
                 os.environ.pop("AIDJOBS_ENABLE_SEARCH", None)
+
+
+_FAT_SEARCH_ITEM = {
+    "id": "job-1",
+    "org_name": "UNICEF",
+    "title": "Programme Officer",
+    "location_raw": "Nairobi, Kenya",
+    "country_iso": "KE",
+    "is_remote": False,
+    "deadline": "2026-11-01",
+    "apply_url": "https://jobs.example.org/1",
+    "last_seen_at": "2026-10-22T10:00:00+00:00",
+    "org_type": "un",
+    "level_norm": "mid",
+    "quality_score": 0.92,
+    "latitude": -1.29,
+    "matched_keywords": ["health"],
+    "contract_type": "fixed_term",
+    "advert_language": "en",
+    "source_id": "00000000-0000-0000-0000-000000000001",
+}
+
+
+class TestSearchCardView:
+    @pytest.mark.anyio
+    async def test_view_card_strips_enrichment_fields(self, monkeypatch):
+        from app.search import SEARCH_CARD_VIEW_KEYS, search_service
+
+        async def fake_meili(*_args, **_kwargs):
+            return None
+
+        async def fake_db(*_args, **_kwargs):
+            return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
+
+        monkeypatch.setattr(search_service, "meili_enabled", False)
+        monkeypatch.setattr(search_service, "db_enabled", True)
+        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
+        monkeypatch.setattr(search_service, "_search_database", fake_db)
+
+        result = await search_service.search_query(view="card")
+        item = result["data"]["items"][0]
+        assert set(item.keys()).issubset(set(SEARCH_CARD_VIEW_KEYS))
+        assert "quality_score" not in item
+        assert "latitude" not in item
+        assert "matched_keywords" not in item
+        assert "facts" in item
+        assert item["id"] == _FAT_SEARCH_ITEM["id"]
+        assert item["org_name"] == _FAT_SEARCH_ITEM["org_name"]
+
+    @pytest.mark.anyio
+    async def test_default_view_keeps_enrichment_fields(self, monkeypatch):
+        from app.search import search_service
+
+        async def fake_meili(*_args, **_kwargs):
+            return None
+
+        async def fake_db(*_args, **_kwargs):
+            return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
+
+        monkeypatch.setattr(search_service, "meili_enabled", False)
+        monkeypatch.setattr(search_service, "db_enabled", True)
+        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
+        monkeypatch.setattr(search_service, "_search_database", fake_db)
+
+        result = await search_service.search_query()
+        item = result["data"]["items"][0]
+        assert item["quality_score"] == _FAT_SEARCH_ITEM["quality_score"]
+        assert item["matched_keywords"] == _FAT_SEARCH_ITEM["matched_keywords"]
+
+    def test_query_view_card_http_param(self, monkeypatch):
+        from app.search import search_service
+
+        async def fake_meili(*_args, **_kwargs):
+            return None
+
+        async def fake_db(*_args, **_kwargs):
+            return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
+
+        monkeypatch.setattr(search_service, "meili_enabled", False)
+        monkeypatch.setattr(search_service, "db_enabled", True)
+        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
+        monkeypatch.setattr(search_service, "_search_database", fake_db)
+
+        response = client.get("/api/search/query?view=card")
+        assert response.status_code == 200
+        items = response.json()["data"]["items"]
+        assert len(items) == 1
+        assert "quality_score" not in items[0]
+        assert "facts" in items[0]

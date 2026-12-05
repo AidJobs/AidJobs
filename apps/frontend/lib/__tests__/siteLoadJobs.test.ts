@@ -61,8 +61,8 @@ describe('loadOpenJobs', () => {
     const jobs = await loadOpenJobs({ origin: 'https://backend.example', timeoutMs: 5000, fetchImpl: impl });
     expect(jobs).toHaveLength(185);
     expect(urls.sort()).toEqual([
-      'https://backend.example/api/search/query?size=100&page=1',
-      'https://backend.example/api/search/query?size=100&page=2',
+      'https://backend.example/api/search/query?size=100&page=1&view=card',
+      'https://backend.example/api/search/query?size=100&page=2&view=card',
     ].sort());
     expect(jobs[0]).toEqual({
       id: 'job-0',
@@ -149,7 +149,7 @@ describe('loadOpenJobs', () => {
   it('asks the site itself when the origin is empty, as in the browser', async () => {
     const { impl, urls } = fakeFetch([body(range(0, 3), 3)]);
     await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl });
-    expect(urls).toEqual(['/api/search/query?size=100&page=1']);
+    expect(urls).toEqual(['/api/search/query?size=100&page=1&view=card']);
   });
 
   it('removes a job repeated across pages and fails when that leaves jobs missing', async () => {
