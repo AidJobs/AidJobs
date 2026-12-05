@@ -606,6 +606,55 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "ICCT",
         ),
     ),
+    _p(
+        "Economic opportunity",
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(1, 8, 13),
+        evidence=(
+            "acumen.org / job-boards.greenhouse.io/acumen: Acumen Fund — "
+            "patient capital and impact investing for poverty solutions"
+        ),
+        source_id="1d770eec-745a-4d48-98a3-5b8e2f4e3389",
+        names=("Acumen Fund", "Acumen"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8),
+        evidence=(
+            "experienceeducate.org / job-boards.greenhouse.io/educate: "
+            "Educate! — youth skills and entrepreneurship education in Africa"
+        ),
+        source_id="0ea4afde-863e-4455-a6b8-92959bd01a75",
+        names=("Educate!", "Educate"),
+    ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 13, 15),
+        evidence=(
+            "icarda.org / apply.workable.com/icarda: International Center for "
+            "Agricultural Research in the Dry Areas (ICARDA) — dryland crops "
+            "and climate-resilient agriculture"
+        ),
+        source_id="04649f3e-3c1f-4138-b759-66185e953981",
+        names=(
+            "International Center for Agricultural Research in the Dry Areas",
+            "ICARDA",
+        ),
+    ),
+    _p(
+        "WASH & water",
+        "Economic opportunity",
+        sdgs=(6, 1),
+        evidence=(
+            "water.org / apply.workable.com/waterorg: Water.org — safe water "
+            "and sanitation access through affordable financing"
+        ),
+        source_id="ecf1abcd-988d-4d70-9bd4-338b4129365f",
+        names=("Water.org", "Waterorg"),
+    ),
 )
 
 
