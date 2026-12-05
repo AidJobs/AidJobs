@@ -970,7 +970,6 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const [toast, setToast] = useState<string | null>(null);
   const [saved, setSaved] = usePersistentState<string[]>('aidjobs.saved', []);
   // UX-32: catalogues left the rail; title-fact facets stay on desktop (user, 5 Dec 2026).
-  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
   const [split, setSplit] = usePersistentState<number>('aidjobs.split', 56);
   const [dragging, setDragging] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -1613,8 +1612,6 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         primary={primary}
         sections={facetSections}
         drawerSections={[]}
-        collapsed={collapsed}
-        onToggleCollapsed={() => setCollapsed(!collapsed)}
         drawerOpen={drawerOpen}
         onCloseDrawer={() => setDrawerOpen(false)}
         homeHref={HOME}

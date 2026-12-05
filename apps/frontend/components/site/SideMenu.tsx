@@ -33,11 +33,14 @@ type Props = {
   sections?: MenuSection[];
   /** Sections for the phone drawer when they differ from the desktop column. */
   drawerSections?: MenuSection[];
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   homeHref: string;
+};
+
+type MenuBodyProps = Props & {
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
 };
 
 function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapsed: boolean; onAfterSelect: () => void }) {
@@ -179,7 +182,7 @@ function RailSection({ section }: { section: MenuSection }) {
   );
 }
 
-function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
+function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boolean }) {
   const [openSections, setOpenSections] = usePersistentState<Record<string, boolean>>('aidjobs.menuSections', {});
   const after = props.onCloseDrawer;
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
@@ -277,19 +280,25 @@ function MenuBody({ props, collapsed }: { props: Props; collapsed: boolean }) {
 
 /** Desktop: a column that collapses to an icon rail. Phone: a drawer from the left. */
 export default function SideMenu(props: Props) {
+  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
+  const toggleCollapsed = () => setCollapsed(!collapsed);
+  const bodyProps: MenuBodyProps = { ...props, collapsed, onToggleCollapsed: toggleCollapsed };
+
   return (
     <>
       <aside
-        className="aj-menu hidden h-full shrink-0 border-r lg:block aj-hair"
-        style={{ width: props.collapsed ? 64 : 248, background: 'var(--surface)', transition: 'width 160ms ease' }}
+        className="aj-menu hidden h-full shrink-0 overflow-hidden border-r lg:block aj-hair"
+        style={{ width: collapsed ? 64 : 248, background: 'var(--surface)' }}
       >
-        <MenuBody props={props} collapsed={props.collapsed} />
+        <div style={{ width: 248, minHeight: '100%' }}>
+          <MenuBody props={bodyProps} collapsed={collapsed} />
+        </div>
       </aside>
       {props.drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0" style={{ background: 'var(--scrim)' }} onClick={props.onCloseDrawer} aria-hidden />
           <aside className="absolute inset-y-0 left-0 w-[84%] max-w-[300px]" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
-            <MenuBody props={{ ...props, sections: props.drawerSections ?? props.sections }} collapsed={false} />
+            <MenuBody props={{ ...bodyProps, sections: props.drawerSections ?? props.sections }} collapsed={false} />
           </aside>
         </div>
       )}
