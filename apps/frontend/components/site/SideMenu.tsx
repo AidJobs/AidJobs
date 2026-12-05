@@ -290,7 +290,7 @@ export default function SideMenu(props: Props) {
         className="aj-menu hidden h-full shrink-0 overflow-hidden border-r lg:block aj-hair"
         style={{ width: collapsed ? 64 : 248, background: 'var(--surface)' }}
       >
-        <div style={{ width: 248, minHeight: '100%' }}>
+        <div style={{ width: '100%', minHeight: '100%' }}>
           <MenuBody props={bodyProps} collapsed={collapsed} />
         </div>
       </aside>
