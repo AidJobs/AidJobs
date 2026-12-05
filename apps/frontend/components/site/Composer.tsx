@@ -66,39 +66,27 @@ export default function Composer({
   const showAtItems = open && !!at?.kind;
   const panelOpen = showStarters || showGroups || showAtKinds || showAtItems;
 
-  const flat: Array<{ key: string; run: () => void; label: string }> = [];
+  // Data-only list for keyboard nav — no closures that touch refs (react-hooks/refs).
+  type FlatItem =
+    | { key: string; label: string; mode: 'entry'; entry: CatalogEntry; fromAt?: boolean }
+    | { key: string; label: string; mode: 'atKind'; atKind: LandingKind };
+  const flat: FlatItem[] = [];
   if (showStarters) {
     for (const s of starters) {
-      flat.push({
-        key: `s-${s.kind}-${s.key}`,
-        label: s.label,
-        run: () => applyEntry(s),
-      });
+      flat.push({ key: `s-${s.kind}-${s.key}`, label: s.label, mode: 'entry', entry: s });
     }
   } else if (showAtKinds) {
     for (const k of atKinds) {
-      flat.push({
-        key: `k-${k}`,
-        label: KIND_LABEL[k],
-        run: () => onQueryChange(`${at!.before}@${k} `),
-      });
+      flat.push({ key: `k-${k}`, label: KIND_LABEL[k], mode: 'atKind', atKind: k });
     }
   } else if (showAtItems) {
     for (const item of atItems) {
-      flat.push({
-        key: `a-${item.kind}-${item.key}`,
-        label: item.label,
-        run: () => applyEntry(item, true),
-      });
+      flat.push({ key: `a-${item.kind}-${item.key}`, label: item.label, mode: 'entry', entry: item, fromAt: true });
     }
   } else if (showGroups) {
     for (const g of groups) {
       for (const item of g.items) {
-        flat.push({
-          key: `g-${g.id}-${item.key}`,
-          label: item.label,
-          run: () => applyEntry(item),
-        });
+        flat.push({ key: `g-${g.id}-${item.key}`, label: item.label, mode: 'entry', entry: item });
       }
     }
   }
@@ -110,6 +98,14 @@ export default function Composer({
     else if (pick.action === 'query') onQueryChange(pick.text);
     onPick(pick);
     setOpen(false);
+  }
+
+  function runFlat(item: FlatItem) {
+    if (item.mode === 'atKind') {
+      onQueryChange(`${at!.before}@${item.atKind} `);
+      return;
+    }
+    applyEntry(item.entry, item.fromAt === true);
     areaRef.current?.blur();
   }
 
@@ -156,7 +152,8 @@ export default function Composer({
       setActive((i) => (i - 1 + flat.length) % flat.length);
     } else if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      flat[active]?.run();
+      const item = flat[active];
+      if (item) runFlat(item);
     }
   };
 
@@ -181,7 +178,10 @@ export default function Composer({
                 role="option"
                 aria-selected={active === i}
                 onMouseEnter={() => setActive(i)}
-                onClick={() => applyEntry(s)}
+                onClick={() => {
+                  applyEntry(s);
+                  areaRef.current?.blur();
+                }}
               >
                 <span className="truncate">{s.label}</span>
                 <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -226,7 +226,10 @@ export default function Composer({
                 entry={item}
                 active={active === i}
                 onHover={() => setActive(i)}
-                onPick={() => applyEntry(item, true)}
+                onPick={() => {
+                  applyEntry(item, true);
+                  areaRef.current?.blur();
+                }}
               />
             ))
           )}
@@ -244,7 +247,10 @@ export default function Composer({
                   entry={item}
                   active={active === idx}
                   onHover={() => setActive(idx)}
-                  onPick={() => applyEntry(item)}
+                  onPick={() => {
+                    applyEntry(item);
+                    areaRef.current?.blur();
+                  }}
                 />
               );
             })}
