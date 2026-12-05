@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Briefcase, Star } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
+import AidJobsLogo from '@/components/AidJobsLogo';
 import { formatDate } from '@/lib/dates';
 import { formatLongDate } from '@/lib/site/jobs';
 import { jobPath } from '@/lib/site/jobPath';
@@ -111,8 +112,7 @@ export default function JobPageView({
           style={{ color: 'var(--text)' }}
           aria-label="AidJobs home"
         >
-          <Star size={18} strokeWidth={2} style={{ color: 'var(--sage-7)' }} aria-hidden />
-          <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>
+          <AidJobsLogo starSize={22} wordmarkSize={17} />
         </Link>
         <nav className="ml-auto flex items-center gap-1" aria-label="Job page">
           <Link

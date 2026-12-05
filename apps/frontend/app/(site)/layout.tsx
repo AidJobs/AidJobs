@@ -15,8 +15,29 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: HOME_PATH },
-  openGraph: { type: 'website', siteName: 'AidJobs', title: TITLE, description: DESCRIPTION, url: HOME_PATH },
-  twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
+  openGraph: {
+    type: 'website',
+    siteName: 'AidJobs',
+    title: TITLE,
+    description: DESCRIPTION,
+    url: HOME_PATH,
+    images: [{ url: '/brand/aidjobs-logo-512.png', width: 512, height: 512, alt: 'aidjobs.co' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: TITLE,
+    description: DESCRIPTION,
+    images: ['/brand/aidjobs-logo-512.png'],
+  },
+  icons: {
+    icon: [
+      { url: '/brand/favicon.svg', type: 'image/svg+xml' },
+      { url: '/brand/icon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/brand/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/brand/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
   // Host scoping is enforced by middleware X-Robots-Tag; meta follows SITE_INDEXABLE for the canonical build.
   robots: SITE_INDEXABLE
     ? { index: true, follow: true }
