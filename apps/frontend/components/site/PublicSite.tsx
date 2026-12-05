@@ -96,9 +96,11 @@ const SORTS: Record<Sort, { label: string; hint: string }> = {
   closing: { label: 'Soonest deadline', hint: 'Strictly by deadline, soonest first' },
 };
 
-/** Shared title-fact lead-in. Package D (Contract only): All open roles clear row; Level / Open to still offer Not stated. */
+/** Shared title-fact lead-in. Package D: facet-specific clear rows (not a renamed Not stated). */
 const FACTS_HINT = 'Read from titles and listing details when they name a type.';
 const ALL_OPEN_ROLES_LABEL = 'All open roles';
+/** Level clear row — same behaviour as Contract's All open roles; facet-specific wording. */
+const ANY_LEVEL_LABEL = 'Any level';
 
 export function displayOrg(name: string): string {
   return name.replace(/\s*\(.*?\)\s*/g, ' ').trim();
@@ -1235,9 +1237,9 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
 
   /**
    * One menu section per facet: positive values by count; choices combinable.
-   * Package D (Contract only, one facet at a time): omit Not stated; lead with All open roles · N
-   * (clear control; count = jobs matching other filters; active when this facet has no picks).
-   * Level / Open to: still show Not stated until their own later steps.
+   * Package D: omit Not stated; optional clear row with full matching count (active when
+   * this facet has no picks). Clear label is facet-specific (Contract: All open roles;
+   * Level: Any level). Open to still shows Not stated until its own step.
    * Work style (D-slice) / Advert language (B2): omit Not stated; leave unselected for any.
    */
   const facetSection = (
@@ -1249,8 +1251,9 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     iconOf: (v: string) => ReactNode,
     order?: string[],
     omitNone = false,
-    /** Package D clear row: All open roles with the full matching count. */
+    /** Package D clear row with the full matching count; label via clearRowLabel. */
     allOpenRoles = false,
+    clearRowLabel: string = ALL_OPEN_ROLES_LABEL,
   ): MenuSection => {
     const matching = jobs.filter((x) => matches(x, f));
     const counts = new Map<string, number>();
@@ -1277,7 +1280,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       ? [
           {
             key: `${f}-all-open-roles`,
-            label: ALL_OPEN_ROLES_LABEL,
+            label: clearRowLabel,
             icon: <Briefcase size={15} strokeWidth={1.8} />,
             count: matching.length,
             active: picks[f].length === 0,
@@ -1315,10 +1318,13 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
       'level',
       'Level',
       <Layers size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
+      `${FACTS_HINT} Any level shows every matching job; levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
       (v) => v,
       () => <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
+      true,
+      true,
+      ANY_LEVEL_LABEL,
     ),
     facetSection(
       'openTo',
@@ -1878,7 +1884,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         >
           <div className="aj-scroll min-h-0 flex-1 px-1 pb-3">
             <p className="aj-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-              Contract uses All open roles for the full count. Level and Open to: &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
+              Contract uses All open roles; Level uses Any level. Open to: &ldquo;Not stated&rdquo; means the title does not say. Choose as many as you like.
             </p>
             {facetSections.map((s) => (
               <section key={s.title} className="pt-3" aria-label={s.title}>
