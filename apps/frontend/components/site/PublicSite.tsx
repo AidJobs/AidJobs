@@ -967,8 +967,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [saved, setSaved] = usePersistentState<string[]>('aidjobs.saved', []);
-  // UX-32: slim menu — prefer icon rail so Brand · All jobs · Saved is not a tall empty column.
-  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', true);
+  // UX-32: catalogues left the rail; title-fact facets stay on desktop (user, 5 Dec 2026).
+  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
   const [split, setSplit] = usePersistentState<number>('aidjobs.split', 56);
   const [dragging, setDragging] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -1359,8 +1359,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     ),
   ].filter((s) => s.entries.length > 0);
 
-  // UX-32: catalogue browse (org/country/hub/function/role) left the side menu for the composer (PR 2).
-  // Title-fact facets stay in facetSections for the Filters sheet only (desktop + phone).
+  // UX-32: catalogue browse left for the composer (PR 2). Title-fact facets: desktop rail + phone Filters sheet.
 
   const sectorPool = jobs.filter((j) => matches(j, 'sector'));
   const sectorCounts = new Map<string, number>();
@@ -1396,7 +1395,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
 
   const pills = (
     <div ref={pillsRef} className="aj-no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible">
-      <span className="shrink-0">
+      <span className="shrink-0 lg:hidden">
         <button
           type="button"
           className="aj-pill"
@@ -1601,6 +1600,8 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
     <div className="flex h-full">
       <SideMenu
         primary={primary}
+        sections={facetSections}
+        drawerSections={[]}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed(!collapsed)}
         drawerOpen={drawerOpen}
