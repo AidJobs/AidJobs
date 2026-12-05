@@ -249,6 +249,21 @@ def test_open_to_international_travel_is_not_eligibility():
     assert f["openTo"] == "Nationals"
 
 
+def test_open_to_deep_internationally_recruited():
+    padding = "x" * DESCRIPTION_PREFIX_LIMIT
+    f = facts_of("Programme Specialist", padding + " This post is internationally recruited.")
+    assert f["openTo"] == "International"
+
+
+def test_open_to_all_nationalities_and_ignores_international_development():
+    assert (
+        facts_of("Advisor", "Open to candidates of all nationalities.")["openTo"]
+        == "International"
+    )
+    f = facts_of("Advisor", "A career in international development awaits.")
+    assert f["openTo"] is None
+
+
 def test_title_contract_and_open_to_win_over_description():
     f = facts_of(
         "Consultant, P-4",

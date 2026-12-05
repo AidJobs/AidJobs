@@ -493,11 +493,16 @@ def _duration_of(text: str) -> Optional[str]:
 
 
 def _open_to_of(text: str, grade: Optional[str]) -> Optional[str]:
-    # Require candidates/applicants/only — not "open to international travel".
+    # Require candidates/applicants/only / recruited — not "open to international travel"
+    # and not bare "international development".
     if re.search(
         r"international candidates only|"
         r"open (for|to) international only\b|"
-        r"open (for|to) international(?:\s+candidates|\s+applicants)(?:\s+only)?\b",
+        r"open (for|to) international(?:\s+candidates|\s+applicants)(?:\s+only)?\b|"
+        r"\binternationally recruited\b|"
+        r"\ball nationalit(?:y|ies)\b|"
+        r"\bany nationality\b|"
+        r"regardless of nationality",
         text,
         re.I,
     ):
@@ -629,6 +634,8 @@ def _fill_precision_gaps(
 
     Contract may also use labeled fields / appointment cues deeper in the JD
     (Contract coverage plan §4.2) when still empty after the prefix.
+    Open to phrases may use the same deep window (phrases only; not grade) when
+    still empty after the prefix — Package D Open to investigate, 5 December 2026.
     """
     if not description_prefix and not description_full:
         return
@@ -651,6 +658,14 @@ def _fill_precision_gaps(
         # Grade-derived open-to uses the (possibly just filled) grade; explicit
         # nationals/international phrases also apply from the description.
         title_facts["openTo"] = _open_to_of(prefix, title_facts["grade"])
+    if title_facts["openTo"] is None and description_full:
+        # Phrases only on the deep remainder (prefix already searched; grade fill
+        # still runs after this in facts_of when openTo remains empty).
+        scanned = description_full[:DESCRIPTION_CONTRACT_SCAN_LIMIT]
+        if len(scanned) > DESCRIPTION_PREFIX_LIMIT:
+            title_facts["openTo"] = _open_to_of(
+                scanned[DESCRIPTION_PREFIX_LIMIT:], None
+            )
 
 
 def facts_of(
