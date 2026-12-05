@@ -21,13 +21,13 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     url: HOME_PATH,
-    images: [{ url: '/brand/aidjobs-logo-512.png', width: 512, height: 512, alt: 'aidjobs.co' }],
+    images: [{ url: '/brand/og-image.png', width: 1200, height: 1200, alt: 'aidjobs' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: TITLE,
     description: DESCRIPTION,
-    images: ['/brand/aidjobs-logo-512.png'],
+    images: ['/brand/og-image.png'],
   },
   icons: {
     icon: [

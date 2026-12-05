@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState, FormEvent } from 'react';
-import AidJobsLogo from '@/components/AidJobsLogo';
+import BrandLockup from '@/components/BrandLockup';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -108,8 +108,8 @@ function AdminLoginForm() {
         
         <div className="max-w-sm mx-auto w-full flex flex-col h-full justify-center">
           {/* AidJobs Logo */}
-          <div className="mb-12 text-gray-900">
-            <AidJobsLogo starSize={28} wordmarkSize={24} />
+          <div className="mb-12">
+            <BrandLockup width={200} />
           </div>
 
           {/* Login Form */}
