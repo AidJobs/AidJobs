@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Manrope } from 'next/font/google';
 import type { ReactNode } from 'react';
-import SiteRoot from '@/components/site/SiteRoot';
+import SiteChrome from '@/components/site/SiteChrome';
 import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 import '@/components/site/site.css';
 
@@ -52,5 +52,5 @@ export const viewport: Viewport = {
 };
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
-  return <SiteRoot fontClasses={manrope.variable}>{children}</SiteRoot>;
+  return <SiteChrome fontClasses={manrope.variable}>{children}</SiteChrome>;
 }
