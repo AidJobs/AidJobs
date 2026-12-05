@@ -12,7 +12,7 @@ import html
 import re
 import unicodedata
 
-from contracts.captured import CONTACT_REMOVED, clean_short_text
+from contracts.captured import CONTACT_REMOVED, CONTACT_REMOVED_LEGACY, clean_short_text
 from contracts.iso3 import ISO3_TO_ISO2
 from contracts.places import (
     AMBIGUOUS_PLACES,
@@ -917,7 +917,12 @@ def validate_published_city(
         return None
     iso = country_iso.strip().upper()
     cleaned = clean_short_text(locality)
-    if not cleaned or CONTACT_REMOVED in cleaned or len(cleaned) > 80:
+    if (
+        not cleaned
+        or CONTACT_REMOVED in cleaned
+        or CONTACT_REMOVED_LEGACY in cleaned
+        or len(cleaned) > 80
+    ):
         return None
     if (
         _HAS_DIGIT.search(cleaned)

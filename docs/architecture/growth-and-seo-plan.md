@@ -110,7 +110,7 @@ Details, by decision number:
 - attribution ("Published by {employer}"), a link to the original advert, and the apply button;
 - a display setting per source, full or excerpt; excerpt where the source's terms forbid reuse (the survey records each source's terms);
 - an employer opt-out and takedown route on the About page (UX-27), before launch;
-- cleaned text with a size cap; recruiters' emails and phone numbers removed;
+- cleaned text with a size cap; recruiters' emails and phone numbers replaced with a positive stand-in (contact available on the employer job link);
 - the description dropped 90 days after a job closes; the job's basic record stays.
 
 AidJobs adds what neither UNjobs nor the employer shows: a facts summary at the top of each job (grade with typical experience, contract, deadline in the visitor's time zone, eligibility, sector).

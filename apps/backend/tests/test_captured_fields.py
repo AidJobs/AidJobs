@@ -8,11 +8,14 @@ from bs4 import BeautifulSoup
 
 from contracts.captured import (
     CONTACT_REMOVED,
+    CONTACT_REMOVED_LEGACY,
     DESCRIPTION_LIMIT,
     clean_description,
     clean_locations,
     clean_short_text,
     posted_day,
+    present_contact_placeholder,
+    remove_contacts,
 )
 from contracts.detail_reader import (
     apply_captured_fields,
@@ -28,6 +31,21 @@ WHEN = datetime(2026, 11, 9, 8, 0, tzinfo=timezone.utc)
 
 
 # --- Description cleaning -------------------------------------------------------------------
+
+
+def test_contact_placeholder_is_positive():
+    assert "removed" not in CONTACT_REMOVED.lower()
+    assert "available on job link" in CONTACT_REMOVED.lower()
+
+
+def test_legacy_contact_marker_rewritten():
+    raw = f"Please email {CONTACT_REMOVED_LEGACY} if you have trouble applying."
+    assert present_contact_placeholder(raw) == (
+        f"Please email {CONTACT_REMOVED} if you have trouble applying."
+    )
+    assert CONTACT_REMOVED_LEGACY not in remove_contacts(raw)
+    assert CONTACT_REMOVED in remove_contacts(raw)
+
 
 
 def test_html_becomes_paragraphs_and_list_lines():
