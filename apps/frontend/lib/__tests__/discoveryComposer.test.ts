@@ -1,4 +1,4 @@
-/** UX-32 PR 2: composer wired into PublicSite (grow, starters, @ pickers). */
+/** UX-32 PR 2: composer wired into PublicSite (grow, starters, @ pickers; lint-safe flat list). */
 import fs from 'fs';
 import path from 'path';
 
