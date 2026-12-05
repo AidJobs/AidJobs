@@ -18,11 +18,12 @@
 1. Normal `run_due` listing crawls first (unchanged).
 2. Then `enrich_blank_due_once`:
    - Off unless `BLANK_DESC_ENRICH_AUTOPILOT` is truthy (`1` / `true` / `yes` / `on`).
-   - Active UNICEF Sites source with ≥1 blank open job; skip when listing is due (`next_run_at <= NOW`).
+   - Active UNICEF Sites source with ≥1 blank open job; skip when listing schedule is null or due (`next_run_at` null / ≤ now).
    - Skip if queued / locked / quiet / pending / deleted (reuse `_begin_enrich`).
-   - Skip (pause) when the last three finished enrich runs updated **0** while blanks remain; log a warn; admin Enrich or a fill clears the streak.
+   - Skip for `REFUSAL_WAIT` (24h) when the latest enrich log message contains `refused:` (WAF) — listing floor alone must not re-enable hourly enrich.
+   - Skip (pause) when the last three fetch-finished enrich runs (`ok`/`warn`/`fail`) updated **0** while blanks remain; warn once per pause; admin Enrich or a fill clears the streak.
    - Else start one enrich via `start_manual_enrich_run` → `execute_enrich_run` (cap 3, update-only).
-3. **Stop when:** no blanks; or WAF refuse (existing 24h listing floor); or zero-fill streak pause.
+3. **Stop when:** no blanks; or WAF refuse (24h autopilot wait + listing floor); or zero-fill streak pause.
 
 ## Must-fix vs PR #355
 
@@ -53,7 +54,7 @@
 | 3 | Listing `next_run_at` due now | Candidate query excludes source; listing wins |
 | 4 | Quiet window not met | `start_manual_enrich_run` → `quiet`; no start |
 | 5 | Enrich success | `next_run_at` unchanged by floor helper |
-| 6 | WAF refuse | 24h floor on `next_run_at`; next autopilot waits |
+| 6 | WAF refuse | 24h floor on listing `next_run_at`; autopilot also skips for 24h (`refused_wait`) |
 | 7 | Three finished enrich runs with `updated=0` | Autopilot pauses with warn |
 | 8 | Source paused / non-UNICEF | Not a candidate |
 | 9 | Backend asleep (Render free) | No progress until wake; no fake keep-alive |

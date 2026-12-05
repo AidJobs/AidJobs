@@ -94,11 +94,18 @@ def test_orchestrator_wires_enrich_path():
     assert "enrich_blank_due_once" in source
     assert "BLANK_DESC_ENRICH_AUTOPILOT" in source
     assert "await self.enrich_blank_due_once()" in source
+    assert "_enrich_autopilot_refuse_wait" in source
+    assert "s.next_run_at IS NOT NULL" in source
+    assert "status IN ('ok', 'warn', 'fail', 'failed')" in source
     floor_body = source.split("def _floor_next_run_for_enrich")[1].split(
         "def _finish"
     )[0]
     assert "if not refused:" in floor_body
     assert "SITES_WAF_ENRICH_QUIET_SECONDS" not in floor_body
+    scheduler = source.split("async def scheduler_loop")[1].split("async def start")[0]
+    assert scheduler.index("run_due_sources_once") < scheduler.index(
+        "enrich_blank_due_once"
+    )
 
 
 def test_blank_desc_enrich_autopilot_enabled(monkeypatch):
@@ -123,6 +130,7 @@ def test_floor_next_run_for_enrich_success_is_noop():
     sql, params = cur.execute.call_args[0]
     assert "UPDATE sources SET" in sql
     assert "next_run_at" in sql
+    assert params[0] == "86400 seconds"
     assert params[1] == "sid"
 
 
@@ -156,6 +164,7 @@ def test_enrich_blank_due_once_pauses_on_zero_streak(monkeypatch):
     monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
     orch = object.__new__(CrawlerOrchestrator)
     orch._queued = set()
+    orch._enrich_autopilot_pause_logged = set()
     orch._enrich_autopilot_candidates = lambda: [
         {
             "id": "unicef-1",
@@ -163,10 +172,35 @@ def test_enrich_blank_due_once_pauses_on_zero_streak(monkeypatch):
             "careers_url": "https://jobs.unicef.org/jobs/search",
         }
     ]
+    orch._enrich_autopilot_refuse_wait = lambda _sid: False
     orch._enrich_autopilot_zero_streak = lambda _sid: True
     assert asyncio.run(orch.enrich_blank_due_once()) == {
         "started": 0,
         "reason": "paused_zero_fills",
+    }
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "paused_zero_fills",
+    }
+    assert orch._enrich_autopilot_pause_logged == {"unicef-1"}
+
+
+def test_enrich_blank_due_once_skips_refused_wait(monkeypatch):
+    monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
+    orch = object.__new__(CrawlerOrchestrator)
+    orch._queued = set()
+    orch._enrich_autopilot_pause_logged = set()
+    orch._enrich_autopilot_candidates = lambda: [
+        {
+            "id": "unicef-1",
+            "org_name": "UNICEF",
+            "careers_url": "https://jobs.unicef.org/jobs/search",
+        }
+    ]
+    orch._enrich_autopilot_refuse_wait = lambda _sid: True
+    assert asyncio.run(orch.enrich_blank_due_once()) == {
+        "started": 0,
+        "reason": "refused_wait",
     }
 
 
@@ -174,6 +208,7 @@ def test_enrich_blank_due_once_skips_quiet(monkeypatch):
     monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
     orch = object.__new__(CrawlerOrchestrator)
     orch._queued = set()
+    orch._enrich_autopilot_pause_logged = set()
     orch._enrich_autopilot_candidates = lambda: [
         {
             "id": "unicef-1",
@@ -181,6 +216,7 @@ def test_enrich_blank_due_once_skips_quiet(monkeypatch):
             "careers_url": "https://jobs.unicef.org/jobs/search",
         }
     ]
+    orch._enrich_autopilot_refuse_wait = lambda _sid: False
     orch._enrich_autopilot_zero_streak = lambda _sid: False
 
     async def quiet(_source):
@@ -197,6 +233,7 @@ def test_enrich_blank_due_once_starts(monkeypatch):
     monkeypatch.setenv("BLANK_DESC_ENRICH_AUTOPILOT", "1")
     orch = object.__new__(CrawlerOrchestrator)
     orch._queued = set()
+    orch._enrich_autopilot_pause_logged = set()
     orch._enrich_autopilot_candidates = lambda: [
         {
             "id": "unicef-1",
@@ -204,6 +241,7 @@ def test_enrich_blank_due_once_starts(monkeypatch):
             "careers_url": "https://jobs.unicef.org/jobs/search",
         }
     ]
+    orch._enrich_autopilot_refuse_wait = lambda _sid: False
     orch._enrich_autopilot_zero_streak = lambda _sid: False
 
     async def start(_source):

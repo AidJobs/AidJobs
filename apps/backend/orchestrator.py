@@ -152,6 +152,8 @@ class CrawlerOrchestrator:
         self._closing: set = set()
         self._scheduler_task: Optional[asyncio.Task] = None
         self._recovery_task: Optional[asyncio.Task] = None
+        # Autopilot pause warn once per source until a non-zero enrich clears the streak.
+        self._enrich_autopilot_pause_logged: set = set()
         # The database's day of the last complete daily pass in this process.
         self._daily_pass_day = None
     
@@ -1298,20 +1300,29 @@ class CrawlerOrchestrator:
         # Always finish as enrich: refuse floors listing next_run; success does not slide it.
         mode = "enrich"
         result = _failed_result("Enrich ended without a result")
+        refused = False
         try:
             async with asyncio.timeout_at(deadline):
                 start_time = time.time()
                 with crawl_budget() as budget:
-                    result = await self.html_crawler.enrich_blank_descriptions(
-                        source, run
-                    )
-                    result["duration_ms"] = int((time.time() - start_time) * 1000)
-                    if budget.refused:
-                        result["refused"] = True
+                    try:
+                        result = await self.html_crawler.enrich_blank_descriptions(
+                            source, run
+                        )
+                        result["duration_ms"] = int((time.time() - start_time) * 1000)
+                    finally:
+                        # Capture even when timeout/cancel interrupts the await.
+                        refused = bool(budget.refused)
+                        if refused:
+                            result["refused"] = True
         except TimeoutError:
             result = _interrupted_result("Interrupted: enrich time limit")
+            if refused:
+                result["refused"] = True
         except asyncio.CancelledError:
             result = _interrupted_result(SHUTDOWN_MESSAGE)
+            if refused:
+                result["refused"] = True
             await self._close_run(source, run, result, mode)
             raise
         except Exception as e:
@@ -1325,6 +1336,8 @@ class CrawlerOrchestrator:
                 "message": stored_text(e, 500),
                 "counts": {"found": 0, "inserted": 0, "updated": 0, "skipped": 0},
             }
+            if refused:
+                result["refused"] = True
         await self._close_run(source, run, result, mode)
 
     async def _manual_run(self, source: Dict, run_id, deadline: float):
@@ -1586,7 +1599,8 @@ class CrawlerOrchestrator:
                            s.next_run_at
                     FROM sources s
                     WHERE s.status = 'active'
-                      AND (s.next_run_at IS NULL OR s.next_run_at > NOW())
+                      AND s.next_run_at IS NOT NULL
+                      AND s.next_run_at > NOW()
                       AND EXISTS (
                           SELECT 1 FROM jobs j
                           WHERE j.source_id = s.id
@@ -1607,7 +1621,7 @@ class CrawlerOrchestrator:
         return [row for row in rows if is_unicef_sites_careers_url(row.get("careers_url"))]
 
     def _enrich_autopilot_zero_streak(self, source_id: str) -> bool:
-        """True when the last N finished enrich runs updated nothing (pause autopilot)."""
+        """True when the last N fetch-finished enrich runs updated nothing (pause autopilot)."""
         conn = self._get_db_conn()
         try:
             with conn.cursor() as cur:
@@ -1618,7 +1632,7 @@ class CrawlerOrchestrator:
                     FROM crawl_logs
                     WHERE source_id = %s
                       AND run_kind = %s
-                      AND status IS DISTINCT FROM 'running'
+                      AND status IN ('ok', 'warn', 'fail', 'failed')
                       AND (message IS NULL OR message <> %s)
                     ORDER BY ran_at DESC
                     LIMIT %s
@@ -1639,6 +1653,35 @@ class CrawlerOrchestrator:
             and all(updated == 0 for updated in rows)
         )
 
+    def _enrich_autopilot_refuse_wait(self, source_id: str) -> bool:
+        """True when the latest enrich finished as a WAF refuse inside REFUSAL_WAIT."""
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                cur.execute(
+                    """
+                    SELECT EXTRACT(EPOCH FROM (NOW() - ran_at)), message
+                    FROM crawl_logs
+                    WHERE source_id = %s
+                      AND run_kind = %s
+                      AND status IS DISTINCT FROM 'running'
+                      AND (message IS NULL OR message <> %s)
+                    ORDER BY ran_at DESC
+                    LIMIT 1
+                    """,
+                    (str(source_id), BLANK_DESC_ENRICH_RUN_KIND, NO_SLOT_MESSAGE),
+                )
+                row = cur.fetchone()
+            conn.rollback()
+        finally:
+            conn.close()
+        if not row or row[0] is None:
+            return False
+        age = float(row[0])
+        message = (row[1] or "").lower()
+        return "refused:" in message and age < REFUSAL_WAIT.total_seconds()
+
     async def enrich_blank_due_once(self) -> Dict:
         """Scheduler: at most one UNICEF blank-desc enrich when env-enabled and eligible."""
         if not blank_desc_enrich_autopilot_enabled():
@@ -1650,14 +1693,20 @@ class CrawlerOrchestrator:
         source_id = source["id"]
         if source_id in self._queued:
             return {"started": 0, "reason": "queued"}
+        if await asyncio.to_thread(self._enrich_autopilot_refuse_wait, str(source_id)):
+            return {"started": 0, "reason": "refused_wait"}
         if await asyncio.to_thread(self._enrich_autopilot_zero_streak, str(source_id)):
-            logger.warning(
-                "[orchestrator] Blank-desc enrich autopilot paused for %s "
-                "(%d zero-fill enrich runs); use admin Enrich or clear blanks",
-                source.get("org_name"),
-                ENRICH_AUTOPILOT_ZERO_STREAK,
-            )
+            sid = str(source_id)
+            if sid not in self._enrich_autopilot_pause_logged:
+                logger.warning(
+                    "[orchestrator] Blank-desc enrich autopilot paused for %s "
+                    "(%d zero-fill enrich runs); use admin Enrich or clear blanks",
+                    source.get("org_name"),
+                    ENRICH_AUTOPILOT_ZERO_STREAK,
+                )
+                self._enrich_autopilot_pause_logged.add(sid)
             return {"started": 0, "reason": "paused_zero_fills"}
+        self._enrich_autopilot_pause_logged.discard(str(source_id))
         # start_manual_enrich_run reuses listing/enrich locks + quiet gates.
         run_id, started, reason = await self.start_manual_enrich_run(source)
         if started:
