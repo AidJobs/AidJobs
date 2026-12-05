@@ -2,7 +2,7 @@
 
 import { Search, X } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   filterEntries,
   groupSuggestions,
@@ -331,7 +331,7 @@ function SuggestRow({
         role="option"
         aria-selected={active}
         onMouseEnter={onHover}
-        onClick={(e: MouseEvent<HTMLAnchorElement>) => {
+        onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => {
           e.preventDefault();
           onPick();
         }}
