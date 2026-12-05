@@ -177,7 +177,7 @@ describe('landing load hardening', () => {
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
-    // OptionList itself must not render landing links (href may still exist for the side menu).
+    // OptionList itself must not render landing links (hrefs may exist for composer later).
     const optionList = site.slice(site.indexOf('export function OptionList'), site.indexOf('function JobRow'));
     expect(optionList).not.toContain('aj-option-land');
     expect(optionList).not.toContain('ChevronRight');
