@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** 7 December 2026 (this PR) — see §11. **P0b / onboard not started.**  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** 7 December 2026 (§11). **P0b ATS ceiling Done** 7 December 2026 (this PR) — see §12. **P1 pilot / onboard not started.**  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 Done.** Next: user approves **P0b** (ATS/careers ceiling per state) or a survey-onboard wave in parallel. No production crawl until an onboard approve.
+**P0 + P0b Done.** Next: user approves **P1 pilot** (two large + two small states, careers-discovery → feed when present, skip-until-100 or exhaustion) and/or a survey-onboard wave in parallel. No production crawl until an onboard approve.
 
 ---
 
@@ -237,3 +237,39 @@ State geography + include foundations + exclude schools + exclude hospitals by d
 **Outputs:** `docs/architecture/source-survey/us-state-p0-counts.csv`, `us-state-p0-exclusions.csv`, `us-state-p0-manifest.json`.
 
 **Implication for the 100/state target:** the **org pool is ample in every state** after exclusions. Success now hinges on **careers/ATS discoverability** (P0b), not on finding enough EINs.
+
+---
+
+## 12. P0b ATS / careers ceiling — Done 7 December 2026
+
+**Method:** Join public ATS board inventory + prior survey boards to the P0 **eligible-with-finance** set (442,014 EINs). Script `tools/survey/us_state_p0b_ceiling.py` + tests. Match = unique EIN after compact legal name or **core name** (trailing INC/FOUNDATION/… stripped) or slug; no full-index substring scan. Raw IRS + `job-board-directory.csv` git-ignored; SHA-256 in manifest.
+
+**Inputs considered (unique boards after dedupe: 12,974):**
+
+| Source | Rows seen |
+| --- | --- |
+| job-board-directory (public address list) | 12,244 |
+| step-e-tenants | 406 |
+| step-f-confirmed | 231 |
+| first-wave | 176 |
+| us-ngo-discover | 38 |
+
+**National join result:** **752** unique matched EINs (851 board hits before EIN×class collapse). Match kinds: core_name 629 · exact_name 222. Unmatched ready-family boards (Greenhouse/Workable/Lever/Personio/Teamtailor/BambooHR/JazzHR): **6,410** — mostly for-profit / non-c3 / ambiguous names, not IRS-eligible NP misses alone.
+
+**Per-state “easy” ceiling** (ready_now readers + BambooHR + JazzHR; one EIN counted once):
+
+| Measure | Result |
+| --- | --- |
+| States hitting ≥100 ready_now | **none** |
+| States hitting ≥100 easy | **none** |
+| States short of 100 easy | **all 51** |
+| Best easy totals | CA **63** · NY **52** · DC **28** · MA **21** · CO/FL/TX/VA **12** |
+| Zero easy (examples) | AK, ID, LA, MT, NE, NM, ND, VT (+ others with 0–1) |
+| National easy sum (state HQ attribution) | **342** |
+| National ready_now sum | **295** |
+
+BambooHR / JazzHR inventory in the public directory is thin (directory has **no** JazzHR/BambooHR platform rows; survey/step-e supply almost all of those matches). Workday matched in several large states but is **not** in the easy class until a reader exists.
+
+**Outputs:** `docs/architecture/source-survey/us-state-p0b-ceiling.csv`, `us-state-p0b-matches.csv`, `us-state-p0b-manifest.json`.
+
+**Implication (decision 1 / measured floor):** known public ATS harvest + survey **cannot** fill 100 onboardable boards per state. The 100/state target still stands as product intent, but the **supply path must be careers-page discovery on the IRS-ranked queue** (then prefer a feed reader when an ATS is detected), not harvest-only. P1 should measure real hit rates on that path; after P1, set a **measured floor** for sparse states if discovery yield stays low. Ceiling here is an upper bound on *name-matched known boards*, not live probe success.
