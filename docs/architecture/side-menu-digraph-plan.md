@@ -1,6 +1,6 @@
 # Side menu digraphs (collapsed rail)
 
-**Status:** Plan ready for approve to build (7 December 2026).  
+**Status:** Building (7 December 2026). User approved digraphs to build; **AJ** locked.  
 **Related:** `public-ux-direction.md` (collapsible side menu); UX-32 slim menu; Package E All open jobs label.
 
 ## Problem
@@ -49,4 +49,4 @@ Branch + PR; no crawl / jobs write / reindex. Live check: collapsed rail shows d
 
 ## Approve
 
-User approves this plan to build (and the usual merge of the named head after CI).
+User approved this plan to build (7 December 2026). Merge the digraph PR at the named head after CI.

@@ -86,6 +86,7 @@ import {
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
+import { MENU_DIGRAPHS } from '@/lib/site/menuDigraphs';
 import JobActions from './job/JobActions';
 import JobFactChips from './job/JobFactChips';
 import JobOverview from './job/JobOverview';
@@ -1276,6 +1277,7 @@ export default function PublicSite({
     /** Package D clear row with the full matching count; label via clearRowLabel. */
     allOpenRoles = false,
     clearRowLabel: string = ALL_OPEN_ROLES_LABEL,
+    digraph?: string,
   ): MenuSection => {
     const matching = jobs.filter((x) => matches(x, f));
     const counts = new Map<string, number>();
@@ -1314,6 +1316,7 @@ export default function PublicSite({
     return {
       title,
       icon,
+      digraph,
       hint,
       entries,
     };
@@ -1321,8 +1324,24 @@ export default function PublicSite({
   const inSaved = view === 'saved';
 
   const primary: MenuEntry[] = [
-    { key: 'all', label: 'All open jobs', icon: <Briefcase size={15} strokeWidth={1.8} />, count: jobs.length, active: view === 'all' && !anyFilter, onSelect: clearAll },
-    { key: 'saved', label: 'Saved', icon: <Bookmark size={15} strokeWidth={1.8} />, count: savedCount, active: inSaved, onSelect: () => setView(inSaved ? 'all' : 'saved') },
+    {
+      key: 'all',
+      label: 'All open jobs',
+      icon: <Briefcase size={15} strokeWidth={1.8} />,
+      digraph: MENU_DIGRAPHS.allOpenJobs,
+      count: jobs.length,
+      active: view === 'all' && !anyFilter,
+      onSelect: clearAll,
+    },
+    {
+      key: 'saved',
+      label: 'Saved',
+      icon: <Bookmark size={15} strokeWidth={1.8} />,
+      digraph: MENU_DIGRAPHS.saved,
+      count: savedCount,
+      active: inSaved,
+      onSelect: () => setView(inSaved ? 'all' : 'saved'),
+    },
   ];
   const facetSections: MenuSection[] = [
     facetSection(
@@ -1335,6 +1354,8 @@ export default function PublicSite({
       undefined,
       true,
       true,
+      ALL_OPEN_ROLES_LABEL,
+      MENU_DIGRAPHS.contract,
     ),
     facetSection(
       'level',
@@ -1347,6 +1368,7 @@ export default function PublicSite({
       true,
       true,
       ANY_LEVEL_LABEL,
+      MENU_DIGRAPHS.level,
     ),
     facetSection(
       'openTo',
@@ -1357,6 +1379,9 @@ export default function PublicSite({
       () => <Users size={15} strokeWidth={1.8} />,
       undefined,
       true,
+      false,
+      ALL_OPEN_ROLES_LABEL,
+      MENU_DIGRAPHS.openTo,
     ),
     facetSection(
       'work',
@@ -1367,6 +1392,9 @@ export default function PublicSite({
       () => <House size={15} strokeWidth={1.8} />,
       undefined,
       true,
+      false,
+      ALL_OPEN_ROLES_LABEL,
+      MENU_DIGRAPHS.workStyle,
     ),
     facetSection(
       'language',
@@ -1377,6 +1405,9 @@ export default function PublicSite({
       () => <Languages size={15} strokeWidth={1.8} />,
       undefined,
       true,
+      false,
+      ALL_OPEN_ROLES_LABEL,
+      MENU_DIGRAPHS.advertLanguage,
     ),
   ].filter((s) => s.entries.length > 0);
 
