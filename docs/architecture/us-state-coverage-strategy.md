@@ -1,0 +1,239 @@
+# USA state coverage strategy — record for implementation
+
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** 7 December 2026 (this PR) — see §11. **P0b / onboard not started.**  
+**Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
+
+**Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
+
+---
+
+## 1. Goal (as stated)
+
+1. **Focus fully on the USA** (50 states; treat DC as a 51st unit for counts — recommend including DC).
+2. Know **how many nonprofits per state**, after excluding:
+   - educational institutions (schools, universities, and close relatives);
+   - organisations **not suitable for AidJobs** (define in §4).
+3. Prefer **maximum meaningful jobs from each state** over a random national sample.
+4. Per state: onboard **at least 100 organisations** with working career/ATS links and jobs listed; skip failures within the state until the target is met.
+5. Be **thorough, meticulous, deep** — and still **efficient** (ATS-first, ranked lists, measured funnels).
+
+**Implied volume if 100 × 50:** **5,000** successful sources (plus DC → 5,100). That is ~90× today’s ~55 live sources. Recorded honestly below.
+
+---
+
+## 2. Agent assessment (7 December 2026)
+
+### What is strong
+
+- **User geography is the right product axis** for US domestic hiring. Country/org hubs alone under-serve “jobs near me.”
+- **Per-state ranked skip-until-N** is clearer than “random 2,000 national boards.”
+- Fits future **UX-25 state / metro landings** and composer `@` place pickers: pages and search need **jobs with a state**, not only orgs that happen to be famous.
+- Forces **breadth across WY/VT/ND**, not only CA/NY/DC INGOs — which is exactly the fairness problem named.
+
+### What must be precise or the strategy fails
+
+1. **“Jobs in California” ≠ “orgs whose IRS filing address is California.”**  
+   IRS EO BMF state is **headquarters / filing address**. A CA-HQ org may hire only in Kenya; a VA-HQ org may have 40 jobs in CA.  
+   **Recommend dual attribution (both, not either/or):**
+   - **Org-HQ track:** rank and onboard suitable nonprofits **filed in that state** (builds employer depth and brand coverage per state).
+   - **Job-location track:** a state is “useful” when open jobs have **duty station / normalised location in that state** (or Remote open to that state — later).  
+   **State success metric for users** should be dominated by **job-location depth**, with HQ onboard as the supply engine.
+
+2. **Org counts per state are large; crawlable careers are the scarce resource.**  
+   User correction (7 Dec): states have **≥ ~2,000** nonprofits and majors have tens of thousands — so the pool of *organisations* is not thin. What stays scarce is **public careers/ATS URLs that AidJobs can read and that yield jobs**. Target **100 onboarded per state** still stands; after P0b, sparse *board* pools may need a measured floor — not because the state lacks nonprofits, but because many never publish a crawlable board.
+
+3. **Education exclusion is right for AidJobs; “unsuitable” needs a frozen codebook.** See §4 (foundations **in**; hospitals **out** by default — §10).
+
+4. **Careers page vs ATS — both, in the right order (§10.3).**  
+   Most large US nonprofit “careers pages” **are** an ATS (BambooHR, JazzHR, Paylocity, Greenhouse, …) or a thin HTML shell that links to one. Own-site HTML crawl is *possible* (general reader) but slower and flakier at 5,000-org scale than public feeds. **Efficient path:** find the careers URL (search / site / harvest) → **detect system** → use the **feed reader** when we have one; fall back to HTML only when there is no feed.
+
+5. **Method:**  
+   Per state: `IRS BMF → filter → rank by revenue/assets → resolve careers/ATS → probe → skip → next`.  
+   Utilise survey step E/F guesses and confirmed URLs first where the org is in-state or hires in-state.
+
+---
+
+## 3. Counts we will produce (first data deliverable)
+
+**Source of truth:** IRS EO BMF (public CSVs by state; filing-address state). Optional NCCS transformed BMF for cleaner NTEE fields.
+
+For each state (+ DC), report at least:
+
+| Column | Meaning |
+| --- | --- |
+| `state` | USPS code |
+| `eo_total` | All EO rows in the state file |
+| `c3_public_charity` | 501(c)(3) public charities (subsection as coded in BMF) |
+| `c3_private_foundation` | 501(c)(3) private foundations |
+| `after_edu_exclude` | After dropping education NTEE / school flags (§4) |
+| `aidjobs_eligible` | After full unsuitable drop (§4) |
+| `aidjobs_eligible_with_finance` | Eligible and reporting income/assets (for ranking) |
+| `top_100_cutoff_revenue` | Revenue (or assets) of the 100th eligible org — or null if &lt;100 |
+
+**No production crawl in the count step.** Read-only download + local filter scripts when build is approved.
+
+Rough scale (Unverified third-party aggregates of BMF, order-of-magnitude only): CA ~166k public charities; small states still tens of thousands before exclusions. **Eligible-with-public-ATS** will be a thin slice of that — Phase 0 must measure it per state.
+
+---
+
+## 4. Eligibility codebook (draft for user freeze)
+
+**In (default):** US 501(c)(3) public charities **and private foundations** (including **pure grantmaking foundations** — user, 7 Dec 2026). Mission delivery, community services, environment, international/aid, human services, civil rights, arts & culture employers, research institutes that are not degree-granting universities, foundations hiring programme/grants/ops staff, etc.
+
+**Out — education (user):** NTEE major group **B** (Education), and explicit school/university keywords in the legal name where NTEE is blank (University, School District, PTA, PTO, Board of Education, College, Academy as school, etc.). Keep **education NGOs that are not schools** only if NTEE is not B and the name is clearly a program nonprofit (edge list reviewed once).
+
+**Out — unsuitable for AidJobs (amended 7 Dec):**
+
+| Class | Why |
+| --- | --- |
+| Churches / religious congregations as such (NTEE X20 and peers) | Usually no public board; keep **faith-based operating charities** |
+| Homeowner / condo associations, sports clubs as such, fraternal lodges, cemetery cos. | Low AidJobs seeker value |
+| **Hospital systems / pure clinical providers** | **Out by default** (§10.2) — state pools are large enough; clinical flood would redefine the product |
+| Pure fundraising “Friends of …” with no staff **and** no careers URL | Skip when no board |
+| Revoked / insolvent BMF flags | Skip |
+
+**Foundations:** **include** grantmakers; skip only when probe finds no careers/ATS (same skip-until rule).
+
+---
+
+## 5. Per-state target mechanics
+
+For each state `S`:
+
+1. Build **ranked eligible list** (revenue, then assets, then name).
+2. For each org in order: resolve ATS/careers catalogue (harvest join first; light confirm second); probe with an existing reader; on failure → next.
+3. Stop when **100 sources** for `S` have successful first crawl with jobs stored **or** the eligible ATS pool is exhausted.
+4. **Job-location backfill:** prefer onboarding multi-state employers whose feeds already show many jobs in `S`, even if HQ is elsewhere — credit those jobs to `S` for the usefulness metric; count the org once nationally (one primary).
+
+**State dashboard metrics (success):**
+
+- `orgs_live_hq_in_S`
+- `orgs_live_with_any_job_in_S`
+- `open_jobs_located_in_S`
+- `open_jobs_remote_open_to_S` (later)
+- Progress to 100 HQ (or adjusted floor)
+
+---
+
+## 6. Implementation phases (when user says go — still no code until approve)
+
+| Phase | Deliverable |
+| --- | --- |
+| **P0 Counts** | BMF download; exclusion codebook v1; **50+DC tables** of counts; top-100 cutoff per state; note states with &lt;100 eligible-with-finance |
+| **P0b ATS ceiling** | Harvest tenants (CC / owned methods); IRS name-match; **per-state estimate of onboardable boards** on current readers + BambooHR + JazzHR |
+| **P1 Pilot** | Two large + two small states end-to-end (e.g. CA, TX, VT, WY): skip-until-100 or exhaustion; report real hit rates |
+| **P2 Rollout** | Remaining states in waves; bulk probe/activate tooling; always-on Render when overdue |
+| **P3 Product** | State landings / filters (align UX-25); default browse can stay aid-weighted |
+
+Approvals stay as ledger rules: investigate (this record) → **plan approve** → build → merge names head. Per-state production onboard waves still need explicit onboard approve.
+
+---
+
+## 7. Decisions waiting on the user
+
+| # | Decision | Agent recommendation |
+| --- | --- | --- |
+| 1 | 100 orgs = **per state**? | Yes, as stated; with **measured floor** for sparse states after P0b |
+| 2 | Include **DC** (and later PR/territories)? | **DC yes** now; territories later |
+| 3 | **Hospitals / health systems** | **Exclude** from the state-100 queue (user lean 7 Dec). Revisit only if a state cannot hit 100 without them |
+| 4 | Private foundations / pure grantmakers | **Include** (user, 7 Dec) |
+| 5 | Success metric | Prefer **`open_jobs_located_in_S`** + orgs live; not HQ count alone |
+| 6 | Prior survey list | **Continue / utilise** step E/F and first-wave outcomes in parallel with state coverage |
+| 7 | Careers HTML vs ATS feeds | **Resolve careers URL, prefer feed reader when detected**; HTML fallback when no feed |
+
+---
+
+## 8. Relation to prior ATS-first investigate (6 Dec)
+
+Still true:
+
+- Website-first on random careers URLs will not scale.
+- Skip-until-target is the right failure mode.
+- JazzHR + BambooHR scale matter more than Greenhouse for US domestic NP.
+- Bulk onboard tooling and always-on hosting are required before thousands of sources.
+
+Changed:
+
+- North star is **per-state usefulness**, not a national 2,000 headline.
+- Ranking and queues are **by state**, then by size within state.
+- First milestone is **P0 state count tables + eligibility freeze**, not national board harvest alone.
+
+---
+
+## 9. Next step
+
+**P0 Done.** Next: user approves **P0b** (ATS/careers ceiling per state) or a survey-onboard wave in parallel. No production crawl until an onboard approve.
+
+---
+
+## 10. User feedback and agent reply (7 December 2026)
+
+### 10.1 Pure grantmaking foundations — **include** (user)
+
+**Agree.** Recorded in §4. Many foundations hire programme officers, grants managers, finance, ops, communications. Same skip rule: no careers link → next. Ranking by assets still works well for foundations.
+
+### 10.2 Hospitals — org pool vs job mix
+
+**Agree that states are not thin on nonprofit *counts*.** The earlier “thin” point was about **crawlable boards + product fit**, not EIN counts. With ≥~2k nonprofits per state before education cuts, **100 orgs/state does not require hospitals.**
+
+**If hospitals were ever included, which jobs?** Hospital boards are mostly:
+
+| Keep (if ever) | Drop / deprioritise |
+| --- | --- |
+| Admin, HR, finance, fundraising / foundation arm, community benefit, IT, facilities ops, research admin, care coordination (non-licensed) | RN, CNA, MD/DO, allied clinical techs, pharmacy clinical, environmental services at ward scale |
+
+**Recommendation:** **leave hospitals out** of the state-100 queue. AidJobs should not become a nurse job board by accident. If a rare hospital **foundation** or community-benefit nonprofit is a separate EIN with a non-clinical board, it can enter like any other foundation.
+
+### 10.3 “Easier to crawl the careers page than via ATS?”
+
+**Partly a false choice.** In practice for US nonprofits:
+
+1. You still need the **careers URL** (site, search, or survey guess).
+2. That page usually **is** BambooHR / JazzHR / Paylocity / Greenhouse / Workday / etc., or links to one.
+3. **Reading the vendor feed** (one GET, structured jobs) is easier and more reliable than parsing every org’s custom HTML.
+4. Pure own-site HTML (no ATS) is what feels like “just crawl the careers page” — doable with the general reader, but **slow and brittle at thousands of orgs** (JS boards, challenges, pagination). Own evidence: **569/607** US NGO seed careers tries found **no ATS**; only **5** were ready on current feed readers.
+
+**Recommend:** careers-page **discovery** + ATS **ingestion** when present; HTML crawl only as fallback. Not “ATS instead of careers” — ATS *is* how most careers pages publish.
+
+### 10.4 Prior survey (~first wave / step F) — **utilise**
+
+**Strongly agree.** Do not throw away UNjobs / income / ECHO / network / step F confirmed boards. That list is the **aid/INGO spine** (global + US filers). **Parallel tracks:**
+
+| Track | Purpose |
+| --- | --- |
+| **Survey continuum** | Onboard remaining confirmed / high-rank survey orgs (existing readers, cool-downs) |
+| **State coverage** | IRS-ranked domestic depth per state to 100 |
+
+Overlap is fine: one primary source per org; a survey org filed in CA also counts toward CA’s 100.
+
+### 10.5 Combined stance
+
+State geography + include foundations + exclude schools + exclude hospitals by default + keep survey pipeline + discover careers then prefer feeds = coherent.
+
+---
+
+## 11. P0 counts — Done 7 December 2026
+
+**Method:** IRS EO BMF regional CSVs (`eo1`–`eo4`), posting date **2026-11-10**, unique EINs **1,984,891** (matches IRS page claim). Script `tools/survey/us_state_counts.py` + tests. Raw files git-ignored; SHA-256 in `us-state-p0-manifest.json`.
+
+**Codebook applied:** active STATUS 01/02/25; 501(c)(3) only for eligibility; **foundations included**; education / hospital / church-congregation / HOA-sports-fraternal-cemetery / governmental foundation **excluded** as in §4.
+
+**National (50 states + DC):**
+
+| Measure | Count |
+| --- | --- |
+| EO rows (any subsection) | 1,979,831 |
+| Active 501(c)(3) | 1,654,245 |
+| AidJobs eligible | **1,018,015** |
+| Eligible with finance (revenue/income/assets &gt; 0) | **442,014** |
+| States with &lt;100 eligible | **none** |
+| States with &lt;100 eligible-with-finance | **none** |
+
+**Smallest eligible-with-finance:** ND 1,347 · AK 1,365 · WY 1,418 · SD 1,485 · RI 1,779.  
+**Largest eligible:** CA 108,684 (finance 49,757) · TX 77,717 · NY 67,598 · FL 62,678 · PA 42,039.
+
+**Top exclusion reasons (c3 drops):** church foundation 10 (292,876) · education NTEE B (165,654) · congregation NTEE X (54,601) · HOA/sports/fraternal/cemetery (53,714) · school name heuristic (30,962) · school foundation 11 (24,297) · hospital foundation 12 (5,778).
+
+**Outputs:** `docs/architecture/source-survey/us-state-p0-counts.csv`, `us-state-p0-exclusions.csv`, `us-state-p0-manifest.json`.
+
+**Implication for the 100/state target:** the **org pool is ample in every state** after exclusions. Success now hinges on **careers/ATS discoverability** (P0b), not on finding enough EINs.

@@ -386,7 +386,7 @@ Stage B, UX-09 to UX-17, builds at the hidden address from the revision, not at 
 | 2 | Paging orders by `last_seen_at`, which is not unique; the page refuses an incomplete result, so a crawl during a refresh only delays the refresh | Delayed refreshes, never wrong data | UX-11: unique tie-breaker (`id`) with a test |
 | 3 | Next.js reuses the previous backend answer while it asks again, so a refreshed page can show data up to about 20 minutes old | Freshness | Gone with Next.js 16 (31 October 2026): each rebuild reads the backend afresh (see UX-10's cache note); confirmed when the upgrade's preview and live checks pass |
 | 4 | Vercel's own handling of the cached page. The refresh is verified live (23 October 2026: after 10 minutes the next request rebuilt the page with all jobs); keeping the last good page when a refresh fails is proven locally only. With Next.js 16 a failed rebuild is retried after at most 30 seconds, each attempt up to 50 seconds while the backend is down (local only) | The cache is the answer to the sleeping backend | Observe it live the next time the backend fails during a refresh; no forced outage |
-| 5 | Page weight: 98 KB compressed for 287 jobs; about 300 KB of the uncompressed HTML is inline flag images, and the flag component bundles every flag | Speed on slow phones | UX-17 |
+| 5 | Page weight: 98 KB compressed for 287 jobs; inline flag SVGs and the all-flags client bundle (addressed homepage reliability **PR 4**: static `/flags/{ISO}.svg`, lazy `img` in `Flag.tsx`; `country-flag-icons/react` removed from the client graph). Remaining weight: full job list in HTML and JS client graph | Speed on slow phones | UX-17 (phase 1 flags **Done** in PR 4; further cuts TBD) |
 | 6 | Where the visitor's date differs from UTC (India before 05:30, the Americas in the evening), the list updates once just after load; a visitor who chose "Soonest deadline" sees one re-sort after load | A brief visible change | Accepted; revisit at UX-17 only if it is noticeable on real phones |
 | 7 | Real devices not yet checked: iPhone Safari with the keyboard and the fixed search bar, the notch padding when sideways, Samsung Internet, desktop Safari and Firefox | Emulation is not the real browser | UX-18 |
 | 8 | The browser checks used for UX-10 (fidelity against the tag, phone flows, cache survival) are throwaway scripts outside the repository | They do not protect future changes | UX-26: turn them into repository tests run on every pull request |
@@ -502,9 +502,9 @@ Approved plan, 23 October 2026:
 
 ### UX-17. Speed
 
-**Status:** Not started. Changed 30 October 2026: server-side search before launch (UX-11) needs the always-on instance at launch, so the "paid instance deferred" wording below no longer holds at launch (growth plan, sections 4.5 and 8).
+**Status:** Partial, 7 December 2026 (homepage reliability **phase 2** Building): embed open jobs once as `#aidjobs-initial-jobs` (`application/json`) on `/`; server `InitialJobsSeoList` keeps crawlable `aj-row` HTML; `PublicSite` reads the seed after parse (no `RawJob[]` client prop — removes the ~2.3 MB RSC flight duplicate measured live after PR 4); ISR soft-revalidate and null-jobs build path unchanged. **Phase 1 (PR 4) Done:** static `public/flags/{ISO}.svg`; `Flag.tsx` lazy `<img>`; `country-flag-icons/react/3x2` removed from the client graph. Further UX-17 scope (fonts, full weight audit, LCP on phones) not started. Changed 30 October 2026: server-side search before launch (UX-11) needs the always-on instance at launch, so the "paid instance deferred" wording below no longer holds at launch (growth plan, sections 4.5 and 8).
 
-- **Scope:** carry out the slow-first-load decision from UX-08 (item 5: the cached page; the paid always-on instance is deferred for budget and the keep-alive skipped until after launch, so the cached page must never wait for the backend); images, fonts, and the flag icons sized for phones; the page weight of all open jobs measured against the UX-08 item 10 threshold.
+- **Scope:** carry out the slow-first-load decision from UX-08 (item 5: the cached page; the paid always-on instance is deferred for budget and the keep-alive skipped until after launch, so the cached page must never wait for the backend); images, fonts, and the flag icons sized for phones; the page weight of all open jobs measured against the UX-08 item 10 threshold. **Phase 1 (PR 4):** flags — Done. **Phase 2:** initial-jobs payload — Building (this branch).
 - **Depends on:** UX-16; the UX-08 hosting decision.
 - **Acceptance:** first load on a cold backend within the target set at UX-08; a phone audit's Largest Contentful Paint under 2.5 seconds.
 - **Verify:** preview and live measurements.
@@ -641,7 +641,7 @@ Approved plan, 23 October 2026:
 
 ### UX-32. Public discovery — composer, slim menu, Recent
 
-**Status:** Plan approved, 5 December 2026; **PR 1 Done** (PR #366 + facets restore #367); **PR 2 Building** (composer + `@`). Full decisions and PR split: `docs/architecture/public-discovery-direction.md`.
+**Status:** Plan approved, 5 December 2026; **PR 1 Done** (PR #366 + facets restore #367); **PR 2 Done** (PR #369); **nested `@` picker polish Building** (7 Dec 2026). Full decisions and PR split: `docs/architecture/public-discovery-direction.md`.
 
 - **Scope:** slim side menu (Brand · All jobs · Saved · settings; desktop title-fact sections kept; Recent ×10 when expanded); phone Filters sheet for title-fact facets; composer in today’s search slot (grow-while-typing; starters; grouped suggestions; `@` searchable pickers); device-local Recent; no Trinity/LLM; landings unchanged as destinations.
 - **Depends on:** UX-25 first landings (URLs exist).
