@@ -265,7 +265,16 @@ export const CONTRACT_HINT: Record<Contract, string> = {
   Fellowship: 'A fellowship programme',
 };
 
-function contractOf(t: string): Contract | null {
+/** Title-read contract when it clashes with the stored listing type (Package E). */
+export function contractChipHint(title: string, contract: Contract): string {
+  const fromTitle = contractOf(title);
+  if (fromTitle && fromTitle !== contract) {
+    return `The title reads like ${fromTitle}, but we use ${contract} from the employer's listing type`;
+  }
+  return CONTRACT_HINT[contract];
+}
+
+export function contractOf(t: string): Contract | null {
   if (/\bintern(ship)?\b|\bstagiaire\b|\bpasant[ií]a\b|\bestagi[aá]rio/i.test(t)) return 'Internship';
   if (/\bfellow(ship)?\b/i.test(t)) return 'Fellowship';
   if (/consult(ant|ancy|ante|ance|oría|oria|or)\b|\bconsultor/i.test(t)) return 'Consultancy';

@@ -12,7 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  CONTRACT_HINT,
+  contractChipHint,
   gradeHint,
   LEVEL_HINT,
   sectorProvenanceHint,
@@ -25,10 +25,13 @@ import FactChip from './FactChip';
 /** Fact chips shared by the home panel and the job leaf. */
 export default function JobFactChips({
   facts,
+  title,
   modalityLabel,
   showCountryRemoteHint = false,
 }: {
   facts: Facts;
+  /** Job title — used for Contract title-vs-listing tip (Package E). */
+  title?: string;
   /** Remote / Home-based / Hybrid label when applicable. */
   modalityLabel?: string | null;
   /** When true, remote tip mentions duty-station country also listed. */
@@ -88,7 +91,11 @@ export default function JobFactChips({
         <FactChip key={role} icon={<Briefcase size={12} />} label={role} hint={`Function: ${role}`} />
       ))}
       {f.contract && (
-        <FactChip icon={<FileSignature size={12} />} label={f.contract} hint={CONTRACT_HINT[f.contract]} />
+        <FactChip
+          icon={<FileSignature size={12} />}
+          label={f.contract}
+          hint={contractChipHint(title ?? '', f.contract)}
+        />
       )}
       {f.level && (
         <FactChip icon={<Layers size={12} />} label={f.level} hint={`Level: ${LEVEL_HINT[f.level]}`} />
