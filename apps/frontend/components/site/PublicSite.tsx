@@ -310,7 +310,7 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
   // Avoid "Country not listed · Remote" when there is no place and the job is remote — show modality once.
   const showPlace = placeText && !(modalityLabel && !job.iso && !job.place && job.locationScope === 'unlisted');
   return (
-    <>
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden">
       {job.iso ? (
         <Flag iso={job.iso} title={job.country} />
       ) : job.locationScope === 'global_roster' ? (
@@ -321,12 +321,12 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
       {showPlace && <span className="min-w-0 truncate">{placeText}</span>}
       {modalityLabel && (
         <>
-          {showPlace && <span className="aj-faint">·</span>}
+          {showPlace && <span className="aj-faint shrink-0">·</span>}
           <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          <span className="shrink-0">{modalityLabel}</span>
+          <span className="min-w-0 truncate">{modalityLabel}</span>
         </>
       )}
-    </>
+    </span>
   );
 }
 
@@ -753,12 +753,12 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
   const day = picked && groups.has(picked) ? picked : firstDay;
   const shown = [...groups.entries()].filter(([date]) => date === day).map(([date, list]) => [date, recommendedOrder(list)] as [string, JobF[]]);
   return (
-    <div className="flex flex-col">
-      <div className="flex items-baseline justify-between pb-2">
-        <h2 className="aj-title" style={{ fontSize: 15, margin: 0 }}>
+    <div className="flex min-w-0 flex-col overflow-hidden">
+      <div className="flex min-w-0 items-baseline justify-between gap-2 pb-2">
+        <h2 className="aj-title min-w-0 truncate" style={{ fontSize: 15, margin: 0 }}>
           Closing in the next {SOON_DAYS} days
         </h2>
-        <span className="aj-chip" data-tone="sage">
+        <span className="aj-chip shrink-0" data-tone="sage">
           {soon.length} roles
         </span>
       </div>
@@ -781,12 +781,12 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
               {list.map((j) => (
                 <button key={j.id} type="button" className="aj-option" onClick={() => onOpen(j.id)}>
                   <OrgMark name={j.org} size={18} />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="block truncate" style={{ fontWeight: 560 }}>
                       {j.title}
                     </span>
-                    <span className="aj-muted flex min-w-0 items-center gap-1.5">
-                      <span className="shrink-0">{displayOrg(j.org)}</span>
+                    <span className="aj-muted flex min-w-0 items-center gap-1.5 overflow-hidden">
+                      <span className="min-w-0 shrink truncate">{displayOrg(j.org)}</span>
                       <PlaceMark job={j} />
                     </span>
                   </span>
@@ -1781,7 +1781,7 @@ export default function PublicSite({
           aria-label="Resize panes"
           title="Drag to resize"
         />
-        <aside className="aj-scroll hidden h-full min-w-[340px] flex-1 lg:block" style={{ padding: 20 }} aria-label="Job">
+        <aside className="aj-scroll hidden h-full min-w-0 flex-1 overflow-x-hidden lg:block" style={{ padding: 20, minWidth: 280 }} aria-label="Job">
           <div className="aj-card" style={{ padding: 20 }}>
             {detail ?? <ClosingSoon jobs={jobs} onOpen={openJob} />}
           </div>

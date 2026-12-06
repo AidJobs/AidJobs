@@ -138,6 +138,8 @@ body:has(.aj-root[data-theme='dark']) {
 }
 
 .aj-card {
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border: 1px solid var(--hair);
   border-radius: 20px;
@@ -506,9 +508,11 @@ body:has(.aj-root[data-theme='dark']) {
 }
 
 .aj-flag {
+  display: block;
   width: 16px;
   height: 11px;
   flex-shrink: 0;
+  object-fit: cover;
   border-radius: 2px;
   box-shadow: 0 0 0 1px var(--hair);
   object-fit: cover;
@@ -581,6 +585,9 @@ body:has(.aj-root[data-theme='dark']) {
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: 7px 8px;
   border-radius: 10px;
   border: none;

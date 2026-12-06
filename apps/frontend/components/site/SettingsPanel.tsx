@@ -2,6 +2,7 @@
 
 import { Moon, PersonStanding, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Tip from './Tip';
 import { useSiteSettings, type TextSize } from './SiteRoot';
 
@@ -25,49 +26,140 @@ const SIZES: Array<{ key: TextSize; label: string }> = [
   { key: 'xl', label: 'A++' },
 ];
 
+function AccessibilityBody({
+  textSize,
+  setTextSize,
+  highContrast,
+  setHighContrast,
+  reduceMotion,
+  setReduceMotion,
+}: {
+  textSize: TextSize;
+  setTextSize: (v: TextSize) => void;
+  highContrast: boolean;
+  setHighContrast: (v: boolean) => void;
+  reduceMotion: boolean;
+  setReduceMotion: (v: boolean) => void;
+}) {
+  return (
+    <>
+      <div className="aj-title">Accessibility</div>
+      <div className="flex flex-col gap-1.5">
+        <span className="aj-muted">Text size</span>
+        <div className="flex gap-1.5" role="radiogroup" aria-label="Text size">
+          {SIZES.map((s) => (
+            <button key={s.key} type="button" className="aj-pill" data-active={textSize === s.key} onClick={() => setTextSize(s.key)} role="radio" aria-checked={textSize === s.key}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="flex items-center justify-between gap-2">
+        <span>Higher contrast</span>
+        <input type="checkbox" checked={highContrast} onChange={(e) => setHighContrast(e.target.checked)} />
+      </label>
+      <label className="flex items-center justify-between gap-2">
+        <span>Reduce motion</span>
+        <input type="checkbox" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
+      </label>
+      <span className="aj-faint">Saved on this device.</span>
+    </>
+  );
+}
+
 export function AccessibilityPanel({ side = 'top' }: { side?: Side }) {
   const { textSize, setTextSize, highContrast, setHighContrast, reduceMotion, setReduceMotion } = useSiteSettings();
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const body = (
+    <AccessibilityBody
+      textSize={textSize}
+      setTextSize={setTextSize}
+      highContrast={highContrast}
+      setHighContrast={setHighContrast}
+      reduceMotion={reduceMotion}
+      setReduceMotion={setReduceMotion}
+    />
+  );
+
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    const place = () => {
+      const b = button.current?.getBoundingClientRect();
+      if (!b) return;
+      const root = document.querySelector('.aj-root')?.getBoundingClientRect();
+      const pad = 8;
+      const width = 240;
+      const height = 220;
+      const leftBound = root?.left ?? 0;
+      const topBound = root?.top ?? 0;
+      const rightBound = root?.right ?? window.innerWidth;
+      const bottomBound = root?.bottom ?? window.innerHeight;
+      if (side === 'right') {
+        let left = b.right + 10;
+        if (left + width > rightBound - pad) left = Math.max(leftBound + pad, b.left - width - 10);
+        let top = Math.min(Math.max(b.bottom - height, topBound + pad), bottomBound - pad - height);
+        setPos({ left, top });
+      } else {
+        let left = Math.min(Math.max(b.left, leftBound + pad), rightBound - pad - width);
+        let top = b.top - height - 8;
+        if (top < topBound + pad) top = Math.min(b.bottom + 8, bottomBound - pad - height);
+        setPos({ left, top });
+      }
     };
+    place();
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!panel.current?.contains(t) && !button.current?.contains(t) && !ref.current?.contains(t)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('resize', place);
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
+    document.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('resize', place);
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open, side]);
+
+  const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
+
   return (
     <div ref={ref} className="relative">
       <Tip label="Accessibility: text size, contrast, motion" side={side}>
-        <button type="button" className="aj-icon-btn" data-active={open} onClick={() => setOpen(!open)} aria-label="Accessibility settings" aria-expanded={open}>
+        <button
+          ref={button}
+          type="button"
+          className="aj-icon-btn"
+          data-active={open}
+          onClick={() => setOpen(!open)}
+          aria-label="Accessibility settings"
+          aria-expanded={open}
+        >
           <PersonStanding size={15} strokeWidth={1.7} />
         </button>
       </Tip>
-      {open && (
-        <div className="aj-popover absolute bottom-[calc(100%+8px)] left-0 flex flex-col gap-3 p-3" style={{ width: 240 }} role="dialog" aria-label="Accessibility settings">
-          <div className="aj-title">Accessibility</div>
-          <div className="flex flex-col gap-1.5">
-            <span className="aj-muted">Text size</span>
-            <div className="flex gap-1.5" role="radiogroup" aria-label="Text size">
-              {SIZES.map((s) => (
-                <button key={s.key} type="button" className="aj-pill" data-active={textSize === s.key} onClick={() => setTextSize(s.key)} role="radio" aria-checked={textSize === s.key}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="flex items-center justify-between gap-2">
-            <span>Higher contrast</span>
-            <input type="checkbox" checked={highContrast} onChange={(e) => setHighContrast(e.target.checked)} />
-          </label>
-          <label className="flex items-center justify-between gap-2">
-            <span>Reduce motion</span>
-            <input type="checkbox" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
-          </label>
-          <span className="aj-faint">Saved on this device.</span>
-        </div>
-      )}
+      {open &&
+        layer &&
+        pos &&
+        createPortal(
+          <div
+            ref={panel}
+            className="aj-popover aj-scroll fixed flex flex-col gap-3 p-3"
+            style={{ left: pos.left, top: pos.top, width: 240, maxHeight: 280 }}
+            role="dialog"
+            aria-label="Accessibility settings"
+          >
+            {body}
+          </div>,
+          layer,
+        )}
     </div>
   );
 }
