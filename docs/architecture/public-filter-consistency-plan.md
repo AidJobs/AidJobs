@@ -1,6 +1,6 @@
 # Public filter consistency — audit and fix plan
 
-**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Package D Contract-only Done** (PR #361, `6a77ae70`). **Package D Level Done** (PR #362, `880f4c81`; **Any level · N**; live-checked). **Package D Open to** in this PR: **International candidates** only (Work style style; drop Nationals + Not stated; deep JD phrases). **Next:** Package E. **Later (parked):** Opportunity Intelligence (`opportunity-intelligence-plan.md`) — Format / duration / characteristics; not Package D/E scope.
+**Status:** **Approved by the user, 2 December 2026** (“approve all”: D1–D4). **Same day:** user rejected dual Remote counts; **D2 reshaped** to **one Remote number** (modality only; Country has no Remote). **Package A Done** (PR #295, `67e5bdd`). **2 December 2026 (evening):** user approved **Package R** (full-JD remote + centralised at save) ahead of B–E — see §5 Package R. **Package B v1** shipped (PR #315) with a null-unknown model; **3 December 2026 evening:** user rejected that product shape — **Package B2** (below). **D6 approved** the same evening (“approve Package B2 to build”). **Package B2 Done** (PR #323, `ed92943`). Live language histogram Verified (0 null). **4 December 2026:** advert-language backfill **applied** (634 rows; see §9.10). **Package C Done** (PR #331, `006cf7f`; live-checked). Same-day follow-ons: filter label fix (#333); landing harden + filter arrows removed (#336). **Contract coverage Done** (PR #352, `a0389d6`; live null **735**, −163 vs 898). **Package D Contract-only Done** (PR #361, `6a77ae70`). **Package D Level Done** (PR #362, `880f4c81`; **Any level · N**; live-checked). **Package D Open to** in this PR: **International candidates** only (Work style style; drop Nationals + Not stated; deep JD phrases). **Package E Building** (this PR). **Later (parked):** Opportunity Intelligence (`opportunity-intelligence-plan.md`) — Format / duration / characteristics; not Package D/E scope.
 
 **Place in the order:** Public site quality after go-live (growth plan section 7 / UX track). Does **not** override `aidjobs-migration-contract.md` or `crawler-completion-plan.md`. Aligns with `public-ux-direction.md` (title-fact filters; Sector without “not stated”; Country location-scope buckets). Complements `sector-coverage-plan.md` (Package 2 already removed Sector “not stated”).
 
@@ -22,7 +22,7 @@ This document is the handover: findings, what is already consistent, recommended
 
 | Surface | Controls |
 | --- | --- |
-| Desktop side menu | All jobs, Saved; then title-fact sections: **Contract**, **Level**, **Open to**, **Work style**, **Advert language** |
+| Desktop side menu | All open jobs, Saved; then title-fact sections: **Contract**, **Level**, **Open to**, **Work style**, **Advert language** |
 | Phone drawer | Refine → **Filters** sheet (same five facets as chips) |
 | Main panel pills | **Sector**, **Organisation**, **Country**, **Deadline** |
 | Other counts | Heading “N open roles” (filtered); Closing-in-10-days switch; side-menu All jobs count (unfiltered total) |
@@ -272,9 +272,9 @@ Chosen for languages **popularly used when posting jobs in this sector in Africa
 
 Honest harvest only: careful `contract_type` map expansion + labeled full-JD phrases; **never** bare Full-time → Fixed term. Live-checked 5 December 2026 (null **735**). See `docs/architecture/contract-coverage-plan.md`.
 
-### Package E — Small consistency tidy — with D or after
+### Package E — Small consistency tidy — **Building** (this PR)
 
-Contract tooltip for title/override clash; Fellowship icon; optional All jobs label.
+Contract tooltip for title/override clash; Fellowship distinct Award icon; side-menu **All open jobs** label.
 
 ---
 
@@ -423,5 +423,11 @@ Contract tooltip for title/override clash; Fellowship icon; optional All jobs la
 
 - Investigate (read-only): open 1,526; current International **62** (61 grade-only); deep scan with old phrases **0** new International; safe extras ~8–12 (`internationally recruited`, all nationalities); phrase-only filter not viable.
 - User approved revised build: International candidates + deep phrases; drop Nationals + Not stated; no Global/Roster shortcut.
-- This PR (`ux/filter-package-d-open-to-only`): deepen `_open_to_of` phrases + deep remainder fill; UI maps only International into the Open to facet (`omitNone`); Nationals fold into any.
-- After merge: live check Open to (International candidates · N; no Nationals / Not stated; Contract + Level unchanged); then Package E.
+- Merged PR #363 at `6277cfb2` as `87cb90b6` (live-checked: International candidates only; no Nationals / Not stated; Contract + Level unchanged).
+- Next: Package E.
+
+### 9.19 Package E — small consistency tidy (6 December 2026)
+
+- User: “lets do package e then” after Package D Open to Done.
+- Building on `ux/filter-package-e-tidy`: `contractChipHint` (title vs listing tip) on list meta + fact chips; Fellowship **Award** icon (Internship keeps GraduationCap); side-menu label **All open jobs**.
+- F6 (Level↔Contract coupling) remains note-only; no crawl / jobs write / reindex.

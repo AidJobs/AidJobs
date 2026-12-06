@@ -75,6 +75,7 @@ export default function JobPageView({
   const chips = (
     <JobFactChips
       facts={job.facts}
+      title={job.title}
       modalityLabel={modality}
       showCountryRemoteHint={Boolean(job.country_iso && modality)}
     />
