@@ -1,4 +1,4 @@
-/** UX-32 PR 2: composer wired into PublicSite (grow, starters, @ pickers; lint-safe flat list). */
+/** UX-32: composer wiring + nested @ picker (chevron drill, back/forward, no row icons). */
 import fs from 'fs';
 import path from 'path';
 
@@ -21,6 +21,22 @@ describe('UX-32 discovery composer', () => {
     expect(composer).toContain('pickStarters');
     expect(composer).toContain('groupSuggestions');
     expect(suggest).not.toMatch(/openrouter|trinity|openai|anthropic/i);
+  });
+
+  it('uses a concise how-to placeholder', () => {
+    expect(composer).toContain("Search or type @ for org, country…");
+  });
+
+  it('drills @ kinds with a chevron and back/forward nav, without kind-row icons', () => {
+    expect(composer).toContain('aj-composer-nav');
+    expect(composer).toContain('aria-label="Back"');
+    expect(composer).toContain('aria-label="Forward"');
+    expect(composer).toContain('aj-composer-kind');
+    expect(composer).toContain('enterKind');
+    expect(composer).toContain('goBack');
+    expect(composer).toContain('goForward');
+    // Kind rows are label + count + ChevronRight only (no Building2/MapPin style leads).
+    expect(composer).not.toMatch(/KIND_ICON|Building2|MapPin|BriefcaseBusiness/);
   });
 
   it('keeps org_type on the public job whitelist for hub counts', () => {
