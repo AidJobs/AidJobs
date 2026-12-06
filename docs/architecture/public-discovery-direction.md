@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Building** (composer + starters + grouped suggestions + `@` pickers).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369). **Composer nested-picker polish Building** (7 December 2026): Cursor-style `@` drill with `>` / back·forward header; no kind-row icons; concise placeholder `Search or type @ for org, country…` (user approved).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 

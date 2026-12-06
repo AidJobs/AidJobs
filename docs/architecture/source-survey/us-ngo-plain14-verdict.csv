@@ -1,0 +1,15 @@
+n,org,recommended_catalogue_url,status,reader,admitted,expected_or_count,note
+1,African Population and Health Research Center,https://aphrc.org/career/,hold_zero_or_reject,general,0,10,All 10 rejected no_qualifying_family (scholarship / field interviewer mix)
+2,Alliance for Medical Outreach and Relief,https://amorelief.org/jobs/,hold_zero_or_reject,general,0,3,All needs_job_page; possible later unlock path not in this plan
+3,Amazima Ministries International Education and Empowerment for East,https://amazima.org/jobs/,onboarded_html,general,1,16,Onboarded 7 Dec 2026 source b4c81316; crawl 15f44354 +1 job; probe had been 1/16
+4,Amideast,https://jobs.amideast.org/public/jobs/listing.htm,hold_zero_or_reject,general,0,1,Own jobs host; listing under-extracted (1 of ~11); rejected no_qualifying_family
+5,Anudip Foundation,https://anudip.org/jobs/,hold_zero_or_reject,general,0,14,Mostly needs_job_page (12); hold for possible unlock later
+6,Financial Services Volunteer Corps Inc,https://www.fsvc.org/careers/,hold_zero_or_reject,general,0,2,Both needs_job_page
+7,Handicap International,,drop_bad_url,,,,"Phase 0: hi-us work-with-us is link-out to hi.org/en/jobs + apply.workable.com/j/… (not a board); not probed"
+8,Heal Palestine Inc,https://www.healpalestine.org/careers/,hold_zero_or_reject,general,0,20,Probe pulled donate/zakat noise; 0 admitted
+9,Hostage Aid Worldwide Inc.,https://hostageaid.org/job-opportunities/,hold_zero_or_reject,general,0,1,Truth URL was single job; followed linked /job-opportunities/; sole row needs_job_page
+10,Innovation Africa,https://innoafrica.org/careers/,hold_zero_or_reject,general,0,1,Only general-application link; no_qualifying_family
+11,International Center for Biosaline Agriculture,https://www.biosaline.org/vacancies,onboarded_html,general,2,2,Onboarded 7 Dec 2026 source 40ea5457; crawl 79e4e4ac +2 jobs; one stored deadline 2026-11-15 already past
+12,International Youth Alliance for Family Planning,,drop_bad_url,,,,aggregator_only jobzilla.ng; capped search found no iyafp.org careers catalogue; not probed
+13,Junior Achievement of Arizona,https://www.jaaz.org/about-us/jobs/,hold_zero_or_reject,general,0,2,Both needs_job_page; thin local chapter board
+14,Rahma Worldwide Aid and Development,https://rahmaww.org/careers,hold_zero_or_reject,general,0,0,Probe found 0 rows on listing

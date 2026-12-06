@@ -329,12 +329,12 @@ body:has(.aj-root[data-theme='dark']) {
 .aj-composer-panel {
   z-index: 45;
   width: 100%;
-  max-height: 280px;
+  max-height: 300px;
   padding: 6px;
   border-radius: 16px;
   border: 1px solid var(--hair);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgba(18, 21, 18, 0.08);
+  box-shadow: 0 10px 28px rgba(18, 21, 18, 0.1);
 }
 
 .aj-composer[data-grow='down'] .aj-composer-panel {
@@ -346,6 +346,49 @@ body:has(.aj-root[data-theme='dark']) {
   left: 0;
   right: 0;
   bottom: calc(100% + 6px);
+}
+
+.aj-composer-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--hair);
+  margin-bottom: 4px;
+}
+
+.aj-composer-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.aj-composer-nav-btn:hover:not(:disabled) {
+  background: var(--sage-1);
+  color: var(--text);
+}
+
+.aj-composer-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.aj-composer-nav-title {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.aj-composer-kind {
+  gap: 10px;
 }
 
 .aj-composer-starter-row {

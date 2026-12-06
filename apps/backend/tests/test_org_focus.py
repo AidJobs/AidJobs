@@ -11,7 +11,7 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 55 through US NGO feed wave, plus discover/truth wave (64).
+# Live source IDs: prior 64 through discover/truth wave, plus plain14 ICBA/Amazima (66).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -78,6 +78,8 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "282aba63-ec12-43b3-8647-19994bfb6ce3",  # Destiny Rescue
         "61454c52-29a2-4c63-b53f-94ef900edf89",  # Mozilla Foundation
         "36636ad8-6cac-4007-9696-dfa8002679cd",  # Pacific Environment
+        "40ea5457-d738-4eba-b100-ef4d2313ec6a",  # ICBA
+        "b4c81316-1421-428b-9176-bd8076d60869",  # Amazima Ministries
     }
 )
 
