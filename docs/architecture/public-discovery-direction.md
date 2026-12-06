@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369). **Composer nested-picker polish Building** (7 December 2026): Cursor-style `@` drill with `>` / back·forward header; no kind-row icons; concise placeholder `Search or type @ for org, country…` (user approved).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384). **Composer multi-filter chips Building** (7 December 2026): stay on `/`; stack removable chips (AND across kinds); `@contract`; no composer navigate (user approved).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -35,8 +35,9 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 - **Location:** today’s search slot — phone **bottom bar**; desktop **top of the job-list column**.
 - **Grows in height while typing** so the full query stays visible (multi-line expand). Phone grows upward; desktop grows downward. Suggestions / `@` panels sit with the expanded composer, not clipped inside a one-line field.
 - Empty state: **3–4 starter chips** with live counts only (never empty).
-- While typing: **grouped suggestions** with counts — Countries · Organisations · Roles · Functions · Sectors · Hubs · title words. Pick → apply chip and/or navigate to that UX-25 landing URL.
-- **`@` pickers ship in this step (not later):** `@org`, `@country`, `@role`, and the other landing kinds (`@hub`, `@sector`, `@function`) open a **searchable short picker** (type-to-filter + counts), never a full undumped catalogue in the menu.
+- While typing: **grouped suggestions** with counts — Countries · Organisations · Roles · Functions · Sectors · Hubs · Contract · title words. Pick → **add a removable chip on `/`** (never leave the home list). Landing URLs stay for sitemap/shares/SEO; the composer does **not** open them.
+- **Multi-filter chips (amended 7 December 2026):** stacked constraints are **AND across kinds**, **OR within a kind**. Each chip shows its label + X; Clear removes all chips and the filter state they drove. Free text in the field still narrows via `matchesText`. Typing `@` again adds another chip.
+- **`@` pickers ship in this step (not later):** `@org`, `@country`, `@role`, `@hub`, `@sector`, `@function`, and **`@contract`** open a **searchable short picker** (type-to-filter + counts), never a full undumped catalogue in the menu.
 - Honesty: suggestions only from real open jobs / title facts. **No** Trinity-style invented categories. **No** LLM required for this step (optional “describe a search → plan” is later).
 
 ### 1.4 Recent (required)
@@ -71,15 +72,15 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 5. Tests: no browse catalogues in the menu; desktop `sections={facetSections}`; phone drawer empty of facets; Filters pill `lg:hidden`.
 6. Fidelity: mark differences from the demo tag as **intended** (this document).
 
-### PR 2 — Composer + starters + grouped suggestions + `@` pickers — **Building**
+### PR 2 — Composer + starters + grouped suggestions + `@` pickers — **Done** (PR #369 + #384); multi-chip follow-on Building
 
 1. Upgrade the existing search field into the composer (same locations as §1.3).
 2. Multi-line grow-while-typing; query text never clipped.
 3. Empty-state starter chips (3–4, live counts only).
-4. Typed grouped suggestions across landing kinds + title words; picking a landing navigates to its URL; picking a filter-like suggestion applies the chip on `/` as today where that already exists.
-5. `@org` / `@country` / `@role` / `@hub` / `@sector` / `@function` → searchable pickers with counts.
+4. Typed grouped suggestions across landing kinds + title words; **picks add stacked chips on `/`** (no `location.assign` from the composer).
+5. `@org` / `@country` / `@role` / `@hub` / `@sector` / `@function` / `@contract` → searchable pickers with counts.
 6. No OpenRouter / Trinity path for these suggestions.
-7. Unit tests for grouping, `@` token parsing, empty-count exclusion; preview checks phone + desktop.
+7. Unit tests for grouping, `@` token parsing, empty-count exclusion, multi-token AND/OR + clear; preview checks phone + desktop.
 
 ### PR 3 — Recent (last 10)
 
