@@ -270,7 +270,9 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
           ))}
       </nav>
 
-      <div className={`flex ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}>
+      <div
+        className={`mt-auto flex shrink-0 ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}
+      >
         <ThemeToggle side={collapsed ? 'right' : 'top'} />
         <AccessibilityPanel side={collapsed ? 'right' : 'top'} />
       </div>
@@ -290,7 +292,8 @@ export default function SideMenu(props: Props) {
         className="aj-menu hidden h-full shrink-0 overflow-hidden border-r lg:block aj-hair"
         style={{ width: collapsed ? 64 : 248, background: 'var(--surface)' }}
       >
-        <div style={{ width: '100%', minHeight: '100%' }}>
+        {/* height 100% (not only minHeight) so MenuBody's h-full flex column pins theme/a11y at the rail bottom */}
+        <div className="flex h-full min-h-full w-full flex-col">
           <MenuBody props={bodyProps} collapsed={collapsed} />
         </div>
       </aside>
