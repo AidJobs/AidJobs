@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Award,
   ArrowUpDown,
   Bookmark,
   Briefcase,
@@ -75,6 +76,7 @@ import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import {
+  contractChipHint,
   EMPTY_FACTS,
   LEVELS,
   SECTOR_FILTER_HINT,
@@ -520,7 +522,11 @@ function JobRow({
           {job.facts.contract && (
             <>
               <span className="aj-faint">·</span>
-              <span className="shrink-0">{job.facts.contract}</span>
+              <Tip label={contractChipHint(job.title, job.facts.contract)}>
+                <span className="shrink-0" tabIndex={0}>
+                  {job.facts.contract}
+                </span>
+              </Tip>
             </>
           )}
           {job.facts.sdgs.slice(0, 1).map((s) => {
@@ -649,6 +655,7 @@ function JobDetail({
 
       <JobFactChips
         facts={f}
+        title={job.title}
         modalityLabel={modalityChip}
         showCountryRemoteHint={Boolean(job.iso && modalityChip)}
       />
@@ -797,7 +804,7 @@ const CONTRACT_ICONS: Record<Contract, ReactNode> = {
   'Fixed term': <FileSignature size={15} strokeWidth={1.8} />,
   Temporary: <Timer size={15} strokeWidth={1.8} />,
   Internship: <GraduationCap size={15} strokeWidth={1.8} />,
-  Fellowship: <GraduationCap size={15} strokeWidth={1.8} />,
+  Fellowship: <Award size={15} strokeWidth={1.8} />,
 };
 
 type Facet = 'contract' | 'level' | 'openTo' | 'work' | 'language';
@@ -1301,7 +1308,7 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   const inSaved = view === 'saved';
 
   const primary: MenuEntry[] = [
-    { key: 'all', label: 'All jobs', icon: <Briefcase size={15} strokeWidth={1.8} />, count: jobs.length, active: view === 'all' && !anyFilter, onSelect: clearAll },
+    { key: 'all', label: 'All open jobs', icon: <Briefcase size={15} strokeWidth={1.8} />, count: jobs.length, active: view === 'all' && !anyFilter, onSelect: clearAll },
     { key: 'saved', label: 'Saved', icon: <Bookmark size={15} strokeWidth={1.8} />, count: savedCount, active: inSaved, onSelect: () => setView(inSaved ? 'all' : 'saved') },
   ];
   const facetSections: MenuSection[] = [

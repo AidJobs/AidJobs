@@ -214,5 +214,20 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain('Open to offers International candidates only');
     expect(site).not.toContain('Nationals of the country');
   });
+
+  it('Package E: Fellowship Award icon, All open jobs label, contract clash tip', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    const chips = fs.readFileSync(path.join(root, 'components/site/job/JobFactChips.tsx'), 'utf8');
+    const leaf = fs.readFileSync(path.join(root, 'components/site/JobPageView.tsx'), 'utf8');
+    expect(site).toContain('Fellowship: <Award');
+    expect(site).toContain("label: 'All open jobs'");
+    expect(site).toContain('contractChipHint(job.title, job.facts.contract)');
+    expect(site).toContain('title={job.title}');
+    expect(chips).toContain('contractChipHint(title ??');
+    expect(leaf).toContain('title={job.title}');
+  });
 });
 

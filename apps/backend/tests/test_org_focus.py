@@ -11,7 +11,7 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 51 through BambooHR Wave A, plus US NGO feed wave (55).
+# Live source IDs: prior 55 through US NGO feed wave, plus discover/truth wave (64).
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -69,6 +69,15 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "0ea4afde-863e-4455-a6b8-92959bd01a75",  # Educate!
         "04649f3e-3c1f-4138-b759-66185e953981",  # ICARDA
         "ecf1abcd-988d-4d70-9bd4-338b4129365f",  # Water.org
+        "8e16e68d-fa28-4483-ac4b-a402788b8782",  # Cascade Climate
+        "2d8db7f0-39a2-462c-9ee5-dc7fa03e3074",  # Disability Rights Fund
+        "1a085795-b1bb-41b8-b0fe-e556b83599df",  # Ekō (SumOfUs)
+        "f8e07850-5c04-47d2-b704-b76b84451748",  # C4ADS
+        "a6d18b9d-f2a9-488a-9984-0a4f67df17c1",  # iDE Global
+        "8471c4ee-859b-4480-a74c-967152f97fce",  # Cuso International
+        "282aba63-ec12-43b3-8647-19994bfb6ce3",  # Destiny Rescue
+        "61454c52-29a2-4c63-b53f-94ef900edf89",  # Mozilla Foundation
+        "36636ad8-6cac-4007-9696-dfa8002679cd",  # Pacific Environment
     }
 )
 
