@@ -1,0 +1,9 @@
+org_id,org_name,careers_url,ats_guess,ok,reader,suggested_source_type,admitted,count,expected,complete,rejected,error,stop
+iati:US-EIN-45-5015494,Instiglio,https://job-boards.greenhouse.io/instiglio,Greenhouse,True,greenhouse-feed,api,0,0,0,True,0,,
+irs:522151557,Vital Voices Global Partnership Inc,https://job-boards.greenhouse.io/vitalvoicesglobalpartnership,Greenhouse,True,greenhouse-feed,api,0,0,0,True,0,,
+irs:814109426,Waterequity Inc,https://apply.workable.com/waterequity/,Workable,True,workable-feed,api,0,0,0,True,0,,
+unjobs-nonun:10,Acumen Fund,https://job-boards.greenhouse.io/acumen,Greenhouse,True,greenhouse-feed,api,14,14,14,True,0,,
+iati:US-EIN-84-1648607,Educate!,https://job-boards.greenhouse.io/educate,Greenhouse,True,greenhouse-feed,api,7,7,7,True,0,,
+irs:133931449,Endeavor Global Inc,https://apply.workable.com/endeavor-talent/,Workable,True,workable-feed,api,0,0,0,True,0,,
+unjobs-nonun:245,International Center for Agricultural Research in the Dry Areas,https://apply.workable.com/icarda/,Workable,True,workable-feed,api,2,2,2,True,0,,
+unjobs-nonun:497,Water.org,https://apply.workable.com/waterorg/,Workable,True,workable-feed,api,2,2,2,True,0,,
