@@ -1,4 +1,4 @@
-.aj-root {
+﻿.aj-root {
   --wash: #f4f7f2;
   --page: #fbfcfa;
   --surface: #ffffff;
@@ -468,6 +468,8 @@ body:has(.aj-root[data-theme='dark']) {
   flex-shrink: 0;
   border-radius: 2px;
   box-shadow: 0 0 0 1px var(--hair);
+  object-fit: cover;
+  display: block;
 }
 
 .aj-tip {
