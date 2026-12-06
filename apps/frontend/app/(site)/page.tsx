@@ -1,3 +1,5 @@
+import InitialJobsScript from '@/components/site/InitialJobsScript';
+import InitialJobsSeoList from '@/components/site/InitialJobsSeoList';
 import PublicSite from '@/components/site/PublicSite';
 import { utcDay, type RawJob } from '@/lib/site/jobs';
 import { backendOrigin, loadOpenJobs, OPEN_JOBS_TIMEOUT_MS } from '@/lib/site/loadJobs';
@@ -18,7 +20,16 @@ export default async function SitePage() {
     if (!building) throw error;
     console.warn(`Building / without jobs: ${error instanceof Error ? error.message : String(error)}`);
   }
-  // A server page rendered once per rebuild; the date it was built on is the point.
-  // eslint-disable-next-line react-hooks/purity
-  return <PublicSite initialJobs={jobs} serverToday={utcDay(Date.now())} />;
+  // eslint-disable-next-line react-hooks/purity -- server render once per ISR rebuild
+  const serverToday = utcDay(Date.now());
+  return (
+    <>
+      {jobs !== null && <InitialJobsScript jobs={jobs} />}
+      <PublicSite
+        hasInitialJobs={jobs !== null}
+        serverToday={serverToday}
+        seoJobList={jobs !== null ? <InitialJobsSeoList jobs={jobs} serverToday={serverToday} /> : null}
+      />
+    </>
+  );
 }

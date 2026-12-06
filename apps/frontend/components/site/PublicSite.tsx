@@ -71,6 +71,7 @@ import {
   pathFor,
   slugifyLabel,
 } from '@/lib/site/landingPaths';
+import { readInitialJobsFromDom } from '@/lib/site/initialJobsSeed';
 import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
@@ -889,13 +890,22 @@ function LoadState({ state, onRetry }: { state: Exclude<Load, 'ready'>; onRetry:
 }
 
 /**
- * `initialJobs` is null when the page was built while the backend was unreachable; the browser then loads the jobs.
+ * When `hasInitialJobs` is true, open jobs are embedded in `#aidjobs-initial-jobs` (not passed as a prop).
+ * If the page was built without jobs (`hasInitialJobs` false), the browser loads them from the API.
  * `serverToday` is the day the cached page was made, read in UTC: the first render uses it so it matches the
  * server's HTML, then days left, "Today", and closed jobs follow the visitor's own clock and time zone.
  */
-export default function PublicSite({ initialJobs, serverToday }: { initialJobs: RawJob[] | null; serverToday: number }) {
-  const [rawJobs, setRawJobs] = useState<RawJob[]>(initialJobs ?? []);
-  const [load, setLoad] = useState<Load>(initialJobs ? 'ready' : 'loading');
+export default function PublicSite({
+  hasInitialJobs,
+  serverToday,
+  seoJobList = null,
+}: {
+  hasInitialJobs: boolean;
+  serverToday: number;
+  seoJobList?: ReactNode;
+}) {
+  const [rawJobs, setRawJobs] = useState<RawJob[]>([]);
+  const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
   const [ready, setReady] = useState(false);
   const jobs = useMemo<JobF[]>(
@@ -940,10 +950,13 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
   }, []);
 
   useEffect(() => {
-    if (!initialJobs) {
+    if (!hasInitialJobs) {
       fetchJobs();
       return;
     }
+    const seeded = readInitialJobsFromDom();
+    if (seeded?.length) setRawJobs(seeded);
+    else fetchJobs();
     // Soft-revalidate: keep the ISR snapshot on screen, then replace with live
     // facts so Work style Remote cannot sit on a cold title-only bake (Package R).
     let cancelled = false;
@@ -952,12 +965,12 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
         if (!cancelled) setRawJobs(list);
       })
       .catch(() => {
-        /* keep initialJobs */
+        /* keep seeded snapshot */
       });
     return () => {
       cancelled = true;
     };
-  }, [initialJobs, fetchJobs]);
+  }, [hasInitialJobs, fetchJobs]);
 
   const [view, setView] = useState<View>('all');
   const [orgs, setOrgs] = useState<string[]>([]);
@@ -1727,16 +1740,20 @@ export default function PublicSite({ initialJobs, serverToday }: { initialJobs: 
             <div className="mt-3">{pills}</div>
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
-            {list.map((j) => (
-              <JobRow
-                key={j.id}
-                job={j}
-                active={j.id === selectedId}
-                saved={saved.includes(j.id)}
-                onOpen={() => openJob(j.id)}
-                onToggleSave={() => toggleSave(j.id)}
-              />
-            ))}
+            {list.length > 0 ? (
+              list.map((j) => (
+                <JobRow
+                  key={j.id}
+                  job={j}
+                  active={j.id === selectedId}
+                  saved={saved.includes(j.id)}
+                  onOpen={() => openJob(j.id)}
+                  onToggleSave={() => toggleSave(j.id)}
+                />
+              ))
+            ) : (
+              seoJobList
+            )}
             {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
             {load === 'ready' && list.length === 0 && (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
