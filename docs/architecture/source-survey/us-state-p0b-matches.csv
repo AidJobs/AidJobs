@@ -1,0 +1,753 @@
+ein,irs_name,state,irs_amount,system,reader_class,board_url,board_slug,board_company,open_roles_hint,match_kind,source
+562618866,GATES FOUNDATION,WA,8186448170,Workday,workday,https://gatesfoundation.wd1.myworkdayjobs.com/Gates,gatesfoundation,gatesfoundation,24,exact_name,job-board-directory
+821406555,HIGHMARK HEALTH,PA,6059666088,Workday,workday,https://highmarkhealth.wd1.myworkdayjobs.com/highmark,highmarkhealth,highmarkhealth,1857,exact_name,job-board-directory
+860527381,MERCY CARE,AZ,4878786258,Workday,workday,https://mercycare.wd5.myworkdayjobs.com/Mercy_Cedar_Rapids_Careers,mercycare,mercycare,211,exact_name,job-board-directory
+131684331,FORD FOUNDATION,NY,3793867495,Workday,workday,https://fordfoundation.wd1.myworkdayjobs.com/FordFoundationCareerPage,fordfoundation,fordfoundation,5,exact_name,job-board-directory
+455002209,CHAN ZUCKERBERG INITIATIVE FOUNDATION,CA,3164879246,Greenhouse,ready_now,https://job-boards.greenhouse.io/chanzuckerberginitiative,chanzuckerberginitiative,chanzuckerberginitiative,4,core_name,job-board-directory
+980593375,GAVI ALLIANCE,DC,2547417284,Unknown,other_ats,https://fs-2662.my.salesforce-sites.com/recruit/fRecruit__ApplyJobList,,Gavi Alliance,0,exact_name,step-f-confirmed
+061008595,AMERICARES FOUNDATION INC,CT,1851063617,iCIMS,other_ats,https://careers-americares.icims.com/jobs,,Americares Foundation Inc,0,exact_name,step-f-confirmed
+311703368,CARESOURCE,OH,1514731827,Workday,workday,https://caresource.wd1.myworkdayjobs.com/CareSource,caresource,caresource,129,exact_name,job-board-directory
+362586390,MAP INTERNATIONAL,GA,1379040410,Breezy,other_ats,https://map-international.breezy.hr/,,Map International,4,exact_name,step-f-confirmed
+135660870,INTERNATIONAL RESCUE COMMITTEE INC,NY,1314041795,Unknown,other_ats,https://www.rescue.org/jobs-syria,,International Rescue Committee,671,core_name,first-wave
+131685039,COOPERATIVE FOR ASSISTANCE AND RELIEF EVERYWHERE INC,GA,832911696,Taleo,other_ats,https://phg.tbe.taleo.net/phg02/ats/careers/v2/jobSearch,,Cooperative for Assistance and Relief Everywhere Inc,1,exact_name,step-f-confirmed
+060726487,SAVE THE CHILDREN FEDERATION INC,CT,619275810,UKG UltiPro,other_ats,https://recruiting.ultipro.com/SAV1002STCF/JobBoard/7d92e82b-af74-464d-859b-c5b8cba6e92e/,,Save the Children Federation Inc,0,exact_name,step-f-confirmed
+203258654,PARTNERSHIP FOR SUPPLY CHAIN MANAGE MENT,VA,490016158,BambooHR,bamboohr,https://pfscm.bamboohr.com/,,Partnership for Supply Chain Management,8,exact_name,first-wave
+592174510,FOOD FOR THE POOR INC,FL,489762223,Unknown,other_ats,https://foodforthepoor.org/about-us/employment/,,Food for the Poor Inc,0,exact_name,step-f-confirmed
+131624240,THE JEWISH FEDERATIONS OF NORTH AMERICA INC,NY,435156966,Greenhouse,ready_now,https://job-boards.greenhouse.io/thejewishfederationsofnorthamerica,thejewishfederationsofnorthamerica,thejewishfederationsofnorthamerica,14,core_name,job-board-directory
+273521132,WORLD CENTRAL KITCHEN INCORPORATED,DC,434429252,Workable,ready_now,https://apply.workable.com/world-central-kitchen/,,World Central Kitchen,6,core_name,first-wave
+316022301,NATIONWIDE FOUNDATION,OH,427692314,Workday,workday,https://nationwide.wd1.myworkdayjobs.com/Nationwide_Career,nationwide,nationwide,150,core_name,job-board-directory
+131656634,AMERICAN JEWISH JOINT DISTRIBUTION COMMITTEE INC,NY,412907647,Unknown,other_ats,https://www.jdc.org/careers/,,American Jewish Joint Distribution Committee Inc,0,exact_name,step-f-confirmed
+113669999,MOSAIC,NE,401546990,Workday,workday,https://mosaic.wd5.myworkdayjobs.com/mosaic,mosaic,mosaic,94,exact_name,job-board-directory
+131740011,WILDLIFE CONSERVATION SOCIETY,NY,400861377,Unknown,other_ats,https://www.wcs.org/about-us/careers,,Wildlife Conservation Society,0,exact_name,step-f-confirmed
+200360007,ESSENTIA HEALTH,MN,400833680,Workday,workday,https://essentiahealth.wd1.myworkdayjobs.com/Essentia_Health,essentiahealth,essentiahealth,822,exact_name,job-board-directory
+736108657,FEED THE CHILDREN INC,OK,386446959,Unknown,other_ats,https://www.feedthechildren.org/resources/careers/,,Feed the Children Inc,0,exact_name,step-f-confirmed
+205704991,CARTER CENTER COLLABORATIVE INC,GA,367877415,iCIMS,other_ats,https://www.cartercenter.org/about/career-opportunities-at-the-carter-center/,,Carter Center Collaborative Inc,0,exact_name,step-f-confirmed
+521693387,WORLD WILDLIFE FUND INC,DC,366655209,Unknown,other_ats,https://jobs.smartrecruiters.com/worldwildlifefundinc1,,World Wildlife Fund,100,core_name,first-wave
+131656692,UNITED STATES PHARMACOPEIAL CONVENTION INC,MD,357720644,Unknown,other_ats,https://usp.jobs/jobs/,,United States Pharmacopeial Convention,0,core_name,step-f-confirmed
+520907625,NATIONAL PUBLIC RADIO INC,DC,354056068,Greenhouse,ready_now,https://job-boards.greenhouse.io/nationalpublicradioinc,nationalpublicradioinc,nationalpublicradioinc,11,exact_name,job-board-directory
+203668110,ONE ACRE FUND,IL,351753463,Greenhouse,ready_now,https://job-boards.greenhouse.io/oneacrefund,oneacrefund,oneacrefund,49,exact_name,job-board-directory
+854095972,SEQUOIA CLIMATE FOUNDATION,CA,329988649,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/388c4130-7134-4a37-8f8a-1b0f2537757b/Sequoia-Climate-Foundation,,Sequoia Climate Foundation,0,exact_name,us-ngo-discover
+135602319,CATHOLIC MEDICAL MISSION BOARD INC,NY,326399389,Unknown,other_ats,https://cmmb.org/careers/,,Catholic Medical Mission Board Inc,0,exact_name,step-f-confirmed
+131878704,U S COMMITTEE FOR REFUGEES AND IMMIGRANTS INC,VA,313999935,Unknown,other_ats,https://refugees.org/careers/,,U.S. Committee for Refugees and Immigrants,0,core_name,step-f-confirmed
+521497470,CONSERVATION INTERNATIONAL FOUNDATION,VA,308673004,Unknown,other_ats,https://samoa.conservation.org/vacancies,,Conservation International,18,core_name,first-wave
+132878224,METLIFE FOUNDATION,NY,295283946,Lever,ready_now,https://jobs.lever.co/metlife,metlife,metlife,39,core_name,job-board-directory
+237336418,TRUIST FOUNDATION INC,FL,290922927,Workday,workday,https://truist.wd1.myworkdayjobs.com/Careers,truist,truist,1398,core_name,job-board-directory
+934513851,GLOBAL ENERGY ALLIANCE FOR PEOPLE AND PLANET GEAPP INC,NY,285012826,Greenhouse,ready_now,https://job-boards.greenhouse.io/globalenergyallianceforpeopleandplanetgeappllc,globalenergyallianceforpeopleandplanetgeappllc,globalenergyallianceforpeopleandplanetgeappllc,7,core_name,job-board-directory
+134080201,CHURCH WORLD SERVICE INC,IN,279865803,Unknown,other_ats,https://careers-cwsglobal.icims.com/jobs,,Church World Service,23,core_name,first-wave
+311348100,MATTHEW 25 MINISTRIES INC,OH,279440386,Unknown,other_ats,,,Matthew 25 Ministries Inc,0,exact_name,step-f-confirmed
+262414132,MERCY SHIPS INTERNATIONAL,TX,250375032,Dayforce,other_ats,https://jobs.dayforcehcm.com/mercyships/CANDIDATEPORTAL,,Mercy Ships International,0,exact_name,step-f-confirmed
+132654926,NATURAL RESOURCES DEFENSE COUNCIL INC,NY,248922592,Unknown,other_ats,https://careers-nrdc.icims.com/jobs,,Natural Resources Defense Council,14,core_name,first-wave
+271414646,CLINTON HEALTH ACCESS INITIATIVE INC,MA,246122771,iCIMS,other_ats,https://careers-chai.icims.com/jobs/intro,,Clinton Health Access Initiative,0,core_name,step-f-confirmed
+953949646,INTERNATIONAL MEDICAL CORPS,CA,235323065,Unknown,other_ats,https://internationalmedicalcorps.hua.hrsmart.com/hr/ats/JobSearch/search,,International Medical Corps,0,exact_name,step-f-confirmed
+954335462,CHILDRENS HUNGER FUND,CA,215110859,Unknown,other_ats,https://www.paycomonline.net/v4/ats/web.php/jobs,,Childrens Hunger Fund,0,exact_name,step-f-confirmed
+222423882,COMMUNITY FOOD BANK OF NEW JERSEY INC,NJ,214145989,Workable,ready_now,https://apply.workable.com/community-foodbank-of-new-jersey,community-foodbank-of-new-jersey,community foodbank of new jersey,5,core_name,job-board-directory
+521257057,WORLD RESOURCES INSTITUTE,DC,213044770,Workday,workday,https://wri.wd501.myworkdayjobs.com/WRI,,World Resources Institute,0,exact_name,step-f-confirmed
+540536100,CHILDFUND INTERNATIONAL USA,VA,210435038,Unknown,other_ats,https://www.childfund.org/stories/2026/job-readiness-without-market-alignment-wont-deliver-impact,,ChildFund International,25,core_name,first-wave
+846048381,DENVER FOUNDATION,CO,208259786,Workday,workday,https://denver.wd1.myworkdayjobs.com/CCD-denver-denvergov-CSC_Jobs-Civil_service_jobs-Police_Jobs-Fire_Jobs,denver,denver,88,core_name,job-board-directory
+271661997,GIVEDIRECTLY INC,NY,206811067,Greenhouse,ready_now,https://job-boards.greenhouse.io/givedirectly,givedirectly,givedirectly,25,core_name,job-board-directory
+581593137,DKT INTERNATIONAL INC,DC,182329221,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/1d91a973-2d48-471d-859c-1c61eabd1065/DKT-International-Inc,,DKT International,0,core_name,step-f-confirmed
+520882226,AMERICAN NEAR EAST REFUGEE AID INC,DC,176317328,OwnSite,other_ats,https://anera.betterteam.com/,,American Near East Refugee Aid,0,core_name,step-f-confirmed
+520811461,ACDI VOCA,DC,162518399,Unknown,other_ats,https://acdivoca.org/careers/,,Acdi Voca,0,exact_name,step-f-confirmed
+133327220,ACTION AGAINST HUNGER USA,NY,160756238,Workable,ready_now,https://apply.workable.com/action-against-hunger,action-against-hunger,action against hunger,0,core_name,job-board-directory
+042241718,EDUCATION DEVELOPMENT CENTER INC,MA,159199685,Unknown,other_ats,https://jobs.smartrecruiters.com/educationdevelopmentcenter,,Education Development Center,3,core_name,first-wave
+530242962,PROJECT HOPE - THE PEOPLE-TO-PEOPLE HEALTH FOUNDATION INC,DC,157270945,Cornerstone,other_ats,https://projecthope.csod.com/ux/ats/careersite/2/home,,Project Hope - the People-To-People Health Foundation Inc,0,exact_name,step-f-confirmed
+161541024,RISE AGAINST HUNGER,NC,155585447,Workable,ready_now,https://apply.workable.com/rise-against-hunger-1/,,Rise Against Hunger,2,exact_name,step-f-confirmed
+237187762,CENTRO INTERNATIONAL DE AGRICULTURA TROPICAL INCORPORATED,FL,153085609,Zoho Recruit,other_ats,https://bioversityinternational.zohorecruit.eu/jobs/Careers,,Centro International de Agricultura Tropical Incorporated,0,exact_name,step-f-confirmed
+630598743,SOUTHERN POVERTY LAW CENTER INC,AL,149576773,Greenhouse,ready_now,https://job-boards.greenhouse.io/southernpovertylawcenter,southernpovertylawcenter,southernpovertylawcenter,15,core_name,job-board-directory
+954453134,ISLAMIC DEVELOPMENT & EMPOWERMENT IN AMERICA,VA,147232658,OwnSite,other_ats,https://app.trinethire.com/companies/23804-islamic-relief-usa/jobs/embed,,Islamic Development & Empowerment in America,45,exact_name,step-f-confirmed
+742499946,MENTAL HEALTH CENTER OF DENVER,CO,146201550,Greenhouse,ready_now,https://job-boards.greenhouse.io/mentalhealthcenterofdenver,mentalhealthcenterofdenver,mentalhealthcenterofdenver,45,exact_name,job-board-directory
+540695125,ANALYTIC SERVICES INC,VA,142473079,Greenhouse,ready_now,https://job-boards.greenhouse.io/analyticservicesinc,analyticservicesinc,analyticservicesinc,64,exact_name,job-board-directory
+954191698,ELIZABETH GLASER PEDIATRIC AIDS FOUNDATION,DC,138028470,Unknown,other_ats,https://jobs.smartrecruiters.com/elizabethglaserpediatricaidsfoundation3,,Elizabeth Glaser Pediatric AIDS Foundation,29,exact_name,first-wave
+223419667,VITAL STRATEGIES INC,NY,132394975,Taleo,other_ats,https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults,,Vital Strategies Inc,2,exact_name,step-f-confirmed
+042482188,MANAGEMENT SCIENCES FOR HEALTH INC,MA,131769559,Unknown,other_ats,https://msh.org/work-with-us,,Management Sciences for Health,0,core_name,step-f-confirmed
+541722887,INTERNATIONAL JUSTICE MISSION,VA,129931939,Workday,workday,https://ijm.wd5.myworkdayjobs.com/en-US/careers-ijm,,International Justice Mission,0,exact_name,step-f-confirmed
+431890105,SERVANT FOUNDATION,KS,124385019,Workable,ready_now,https://apply.workable.com/servant,servant,servant,3,core_name,job-board-directory
+530204616,NATIONAL WILDLIFE FEDERATION,VA,124061599,UKG UltiPro,other_ats,http://recruiting.ultipro.com/NAT1047NWF,,National Wildlife Federation,0,exact_name,us-ngo-discover
+132626135,TECHNOSERVE INC,VA,122123118,Unknown,other_ats,https://www.technoserve.org/join-the-mission/careers-old,,TechnoServe,87,core_name,first-wave
+942789696,MONTAGE HEALTH,CA,122060748,Workday,workday,https://montagehealth.wd5.myworkdayjobs.com/Montage_Health,montagehealth,montagehealth,98,exact_name,job-board-directory
+541660459,ALLIANCE DEFENDING FREEDOM,AZ,119839751,Greenhouse,ready_now,https://job-boards.greenhouse.io/alliancedefendingfreedom,alliancedefendingfreedom,alliancedefendingfreedom,36,exact_name,job-board-directory
+203069841,THE AGAINST MALARIA FOUNDATION,MO,119395632,OwnSite,other_ats,https://www.againstmalaria.com/vacancies.aspx,,The Against Malaria Foundation,0,exact_name,step-f-confirmed
+133843322,CENTER FOR EMPLOYMENT OPPORTUNITIES INC,NY,116324121,Greenhouse,ready_now,https://job-boards.greenhouse.io/centerforemploymentopportunities,centerforemploymentopportunities,centerforemploymentopportunities,17,core_name,job-board-directory
+530196577,BROOKINGS INSTITUTION,DC,115659701,Unknown,other_ats,https://careers-brookings.icims.com/jobs,,Brookings Institution,11,exact_name,first-wave
+237185633,INTERNATIONAL INSTITUTE OF TROPICAL AGRICULTURE,VA,115116000,Workable,ready_now,https://apply.workable.com/iita/,,International Institute of Tropical Agriculture,24,exact_name,step-f-confirmed
+205639919,WAL-MART FOUNDATION,AR,114861505,Workday,workday,https://walmart.wd504.myworkdayjobs.com/WalmartExternal,walmart,walmart,1990,core_name,job-board-directory
+201173866,OMIDYAR NETWORK FUND INC,CA,112303357,Greenhouse,ready_now,https://job-boards.greenhouse.io/omidyarnetwork,omidyarnetwork,omidyarnetwork,4,core_name,job-board-directory
+611004763,HUMANA FOUNDATION INC,KY,109848750,Workday,workday,https://humana.wd5.myworkdayjobs.com/Humana_External_Career_Site,humana,humana,321,core_name,job-board-directory
+237089977,MIDPEN HOUSING CORPORATION,CA,109047510,Greenhouse,ready_now,https://job-boards.greenhouse.io/midpenhousing,midpenhousing,midpenhousing,35,core_name,job-board-directory
+813783868,CATENA FOUNDATION,CO,103157288,Ashby,other_ats,https://jobs.ashbyhq.com/catena,catena,catena,4,core_name,job-board-directory
+274620963,SOCIAL FINANCE INC,MA,100316230,Greenhouse,ready_now,https://job-boards.greenhouse.io/socialfinance,socialfinance,socialfinance,7,core_name,job-board-directory
+133377893,RAINFOREST ALLIANCE INC,NY,100221940,UKG UltiPro,other_ats,https://recruiting.ultipro.com/RAI1015FORES/JobBoard/7a1c3d86-f0fa-4e0e-a501-dcfedd4f7d8c/,,Rainforest Alliance,0,core_name,us-ngo-discover
+541460147,OPERATION SMILE INC,VA,100175924,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/08dece88-3a7b-4d82-9a6c-928ecd83379c/OPERATION-SMILE-INC,,Operation Smile Inc,0,exact_name,us-ngo-discover
+131628168,COUNCIL ON FOREIGN RELATIONS INC,NY,99083520,Unknown,other_ats,https://www.cfr.org/career-opportunities,,Council on Foreign Relations,18,core_name,first-wave
+061164568,JOBS FOR THE FUTURE INC,MA,96750408,Greenhouse,ready_now,https://job-boards.greenhouse.io/jobsforthefuture,jobsforthefuture,jobsforthefuture,4,core_name,job-board-directory
+650171539,LENNAR FOUNDATION INC,FL,89867110,Workday,workday,https://lennar.wd1.myworkdayjobs.com/Lennar_Jobs,lennar,lennar,215,core_name,job-board-directory
+237069110,OXFAM-AMERICA INC,MA,85074205,Unknown,other_ats,https://jobs.smartrecruiters.com/oxfamamerica2,,Oxfam America,0,core_name,first-wave
+133127947,BRISTOL-MYERS SQUIBB FOUNDATION INC,NJ,82957469,Workday,workday,https://bristolmyerssquibb.wd5.myworkdayjobs.com/BMS,bristolmyerssquibb,bristolmyerssquibb,669,core_name,job-board-directory
+222175290,PRUDENTIAL FOUNDATION INC,NJ,78861492,Workday,workday,https://prudential.wd3.myworkdayjobs.com/prudential,prudential,prudential,482,core_name,job-board-directory
+411601449,FEED MY STARVING CHILDREN,MN,77545563,JazzHR,jazzhr,https://feedmystarvingchildren.applytojob.com/apply,,Feed My Starving Children,0,exact_name,us-ngo-discover
+237112974,HARLEM CHILDRENS ZONE INC,NY,77114796,Workable,ready_now,https://apply.workable.com/harlem-childrens-zone,harlem-childrens-zone,harlem childrens zone,112,core_name,job-board-directory
+814204119,PANORAMA GLOBAL,WA,77048899,JazzHR,jazzhr,https://20220902203727_w4pi2nqrcnibt0ft.applytojob.com/apply/w6c6acWBnP/Program-Officer-Social-Impact,,Panorama Global,3,exact_name,us-ngo-discover
+142007220,PRO PUBLICA INC,NY,74807964,Greenhouse,ready_now,https://job-boards.greenhouse.io/propublica,propublica,propublica,4,core_name,job-board-directory
+352122763,ELEVANCE HEALTH FOUNDATION INC,IN,72815403,Workday,workday,https://elevancehealth.wd1.myworkdayjobs.com/ANT,elevancehealth,elevancehealth,262,core_name,job-board-directory
+421415998,TRANSAMERICA FOUNDATION,IA,71630607,Workday,workday,https://transamerica.wd5.myworkdayjobs.com/US,transamerica,transamerica,169,core_name,job-board-directory
+621411210,NASHVILLE ZOO INC,TN,69968685,Greenhouse,ready_now,https://job-boards.greenhouse.io/nashvillezoo,nashvillezoo,nashvillezoo,13,core_name,job-board-directory
+541382657,OPERATION BLESSING INTERNATIONAL RELIEF & DEVELOPMENT CORP,VA,69851482,UKG UltiPro,other_ats,https://recruiting.ultipro.com/CHR1001CBN/JobBoard/b3cec000-e912-458e-bb65-b346c5a73e23/,,Operation Blessing International Relief & Development Corp,0,exact_name,us-ngo-discover
+980115409,PRO MUJER INC,NY,66652586,Unknown,other_ats,https://empleos.impactpromujer.org/jobs,,Pro Mujer,0,core_name,step-f-confirmed
+954300662,RELIEF INTERNATIONAL INC,DC,66127909,Unknown,other_ats,https://www.ri.org/work-with-us,,Relief International,0,core_name,step-f-confirmed
+862254152,RESOLVE TO SAVE LIVES INC,VA,65629780,Greenhouse,ready_now,https://job-boards.greenhouse.io/resolvetosavelives,resolvetosavelives,resolvetosavelives,1,core_name,job-board-directory
+237396123,INTERNATIONAL POTATO CENTER,VA,61898141,Unknown,other_ats,https://cipotato.org/jobs,,International Potato Center,0,exact_name,step-f-confirmed
+842108762,MERIT AMERICA,DC,61425877,Greenhouse,ready_now,https://job-boards.greenhouse.io/meritamerica,meritamerica,meritamerica,2,exact_name,job-board-directory
+061660068,INNOVATIONS FOR POVERTY ACTION,NY,60152501,Unknown,other_ats,https://poverty-action.org/job,,Innovations for Poverty Action,43,exact_name,first-wave
+474967720,MASSMUTUAL FOUNDATION INC,MA,58873009,Workday,workday,https://massmutual.wd1.myworkdayjobs.com/MMAscendCareers,massmutual,massmutual,1,core_name,job-board-directory
+042535767,UNION OF CONCERNED SCIENTISTS INC,MA,55479482,Workable,ready_now,https://apply.workable.com/union-of-concerned-scientists,union-of-concerned-scientists,union of concerned scientists,2,core_name,job-board-directory
+750808768,CAL FARLEYS BOYS RANCH,TX,54074331,Workable,ready_now,https://apply.workable.com/cal-farleys-boys-ranch,cal-farleys-boys-ranch,cal farleys boys ranch,26,exact_name,job-board-directory
+900874591,EVIDENCE ACTION INC,DC,53929061,Workable,ready_now,https://apply.workable.com/evidence-action,evidence-action,evidence action,50,core_name,job-board-directory
+133669731,CENTER FOR REPRODUCTIVE RIGHTS INC,NY,53738238,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/7143ab74-eaab-46cb-9ce7-751d584db8dc/CENTER-FOR-REPRODUCTIVE-RIGHTS-INC,,"Center for Reproductive Rights, Inc.",0,exact_name,us-ngo-discover
+133595755,AIZER HEALTH INC,NY,53153291,Greenhouse,ready_now,https://job-boards.greenhouse.io/aizerhealth,aizerhealth,aizerhealth,27,core_name,job-board-directory
+453964226,SWANITI INITIATIVE,TX,52617405,Zoho Recruit,other_ats,https://swaniti.zohorecruit.in/jobs/Careers,,Swaniti Initiative,0,exact_name,step-f-confirmed
+202121739,TIPPING POINT COMMUNITY,CA,52171661,Greenhouse,ready_now,https://job-boards.greenhouse.io/tippingpointcommunity,tippingpointcommunity,tippingpointcommunity,3,exact_name,job-board-directory
+133712030,CONCERN WORLDWIDE U S INC,NY,50920537,OwnSite,other_ats,https://jobs.concern.net/careers-home,,Concern Worldwide,0,core_name,step-f-confirmed
+521412580,INTERNATIONAL WATER MANAGEMENT INSTITUTE,VA,50720000,Workable,ready_now,https://apply.workable.com/international-water-management-institute,international-water-management-institute,international water management institute,2,exact_name,job-board-directory
+521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,DC,50281330,Unknown,other_ats,https://www.csis.org/about/careers-culture,,Center for Strategic and International Studies,18,core_name,first-wave
+266476207,RISE8 FOUNDATION,MD,49443141,Greenhouse,ready_now,https://job-boards.greenhouse.io/rise8,rise8,rise8,8,core_name,job-board-directory
+237245152,OCEAN CONSERVANCY INC,DC,48811949,OwnSite,other_ats,https://oceanconservancy.org/our-people/career-opportunities/,,Ocean Conservancy,0,core_name,step-f-confirmed
+271720480,TEAM RUBICON,CA,47610299,Greenhouse,ready_now,https://job-boards.greenhouse.io/teamrubicon,teamrubicon,teamrubicon,0,exact_name,job-board-directory
+592219301,ADVENTHEALTH FOUNDATION INC,FL,47384162,Workday,workday,https://adventhealth.wd12.myworkdayjobs.com/AH_External_Career_Site,adventhealth,adventhealth,4057,core_name,job-board-directory
+264754581,BROADCOM FOUNDATION,DE,46422034,Workday,workday,https://broadcom.wd1.myworkdayjobs.com/External_Career,broadcom,broadcom,420,core_name,job-board-directory
+134166228,ACUMEN FUND INC,NY,46387713,Greenhouse,ready_now,https://job-boards.greenhouse.io/acumen,acumen,acumen,6,core_name,job-board-directory
+833135259,AIRBNB ORG INC,CA,45494033,Greenhouse,ready_now,https://job-boards.greenhouse.io/airbnb,airbnb,airbnb,197,core_name,job-board-directory
+366116535,ALLSTATE FOUNDATION,IL,43892493,Workday,workday,https://allstate.wd5.myworkdayjobs.com/allstate_careers,allstate,allstate,390,core_name,job-board-directory
+541190771,CARILION CLINIC,VA,42307838,Workday,workday,https://carilionclinic.wd12.myworkdayjobs.com/External_Careers,carilionclinic,carilionclinic,431,exact_name,job-board-directory
+366042871,DANAHER FOUNDATION,DC,41949154,Workday,workday,https://danaher.wd1.myworkdayjobs.com/DanaherJobs,danaher,danaher,1471,core_name,job-board-directory
+042791159,GRASSROOTS INTERNATIONAL INC,MA,41686332,BambooHR,bamboohr,https://grassrootsinternational.bamboohr.com/careers/26,grassrootsinternational,grassrootsinternational,0,core_name,step-e-tenants
+800369895,BLUE STAR FAMILIES INC,CA,41606393,Greenhouse,ready_now,https://job-boards.greenhouse.io/bluestarfamilies,bluestarfamilies,bluestarfamilies,20,core_name,job-board-directory
+820990106,IMAGINE WORLDWIDE,CA,41457525,Greenhouse,ready_now,https://job-boards.greenhouse.io/imagineworldwide,imagineworldwide,imagineworldwide,5,exact_name,job-board-directory
+201298192,CENTENE FOUNDATION,MO,41319694,Workday,workday,https://centene.wd5.myworkdayjobs.com/centene_external,centene,centene,398,core_name,job-board-directory
+131837418,CANDID,NY,41100093,Greenhouse,ready_now,https://job-boards.greenhouse.io/candid,candid,candid,9,exact_name,job-board-directory
+521257425,SEARCH FOR COMMON GROUND,DC,40907415,BambooHR,bamboohr,https://sfcg.bamboohr.com/,,Search for Common Ground,11,exact_name,first-wave
+131941627,VERA INSTITUTE OF JUSTICE INC,NY,40162188,Greenhouse,ready_now,https://job-boards.greenhouse.io/verainstituteofjustice,verainstituteofjustice,verainstituteofjustice,8,core_name,job-board-directory
+942545356,BANNER HEALTH FOUNDATION,AZ,39169513,Workday,workday,https://bannerhealth.wd108.myworkdayjobs.com/Careers,bannerhealth,bannerhealth,1351,core_name,job-board-directory
+520954751,GERMAN MARSHALL FUND OF THE US,DC,38434390,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/43d988e3-6446-4a25-8e28-28602ea60858/German-Marshall-Fund-Of-The-US,,German Marshall Fund of the US,0,exact_name,us-ngo-discover
+742355411,HONORHEALTH FOUNDATION,AZ,38132939,Workday,workday,https://honorhealth.wd12.myworkdayjobs.com/HonorHealth_careers,honorhealth,honorhealth,547,core_name,job-board-directory
+811681880,ENVERITAS INC,NY,37611477,Greenhouse,ready_now,https://job-boards.greenhouse.io/enveritas,enveritas,enveritas,3,core_name,job-board-directory
+320077563,INNOCENCE PROJECT INC,NY,37332367,Workable,ready_now,https://apply.workable.com/innocence-project,innocence-project,innocence project,6,core_name,job-board-directory
+131845455,INTERNATIONAL PLANNED PARENTHOOD FEDERATION,NY,37294299,Unknown,other_ats,https://w03.ippf.org/jobs-and-opportunities,,International Planned Parenthood Federation,0,exact_name,step-f-confirmed
+200097189,MOZILLA FOUNDATION,CA,37165545,Greenhouse,ready_now,https://job-boards.greenhouse.io/mozilla,mozilla,mozilla,135,core_name,job-board-directory
+840432950,AMERICAN HUMANE ASSOCIATION,DC,36567566,JazzHR,jazzhr,https://americanhumane.applytojob.com/apply/,,American Humane,0,core_name,us-ngo-discover
+136066583,SHELL USA COMPANY FOUNDATION,TX,36554112,Workday,workday,https://shell.wd3.myworkdayjobs.com/ShellCareers,shell,shell,140,core_name,job-board-directory
+910783225,PEOPLE FOR PEOPLE,WA,35982313,Recruitee,other_ats,https://peopleforpeople.recruitee.com,peopleforpeople,peopleforpeople,2,exact_name,job-board-directory
+061389829,THE ALBERT B SABIN VACCINE INSTITUTE INC,DC,35914020,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/Details/4712114/Albert-B-Sabin-Vaccine-Institute-Inc/Senior-Associate-Grants-Contracts,,"The Albert B. Sabin Vaccine Institute, Inc.",0,exact_name,us-ngo-discover
+872410117,HUMAN APPEAL INC,CA,35399389,BambooHR,bamboohr,https://humanappeal.bamboohr.com/careers/30,humanappeal,humanappeal,0,core_name,step-e-tenants
+510255908,ASHOKA,VA,35143033,Unknown,other_ats,https://jobs.jobvite.com/ashoka,,Ashoka,4,exact_name,first-wave
+043348171,PLANET AID INC,MA,34415821,Paylocity,other_ats,https://recruiting.paylocity.com/recruiting/jobs/All/2c3edf89-1f8e-41c6-82de-8968e0dbd262/Planet-Aid-Inc,,Planet Aid Inc,0,exact_name,us-ngo-discover
+521398742,CENTER FOR INTERNATIONAL PRIVATE ENTERPRISE INC,DC,33675671,Unknown,other_ats,https://www.cipe.org/who-we-are/jobs/,,Center for International Private Enterprise,0,core_name,step-f-confirmed
+205860808,THE MATHER EVANSTON,IL,33655801,Greenhouse,ready_now,https://job-boards.greenhouse.io/thematherevanston,thematherevanston,thematherevanston,12,exact_name,job-board-directory
+331034726,TEXTILE EXCHANGE,CA,33544878,BambooHR,bamboohr,https://textileexchange.bamboohr.com/,,Textile Exchange,2,exact_name,first-wave
+995031902,PARASOL US FOUNDATION,TX,33152140,Personio,ready_now,https://parasol.jobs.personio.de,parasol,parasol,5,core_name,job-board-directory
+823285688,INTERNET SOCIETY FOUNDATION,VA,32709029,BambooHR,bamboohr,https://internetsociety.bamboohr.com/,,Internet Society Foundation,0,exact_name,us-ngo-discover
+853672460,BREAKTHROUGH ENERGY FOUNDATION,WA,32501173,Greenhouse,ready_now,https://job-boards.greenhouse.io/breakthroughenergy,breakthroughenergy,breakthroughenergy,0,core_name,job-board-directory
+341517672,PROMEDICA FOUNDATION,OH,32387903,Workday,workday,https://promedica.wd12.myworkdayjobs.com/external_careers,promedica,promedica,556,core_name,job-board-directory
+365091795,MEIJER FOUNDATION,MI,32310473,Workday,workday,https://meijer.wd5.myworkdayjobs.com/Meijer_Stores_Hourly,meijer,meijer,1370,core_name,job-board-directory
+133660566,EQUALITY NOW INC,NY,32133834,BambooHR,bamboohr,https://equalitynow.bamboohr.com/careers/66,equalitynow,equalitynow,0,core_name,step-e-tenants
+133238657,NONPROFIT FINANCE FUND,NY,31792086,Greenhouse,ready_now,https://job-boards.greenhouse.io/nonprofitfinancefund,nonprofitfinancefund,nonprofitfinancefund,2,exact_name,job-board-directory
+954739699,PETERSEN AUTOMOTIVE MUSEUM FOUNDATION,CA,31661696,Rippling,other_ats,https://ats.rippling.com/petersen-automotive-museum,petersen-automotive-museum,petersen automotive museum,5,core_name,job-board-directory
+942197343,PACIFIC LEGAL FOUNDATION,CA,31598514,Greenhouse,ready_now,https://job-boards.greenhouse.io/pacificlegalfoundation,pacificlegalfoundation,pacificlegalfoundation,6,exact_name,job-board-directory
+387076393,SPECTER FOUNDATION,PA,31565274,Ashby,other_ats,https://jobs.ashbyhq.com/specter,specter,specter,36,core_name,job-board-directory
+814466525,MERCURY FOUNDATION,CA,30696562,Greenhouse,ready_now,https://job-boards.greenhouse.io/mercury,mercury,mercury,72,core_name,job-board-directory
+270566795,VERRA,DC,30616660,BambooHR,bamboohr,https://verra.bamboohr.com/,,Verra,2,exact_name,first-wave
+941156501,LINCOLN,CA,29596015,Greenhouse,ready_now,https://job-boards.greenhouse.io/lincoln,lincoln,lincoln,15,exact_name,job-board-directory
+136083839,PFIZER FOUNDATION INC,NY,29100015,Workday,workday,https://pfizer.wd1.myworkdayjobs.com/PfizerCareers,pfizer,pfizer,723,core_name,job-board-directory
+363383933,CENTER FOR VICTIMS OF TORTURE,MN,28594850,Dayforce,other_ats,https://jobs.dayforcehcm.com/en-US/cvt/CANDIDATEPORTAL,,Center for Victims of Torture,0,exact_name,us-ngo-discover
+237036607,KEYBANK FOUNDATION,OH,28466028,Workday,workday,https://keybank.wd5.myworkdayjobs.com/External_Career_Site,keybank,keybank,600,core_name,job-board-directory
+770155782,GLOBAL FUND FOR WOMEN INC,CA,27963324,BambooHR,bamboohr,https://globalfundforwomen.bamboohr.com/careers/146,globalfundforwomen,globalfundforwomen,0,core_name,step-e-tenants
+043684566,CONDUIT FOUNDATION,IL,27142847,Ashby,other_ats,https://jobs.ashbyhq.com/conduit,conduit,conduit,1,core_name,job-board-directory
+825026325,CLEARPATH INC,DC,26628921,Rippling,other_ats,https://ats.rippling.com/clearpath,clearpath,clearpath,10,core_name,job-board-directory
+710699939,HEIFER INTERNATIONAL FOUNDATION,AR,26430096,Unknown,other_ats,https://jobs.jobvite.com/heifer,,Heifer International,6,core_name,first-wave
+274267762,SCHMETTERLING FOUNDATION,DE,26306404,Personio,ready_now,https://schmetterling.jobs.personio.de,schmetterling,schmetterling,17,core_name,job-board-directory
+131628688,AMERICAN PUBLIC HEALTH ASSOCIATION INC,DC,25697999,Greenhouse,ready_now,https://job-boards.greenhouse.io/americanpublichealthassociation,americanpublichealthassociation,americanpublichealthassociation,0,core_name,step-e-tenants
+453117252,HUMANITARIAN EXPERIENCE INC,UT,25671885,Zoho Recruit,other_ats,https://hxp.zohorecruit.com/,,Humanitarian Experience Inc,0,exact_name,us-ngo-discover
+562615567,STATE STREET FOUNDATION INC,MA,25511315,Workday,workday,https://statestreet.wd1.myworkdayjobs.com/Global,statestreet,statestreet,1182,core_name,job-board-directory
+942553319,WESTCOAST CHILDRENS CLINIC,CA,25200002,Greenhouse,ready_now,https://job-boards.greenhouse.io/westcoastchildrensclinic,westcoastchildrensclinic,westcoastchildrensclinic,8,exact_name,job-board-directory
+264489946,SAGE BIONETWORKS,WA,24549384,Greenhouse,ready_now,https://job-boards.greenhouse.io/sagebionetworks,sagebionetworks,sagebionetworks,1,exact_name,job-board-directory
+920692207,FAR AI INC,CA,24293765,Ashby,other_ats,https://jobs.ashbyhq.com/far.ai,far.ai,far.ai,22,core_name,job-board-directory
+521100361,REPRODUCTIVE FREEDOM FOR ALL FOUNDATION,DC,24241361,Greenhouse,ready_now,https://job-boards.greenhouse.io/reproductivefreedomforall,reproductivefreedomforall,reproductivefreedomforall,2,core_name,job-board-directory
+852039256,RECIDIVIZ INC,CA,24087441,Greenhouse,ready_now,https://job-boards.greenhouse.io/recidiviz,recidiviz,recidiviz,13,core_name,job-board-directory
+460743201,INKOMOKO,WA,23866086,Workable,ready_now,https://apply.workable.com/inkomoko,inkomoko,inkomoko,3,exact_name,job-board-directory
+363820478,ACE HARDWARE FOUNDATION,IL,23827498,Workday,workday,https://acehardware.wd1.myworkdayjobs.com/External,acehardware,acehardware,137,core_name,job-board-directory
+521231953,T ROWE PRICE FOUNDATION,MD,23795808,Workday,workday,https://troweprice.wd5.myworkdayjobs.com/TRowePrice,troweprice,troweprice,132,core_name,job-board-directory
+205010527,LIVING GOODS,CA,23777495,JazzHR,jazzhr,https://livinggoods.applytojob.com/apply/,,Living Goods,0,exact_name,us-ngo-discover
+843344516,ACELI AFRICA INC,DC,23685915,SmartRecruiters,other_ats,https://jobs.smartrecruiters.com/AceliAfrica/744000117912057-associate-software-engineer-salesforce-platform,aceliafrica,aceliafrica,0,core_name,step-e-tenants
+941156502,ABILITYPATH,CA,22941969,Greenhouse,ready_now,https://job-boards.greenhouse.io/abilitypath,abilitypath,abilitypath,14,exact_name,job-board-directory
+410972546,ACCORD,MN,22786175,Ashby,other_ats,https://jobs.ashbyhq.com/Accord,Accord,Accord,3,exact_name,job-board-directory
+203076690,INTERNATIONAL COUNCIL ON CLEAN TRANSPORTATION,DC,22292485,BambooHR,bamboohr,https://icct.bamboohr.com/,,International Council on Clean Transportation,11,exact_name,first-wave
+131624114,NEAR EAST FOUNDATION,NY,22102541,BambooHR,bamboohr,https://neareast.bamboohr.com/,,Near East Foundation,10,exact_name,first-wave
+464082076,DATAKIND,NY,21931317,Greenhouse,ready_now,https://job-boards.greenhouse.io/datakindinc,datakindinc,datakindinc,2,core_name,job-board-directory
+261401736,LAST MILE HEALTH,MA,21567118,JazzHR,jazzhr,https://lastmilehealth.applytojob.com/apply,,Last Mile Health,12,exact_name,step-f-confirmed
+411924256,TRAVELERS FOUNDATION,MN,21452706,Workday,workday,https://travelers.wd5.myworkdayjobs.com/External,travelers,travelers,399,core_name,job-board-directory
+270943677,THORN,CA,21008390,Greenhouse,ready_now,https://job-boards.greenhouse.io/thorn,thorn,thorn,4,exact_name,job-board-directory
+232130928,AIR PRODUCTS FOUNDATION,PA,20777804,Workday,workday,https://airproducts.wd5.myworkdayjobs.com/ap0001,airproducts,airproducts,400,core_name,job-board-directory
+274516157,DICKS SPORTING GOODS FOUNDATION,PA,20482054,Workday,workday,https://dickssportinggoods.wd1.myworkdayjobs.com/DSG,dickssportinggoods,dickssportinggoods,3528,core_name,job-board-directory
+263576736,WORLDQUANT FOUNDATION,CT,20273761,Greenhouse,ready_now,https://job-boards.greenhouse.io/worldquant,worldquant,worldquant,81,core_name,job-board-directory
+770071852,THOUSAND CURRENTS,CA,20040330,BambooHR,bamboohr,https://thousandcurrents.bamboohr.com/careers,thousandcurrents,thousandcurrents,0,exact_name,step-e-tenants
+237065187,YOUTH HAVEN INC,FL,19578166,Rippling,other_ats,https://ats.rippling.com/youth-haven-inc,youth-haven-inc,youth haven inc,6,exact_name,job-board-directory
+411669233,GUILD,MN,19471086,Greenhouse,ready_now,https://job-boards.greenhouse.io/guild,guild,guild,5,exact_name,job-board-directory
+812279757,GOFUNDME ORG,CA,19281412,Greenhouse,ready_now,https://job-boards.greenhouse.io/gofundme,gofundme,gofundme,21,core_name,job-board-directory
+861967040,COMET FOUNDATION,MA,19230309,Greenhouse,ready_now,https://job-boards.greenhouse.io/comet,comet,comet,1,core_name,job-board-directory
+815461345,GLOBAL FISHING WATCH INC,DC,19122848,Greenhouse,ready_now,https://job-boards.greenhouse.io/globalfishingwatch,globalfishingwatch,globalfishingwatch,0,core_name,step-e-tenants
+132875808,HUMAN RIGHTS WATCH INC,NY,18971513,Greenhouse,ready_now,https://job-boards.greenhouse.io/humanrightswatch,humanrightswatch,humanrightswatch,9,core_name,job-board-directory
+300181674,WATERAID AMERICA INC,NY,18473150,BambooHR,bamboohr,https://wateraidamerica.bamboohr.com/careers/99,wateraidamerica,wateraidamerica,0,core_name,step-e-tenants
+237439789,EAST HARLEM TUTORIAL PROGRAM INC,NY,17767778,Greenhouse,ready_now,https://job-boards.greenhouse.io/eastharlemtutorialprogram,eastharlemtutorialprogram,eastharlemtutorialprogram,10,core_name,job-board-directory
+522151557,VITAL VOICES GLOBAL PARTNERSHIP INC,DC,17742748,Greenhouse,ready_now,https://job-boards.greenhouse.io/vitalvoicesglobalpartnership,vitalvoicesglobalpartnership,vitalvoicesglobalpartnership,0,core_name,job-board-directory
+132600199,LEGAL SERVICES NYC,NY,17727691,Greenhouse,ready_now,https://job-boards.greenhouse.io/legalservicesnyc,legalservicesnyc,legalservicesnyc,19,exact_name,job-board-directory
+844029107,ANALOG DEVICES FOUNDATION,MA,17522396,Workday,workday,https://analogdevices.wd1.myworkdayjobs.com/External,analogdevices,analogdevices,762,core_name,job-board-directory
+874241796,GITLAB ORG FOUNDATION,CA,17473794,Greenhouse,ready_now,https://job-boards.greenhouse.io/gitlab,gitlab,gitlab,249,core_name,job-board-directory
+581627413,WELLSTAR FOUNDATION INC,GA,17391428,Workday,workday,https://wellstar.wd1.myworkdayjobs.com/wellstarcareers,wellstar,wellstar,1111,core_name,job-board-directory
+274933181,ID INSIGHT INC,CA,17272759,BambooHR,bamboohr,https://idinsight.bamboohr.com/,,IDinsight,18,core_name,first-wave
+204798471,ALBEMARLE FOUNDATION,NC,17119100,Workday,workday,https://albemarle.wd5.myworkdayjobs.com/External,albemarle,albemarle,71,core_name,job-board-directory
+461629033,T-MOBILE USA FOUNDATION,WA,17000000,Workday,workday,https://tmobile.wd1.myworkdayjobs.com/External,tmobile,tmobile,2419,core_name,job-board-directory
+900183119,HEBREW SENIORLIFE INC,MA,16951038,Workday,workday,https://hebrewseniorlife.wd501.myworkdayjobs.com/HebrewSeniorLifeCareers,hebrewseniorlife,hebrewseniorlife,194,core_name,job-board-directory
+943192365,BAKER STREET FOUNDATION,CA,16754164,Recruitee,other_ats,https://bakerstreet.recruitee.com,bakerstreet,bakerstreet,2,core_name,job-board-directory
+943140036,MCKESSON FOUNDATION,TX,16653033,Workday,workday,https://mckesson.wd3.myworkdayjobs.com/External_Careers,mckesson,mckesson,673,core_name,job-board-directory
+270597430,ACCESS NOW,NY,16152454,BambooHR,bamboohr,https://accessnow.bamboohr.com/,,Access Now,2,exact_name,first-wave
+460776852,POWERHOUSE ARTS INC,NY,16031170,Greenhouse,ready_now,https://job-boards.greenhouse.io/powerhousearts,powerhousearts,powerhousearts,1,core_name,job-board-directory
+364439409,PROLOGIS FOUNDATION,CO,16012460,Workday,workday,https://prologis.wd5.myworkdayjobs.com/Prologis_External_Careers,prologis,prologis,106,core_name,job-board-directory
+261150699,350 ORG,DC,15956953,BambooHR,bamboohr,https://350.bamboohr.com/,,350.org,2,exact_name,first-wave
+136193034,NOVARTIS US FOUNDATION,NJ,15503943,Workday,workday,https://novartis.wd3.myworkdayjobs.com/Novartis_Careers,novartis,novartis,866,core_name,job-board-directory
+822167556,INTERNATIONAL REFUGEE ASSISTANCE PROJECT INC,NY,15230045,Lever,ready_now,https://jobs.lever.co/refugeerights,,International Refugee Assistance Project,4,core_name,first-wave
+822723327,GLOBAL ENERGY MONITOR,CA,15202837,BambooHR,bamboohr,https://globalenergymonitor.bamboohr.com/,,Global Energy Monitor,2,exact_name,first-wave
+731681366,THE CENTER FOR ADVANCED DEFENSE STUDIES INC,DC,15155001,Greenhouse,ready_now,https://job-boards.greenhouse.io/c4ads,,The Center for Advanced Defense Studies Inc,1,exact_name,us-ngo-discover
+454244605,INSTITUTE FOR ENERGY ECONOMICS AND FINANCIAL ANALYSIS INC,OH,15100200,BambooHR,bamboohr,https://ieefa.bamboohr.com/,,Institute for Energy Economics and Financial Analysis,3,core_name,first-wave
+131675082,JAPAN SOCIETY INC,NY,14888538,Greenhouse,ready_now,https://job-boards.greenhouse.io/japan,japan,japan,1,core_name,job-board-directory
+542076145,MERCY FOR ANIMALS,CA,14868703,Greenhouse,ready_now,https://job-boards.greenhouse.io/mercyforanimals,mercyforanimals,mercyforanimals,7,exact_name,job-board-directory
+450575574,CME GROUP FOUNDATION,IL,14522725,Workday,workday,https://cmegroup.wd1.myworkdayjobs.com/cme_careers,cmegroup,cmegroup,79,core_name,job-board-directory
+131325070,SOCIAL SCIENCE RESEARCH COUNCIL,NY,14237307,Greenhouse,ready_now,https://job-boards.greenhouse.io/socialscienceresearchcouncil,socialscienceresearchcouncil,socialscienceresearchcouncil,1,exact_name,job-board-directory
+274059343,VILCAP INC,TX,14038785,BambooHR,bamboohr,https://vilcap.bamboohr.com/careers/211,vilcap,vilcap,0,core_name,step-e-tenants
+460563684,WORKDAY FOUNDATION,DE,13707334,Workday,workday,https://workday.wd5.myworkdayjobs.com/Workday,workday,workday,343,core_name,job-board-directory
+366109323,MOTOROLA SOLUTIONS FOUNDATION,IL,13576359,Workday,workday,https://motorolasolutions.wd5.myworkdayjobs.com/Careers,motorolasolutions,motorolasolutions,870,core_name,job-board-directory
+850976806,FINANCING ALLIANCE FOR HEALTH,PA,13506421,BambooHR,bamboohr,https://fahinc.bamboohr.com/,,Financing Alliance for Health,1,exact_name,first-wave
+275026293,DISABILITY RIGHTS FUND INC,MA,13258220,Workable,ready_now,https://apply.workable.com/disability-rights-fund/,,Disability Rights Fund,1,core_name,us-ngo-discover
+753130860,CENTER FOR CIVILIANS IN CONFLICT,DC,13187869,BambooHR,bamboohr,https://civilians.bamboohr.com/careers,,Center for Civilians in Conflict,0,exact_name,step-f-confirmed
+472569247,HELVETAS USA,DC,12934862,OwnSite,other_ats,https://www.helvetas.org/en/switzerland/who-we-are/jobs,,Helvetas,5,core_name,step-f-confirmed
+953255038,TOYOTA USA FOUNDATION,TX,12877533,Workday,workday,https://toyota.wd503.myworkdayjobs.com/TLAC,toyota,toyota,111,core_name,job-board-directory
+841648607,EDUCATE,CO,12761006,Greenhouse,ready_now,https://job-boards.greenhouse.io/educate/jobs,educate,educate,0,exact_name,step-e-tenants
+204898729,JUST VISION INC,DC,12529782,Workable,ready_now,https://apply.workable.com/justvision,justvision,justvision,1,core_name,job-board-directory
+300082817,CORTEX,MO,12285939,Greenhouse,ready_now,https://job-boards.greenhouse.io/cortex,cortex,cortex,2,exact_name,job-board-directory
+320112278,WATER FOR GOOD,AR,12152318,BambooHR,bamboohr,https://waterforgood.bamboohr.com/careers/165,waterforgood,waterforgood,0,exact_name,step-e-tenants
+411734808,PIPER SANDLER FOUNDATION,MN,12147551,Workday,workday,https://pipersandler.wd501.myworkdayjobs.com/Piper_Sandler_Careers,pipersandler,pipersandler,46,core_name,job-board-directory
+474464400,WASHINGTON CENTER FOR EQUITABLE GROWTH INC,DC,11966024,Rippling,other_ats,https://ats.rippling.com/washington-center-for-equitable-growth,washington-center-for-equitable-growth,washington center for equitable growth,0,core_name,job-board-directory
+363776145,MATHER PLACE,IL,11831327,Greenhouse,ready_now,https://job-boards.greenhouse.io/matherplace,matherplace,matherplace,4,exact_name,job-board-directory
+043549011,BAYSTATE HEALTH FOUNDATION INC,MA,11782962,Workday,workday,https://baystatehealth.wd12.myworkdayjobs.com/External_Careers,baystatehealth,baystatehealth,544,core_name,job-board-directory
+770196208,POSTPARTUM SUPPORT INTERNATIONAL,OR,11668616,Greenhouse,ready_now,https://job-boards.greenhouse.io/postpartumsupportinternational,postpartumsupportinternational,postpartumsupportinternational,6,exact_name,job-board-directory
+521714111,KOREA SOCIETY,NY,11638779,Greenhouse,ready_now,https://job-boards.greenhouse.io/korea,korea,korea,1,core_name,job-board-directory
+760522586,INVESCO FOUNDATION,GA,11348923,Workday,workday,https://invesco.wd1.myworkdayjobs.com/IVZ,invesco,invesco,210,core_name,job-board-directory
+883070927,EQUINIX FOUNDATION,CA,11330868,Workday,workday,https://equinix.wd1.myworkdayjobs.com/external,equinix,equinix,347,core_name,job-board-directory
+020226943,GATHER,NH,10477063,Greenhouse,ready_now,https://job-boards.greenhouse.io/gather,gather,gather,0,exact_name,job-board-directory
+260233808,ADOBE FOUNDATION,DE,10468996,Workday,workday,https://adobe.wd5.myworkdayjobs.com/external_experienced,adobe,adobe,255,core_name,job-board-directory
+980627052,MALARIA CONSORTIUM US INC,PA,10418949,OwnSite,other_ats,https://malariaconsortium.current-vacancies.com/,,Malaria Consortium,0,core_name,step-f-confirmed
+260397519,ALIMA USA INC,NY,10377707,Unknown,other_ats,https://hr.alima.ngo/en/jobs,,ALIMA,0,core_name,step-f-confirmed
+320360887,HOPE ADVANCEMENT INC,PA,10370488,iCIMS,other_ats,https://www.hopeinternational.org/take-action/careers,,Hope Advancement Inc,0,exact_name,us-ngo-discover
+872372523,PREVAIL FUND,MA,10329214,Ashby,other_ats,https://jobs.ashbyhq.com/prevail-fund,prevail-fund,prevail fund,1,exact_name,job-board-directory
+932481739,GE VERNOVA FOUNDATION,DE,10319246,Workday,workday,https://gevernova.wd5.myworkdayjobs.com/Vernova_ExternalSite,gevernova,gevernova,2158,core_name,job-board-directory
+942493158,WEAVE INC,CA,10305091,Greenhouse,ready_now,https://job-boards.greenhouse.io/weave,weave,weave,2,core_name,job-board-directory
+954090420,ALTAMED FOUNDATION,CA,10279442,Workday,workday,https://altamed.wd1.myworkdayjobs.com/Careers,altamed,altamed,243,core_name,job-board-directory
+262467690,DESTINY RESCUE USA INC,IN,10117058,Workable,ready_now,https://apply.workable.com/destiny-rescue/null,destiny-rescue,destiny rescue,0,core_name,step-e-tenants
+331948235,VALENCY FUND INC,WI,10044036,Ashby,other_ats,https://jobs.ashbyhq.com/valency,valency,valency,4,core_name,job-board-directory
+994828093,BANYAN SOFTWARE FOUNDATION INC,GA,10000000,Greenhouse,ready_now,https://job-boards.greenhouse.io/banyansoftware,banyansoftware,banyansoftware,53,core_name,job-board-directory
+273760860,KAUFFMAN FOUNDATION INC,GA,9562927,Workday,workday,https://kauffman.wd1.myworkdayjobs.com/External,kauffman,kauffman,2,core_name,job-board-directory
+237398678,MENNONITE ECONOMIC DEVELOPMENT ASSOCIATES,PA,9546791,BambooHR,bamboohr,https://meda.bamboohr.com/,,Mennonite Economic Development Associates,4,exact_name,first-wave
+275486356,FOOTPRINT FOUNDATION INC,TN,9322921,Workable,ready_now,https://apply.workable.com/footprint,footprint,footprint,15,core_name,job-board-directory
+810779400,PRECISION DEVELOPMENT INC,MA,9120743,BambooHR,bamboohr,https://precisiondev.bamboohr.com/,,Precision Development,15,core_name,first-wave
+730736604,NEW LIFE RANCH INC,OK,8932215,Rippling,other_ats,https://ats.rippling.com/new-life-ranch,new-life-ranch,new life ranch,12,core_name,job-board-directory
+742058155,FROST BANK,TX,8853181,Workday,workday,https://frostbank.wd5.myworkdayjobs.com/External,frostbank,frostbank,171,exact_name,job-board-directory
+202202134,NELNET FOUNDATION,NE,8767817,Workday,workday,https://nelnet.wd1.myworkdayjobs.com/MyNelnet,nelnet,nelnet,62,core_name,job-board-directory
+814109426,WATEREQUITY INC,MO,8638746,Workable,ready_now,https://apply.workable.com/waterequity,waterequity,waterequity,0,core_name,step-e-tenants
+133156497,ASSURANT FOUNDATION,GA,8605682,Workday,workday,https://assurant.wd1.myworkdayjobs.com/Assurant_Careers,assurant,assurant,129,core_name,job-board-directory
+830367521,URBAN INITIATIVES INC,IL,8535586,Rippling,other_ats,https://ats.rippling.com/urban-initiatives,urban-initiatives,urban initiatives,4,core_name,job-board-directory
+462695042,BUSARA CENTER FOR BEHAVIORAL ECONOMICS INC,NJ,8275441,Lever,ready_now,https://jobs.lever.co/busaracenter,,Busara Center for Behavioral Economics,6,core_name,first-wave
+824027046,CONSTELLATION FUND,MN,8272116,Ashby,other_ats,https://jobs.ashbyhq.com/constellation,constellation,constellation,7,core_name,job-board-directory
+472584315,NATIONAL LUTHERAN INC,MD,8267565,Greenhouse,ready_now,https://job-boards.greenhouse.io/nationallutheraninc,nationallutheraninc,nationallutheraninc,52,exact_name,job-board-directory
+992966950,SHEIN FOUNDATION,DE,8231400,Greenhouse,ready_now,https://job-boards.greenhouse.io/shein,shein,shein,15,core_name,job-board-directory
+943331587,STAND,CA,8097833,Ashby,other_ats,https://jobs.ashbyhq.com/Stand,Stand,Stand,1,exact_name,job-board-directory
+731503823,ONEOK FOUNDATION INC,OK,7897291,Workday,workday,https://oneok.wd1.myworkdayjobs.com/ONEOK,oneok,oneok,93,core_name,job-board-directory
+223574994,PINECONE FOUNDATION CORP,NJ,7775282,Ashby,other_ats,https://jobs.ashbyhq.com/pinecone,pinecone,pinecone,8,core_name,job-board-directory
+452275630,SPARK MICROGRANTS,NY,7705723,BambooHR,bamboohr,https://sparkmicrogrants.bamboohr.com/careers/152,sparkmicrogrants,sparkmicrogrants,0,exact_name,step-e-tenants
+203074517,TRUSTAFRICA,DC,7265415,BambooHR,bamboohr,https://trustafrica.bamboohr.com/,,TrustAfrica,0,exact_name,us-ngo-discover
+133455231,SKADDEN FOUNDATION,NY,7158572,Workday,workday,https://skadden.wd5.myworkdayjobs.com/skadden_careers,skadden,skadden,73,core_name,job-board-directory
+752829989,TECOVAS FOUNDATION,PA,7128196,Greenhouse,ready_now,https://job-boards.greenhouse.io/tecovas,tecovas,tecovas,77,core_name,job-board-directory
+263660127,TORY BURCH FOUNDATION INC,NY,7054877,Workday,workday,https://toryburch.wd1.myworkdayjobs.com/toryburchcareers,toryburch,toryburch,343,core_name,job-board-directory
+814076204,AB INBEV FOUNDATION,NY,7045948,Greenhouse,ready_now,https://job-boards.greenhouse.io/abinbev,abinbev,abinbev,59,core_name,job-board-directory
+841530768,TELLURIDE FOUNDATION,CO,6942077,Personio,ready_now,https://telluride.jobs.personio.de,telluride,telluride,10,core_name,job-board-directory
+136084888,DYSON FOUNDATION,NY,6799565,Workday,workday,https://dyson.wd3.myworkdayjobs.com/dyson_careers,dyson,dyson,419,core_name,job-board-directory
+222982226,TERRA FOUNDATION INC,CO,6762445,Ashby,other_ats,https://jobs.ashbyhq.com/terra,terra,terra,10,core_name,job-board-directory
+611703255,AUTODESK FOUNDATION,CA,6730000,Workday,workday,https://autodesk.wd1.myworkdayjobs.com/Ext,autodesk,autodesk,6,core_name,job-board-directory
+454664343,TOGETHER FOR GIRLS INC,DC,6679865,BambooHR,bamboohr,https://togetherforgirls.bamboohr.com/,,Together for Girls Inc,0,exact_name,us-ngo-discover
+133120824,APERTURE FOUNDATION INC,NY,6645412,Greenhouse,ready_now,https://job-boards.greenhouse.io/aperture,aperture,aperture,13,core_name,job-board-directory
+412007734,XCEL ENERGY FOUNDATION,MN,6569290,Workday,workday,https://xcelenergy.wd1.myworkdayjobs.com/External,xcelenergy,xcelenergy,111,core_name,job-board-directory
+541441917,CARITAS,VA,6418005,OwnSite,other_ats,https://www.caritas.org/who-we-are/career/,,Caritas,0,exact_name,step-f-confirmed
+463038496,PROVEG INTERNATIONAL INCORPORATED,MA,6350331,Personio,ready_now,https://proveg.jobs.personio.de/,,ProVeg International,5,core_name,first-wave
+272313989,BUNGIE FOUNDATION,WA,6267155,Greenhouse,ready_now,https://job-boards.greenhouse.io/bungie,bungie,bungie,4,core_name,job-board-directory
+931052909,ALL GODS CHILDREN INTERNATIONAL,WA,6249648,Paylocity,other_ats,https://recruiting.paylocity.com/Recruiting/Jobs/All/f04bb6fd-9b61-41aa-a534-e1929379e8af,,All Gods Children International,0,exact_name,us-ngo-discover
+934965096,OPENMINED FOUNDATION,NY,6099358,Workable,ready_now,https://apply.workable.com/openmined,openmined,openmined,0,core_name,job-board-directory
+061597668,JUST ASSOCIATES INC,DC,6074387,Personio,ready_now,https://jass35.jobs.personio.de/,,Just Associates,2,core_name,us-ngo-discover
+831940124,AMERICAN FLOOD COALITION INC,DC,6022827,Greenhouse,ready_now,https://job-boards.greenhouse.io/americanfloodcoalition,americanfloodcoalition,americanfloodcoalition,3,core_name,job-board-directory
+200934525,KEPLER INC,NY,6015240,Lever,ready_now,https://jobs.lever.co/kepler,kepler,kepler,16,core_name,job-board-directory
+814618222,MAISHA MEDS INC,CA,5973017,BambooHR,bamboohr,https://maishameds.bamboohr.com/careers,maishameds,maishameds,0,core_name,step-e-tenants
+042718182,WORLD ANIMAL PROTECTION,NY,5963452,Pinpoint,other_ats,https://worldanimalprotection.pinpointhq.com/,worldanimalprotection,worldanimalprotection,0,exact_name,step-e-tenants
+474504533,NUDGE FOUNDATION,TX,5952380,Ashby,other_ats,https://jobs.ashbyhq.com/nudge,nudge,nudge,24,core_name,job-board-directory
+333891794,NCR ATLEOS FOUNDATION INC,GA,5926395,Workday,workday,https://ncratleos.wd1.myworkdayjobs.com/ext_non_usalteos,ncratleos,ncratleos,121,core_name,job-board-directory
+814968896,ARENACO,IA,5925123,Ashby,other_ats,https://jobs.ashbyhq.com/arena,arena,arena,21,core_name,job-board-directory
+010640027,MGM RESORTS FOUNDATION,NV,5917507,Workday,workday,https://mgmresorts.wd5.myworkdayjobs.com/MGMCareers,mgmresorts,mgmresorts,468,core_name,job-board-directory
+916470560,NEWTON FOUNDATION,WY,5847379,Lever,ready_now,https://jobs.lever.co/newton,newton,newton,5,core_name,job-board-directory
+562600599,SPLASH INTERNATIONAL,WA,5772077,Rippling,other_ats,https://ats.rippling.com/splash-international,splash-international,splash international,3,exact_name,job-board-directory
+455015494,INSTIGLIO,NY,5618021,Greenhouse,ready_now,https://job-boards.greenhouse.io/instiglio,instiglio,instiglio,0,exact_name,job-board-directory
+814369351,CLAYTON HOMES FOUNDATION,TN,5607360,Workday,workday,https://claytonhomes.wd1.myworkdayjobs.com/ClaytonCareers,claytonhomes,claytonhomes,427,core_name,job-board-directory
+453503672,YOUNG AMERICANS FOR LIBERTY FOUNDATION,TX,5432128,Rippling,other_ats,https://ats.rippling.com/young-americans-for-liberty,young-americans-for-liberty,young americans for liberty,4,core_name,job-board-directory
+261856136,REVIVE INC,NE,5356270,Ashby,other_ats,https://jobs.ashbyhq.com/revive,revive,revive,1,core_name,job-board-directory
+222743349,WIGHT FOUNDATION,NJ,5299953,Greenhouse,ready_now,https://job-boards.greenhouse.io/wight,wight,wight,13,core_name,job-board-directory
+475165837,PENNY APPEAL USA INC,VA,5264722,Recruitee,other_ats,https://pennyappealusa.recruitee.com/,,Penny Appeal USA Inc,0,exact_name,us-ngo-discover
+854149908,ELEMENT SOLUTIONS FOUNDATION INC,FL,5199861,Lever,ready_now,https://jobs.lever.co/elementsolutions,elementsolutions,elementsolutions,2,core_name,job-board-directory
+851704762,SOCIAL IMPACT PARTNERS INC,CT,5191530,Workable,ready_now,https://apply.workable.com/social-impact-partners,social-impact-partners,social impact partners,1,core_name,job-board-directory
+510152395,TRELLIS,AZ,5097340,Lever,ready_now,https://jobs.lever.co/trellis,trellis,trellis,2,exact_name,job-board-directory
+840571145,ATTENTION INC,CO,5090884,Ashby,other_ats,https://jobs.ashbyhq.com/attention,attention,attention,2,core_name,job-board-directory
+383681796,CARMAX FOUNDATION,VA,5064035,Workday,workday,https://carmax.wd1.myworkdayjobs.com/External,carmax,carmax,1202,core_name,job-board-directory
+391947995,OUTRIDER FOUNDATION INC,WI,5058800,Greenhouse,ready_now,https://job-boards.greenhouse.io/outrider,outrider,outrider,9,core_name,job-board-directory
+133319048,VERIZON FOUNDATION,NJ,5056273,Workday,workday,https://verizon.wd12.myworkdayjobs.com/verizon-careers,verizon,verizon,1263,core_name,job-board-directory
+570792719,COMPORIUM FOUNDATION INC,SC,5015885,Workday,workday,https://comporium.wd1.myworkdayjobs.com/Comporium_Careers,comporium,comporium,2,core_name,job-board-directory
+770567788,FLEXTRONICS FOUNDATION,CA,5011694,Workday,workday,https://flextronics.wd1.myworkdayjobs.com/Careers,flextronics,flextronics,820,core_name,job-board-directory
+261269358,HEALTHCORPS INC,NY,4969810,Workable,ready_now,https://apply.workable.com/healthcorpsorg,healthcorpsorg,healthcorpsorg,23,core_name,job-board-directory
+942674980,CLOROX COMPANY FOUNDATION,CA,4750000,Workday,workday,https://clorox.wd1.myworkdayjobs.com/Clorox,clorox,clorox,201,core_name,job-board-directory
+943089826,PACIFICORP FOUNDATION,OR,4704044,Recruitee,other_ats,https://pacifico.recruitee.com,pacifico,pacifico,1,core_name,job-board-directory
+273158320,SKECHERS FOUNDATION,CA,4534029,Workday,workday,https://skechers.wd5.myworkdayjobs.com/One-career-site,skechers,skechers,1713,core_name,job-board-directory
+416052950,DONALDSON FOUNDATION,MN,4372334,Workday,workday,https://donaldson.wd115.myworkdayjobs.com/DonaldsonCareers,donaldson,donaldson,173,core_name,job-board-directory
+934529970,UNITEUS,AL,4337675,Greenhouse,ready_now,https://job-boards.greenhouse.io/uniteus,uniteus,uniteus,11,exact_name,job-board-directory
+475342860,NORWEGIAN REFUGEE COUNCIL USA,DC,4329057,Oracle Recruiting Cloud,other_ats,https://www.nrc.no/careers,,Norwegian Refugee Council,0,core_name,step-f-confirmed
+884232889,ASHGRO INC,DE,4240415,Ashby,other_ats,https://jobs.ashbyhq.com/ashgro,ashgro,ashgro,1,core_name,job-board-directory
+463169470,CAMELBACK VENTURES INC,ID,4228397,Recruitee,other_ats,https://camelbackventures.recruitee.com,camelbackventures,camelbackventures,1,core_name,job-board-directory
+521224516,REFUGEES INTERNATIONAL,DC,4164885,BambooHR,bamboohr,https://refugeesinternational.bamboohr.com/,,Refugees International,3,exact_name,first-wave
+853863257,ENTEGRIS FOUNDATION INC,MA,4160619,Workday,workday,https://entegris.wd1.myworkdayjobs.com/EntegrisCareers,entegris,entegris,615,core_name,job-board-directory
+391444065,ALLIANT ENERGY FOUNDATION INC,WI,4123863,Workday,workday,https://alliantenergy.wd1.myworkdayjobs.com/alliant,alliantenergy,alliantenergy,3,core_name,job-board-directory
+452779314,SHIFT PROJECT LTD,NY,4092847,BambooHR,bamboohr,https://shiftproject.bamboohr.com/careers/46,shiftproject,shiftproject,0,core_name,step-e-tenants
+991901201,SOL DE JANEIRO FOUNDATION,NY,4048870,Greenhouse,ready_now,https://job-boards.greenhouse.io/soldejaneiro,soldejaneiro,soldejaneiro,47,core_name,job-board-directory
+300782279,CHESS FOUNDATION,NY,4039327,Workday,workday,https://chess.wd1.myworkdayjobs.com/SJC,chess,chess,34,core_name,job-board-directory
+934415070,ALL ABOVE ALL,DC,3950861,Rippling,other_ats,https://ats.rippling.com/allaboveall,allaboveall,allaboveall,1,exact_name,job-board-directory
+942319894,RURAL COMMUNITIES HOUSING DEVELOPMENT CORPORATION,CA,3922722,Rippling,other_ats,https://ats.rippling.com/rural-communities-housing-development-corporation,rural-communities-housing-development-corporation,rural communities housing development corporation,3,exact_name,job-board-directory
+812058838,ADIENT FOUNDATION INC,MN,3834711,Workday,workday,https://adient.wd3.myworkdayjobs.com/External,adient,adient,188,core_name,job-board-directory
+560771852,CHATHAM FOUNDATION INC,NC,3823823,Workday,workday,https://chatham.wd12.myworkdayjobs.com/chathamuniversitystudent,chatham,chatham,71,core_name,job-board-directory
+760441292,BAKER HUGHES FOUNDATION,TX,3725609,Workday,workday,https://bakerhughes.wd5.myworkdayjobs.com/BakerHughes,bakerhughes,bakerhughes,676,core_name,job-board-directory
+932219314,AGENCY FUND,CA,3700004,Greenhouse,ready_now,https://job-boards.greenhouse.io/agency,agency,agency,827,core_name,job-board-directory
+932809510,REFLECTIVE INC,CA,3646000,Greenhouse,ready_now,https://job-boards.greenhouse.io/reflective,reflective,reflective,4,core_name,job-board-directory
+813975630,CORTICO CORPORATION,MA,3634804,Ashby,other_ats,https://jobs.ashbyhq.com/corti,corti,corti,4,core_name,job-board-directory
+306057248,FIGURE FOUNDATION,WI,3497469,Greenhouse,ready_now,https://job-boards.greenhouse.io/figure,figure,figure,28,core_name,job-board-directory
+812339233,YOUTH DEVELOPMENT LABS INC,CA,3477502,BambooHR,bamboohr,https://ylabs.bamboohr.com/,,Youth Development Labs Inc,3,exact_name,us-ngo-discover
+821553008,NEWS REVENUE HUB INC,CA,3424562,Greenhouse,ready_now,https://job-boards.greenhouse.io/newsrevenuehub,newsrevenuehub,newsrevenuehub,0,core_name,job-board-directory
+843629323,GIRL EFFECT INC,NY,3388888,Greenhouse,ready_now,https://job-boards.greenhouse.io/girleffect/jobs,girleffect,girleffect,0,core_name,step-e-tenants
+274171978,LPL FINANCIAL FOUNDATION INC,MA,3337214,Workday,workday,https://lplfinancial.wd1.myworkdayjobs.com/External,lplfinancial,lplfinancial,322,core_name,job-board-directory
+923890114,HOLDER CONSTRUCTION FOUNDATION,GA,3315331,Greenhouse,ready_now,https://job-boards.greenhouse.io/holderconstruction,holderconstruction,holderconstruction,307,core_name,job-board-directory
+366033576,BRUNSWICK FOUNDATION INC,IL,3293019,Workday,workday,https://brunswick.wd1.myworkdayjobs.com/search,brunswick,brunswick,349,core_name,job-board-directory
+943098928,MYPATH,CA,3257081,Workday,workday,https://mypath.wd115.myworkdayjobs.com/mypathcareers,mypath,mypath,103,exact_name,job-board-directory
+383548144,ILITCH CHARITIES INC,MI,3221348,Workday,workday,https://ilitch.wd5.myworkdayjobs.com/LC,ilitch,ilitch,1046,core_name,job-board-directory
+990218752,EAST-WEST CENTER FOUNDATION,HI,3135151,BambooHR,bamboohr,https://eastwestcenter.bamboohr.com/careers,,East-West Center,0,core_name,step-f-confirmed
+462995999,BIOVERSITY INTERNATIONAL USA INC,CT,3116869,Zoho Recruit,other_ats,https://bioversityinternational.zohorecruit.eu/careers,,Bioversity International,0,core_name,step-f-confirmed
+311618925,THE ROAD HOME DANE COUNTY,WI,3042618,Rippling,other_ats,https://ats.rippling.com/the-road-home-dane-county,the-road-home-dane-county,the road home dane county,1,exact_name,job-board-directory
+352197019,NONVIOLENT PEACEFORCE,MN,2955045,BambooHR,bamboohr,https://nonviolentpeaceforce.bamboohr.com/careers/692,nonviolentpeaceforce,nonviolentpeaceforce,0,exact_name,step-e-tenants
+208119196,DAYDREAM FOUNDATION INC,FL,2922849,Ashby,other_ats,https://jobs.ashbyhq.com/daydream,daydream,daydream,7,core_name,job-board-directory
+362899320,CONAGRA BRANDS FOUNDATION,NE,2860077,Workday,workday,https://conagrabrands.wd1.myworkdayjobs.com/Careers_US,conagrabrands,conagrabrands,223,core_name,job-board-directory
+043526333,ASTRA FOUNDATION INC,MA,2843134,Rippling,other_ats,https://ats.rippling.com/astra,astra,astra,35,core_name,job-board-directory
+222452414,EQUIP INC,NC,2796461,Ashby,other_ats,https://jobs.ashbyhq.com/equip,equip,equip,66,core_name,job-board-directory
+416017088,TARGET FOUNDATION,MN,2775406,Workday,workday,https://target.wd5.myworkdayjobs.com/targetcareers,target,target,14185,core_name,job-board-directory
+222549826,WESTBROOK FOUNDATION INC,CT,2758074,Greenhouse,ready_now,https://job-boards.greenhouse.io/westbrook,westbrook,westbrook,11,core_name,job-board-directory
+743010913,IMAGINE ART INC,TX,2753507,Ashby,other_ats,https://jobs.ashbyhq.com/imagineart,imagineart,imagineart,20,core_name,job-board-directory
+382945709,DETROIT LIONS CHARITIES,MI,2685469,Greenhouse,ready_now,https://job-boards.greenhouse.io/detroitlions,detroitlions,detroitlions,1,core_name,job-board-directory
+030287694,INTERACTION INC,VT,2543304,Ashby,other_ats,https://jobs.ashbyhq.com/interaction,interaction,interaction,0,core_name,step-e-tenants
+352513111,VIRTUOUS INC,MD,2540527,Ashby,other_ats,https://jobs.ashbyhq.com/virtuous,virtuous,virtuous,8,core_name,job-board-directory
+311625280,STARK FOUNDATION INC,CO,2528710,Workday,workday,https://stark.wd3.myworkdayjobs.com/Beijer-Karriaer,stark,stark,19,core_name,job-board-directory
+843236198,CORUS INTERNATIONAL INC,MD,2445934,OwnSite,other_ats,https://corus.applicantpro.com/jobs/,,Corus International,0,core_name,step-f-confirmed
+510201771,2-1-1 BIG BEND INC,FL,2442449,Workable,ready_now,https://apply.workable.com/2-1-1-big-bend,2-1-1-big-bend,2 1 1 big bend,0,core_name,job-board-directory
+953943493,HARRIETT BUHAI CENTER FOR FAMILY LAW,CA,2440093,Workable,ready_now,https://apply.workable.com/harriett-buhai-center-for-family-law,harriett-buhai-center-for-family-law,harriett buhai center for family law,1,exact_name,job-board-directory
+043195772,SECOND NATURE INC,MA,2431676,Workable,ready_now,https://apply.workable.com/secondnature,secondnature,secondnature,4,core_name,job-board-directory
+436068197,SPIRE FOUNDATION,MO,2425776,Greenhouse,ready_now,https://job-boards.greenhouse.io/spire,spire,spire,28,core_name,job-board-directory
+201978899,JAPANESE FRIENDSHIP GARDEN OF PHOENIX INC,AZ,2354476,Rippling,other_ats,https://ats.rippling.com/japanese-friendship-garden-of-phoenix,japanese-friendship-garden-of-phoenix,japanese friendship garden of phoenix,1,core_name,job-board-directory
+133550008,MIZUHO USA FOUNDATION INC,NY,2332858,Workday,workday,https://mizuho.wd1.myworkdayjobs.com/mizuhoamericas,mizuho,mizuho,117,core_name,job-board-directory
+486111813,MAIN LINE INC,KS,2306633,Rippling,other_ats,https://ats.rippling.com/mainline,mainline,mainline,9,core_name,job-board-directory
+814961335,ARROW,DC,2299069,Workday,workday,https://arrow.wd1.myworkdayjobs.com/AC,arrow,arrow,527,exact_name,job-board-directory
+352397750,SUSTAINABLE WESTCHESTER INC,NY,2282488,Greenhouse,ready_now,https://job-boards.greenhouse.io/sustainablewestchester,sustainablewestchester,sustainablewestchester,3,core_name,job-board-directory
+460945785,MISSION BIT,CA,2261452,Workable,ready_now,https://apply.workable.com/missionbit,missionbit,missionbit,4,exact_name,job-board-directory
+237070397,ESSEX FOUNDATION INC,CT,2253219,Workday,workday,https://essex.wd5.myworkdayjobs.com/essexcareers,essex,essex,71,core_name,job-board-directory
+742400627,TURNING POINT CENTER FOR YOUTH & FAMILY DEVELOPMENT INC,CO,2249866,Rippling,other_ats,https://ats.rippling.com/turning-point-center-for-youth-family-development,turning-point-center-for-youth-family-development,turning point center for youth family development,2,core_name,job-board-directory
+226310859,MONTCLAIR FOUNDATION INC,NJ,2247673,Workday,workday,https://montclair.wd1.myworkdayjobs.com/JobOpportunities,montclair,montclair,40,core_name,job-board-directory
+823971173,FRESENIUS MEDICAL CARE FOUNDATION INC,MA,2228998,Workday,workday,https://freseniusmedicalcare.wd3.myworkdayjobs.com/fme,freseniusmedicalcare,freseniusmedicalcare,2000,core_name,job-board-directory
+884379468,CF INDUSTRIES FOUNDATION,IL,2205780,Workday,workday,https://cfindustries.wd1.myworkdayjobs.com/careers,cfindustries,cfindustries,54,core_name,job-board-directory
+473739141,ACTBLUE CHARITIES INC,MA,2185191,Greenhouse,ready_now,https://job-boards.greenhouse.io/actblue,actblue,actblue,2,core_name,job-board-directory
+050606153,HOMEWARD,VA,2175002,Greenhouse,ready_now,https://job-boards.greenhouse.io/homeward,homeward,homeward,3,exact_name,job-board-directory
+521796571,CHIME FOUNDATION INCORPORATED,MD,2162451,Greenhouse,ready_now,https://job-boards.greenhouse.io/chime,chime,chime,77,core_name,job-board-directory
+465178962,DIGITAL BRIDGE INC,WI,2135116,Greenhouse,ready_now,https://job-boards.greenhouse.io/digitalbridge,digitalbridge,digitalbridge,7,core_name,job-board-directory
+814755668,DROPBOX FOUNDATION,NY,2039700,Greenhouse,ready_now,https://job-boards.greenhouse.io/dropbox,dropbox,dropbox,44,core_name,job-board-directory
+882108924,TEXAS CAPITAL BANK FOUNDATION,TX,2033147,Workday,workday,https://texascapitalbank.wd12.myworkdayjobs.com/Careers,texascapitalbank,texascapitalbank,103,core_name,job-board-directory
+825388073,BEACONS INC,CA,2014264,Ashby,other_ats,https://jobs.ashbyhq.com/beacons,beacons,beacons,0,core_name,job-board-directory
+920761459,PRATHAM INTERNATIONAL INC,MA,2006741,Greenhouse,ready_now,https://job-boards.greenhouse.io/prathaminternational,prathaminternational,prathaminternational,4,core_name,job-board-directory
+263438815,GAMECHANGER CHARITY,CA,1987671,Ashby,other_ats,https://jobs.ashbyhq.com/gamechanger,gamechanger,gamechanger,9,core_name,job-board-directory
+341704488,VILLAGE CAPITAL CORPORATION,OH,1961610,BambooHR,bamboohr,https://vilcap.bamboohr.com/,,Village Capital,3,core_name,first-wave
+262870487,BROADRIDGE FOUNDATION,NJ,1951000,Workday,workday,https://broadridge.wd5.myworkdayjobs.com/Careers,broadridge,broadridge,311,core_name,job-board-directory
+477150256,WAYMARK FOUNDATION,DE,1910961,Greenhouse,ready_now,https://job-boards.greenhouse.io/waymark,waymark,waymark,19,core_name,job-board-directory
+431301419,GRAYBAR FOUNDATION,MO,1887753,Workday,workday,https://graybar.wd1.myworkdayjobs.com/Careers,graybar,graybar,426,core_name,job-board-directory
+814680770,CHG HEALTHCARE FOUNDATION,UT,1865015,Workday,workday,https://chghealthcare.wd1.myworkdayjobs.com/External,chghealthcare,chghealthcare,28,core_name,job-board-directory
+881357492,WATNEY FOUNDATION,ID,1853114,Ashby,other_ats,https://jobs.ashbyhq.com/watney,watney,watney,25,core_name,job-board-directory
+411890149,PENTAIR FOUNDATION,MN,1833333,Workday,workday,https://pentair.wd5.myworkdayjobs.com/Pentair_Careers,pentair,pentair,139,core_name,job-board-directory
+042683042,REVVITY FOUNDATION,MA,1832427,Workday,workday,https://revvity.wd103.myworkdayjobs.com/External,revvity,revvity,149,core_name,job-board-directory
+834517595,EQUIFAX FOUNDATION INC,GA,1780959,Workday,workday,https://equifax.wd5.myworkdayjobs.com/external,equifax,equifax,185,core_name,job-board-directory
+522277575,ACTIONAID USA,DC,1765065,BambooHR,bamboohr,https://actionaid.org/jobs,,ActionAid,0,core_name,step-f-confirmed
+382412482,ECOWORKS,MI,1762272,Greenhouse,ready_now,https://job-boards.greenhouse.io/ecoworks,ecoworks,ecoworks,2,exact_name,job-board-directory
+990421512,HONEYCOMB FOUNDATION INC,KY,1739895,Greenhouse,ready_now,https://job-boards.greenhouse.io/honeycomb,honeycomb,honeycomb,21,core_name,job-board-directory
+813990658,LIGHTSPARK FOUNDATION,UT,1713447,Ashby,other_ats,https://jobs.ashbyhq.com/lightspark,lightspark,lightspark,8,core_name,job-board-directory
+208086140,CAPABLE,OR,1701668,Ashby,other_ats,https://jobs.ashbyhq.com/Capable,Capable,Capable,18,exact_name,job-board-directory
+866673760,WELLINGTON FUND,PA,1680006,Workday,workday,https://wellington.wd5.myworkdayjobs.com/External,wellington,wellington,127,core_name,job-board-directory
+340810137,MASCO INC,OH,1647396,Workday,workday,https://masco.wd1.myworkdayjobs.com/Masco,masco,masco,145,core_name,job-board-directory
+274689647,PRIMERICA FOUNDATION INC,GA,1645023,Workday,workday,https://primerica.wd1.myworkdayjobs.com/en-US/PRI,primerica,primerica,0,core_name,step-e-tenants
+953388159,MENLO FOUNDATION INC,CA,1552833,Ashby,other_ats,https://jobs.ashbyhq.com/menlo,menlo,menlo,16,core_name,job-board-directory
+943289264,RUTTER FOUNDATION INC,CA,1546684,Ashby,other_ats,https://jobs.ashbyhq.com/rutter,rutter,rutter,0,core_name,job-board-directory
+825480304,HUMANMADE,CA,1459943,Workable,ready_now,https://apply.workable.com/humanmade,humanmade,humanmade,5,exact_name,job-board-directory
+311154659,GRANTED INC,IN,1449435,Ashby,other_ats,https://jobs.ashbyhq.com/granted,granted,granted,8,core_name,job-board-directory
+251830792,PEOPLE IN NEED,PA,1399988,Unknown,other_ats,https://career.peopleinneed.net/,,People in Need,0,exact_name,step-f-confirmed
+481177617,STEPSTONE INC,KS,1399686,Greenhouse,ready_now,https://job-boards.greenhouse.io/stepstone,stepstone,stepstone,64,core_name,job-board-directory
+474197760,PATTERN,IN,1380542,Lever,ready_now,https://jobs.lever.co/pattern,pattern,pattern,92,exact_name,job-board-directory
+831592799,UNITARY FUND,CA,1373915,Workable,ready_now,https://apply.workable.com/unitary,unitary,unitary,1,core_name,job-board-directory
+521772345,EXCELERATE FOUNDATION INC,CA,1362824,Ashby,other_ats,https://jobs.ashbyhq.com/excelerate,excelerate,excelerate,5,core_name,job-board-directory
+270649371,CATCHAFIRE FOUNDATION,CA,1346500,Ashby,other_ats,https://jobs.ashbyhq.com/catchafire,catchafire,catchafire,2,core_name,job-board-directory
+391552632,WAFER INC,WI,1329639,Ashby,other_ats,https://jobs.ashbyhq.com/wafer,wafer,wafer,10,core_name,job-board-directory
+933366319,CATALPA FOUNDATION INC,WI,1328033,Workable,ready_now,https://apply.workable.com/catalpa/,,Catalpa,1,core_name,first-wave
+843815890,KODIAK FOUNDATION,CO,1321713,Greenhouse,ready_now,https://job-boards.greenhouse.io/kodiak,kodiak,kodiak,46,core_name,job-board-directory
+460342366,BROOKINGS FOUNDATION,SD,1321130,iCIMS,other_ats,https://careers-brookings.icims.com/jobs/3848,brookings,brookings,0,core_name,step-e-tenants
+842375962,BAKER TILLY FOUNDATION,IL,1302335,Recruitee,other_ats,https://bakertilly.recruitee.com,bakertilly,bakertilly,127,core_name,job-board-directory
+396062129,OSHKOSH CORPORATION FOUNDATION INC,WI,1300725,Workday,workday,https://oshkoshcorporation.wd5.myworkdayjobs.com/Oshkosh,oshkoshcorporation,oshkoshcorporation,527,core_name,job-board-directory
+271756118,DOW JONES FOUNDATION,NY,1300000,Workday,workday,https://dowjones.wd1.myworkdayjobs.com/New_York_Post_Careers,dowjones,dowjones,40,core_name,job-board-directory
+834087116,GALILEO FOUNDATION US INC,CA,1273379,Greenhouse,ready_now,https://job-boards.greenhouse.io/galileo,galileo,galileo,12,core_name,job-board-directory
+943092928,INTEL FOUNDATION,OR,1240470,Workday,workday,https://intel.wd1.myworkdayjobs.com/External,intel,intel,917,core_name,job-board-directory
+333017315,FOXGLOVE FUND INC,MD,1229787,Ashby,other_ats,https://jobs.ashbyhq.com/foxglove,foxglove,foxglove,5,core_name,job-board-directory
+222538470,HASBROFOUNDATION INC,RI,1220757,Greenhouse,ready_now,https://job-boards.greenhouse.io/hasbro,hasbro,hasbro,97,core_name,job-board-directory
+881928522,GENERAC FOUNDATION INC,WI,1155676,Workday,workday,https://generac.wd5.myworkdayjobs.com/External,generac,generac,496,core_name,job-board-directory
+842075119,SECOND HARVEST,PA,1141012,Greenhouse,ready_now,https://job-boards.greenhouse.io/secondharvest,secondharvest,secondharvest,1,exact_name,job-board-directory
+200994157,WAR CHILD USA INC,NY,1136647,OwnSite,other_ats,https://warchild.org.uk/who-we-are/work-for-us/latest-vacancies,,War Child,0,core_name,step-f-confirmed
+825406623,FIVE BELOW FOUNDATION,PA,1114665,Workday,workday,https://fivebelow.wd1.myworkdayjobs.com/fivebelowcareers,fivebelow,fivebelow,2000,core_name,job-board-directory
+432066657,REWIND INC,MN,1068771,Ashby,other_ats,https://jobs.ashbyhq.com/rewind,rewind,rewind,3,core_name,job-board-directory
+043105358,CHILDRENS INVESTMENT FUND INC,MA,1065335,Workable,ready_now,https://apply.workable.com/ciff/,,Children's Investment Fund Foundation,2,core_name,first-wave
+010976638,ALLIANCE,CO,1039246,Workday,workday,https://alliance.wd3.myworkdayjobs.com/nissanjobs,alliance,alliance,341,exact_name,job-board-directory
+821812075,FLAGSTAR FOUNDATION INC,MI,1037062,Workday,workday,https://flagstar.wd5.myworkdayjobs.com/flagstar,flagstar,flagstar,230,core_name,job-board-directory
+474907184,LIVENATIONORG FOUNDATION,CA,1024175,Workday,workday,https://livenation.wd503.myworkdayjobs.com/LNExternalSite,livenation,livenation,1169,core_name,job-board-directory
+474368843,AMITY FOUNDATION,MI,1017351,Greenhouse,ready_now,https://job-boards.greenhouse.io/amity,amity,amity,6,core_name,job-board-directory
+470772447,FURTHER FOUNDATION,DE,1006876,Ashby,other_ats,https://jobs.ashbyhq.com/further,further,further,1,core_name,job-board-directory
+311478158,STACKS FOUNDATION INC,FL,962618,Ashby,other_ats,https://jobs.ashbyhq.com/stacks,stacks,stacks,6,core_name,job-board-directory
+263836362,HANOVER CHARITIES USA INC,SC,955356,Greenhouse,ready_now,https://job-boards.greenhouse.io/hanover,hanover,hanover,2,core_name,job-board-directory
+900713427,MANGO FUND INC,MA,954383,Workday,workday,https://mango.wd3.myworkdayjobs.com/Mango_Work_Your_Passion,mango,mango,1550,core_name,job-board-directory
+352397883,SEESAW,TX,952020,Greenhouse,ready_now,https://job-boards.greenhouse.io/seesaw,seesaw,seesaw,4,exact_name,job-board-directory
+454745677,BRIDGE FUND,FL,948693,Recruitee,other_ats,https://bridgefund.recruitee.com,bridgefund,bridgefund,8,exact_name,job-board-directory
+010349949,PEOPLE PLUS,ME,941664,Workday,workday,https://peopleplus.wd3.myworkdayjobs.com/SCB_Careers,peopleplus,peopleplus,86,exact_name,job-board-directory
+841757276,WELLSKY FOUNDATION,KS,938802,Workday,workday,https://wellsky.wd1.myworkdayjobs.com/WellSkyCareers,wellsky,wellsky,30,core_name,job-board-directory
+300261283,HATCH,MT,938576,Ashby,other_ats,https://jobs.ashbyhq.com/Hatch,Hatch,Hatch,8,exact_name,job-board-directory
+843107058,COMMON ROOM INC,MA,930097,Ashby,other_ats,https://jobs.ashbyhq.com/commonroom,commonroom,commonroom,6,core_name,job-board-directory
+204077513,CONNECT,PA,915236,Workday,workday,https://connect.wd1.myworkdayjobs.com/ztsystemscareers,connect,connect,186,exact_name,job-board-directory
+202561205,FOS FEMINISTA FUND,NY,914904,BambooHR,bamboohr,https://fosfeminista.bamboohr.com/careers/179,fosfeminista,fosfeminista,0,core_name,step-e-tenants
+853275435,TERRACLEAR FOUNDATION,PA,914361,Greenhouse,ready_now,https://job-boards.greenhouse.io/terraclear,terraclear,terraclear,2,core_name,job-board-directory
+841271105,JANUS FOUNDATION,CO,908895,Recruitee,other_ats,https://janus.recruitee.com,janus,janus,0,core_name,job-board-directory
+823941326,LUMINATE FOUNDATION INC,DC,874305,BambooHR,bamboohr,https://luminate.bamboohr.com/,,Luminate Foundation Inc.,0,exact_name,us-ngo-discover
+510137132,GUILFORD FOUNDATION INC,CT,844006,Workday,workday,https://guilford.wd1.myworkdayjobs.com/Guilford_Careers,guilford,guilford,22,core_name,job-board-directory
+841800611,AMEELIO INC,CT,829208,Greenhouse,ready_now,https://job-boards.greenhouse.io/ameelio,ameelio,ameelio,2,core_name,job-board-directory
+822828614,DEEPMIND FOUNDATION,CA,824848,Greenhouse,ready_now,https://job-boards.greenhouse.io/deepmind,deepmind,deepmind,10,core_name,job-board-directory
+911942515,CLAY LACY FOUNDATION,CA,820194,Workday,workday,https://claylacy.wd501.myworkdayjobs.com/Clay_Lacy_Aviation_Careers,claylacy,claylacy,12,core_name,job-board-directory
+237811366,BRIMSTONE FUND,DC,814303,Ashby,other_ats,https://jobs.ashbyhq.com/brimstone,brimstone,brimstone,1,core_name,job-board-directory
+351994475,CRESSY FOUNDATION INC,IN,789362,Rippling,other_ats,https://ats.rippling.com/cressy,cressy,cressy,8,core_name,job-board-directory
+300380758,SYSCO FOUNDATION INC,TX,744510,Workday,workday,https://sysco.wd5.myworkdayjobs.com/syscocareers,sysco,sysco,2000,core_name,job-board-directory
+455275521,LATITUDE INC NFP,IL,716317,Greenhouse,ready_now,https://job-boards.greenhouse.io/latitude,latitude,latitude,27,core_name,job-board-directory
+010793986,PROPEL INC,FL,710599,Ashby,other_ats,https://jobs.ashbyhq.com/propel,propel,propel,8,core_name,job-board-directory
+352829292,OPEN SPACE,OR,707811,Greenhouse,ready_now,https://job-boards.greenhouse.io/openspace,openspace,openspace,14,exact_name,job-board-directory
+474281452,STREET CHILD US,CA,695692,Workable,ready_now,https://apply.workable.com/streetchildcareers/,,Street Child,41,core_name,step-f-confirmed
+611336739,RERUN INC,NY,694726,Ashby,other_ats,https://jobs.ashbyhq.com/rerun,rerun,rerun,5,core_name,job-board-directory
+810861541,OPENAI FOUNDATION,CA,691271,Ashby,other_ats,https://jobs.ashbyhq.com/openai,openai,openai,832,core_name,job-board-directory
+043556309,HABITAT FOUNDATION,MA,674104,Workday,workday,https://habitat.wd12.myworkdayjobs.com/en-US/External,habitat,habitat,0,core_name,step-e-tenants
+473058382,FINN CHURCH AID USA INC,DC,657110,OwnSite,other_ats,https://fca.rekrytointi.com/paikat/,,Finn Church Aid,0,core_name,step-f-confirmed
+541798031,PALLET FOUNDATION,VA,636061,Greenhouse,ready_now,https://job-boards.greenhouse.io/pallet,pallet,pallet,28,core_name,job-board-directory
+261600553,CREATIO INC,CO,632760,Lever,ready_now,https://jobs.eu.lever.co/creatio,creatio,creatio,98,core_name,job-board-directory
+261670171,ENTERPRISE FOUNDATION,CA,618001,Recruitee,other_ats,https://enterprise.recruitee.com,enterprise,enterprise,7,core_name,job-board-directory
+222968009,SPHERE INC,CT,599337,Ashby,other_ats,https://jobs.ashbyhq.com/sphere,sphere,sphere,17,core_name,job-board-directory
+203808875,STELLAR FOUNDATION INC,FL,582500,Lever,ready_now,https://jobs.eu.lever.co/stellar,stellar,stellar,6,core_name,job-board-directory
+871300086,ERASCA FOUNDATION,CA,566695,Greenhouse,ready_now,https://job-boards.greenhouse.io/erasca,erasca,erasca,5,core_name,job-board-directory
+271424512,SONDER FOUNDATION,DE,565896,Workday,workday,https://sonder.wd1.myworkdayjobs.com/Join_Sonder,sonder,sonder,39,core_name,job-board-directory
+237435490,EARTHWORM INC,MA,565330,OwnSite,other_ats,https://earthworm.org/pages/job-openings,,Earthworm Foundation,0,core_name,step-f-confirmed
+462048771,TOM TOM FOUNDATION,VA,549272,Lever,ready_now,https://jobs.eu.lever.co/tomtom,tomtom,tomtom,31,core_name,job-board-directory
+141732830,STRIDE INC,NY,542618,Workday,workday,https://strideinc.wd1.myworkdayjobs.com/SK,strideinc,strideinc,112,exact_name,job-board-directory
+382940956,LADDER INCORPORATED,MI,540363,Ashby,other_ats,https://jobs.ashbyhq.com/ladder,ladder,ladder,3,core_name,job-board-directory
+993025512,RESCUE DEMOCRACY INTERNATIONAL - RDI,CA,525250,Unknown,other_ats,https://rescuedemocracyintl.org/partner/,,Rescue Democracy International - Rdi,0,exact_name,step-f-confirmed
+813353572,HEADQUARTERS,CO,519476,Workable,ready_now,https://apply.workable.com/headquarters,headquarters,headquarters,5,exact_name,job-board-directory
+132627568,ASPIRA ASSOCIATION INC,DC,508197,Greenhouse,ready_now,https://job-boards.greenhouse.io/aspira,aspira,aspira,5,core_name,job-board-directory
+841584949,BOULDER HOUSING PARTNERS FOUNDATION,CO,502676,Workable,ready_now,https://apply.workable.com/boulder-housing-partners,boulder-housing-partners,boulder housing partners,7,core_name,job-board-directory
+256066995,CLINTON CO SOCIETY,PA,488296,Greenhouse,ready_now,https://job-boards.greenhouse.io/clintonfoundation,clintonfoundation,clintonfoundation,16,core_name,job-board-directory
+871896099,MOMENT FOUNDATION,NV,485340,Greenhouse,ready_now,https://job-boards.greenhouse.io/momentus,momentus,momentus,9,core_name,job-board-directory
+831116586,TEARFUND USA INC,MD,481512,OwnSite,other_ats,https://jobs.tearfund.org/jobs/home/,,Tearfund,0,core_name,step-f-confirmed
+383353208,PHANTOM FOUNDATION,MI,468781,Ashby,other_ats,https://jobs.ashbyhq.com/phantom,phantom,phantom,16,core_name,job-board-directory
+262087516,SPEAK FOUNDATION INC,GA,467773,Ashby,other_ats,https://jobs.ashbyhq.com/speak,speak,speak,29,core_name,job-board-directory
+261468027,CABIN FOUNDATION,ME,463012,Greenhouse,ready_now,https://job-boards.greenhouse.io/cabin,cabin,cabin,5,core_name,job-board-directory
+581787661,MAINSTREAM INC,AR,460996,Recruitee,other_ats,https://mainstream.recruitee.com,mainstream,mainstream,10,core_name,job-board-directory
+710879754,CARBON FUND,MS,448664,Greenhouse,ready_now,https://job-boards.greenhouse.io/Carbon,Carbon,Carbon,16,core_name,job-board-directory
+834480265,HUMAN CHARITY,MN,447202,Ashby,other_ats,https://jobs.ashbyhq.com/HUMAN,HUMAN,HUMAN,8,core_name,job-board-directory
+831631473,CORNERSTONE,MN,444822,Greenhouse,ready_now,https://job-boards.greenhouse.io/cornerstone,cornerstone,cornerstone,5,exact_name,job-board-directory
+823475407,ENGINE FOUNDATION INC,DC,444259,Greenhouse,ready_now,https://job-boards.greenhouse.io/engine,engine,engine,76,core_name,job-board-directory
+223331554,SIERRA FOUNDATION INC,FL,442571,Greenhouse,ready_now,https://job-boards.greenhouse.io/sierrallc,sierrallc,sierrallc,12,core_name,job-board-directory
+832356858,MODUS INC,OK,441994,Ashby,other_ats,https://jobs.ashbyhq.com/modus,modus,modus,14,core_name,job-board-directory
+562489875,SIMON FOUNDATION INCORPORATED,CT,437429,Workday,workday,https://simon.wd1.myworkdayjobs.com/Simon,simon,simon,159,core_name,job-board-directory
+752459123,MISSION HEALTH CARE INC,TX,425736,Greenhouse,ready_now,https://job-boards.greenhouse.io/missionhealthcare,missionhealthcare,missionhealthcare,119,core_name,job-board-directory
+853815638,CARRIER FOUNDATION INC,FL,422300,Workday,workday,https://carrier.wd5.myworkdayjobs.com/jobs,carrier,carrier,953,core_name,job-board-directory
+923631610,FREE NOW FOUNDATION,CA,419722,Greenhouse,ready_now,https://job-boards.greenhouse.io/freenow,freenow,freenow,16,core_name,job-board-directory
+208559779,COALITION INC,TX,415898,Greenhouse,ready_now,https://job-boards.greenhouse.io/coalition,coalition,coalition,46,core_name,job-board-directory
+816178565,SIGNAL FOUNDATION,NY,415083,Workable,ready_now,https://apply.workable.com/signal,signal,signal,0,core_name,step-e-tenants
+453445756,APRON INC,KY,407738,Ashby,other_ats,https://jobs.ashbyhq.com/apron,apron,apron,0,core_name,job-board-directory
+203996418,CHARTIS FOUNDATION,MA,400730,Ashby,other_ats,https://jobs.ashbyhq.com/chartis,chartis,chartis,39,core_name,job-board-directory
+942240591,RESOLUTION INC,CA,399386,Ashby,other_ats,https://jobs.ashbyhq.com/resolution,resolution,resolution,3,core_name,job-board-directory
+831711448,VIRTU,WA,393602,Greenhouse,ready_now,https://job-boards.greenhouse.io/virtu,virtu,virtu,44,exact_name,job-board-directory
+844482661,MANDOLIN FOUNDATION,WI,392889,Ashby,other_ats,https://jobs.ashbyhq.com/mandolin,mandolin,mandolin,5,core_name,job-board-directory
+020754593,PATHWAYS,TX,387066,BambooHR,bamboohr,https://pathways.bamboohr.com/careers/43,pathways,pathways,0,exact_name,step-e-tenants
+821579101,SHARECARE FOUNDATION INC,GA,386742,Workday,workday,https://sharecare.wd1.myworkdayjobs.com/Sharecare_Careers,sharecare,sharecare,36,core_name,job-board-directory
+454303631,DIRECT SUPPLY FOUNDATION INC,WI,382100,Workday,workday,https://directsupply.wd501.myworkdayjobs.com/direct-supply-careers,directsupply,directsupply,49,core_name,job-board-directory
+203741733,RICHMOND FOUNDATION INC,GA,375020,Workday,workday,https://richmond.wd5.myworkdayjobs.com/student,richmond,richmond,44,core_name,job-board-directory
+833156749,MOLESKINE FOUNDATION INC,NY,370696,Rippling,other_ats,https://ats.rippling.com/moleskine,moleskine,moleskine,8,core_name,job-board-directory
+274115161,TWO CHAIRS INC,NY,366705,Greenhouse,ready_now,https://job-boards.greenhouse.io/twochairs,twochairs,twochairs,43,core_name,job-board-directory
+831843221,WORD IS BOND,OR,355218,Workable,ready_now,https://apply.workable.com/word-is-bond,word-is-bond,word is bond,0,exact_name,job-board-directory
+650358176,LONDON FOUNDATION INC,FL,353104,Greenhouse,ready_now,https://job-boards.greenhouse.io/london,london,london,3,core_name,job-board-directory
+900985700,AMPLIO FOUNDATION,NC,351000,Personio,ready_now,https://amplio.jobs.personio.de,amplio,amplio,2,core_name,job-board-directory
+814758176,AXIOS FOUNDATION INC,FL,345291,Greenhouse,ready_now,https://job-boards.greenhouse.io/axios,axios,axios,34,core_name,job-board-directory
+833017801,CROSSCOUNTRY MORTGAGE FOUNDATION,OH,344781,Workday,workday,https://crosscountrymortgage.wd1.myworkdayjobs.com/CCMCareers,crosscountrymortgage,crosscountrymortgage,125,core_name,job-board-directory
+863446018,LEVITATE FOUNDATION INC,MA,343018,Greenhouse,ready_now,https://job-boards.greenhouse.io/levitate,levitate,levitate,6,core_name,job-board-directory
+311667740,FOOD FOR THE HUNGRY,OH,338840,Unknown,other_ats,https://www.fh.org/about/careers/,,Food for the Hungry Inc,0,exact_name,step-f-confirmed
+464675097,SUPERIOR FOUNDATION INC,OH,333564,Greenhouse,ready_now,https://job-boards.greenhouse.io/superior,superior,superior,2,core_name,job-board-directory
+860806832,XAVIER FOUNDATION INC,AZ,331869,Workday,workday,https://xavier.wd108.myworkdayjobs.com/XavierCareers,xavier,xavier,59,core_name,job-board-directory
+134163744,WILEY FOUNDATION INC,NJ,329024,Workday,workday,https://wiley.wd1.myworkdayjobs.com/wiley_careers,wiley,wiley,65,core_name,job-board-directory
+464809405,EXTEND,NY,328827,Greenhouse,ready_now,https://job-boards.greenhouse.io/extend,extend,extend,13,exact_name,job-board-directory
+276324285,ANDROMEDA FOUNDATION,MA,323359,Ashby,other_ats,https://jobs.ashbyhq.com/andromeda,andromeda,andromeda,17,core_name,job-board-directory
+933669193,BOOST,SC,322261,Workable,ready_now,https://apply.workable.com/boost,boost,boost,1,exact_name,job-board-directory
+656117530,SESAME FOUNDATION,FL,318507,Ashby,other_ats,https://jobs.ashbyhq.com/sesame,sesame,sesame,17,core_name,job-board-directory
+813018534,BEYOND FOUNDATION,AZ,312312,Greenhouse,ready_now,https://job-boards.greenhouse.io/beyondtrust,beyondtrust,beyondtrust,41,core_name,job-board-directory
+844029712,OPUS 1 FOUNDATION CORP,NY,308651,Ashby,other_ats,https://jobs.ashbyhq.com/Opus1,Opus1,Opus1,4,core_name,job-board-directory
+923026199,RELEASED,FL,307763,Greenhouse,ready_now,https://job-boards.greenhouse.io/released,released,released,10,exact_name,job-board-directory
+541928658,FERNANDEZ FOUNDATION INC,DC,304325,Workable,ready_now,https://apply.workable.com/fernandez,fernandez,fernandez,9,core_name,job-board-directory
+954549517,OLD MILL FOUNDATION,CA,301525,Workable,ready_now,https://apply.workable.com/oldmill,oldmill,oldmill,16,core_name,job-board-directory
+941685711,VICTORY,CA,300976,Greenhouse,ready_now,https://job-boards.greenhouse.io/victory,victory,victory,0,exact_name,job-board-directory
+522388679,INTEGRA FOUNDATION INC,NJ,300000,Greenhouse,ready_now,https://job-boards.greenhouse.io/integra,integra,integra,12,core_name,job-board-directory
+824468709,SOLACE CHARITIES INC,TX,299128,Ashby,other_ats,https://jobs.ashbyhq.com/solace,solace,solace,8,core_name,job-board-directory
+208087695,FLOCK INC,MA,296116,Ashby,other_ats,https://jobs.ashbyhq.com/flock,flock,flock,11,core_name,job-board-directory
+833790353,OPEN TABLE,CA,291828,Greenhouse,ready_now,https://job-boards.greenhouse.io/opentable,opentable,opentable,112,exact_name,job-board-directory
+392061069,ISAAC FOUNDATION,WA,285953,Greenhouse,ready_now,https://job-boards.greenhouse.io/isaac,isaac,isaac,0,core_name,job-board-directory
+934237689,DRIVEN FOUNDATION,IL,285140,Recruitee,other_ats,https://driven.recruitee.com,driven,driven,6,core_name,job-board-directory
+843741868,LAKELAND FOUNDATION,WA,284403,Greenhouse,ready_now,https://job-boards.greenhouse.io/lakeland,lakeland,lakeland,2,core_name,job-board-directory
+260773013,TAPROOT INC,IA,272820,Recruitee,other_ats,https://taprootfoundation.recruitee.com,taprootfoundation,taprootfoundation,0,core_name,job-board-directory
+043561445,RESTLESS DEVELOPMENT USA INC,NY,268181,BambooHR,bamboohr,https://restlessdevelopment.bamboohr.com/,,Restless Development,4,core_name,first-wave
+862438696,BLACKSTAR ORGANIZATION,CA,263324,Ashby,other_ats,https://jobs.ashbyhq.com/blackstar,blackstar,blackstar,4,core_name,job-board-directory
+860757824,O C E A N,AZ,261889,Ashby,other_ats,https://jobs.ashbyhq.com/oceanus,oceanus,oceanus,1,exact_name,job-board-directory
+262540887,WISCONSIN FOUNDATION INC,WI,260636,Workday,workday,https://wisconsin.wd1.myworkdayjobs.com/UW_Madison,wisconsin,wisconsin,361,core_name,job-board-directory
+320673208,MERGE,AL,258337,Ashby,other_ats,https://jobs.ashbyhq.com/merge,merge,merge,20,exact_name,job-board-directory
+136272482,BLOOMBERG FOUNDATION,UT,256016,Greenhouse,ready_now,https://job-boards.greenhouse.io/bloombergorg,bloombergorg,bloombergorg,1,core_name,job-board-directory
+822617791,CELSIUS,DC,248805,Workable,ready_now,https://apply.workable.com/celsius,celsius,celsius,56,exact_name,job-board-directory
+611793532,INDIGO,VA,248251,Greenhouse,ready_now,https://job-boards.greenhouse.io/indigo,indigo,indigo,3,exact_name,job-board-directory
+411434835,BREAKAWAY INC,MN,245900,Workable,ready_now,https://apply.workable.com/breakaway,breakaway,breakaway,0,core_name,job-board-directory
+922432226,AVAILITY FOUNDATION INC,FL,245003,Workday,workday,https://availity.wd1.myworkdayjobs.com/Availity_Careers_US,availity,availity,11,core_name,job-board-directory
+571104997,P A T C H,SC,244275,Greenhouse,ready_now,https://job-boards.greenhouse.io/patch,patch,patch,0,exact_name,job-board-directory
+411435085,LOYOLA,MN,240544,Workday,workday,https://loyola.wd5.myworkdayjobs.com/External,loyola,loyola,66,exact_name,job-board-directory
+363031593,GREEN EARTH INC,IL,238093,Workable,ready_now,https://apply.workable.com/greenearth,greenearth,greenearth,15,core_name,job-board-directory
+942972860,HEXCEL FOUNDATION,CT,229765,Workday,workday,https://hexcel.wd5.myworkdayjobs.com/HexcelCareers,hexcel,hexcel,149,core_name,job-board-directory
+810906870,COGNITION,MI,227078,Ashby,other_ats,https://jobs.ashbyhq.com/cognition,cognition,cognition,109,exact_name,job-board-directory
+306046209,CYCLE FOUNDATION,NY,224867,Personio,ready_now,https://cycle.jobs.personio.de,cycle,cycle,13,core_name,job-board-directory
+473761366,HAZEL FUND,WA,222219,Greenhouse,ready_now,https://job-boards.greenhouse.io/hazel,hazel,hazel,19,core_name,job-board-directory
+834414507,BLOCKCHAIN CHARITY FOUNDATION USA,DC,216661,Greenhouse,ready_now,https://job-boards.greenhouse.io/blockchain,blockchain,blockchain,44,core_name,job-board-directory
+274419886,JUNIOR FOUNDATION CHARITIES,CA,215657,Ashby,other_ats,https://jobs.ashbyhq.com/junior,junior,junior,3,core_name,job-board-directory
+310838143,GENERAL ASSEMBLY,OH,214718,Greenhouse,ready_now,https://job-boards.greenhouse.io/generalassembly,generalassembly,generalassembly,27,exact_name,job-board-directory
+823715957,INFOTRUST FOUNDATION,OH,211423,Greenhouse,ready_now,https://job-boards.greenhouse.io/infotrust,infotrust,infotrust,0,core_name,job-board-directory
+874143249,UPDRAFT FOUNDATION,AZ,207763,Workable,ready_now,https://apply.workable.com/updraft,updraft,updraft,6,core_name,job-board-directory
+824930672,COMPOUND INC,MD,203675,Ashby,other_ats,https://jobs.ashbyhq.com/compound,compound,compound,5,core_name,job-board-directory
+010754956,PUBLIC TRUST,PA,202997,Greenhouse,ready_now,https://job-boards.greenhouse.io/public,public,public,4,core_name,job-board-directory
+251719093,WILDLIFE WORKS INC,PA,194111,Workable,ready_now,https://apply.workable.com/wildlife-works,wildlife-works,wildlife works,1,core_name,job-board-directory
+841523282,GROWE FOUNDATION,CO,192588,Greenhouse,ready_now,https://job-boards.greenhouse.io/growe,growe,growe,0,core_name,job-board-directory
+261937240,PROJECT - 44,TX,192454,Greenhouse,ready_now,https://job-boards.greenhouse.io/project44,project44,project44,16,exact_name,job-board-directory
+411892773,NATIONAL CHARITY FOUNDATION,MN,191510,Greenhouse,ready_now,https://job-boards.greenhouse.io/national,national,national,1,core_name,job-board-directory
+204713174,MIDTOWN INC,GA,189803,Workday,workday,https://midtown.wd1.myworkdayjobs.com/Midtown_Careers,midtown,midtown,116,core_name,job-board-directory
+934154707,LUNAR FOUNDATION,TX,187169,Ashby,other_ats,https://jobs.ashbyhq.com/lunar,lunar,lunar,15,core_name,job-board-directory
+510145081,SLEEPER TRUST,KS,181095,Ashby,other_ats,https://jobs.ashbyhq.com/sleeper,sleeper,sleeper,7,core_name,job-board-directory
+416054048,SUMMER FUND,MN,178830,Greenhouse,ready_now,https://job-boards.greenhouse.io/summer,summer,summer,2,core_name,job-board-directory
+770480868,MARCUS & MILLICHAP FOUNDATION,CA,174715,Workday,workday,https://marcusmillichap.wd108.myworkdayjobs.com/MarcusMillichap,marcusmillichap,marcusmillichap,253,core_name,job-board-directory
+832734996,BESTOW,TX,168967,Ashby,other_ats,https://jobs.ashbyhq.com/bestow,bestow,bestow,1,exact_name,job-board-directory
+611204724,KINDRED FOUNDATION INC,KY,168932,Ashby,other_ats,https://jobs.ashbyhq.com/kindred,kindred,kindred,6,core_name,job-board-directory
+364456462,UPSTART FOUNDATION,SC,168283,Greenhouse,ready_now,https://job-boards.greenhouse.io/upstart,upstart,upstart,77,core_name,job-board-directory
+562091840,LAUREL FOUNDATION,NC,167664,Ashby,other_ats,https://jobs.ashbyhq.com/laurel,laurel,laurel,8,core_name,job-board-directory
+823393745,BLACKTHORN FOUNDATION,VA,164976,Greenhouse,ready_now,https://job-boards.greenhouse.io/blackthorn,blackthorn,blackthorn,0,core_name,job-board-directory
+751864736,TODAY FOUNDATION,TX,164489,Workable,ready_now,https://apply.workable.com/today,today,today,3,core_name,job-board-directory
+651081155,IMPACT INITIATIVES INC,FL,164389,Teamtailor,ready_now,https://impactinitiatives.teamtailor.com/jobs,,IMPACT Initiatives,63,core_name,step-f-confirmed
+851262649,FLEET FUND INC,MA,161962,Greenhouse,ready_now,https://job-boards.greenhouse.io/fleet,fleet,fleet,28,core_name,job-board-directory
+521672861,MULTICARE FOUNDATION INC,TN,160418,Workday,workday,https://multicare.wd1.myworkdayjobs.com/multicare,multicare,multicare,1375,core_name,job-board-directory
+921527965,PASSAGE INC,NV,159793,Ashby,other_ats,https://jobs.ashbyhq.com/passage,passage,passage,6,core_name,job-board-directory
+043178007,STABLE FOUNDATION INC,CA,153085,Ashby,other_ats,https://jobs.ashbyhq.com/stable,stable,stable,8,core_name,job-board-directory
+363652247,GALLATIN FOUNDATION INCORPORATED,MT,150970,Ashby,other_ats,https://jobs.ashbyhq.com/gallatin,gallatin,gallatin,28,core_name,job-board-directory
+992726217,ASTERA FOUNDATION INC,NJ,149867,Ashby,other_ats,https://jobs.ashbyhq.com/astera,astera,astera,42,core_name,job-board-directory
+993758819,REALM COMPANY,CA,149670,Greenhouse,ready_now,https://job-boards.greenhouse.io/realm,realm,realm,0,core_name,job-board-directory
+852098829,LAZER FOUNDATION INC,GA,148753,Ashby,other_ats,https://jobs.ashbyhq.com/lazer,lazer,lazer,9,core_name,job-board-directory
+813940705,TAYLOR MORRISON FOUNDATION,AZ,143073,Workday,workday,https://taylormorrison.wd1.myworkdayjobs.com/TaylorMorrisonCareers,taylormorrison,taylormorrison,46,core_name,job-board-directory
+823151357,SENTRY FOUNDATION,NC,140091,Ashby,other_ats,https://jobs.ashbyhq.com/sentry,sentry,sentry,42,core_name,job-board-directory
+261592163,KNOCK FOUNDATION INC,CA,139294,Greenhouse,ready_now,https://job-boards.greenhouse.io/knock,knock,knock,3,core_name,job-board-directory
+840440750,IRON MOUNTAIN FOUNDATION,UT,139070,Workday,workday,https://ironmountain.wd5.myworkdayjobs.com/iron-mountain-jobs,ironmountain,ironmountain,354,core_name,job-board-directory
+464779420,PARADIGM FOUNDATION,VA,134564,Greenhouse,ready_now,https://job-boards.greenhouse.io/paradigm,paradigm,paradigm,0,core_name,job-board-directory
+263979738,BASECAMP FOUNDATION USA,CO,130413,Personio,ready_now,https://basecamp.jobs.personio.de,basecamp,basecamp,3,core_name,job-board-directory
+472170889,FLOURISH,MO,129973,Greenhouse,ready_now,https://job-boards.greenhouse.io/flourish,flourish,flourish,7,exact_name,job-board-directory
+300153829,METRO FOUNDATION,IL,129635,Greenhouse,ready_now,https://job-boards.greenhouse.io/metro,metro,metro,1,core_name,job-board-directory
+391969384,CLEARWATER FOUNDATION INC,WI,124754,Greenhouse,ready_now,https://job-boards.greenhouse.io/clearwater,clearwater,clearwater,15,core_name,job-board-directory
+612008604,KNOWN INC,WI,124610,Greenhouse,ready_now,https://job-boards.greenhouse.io/known,known,known,13,core_name,job-board-directory
+475541839,SABLE INC,IL,124419,Ashby,other_ats,https://jobs.ashbyhq.com/sable,sable,sable,10,core_name,job-board-directory
+311581540,FORBES FOUNDATION,OK,122129,Greenhouse,ready_now,https://job-boards.greenhouse.io/forbes,forbes,forbes,23,core_name,job-board-directory
+222710552,VIZIENT FOUNDATION INC,TX,119419,Workday,workday,https://vizient.wd1.myworkdayjobs.com/Vizient_Careers,vizient,vizient,280,core_name,job-board-directory
+751921807,BRIDEWELL FOUNDATION INCORPORATED,TX,118664,Workable,ready_now,https://apply.workable.com/bridewell,bridewell,bridewell,13,core_name,job-board-directory
+364332831,BELIEVER FUND,IL,118431,Ashby,other_ats,https://jobs.ashbyhq.com/believer,believer,believer,1,core_name,job-board-directory
+223410823,INFINITY GROUP INC,NJ,117319,Lever,ready_now,https://jobs.eu.lever.co/infinitygroup,infinitygroup,infinitygroup,9,core_name,job-board-directory
+352539141,OVERFLOW,OH,117252,Ashby,other_ats,https://jobs.ashbyhq.com/overflow,overflow,overflow,9,exact_name,job-board-directory
+136084387,MARBLE FUND INC,NY,112010,Ashby,other_ats,https://jobs.ashbyhq.com/marble,marble,marble,3,core_name,job-board-directory
+846661419,M AND M FOUNDATION,AZ,108500,Greenhouse,ready_now,https://job-boards.greenhouse.io/mandm,mandm,mandm,7,core_name,job-board-directory
+710920918,WATERSHED,TX,106766,Greenhouse,ready_now,https://job-boards.greenhouse.io/watershed,watershed,watershed,8,exact_name,job-board-directory
+994868097,GRATIA CHARITIES FOUNDATION INC,GA,105652,Ashby,other_ats,https://jobs.ashbyhq.com/gratia,gratia,gratia,6,core_name,job-board-directory
+880895003,ROCKY MOUNTAIN FOUNDATION,ID,104775,Workday,workday,https://rockymountain.wd1.myworkdayjobs.com/RMI,rockymountain,rockymountain,5,core_name,job-board-directory
+852210545,PRIMED,CA,104028,Personio,ready_now,https://primedus.jobs.personio.de,primedus,primedus,17,exact_name,job-board-directory
+932241268,AYANA FOUNDATION,CA,102391,Workable,ready_now,https://apply.workable.com/ayana,ayana,ayana,115,core_name,job-board-directory
+136119091,LAMBDA FOUNDATION INC,GA,101636,Ashby,other_ats,https://jobs.ashbyhq.com/lambda,lambda,lambda,95,core_name,job-board-directory
+237331829,CACHE CORPORATION,IN,100103,Workable,ready_now,https://apply.workable.com/cache,cache,cache,20,core_name,job-board-directory
+812629009,FABRIC,MS,99249,Rippling,other_ats,https://ats.rippling.com/fabric-inc,fabric-inc,fabric inc,0,core_name,job-board-directory
+842204994,SHOPMONKEY FOUNDATION,CA,97958,Greenhouse,ready_now,https://job-boards.greenhouse.io/shopmonkey,shopmonkey,shopmonkey,7,core_name,job-board-directory
+824687727,SUNSET FOUNDATION INC,NY,96528,Greenhouse,ready_now,https://job-boards.greenhouse.io/sunset,sunset,sunset,2,core_name,job-board-directory
+272804730,PARADOX FOUNDATION,NC,95800,Ashby,other_ats,https://jobs.ashbyhq.com/paradox,paradox,paradox,9,core_name,job-board-directory
+843745294,STRATA FOUNDATION INC,NY,95800,Recruitee,other_ats,https://strata.recruitee.com,strata,strata,5,core_name,job-board-directory
+352695486,READY INC,CT,94462,Ashby,other_ats,https://jobs.ashbyhq.com/ready,ready,ready,2,core_name,job-board-directory
+611582472,PELOTON FOUNDATION INC,MA,93716,Greenhouse,ready_now,https://job-boards.greenhouse.io/peloton,peloton,peloton,37,core_name,job-board-directory
+882849019,CONVENE,MN,90843,Greenhouse,ready_now,https://job-boards.greenhouse.io/convene,convene,convene,42,exact_name,job-board-directory
+854319322,RADIANT FOUNDATION,TX,88463,Ashby,other_ats,https://jobs.ashbyhq.com/radiant,radiant,radiant,47,core_name,job-board-directory
+852468732,HEALTHLINK,AZ,84700,Greenhouse,ready_now,https://job-boards.greenhouse.io/healthlink,healthlink,healthlink,30,exact_name,job-board-directory
+363296422,JACKSON HEALTH CARE FOUNDATION INC,MN,84228,Workday,workday,https://jacksonhealthcare.wd1.myworkdayjobs.com/careers-jacksonhealthcare,jacksonhealthcare,jacksonhealthcare,41,core_name,job-board-directory
+223073839,T E M P O INC,MA,81934,Greenhouse,ready_now,https://job-boards.greenhouse.io/tempo,tempo,tempo,5,core_name,job-board-directory
+814787702,MAKERS FOUNDATION INC,AZ,79086,Rippling,other_ats,https://ats.rippling.com/makers,makers,makers,1,core_name,job-board-directory
+932882084,PREVAIL,UT,78845,Greenhouse,ready_now,https://job-boards.greenhouse.io/prevail,prevail,prevail,13,exact_name,job-board-directory
+931464062,VECTOR FOUNDATION INC,NY,77621,Ashby,other_ats,https://jobs.ashbyhq.com/vector,vector,vector,3,core_name,job-board-directory
+232731933,HOPE FOR HAITI,TN,77324,BambooHR,bamboohr,https://hopeforhaiti.bamboohr.com/careers,hopeforhaiti,hopeforhaiti,0,exact_name,step-e-tenants
+742644342,VANGUARD FOUNDATION,TX,76524,Workday,workday,https://vanguard.wd5.myworkdayjobs.com/vanguard_external,vanguard,vanguard,332,core_name,job-board-directory
+471855210,INTERSECTION,TN,75295,Rippling,other_ats,https://ats.rippling.com/intersection,intersection,intersection,18,exact_name,job-board-directory
+882241489,ARISTOCRAT CHARITIES,NE,72000,Workday,workday,https://aristocrat.wd3.myworkdayjobs.com/AristocratExternalCareersSite,aristocrat,aristocrat,213,core_name,job-board-directory
+871958131,VILLAGE REACH LLC,KY,71943,Workable,ready_now,https://apply.workable.com/villagereachcareers/,,VillageReach,8,core_name,first-wave
+883951674,CHECKR FOUNDATION,CA,69307,Greenhouse,ready_now,https://job-boards.greenhouse.io/checkr,checkr,checkr,38,core_name,job-board-directory
+200448609,BLUEENERGY,OR,66009,Ashby,other_ats,https://jobs.ashbyhq.com/blue-energy,blue-energy,blue energy,17,exact_name,job-board-directory
+061555759,JUST FOOD INC,NY,65632,Greenhouse,ready_now,https://job-boards.greenhouse.io/justfoodcompany,justfoodcompany,justfoodcompany,4,core_name,job-board-directory
+824466856,RCLCO FOUNDATION INC,CA,63345,Greenhouse,ready_now,https://job-boards.greenhouse.io/rclco,rclco,rclco,4,core_name,job-board-directory
+742864779,INKIND INC,TX,61209,Greenhouse,ready_now,https://job-boards.greenhouse.io/inkind,inkind,inkind,8,core_name,job-board-directory
+933289018,AMERICARES,TX,59915,iCIMS,other_ats,https://careers-americares.icims.com/jobs/1086,americares,americares,0,exact_name,step-e-tenants
+871284647,FORTRESS,AK,59485,Workday,workday,https://fortress.wd503.myworkdayjobs.com/Careers,fortress,fortress,10,exact_name,job-board-directory
+472342391,ONE PROJECT,NJ,59232,Greenhouse,ready_now,https://job-boards.greenhouse.io/oneproject,oneproject,oneproject,1,exact_name,job-board-directory
+311710073,ENCORE,CO,58613,Greenhouse,ready_now,https://job-boards.greenhouse.io/encore,encore,encore,2,exact_name,job-board-directory
+630917517,FOCAL INC,AL,58431,Ashby,other_ats,https://jobs.ashbyhq.com/focal,focal,focal,2,core_name,job-board-directory
+363754638,SANGER FOUNDATION INC,WI,58223,Workday,workday,https://sanger.wd103.myworkdayjobs.com/WellcomeSangerInstitute,sanger,sanger,1,core_name,job-board-directory
+852777474,UNCHAINED,NV,58115,Rippling,other_ats,https://ats.rippling.com/unchained,unchained,unchained,2,exact_name,job-board-directory
+920729062,SCOUT SPACE,FL,56794,Greenhouse,ready_now,https://job-boards.greenhouse.io/scoutspace,scoutspace,scoutspace,9,exact_name,job-board-directory
+208095041,ROCKET FOUNDATION,NJ,56562,Workday,workday,https://rocket.wd5.myworkdayjobs.com/rocket_careers,rocket,rocket,42,core_name,job-board-directory
+881900222,TITAN FOUNDATION,SD,55774,Ashby,other_ats,https://jobs.ashbyhq.com/titan,titan,titan,7,core_name,job-board-directory
+232904195,ROLLS-ROYCE FOUNDATION,PA,55648,Workday,workday,https://rollsroyce.wd3.myworkdayjobs.com/professional,rollsroyce,rollsroyce,545,core_name,job-board-directory
+934863861,FAIRCOM FOUNDATION,NV,55475,Workable,ready_now,https://apply.workable.com/faircom,faircom,faircom,3,core_name,job-board-directory
+066438901,XENON FOUNDATION,VT,54634,Ashby,other_ats,https://jobs.ashbyhq.com/xenon,xenon,xenon,25,core_name,job-board-directory
+237228758,BLEND INC,CA,54489,Greenhouse,ready_now,https://job-boards.greenhouse.io/blend,blend,blend,11,core_name,job-board-directory
+824045670,PORTSIDE FOUNDATION,ME,53183,Rippling,other_ats,https://ats.rippling.com/portside,portside,portside,6,core_name,job-board-directory
+953239125,INTERFACE INC,CA,53001,Ashby,other_ats,https://jobs.ashbyhq.com/interface,interface,interface,3,core_name,job-board-directory
+824244279,COHERE USA INC,NJ,52500,Ashby,other_ats,https://jobs.ashbyhq.com/cohere,cohere,cohere,125,core_name,job-board-directory
+820476817,HALLIDAY FOUNDATION INC,ID,52498,Ashby,other_ats,https://jobs.ashbyhq.com/halliday,halliday,halliday,0,core_name,job-board-directory
+461343291,VONAGE FOUNDATION CORP,NJ,52266,Greenhouse,ready_now,https://job-boards.greenhouse.io/vonage,vonage,vonage,27,core_name,job-board-directory
+237315118,IDEALS INC,VA,51852,Ashby,other_ats,https://jobs.ashbyhq.com/ideals,ideals,ideals,51,core_name,job-board-directory
+736293361,ONE TRUST FUND,OK,49908,Greenhouse,ready_now,https://job-boards.greenhouse.io/onetrust,onetrust,onetrust,88,core_name,job-board-directory
+367086541,ORBIT FUND,IL,49027,Ashby,other_ats,https://jobs.ashbyhq.com/orbit,orbit,orbit,6,core_name,job-board-directory
+474723465,ATLAS,CA,47604,Ashby,other_ats,https://jobs.ashbyhq.com/atlas,atlas,atlas,5,exact_name,job-board-directory
+872913977,TINES FOUNDATION,OK,47191,Greenhouse,ready_now,https://job-boards.greenhouse.io/tines,tines,tines,31,core_name,job-board-directory
+364326978,CHICAGO SOCIETY FOUNDATION,IL,45877,Greenhouse,ready_now,https://job-boards.greenhouse.io/chicago,chicago,chicago,0,core_name,job-board-directory
+510184181,CALYX INC,OR,45724,Workday,workday,https://calyx.wd1.myworkdayjobs.com/Perceptive,calyx,calyx,13,core_name,job-board-directory
+391299224,CIVIC FOUNDATION INC,PA,40843,BambooHR,bamboohr,https://civicus.bamboohr.com/careers/66,civicus,civicus,0,core_name,step-e-tenants
+920989536,TRANSCEND FOUNDATION,MI,40385,Greenhouse,ready_now,https://job-boards.greenhouse.io/transcendinc,transcendinc,transcendinc,2,core_name,job-board-directory
+566047752,MINOR FOUNDATION INC,NC,39874,Workday,workday,https://minor.wd102.myworkdayjobs.com/Careers,minor,minor,2571,core_name,job-board-directory
+042752515,CHAMBERLAIN FOUNDATION,MA,39064,Workday,workday,https://chamberlain.wd1.myworkdayjobs.com/Chamberlain_Group,chamberlain,chamberlain,57,core_name,job-board-directory
+753211051,ASSEMBLE,MD,38523,Ashby,other_ats,https://jobs.ashbyhq.com/assemble,assemble,assemble,1,exact_name,job-board-directory
+462668662,TRIDENT FOUNDATION,MS,36165,Greenhouse,ready_now,https://job-boards.greenhouse.io/trident,trident,trident,0,core_name,job-board-directory
+800817527,DAKOTA INC,WI,35234,Ashby,other_ats,https://jobs.ashbyhq.com/dakota,dakota,dakota,6,core_name,job-board-directory
+237207598,CAPACITY INC,GA,33618,Rippling,other_ats,https://ats.rippling.com/capacity,capacity,capacity,1,core_name,job-board-directory
+334541945,FLIPPER FOUNDATION INC,GA,30137,Ashby,other_ats,https://jobs.ashbyhq.com/flipper,flipper,flipper,5,core_name,job-board-directory
+320427576,CHIEF FOUNDATION,MN,29578,Ashby,other_ats,https://jobs.ashbyhq.com/chief,chief,chief,3,core_name,job-board-directory
+923997419,FINCH FOUNDATION,KS,29266,Lever,ready_now,https://jobs.lever.co/finch,finch,finch,5,core_name,job-board-directory
+833393445,JOURNEY INC,IA,26064,Greenhouse,ready_now,https://job-boards.greenhouse.io/journey,journey,journey,9,core_name,job-board-directory
+042999833,GRAPEVINE INC,MA,24156,Ashby,other_ats,https://jobs.ashbyhq.com/grapevine,grapevine,grapevine,0,core_name,job-board-directory
+831006415,YIELDSTREET FOUNDATION CORP,NY,23510,Rippling,other_ats,https://ats.rippling.com/yieldstreet,yieldstreet,yieldstreet,7,core_name,job-board-directory
+992087475,SOL MENTAL HEALTH FOUNDATION,CA,23325,Greenhouse,ready_now,https://job-boards.greenhouse.io/solmentalhealth,solmentalhealth,solmentalhealth,56,core_name,job-board-directory
+134192037,THOMSON REUTERS FOUNDATION INC,NY,23065,Workday,workday,https://thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site,thomsonreuters,thomsonreuters,547,core_name,job-board-directory
+202923927,COLLIERS USA FOUNDATION,WA,22323,Workday,workday,https://colliers.wd3.myworkdayjobs.com/Colliers-External-Career-Site,colliers,colliers,286,core_name,job-board-directory
+933577819,TONIES FUND,CT,22292,Personio,ready_now,https://tonies.jobs.personio.de,tonies,tonies,1,core_name,job-board-directory
+161749641,UNIVERSAL CHARITY FOUNDATION INC,MA,21839,Greenhouse,ready_now,https://job-boards.greenhouse.io/universal,universal,universal,4,core_name,job-board-directory
+320543562,LENDINGTREE FOUNDATION,NC,21691,Greenhouse,ready_now,https://job-boards.greenhouse.io/lendingtree,lendingtree,lendingtree,20,core_name,job-board-directory
+934931186,GLOBE LIFE FOUNDATION,TX,20050,Workday,workday,https://globelife.wd5.myworkdayjobs.com/Globe-Life-Careers,globelife,globelife,30,core_name,job-board-directory
+851435945,GENESIS,CA,18000,Lever,ready_now,https://jobs.lever.co/genesis,genesis,genesis,0,exact_name,job-board-directory
+993702152,TWELVE FOUNDATION,VA,15731,Ashby,other_ats,https://jobs.ashbyhq.com/twelve,twelve,twelve,6,core_name,job-board-directory
+853789001,GRANUM FOUNDATION,CA,15557,Greenhouse,ready_now,https://job-boards.greenhouse.io/granum,granum,granum,8,core_name,job-board-directory
+991907128,MOOMOO FOUNDATION,NJ,15420,Workable,ready_now,https://apply.workable.com/moomoo,moomoo,moomoo,187,core_name,job-board-directory
+931480493,ICARUS FOUNDATION INC,NY,15268,Greenhouse,ready_now,https://job-boards.greenhouse.io/icarus,icarus,icarus,31,core_name,job-board-directory
+825109855,SIENA FOUNDATION,IL,15108,Ashby,other_ats,https://jobs.ashbyhq.com/siena,siena,siena,7,core_name,job-board-directory
+883859773,HIGHLAND FOUNDATION INC,AL,12968,Greenhouse,ready_now,https://job-boards.greenhouse.io/highland,highland,highland,4,core_name,job-board-directory
+274355510,CORTLAND FOUNDATION INC,WV,12455,Greenhouse,ready_now,https://job-boards.greenhouse.io/cortland,cortland,cortland,86,core_name,job-board-directory
+991632818,BOULEVARD CHARITIES INC,FL,12307,Greenhouse,ready_now,https://job-boards.greenhouse.io/boulevard,boulevard,boulevard,12,core_name,job-board-directory
+923292000,BLACK SKY,CO,11543,Greenhouse,ready_now,https://job-boards.greenhouse.io/blacksky,blacksky,blacksky,40,exact_name,job-board-directory
+521082650,COASTAL SOCIETY,VA,11406,Ashby,other_ats,https://jobs.ashbyhq.com/Coastal,Coastal,Coastal,4,core_name,job-board-directory
+822382905,CLEAR FOUNDATION,CA,11000,Greenhouse,ready_now,https://job-boards.greenhouse.io/clear,clear,clear,58,core_name,job-board-directory
+853650842,GUIDEHOUSE FOUNDATION,CO,10520,Workday,workday,https://guidehouse.wd1.myworkdayjobs.com/External,guidehouse,guidehouse,876,core_name,job-board-directory
+743072546,ESSENTIAL FOUNDATION,CA,10167,Greenhouse,ready_now,https://job-boards.greenhouse.io/essential,essential,essential,85,core_name,job-board-directory
+884329373,SPACE FOUNDATION INC,MA,9106,Greenhouse,ready_now,https://job-boards.greenhouse.io/space,space,space,12,core_name,job-board-directory
+264667169,POLAR CHARITY INC,MN,8749,Ashby,other_ats,https://jobs.ashbyhq.com/polar,polar,polar,3,core_name,job-board-directory
+862730791,MAXAR FOUNDATION,CO,8558,Workday,workday,https://maxar.wd1.myworkdayjobs.com/Vantor,maxar,maxar,155,core_name,job-board-directory
+813722308,HOWARD FUND,TN,8089,Workday,workday,https://howard.wd1.myworkdayjobs.com/HU,howard,howard,157,core_name,job-board-directory
+464288013,HANDSHAKE FOUNDATION,CA,8022,Ashby,other_ats,https://jobs.ashbyhq.com/handshake,handshake,handshake,70,core_name,job-board-directory
+831162216,THE@SHIELD,OR,5738,Workday,workday,https://theshieldco.wd115.myworkdayjobs.com/external_careers,theshieldco,theshieldco,126,core_name,job-board-directory
+262079198,GREENHOUSE FOUNDATION,CA,5500,Greenhouse,ready_now,https://job-boards.greenhouse.io/greenhouse,greenhouse,greenhouse,27,core_name,job-board-directory
+850673363,ZENOTI FOUNDATION,WA,5460,Greenhouse,ready_now,https://job-boards.greenhouse.io/zenoti,zenoti,zenoti,55,core_name,job-board-directory
+475505903,FROM DAY ONE INC,NJ,5269,Workable,ready_now,https://apply.workable.com/fromdayone,fromdayone,fromdayone,11,core_name,job-board-directory
+320805356,LIGHT INC,ID,4550,Ashby,other_ats,https://jobs.ashbyhq.com/light-inc,light-inc,light inc,28,exact_name,job-board-directory
+851906820,SUPERUS FOUNDATION,CA,4055,Greenhouse,ready_now,https://job-boards.greenhouse.io/super,super,super,14,core_name,job-board-directory
+331771585,QUANTUM FOUNDATION,PA,4000,Ashby,other_ats,https://jobs.ashbyhq.com/quantum,quantum,quantum,20,core_name,job-board-directory
+923052653,CHAOS THEORY INC,MA,3578,Workable,ready_now,https://apply.workable.com/chaos-theory,chaos-theory,chaos theory,0,core_name,job-board-directory
+814539175,GIVE WELL FOUNDATION INC,CO,3354,Greenhouse,ready_now,https://job-boards.greenhouse.io/givewell,givewell,givewell,14,core_name,job-board-directory
+880948521,BERKADIA FOUNDATION INC,PA,2500,Greenhouse,ready_now,https://job-boards.greenhouse.io/berkadia,berkadia,berkadia,24,core_name,job-board-directory
+900781519,CIRCLE S FOUNDATION INC,NC,2209,Workable,ready_now,https://apply.workable.com/circles,circles,circles,8,core_name,job-board-directory
+866502523,AXIOM FOUNDATION,SD,2000,Greenhouse,ready_now,https://job-boards.greenhouse.io/axiom,axiom,axiom,12,core_name,job-board-directory
+371380272,TRIMBLE FOUNDATION,IL,1836,Workday,workday,https://trimble.wd1.myworkdayjobs.com/TrimbleCareers,trimble,trimble,201,core_name,job-board-directory
+873938233,IMPRINT FOUNDATION,VA,1675,Ashby,other_ats,https://jobs.ashbyhq.com/imprint,imprint,imprint,19,core_name,job-board-directory
+954614920,CRISP FOUNDATION,CA,1500,Ashby,other_ats,https://jobs.ashbyhq.com/crisp,crisp,crisp,30,core_name,job-board-directory
+521312603,INTERNATIONAL DEVELOPMENT LAW ORGANIZATION USA,DC,1350,Unknown,other_ats,https://careers-idlo.icims.com/jobs,,International Development Law Organization,1,core_name,first-wave
+472754599,ZEBRA FOUNDATION INC,NJ,1149,Workday,workday,https://zebra.wd501.myworkdayjobs.com/Zebra_careers,zebra,zebra,265,core_name,job-board-directory
+851327838,ACCORDIA CORPORATION,MA,1000,Workable,ready_now,https://apply.workable.com/accordia,accordia,accordia,3,core_name,job-board-directory
+912007691,FIRST NATIONAL FOUNDATION,SD,950,Workday,workday,https://firstnational.wd12.myworkdayjobs.com/fnbocareers,firstnational,firstnational,89,core_name,job-board-directory
+873568245,MANIFEST CORP,MD,752,Greenhouse,ready_now,https://job-boards.greenhouse.io/manifest,manifest,manifest,5,core_name,job-board-directory
+753134568,COAST FOUNDATION,CA,25,Greenhouse,ready_now,https://job-boards.greenhouse.io/coast,coast,coast,19,core_name,job-board-directory
+202438382,URBAN COMPASS,CA,14,Greenhouse,ready_now,https://job-boards.greenhouse.io/urbancompass,urbancompass,urbancompass,167,exact_name,job-board-directory
+843193798,BEAM UP INC,WI,5,Greenhouse,ready_now,https://job-boards.greenhouse.io/beamup,beamup,beamup,3,core_name,job-board-directory
+836535431,LANGARA FOUNDATION,CA,2,Workday,workday,https://langara.wd10.myworkdayjobs.com/External_Employment_Opportunities,langara,langara,10,core_name,job-board-directory
+630884136,UPCHURCH FOUNDATION INC,AL,1,Ashby,other_ats,https://jobs.ashbyhq.com/upchurch,upchurch,upchurch,74,core_name,job-board-directory
+990893544,1-STOPASIA FUND INC,CA,1,Workable,ready_now,https://apply.workable.com/1-stopasia,1-stopasia,1 stopasia,3,core_name,job-board-directory
+873645517,MARAVAI LIFESCIENCES FOUNDATION,CA,1,Greenhouse,ready_now,https://job-boards.greenhouse.io/maravailifesciences,maravailifesciences,maravailifesciences,9,core_name,job-board-directory
+932890325,RELACE,CA,1,Ashby,other_ats,https://jobs.ashbyhq.com/relace,relace,relace,2,exact_name,job-board-directory
+883955616,RINGCENTRAL FOUNDATION,CA,1,Workday,workday,https://ringcentral.wd1.myworkdayjobs.com/RingCentral_Careers,ringcentral,ringcentral,84,core_name,job-board-directory
+954000908,WONDER FOUNDATION,CA,1,Workday,workday,https://wonder.wd1.myworkdayjobs.com/WG,wonder,wonder,61,core_name,job-board-directory
+810947072,BE LOVE FOUNDATION INC,FL,1,Workable,ready_now,https://apply.workable.com/be-love,be-love,be love,0,core_name,job-board-directory
+833611090,BROADWAYFOUNDATION INCORPORATED,FL,1,Greenhouse,ready_now,https://job-boards.greenhouse.io/broadway,broadway,broadway,5,core_name,job-board-directory
+462325098,SKYWATCH FOUNDATION INC,FL,1,Ashby,other_ats,https://jobs.ashbyhq.com/skywatch,skywatch,skywatch,4,core_name,job-board-directory
+420942086,HY-VEE FOUNDATION INC,IA,1,Workday,workday,https://hyvee.wd1.myworkdayjobs.com/HyVeeCareers,hyvee,hyvee,1622,core_name,job-board-directory
+274968400,LELAND FOUNDATION,IL,1,Ashby,other_ats,https://jobs.ashbyhq.com/leland,leland,leland,192,core_name,job-board-directory
+133693444,NIPPON EXPRESS FOUNDATION INC,IL,1,Workable,ready_now,https://apply.workable.com/nipponexpress,nipponexpress,nipponexpress,29,core_name,job-board-directory
+816603191,PATHOS,IL,1,Rippling,other_ats,https://ats.rippling.com/pathos,pathos,pathos,5,exact_name,job-board-directory
+371473821,DARWIN FOUNDATION,MD,1,Ashby,other_ats,https://jobs.ashbyhq.com/darwin,darwin,darwin,1,core_name,job-board-directory
+462435869,STANDARD FOUNDATION,ME,1,Workday,workday,https://standard.wd1.myworkdayjobs.com/Search,standard,standard,22,core_name,job-board-directory
+831741820,NVENT FOUNDATION,MN,1,Workday,workday,https://nvent.wd5.myworkdayjobs.com/nVent,nvent,nvent,589,core_name,job-board-directory
+136122117,UNILEVER FOUNDATION,NJ,1,Workday,workday,https://unilever.wd3.myworkdayjobs.com/en-US/Unilever_Early_Careers,unilever,unilever,0,core_name,step-e-tenants
+854303487,ZOETIS FOUNDATION INC,NJ,1,Workday,workday,https://zoetis.wd5.myworkdayjobs.com/zoetis,zoetis,zoetis,188,core_name,job-board-directory
+264177223,COWBOY FOUNDATION INC,NY,1,Workable,ready_now,https://apply.workable.com/cowboy,cowboy,cowboy,21,core_name,job-board-directory
+820758296,EQUAL RIGHTS FOUNDATION INC,NY,1,BambooHR,bamboohr,https://equalrights.bamboohr.com/careers,equalrights,equalrights,0,core_name,step-e-tenants
+932779706,MOONSHOT FOUNDATION INC,NY,1,Workable,ready_now,https://apply.workable.com/moonshot,moonshot,moonshot,6,core_name,job-board-directory
+311607784,TERRANOVA INC,NY,1,Ashby,other_ats,https://jobs.ashbyhq.com/Terranova,Terranova,Terranova,12,core_name,job-board-directory
+412288686,ELITE FOUNDATION,PA,1,Greenhouse,ready_now,https://job-boards.greenhouse.io/elite,elite,elite,16,core_name,job-board-directory
+570752950,SONOCO FOUNDATION,SC,1,Workday,workday,https://sonoco.wd1.myworkdayjobs.com/CorporateCareers,sonoco,sonoco,294,core_name,job-board-directory
+991729678,MAYFLOWER FOUNDATION,UT,1,Personio,ready_now,https://mayflower.jobs.personio.de,mayflower,mayflower,8,core_name,job-board-directory
