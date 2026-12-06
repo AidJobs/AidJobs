@@ -1,0 +1,5 @@
+org_id,org_name,website_domain,careers_url,ats_guess,confidence,score,status,admitted,note
+unjobs-nonun:10,Acumen Fund,acumen.org,https://job-boards.greenhouse.io/acumen,Greenhouse,medium,2,ready_to_onboard_now,14,probe ok admitted=14 reader=greenhouse-feed
+iati:US-EIN-84-1648607,Educate!,experienceeducate.org,https://job-boards.greenhouse.io/educate,Greenhouse,medium,2,ready_to_onboard_now,7,probe ok admitted=7 reader=greenhouse-feed
+unjobs-nonun:245,International Center for Agricultural Research in the Dry Areas,icarda.org,https://apply.workable.com/icarda/,Workable,medium,2,ready_to_onboard_now,2,probe ok admitted=2 reader=workable-feed
+unjobs-nonun:497,Water.org,water.org,https://apply.workable.com/waterorg/,Workable,medium,2,ready_to_onboard_now,2,probe ok admitted=2 reader=workable-feed

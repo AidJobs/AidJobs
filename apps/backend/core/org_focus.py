@@ -655,6 +655,125 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="ecf1abcd-988d-4d70-9bd4-338b4129365f",
         names=("Water.org", "Waterorg"),
     ),
+    _p(
+        "Climate & nature",
+        "Evidence & learning",
+        sdgs=(13, 15),
+        evidence=(
+            "cascadeclimate.org / jobs.lever.co/cascade-climate: Cascade "
+            "Climate — research and field trials to scale durable carbon "
+            "removal and climate solutions"
+        ),
+        source_id="8e16e68d-fa28-4483-ac4b-a402788b8782",
+        names=("Cascade Climate", "Cascade Climate, Inc."),
+    ),
+    _p(
+        "Protection",
+        "Peace & governance",
+        sdgs=(10, 16),
+        evidence=(
+            "disabilityrightsfund.org / apply.workable.com/disability-rights-fund: "
+            "Disability Rights Fund — grants and advocacy advancing disability "
+            "rights and inclusion (shared Workable board with DRAF)"
+        ),
+        source_id="2d8db7f0-39a2-462c-9ee5-dc7fa03e3074",
+        names=(
+            "Disability Rights Fund",
+            "Disability Rights Advocacy Fund",
+            "DRAF",
+        ),
+    ),
+    _p(
+        "Peace & governance",
+        "Protection",
+        "Climate & nature",
+        sdgs=(16, 13, 10),
+        evidence=(
+            "eko.org / job-boards.greenhouse.io/sumofus: Ekō (formerly SumOfUs) "
+            "— member-driven digital campaigns for corporate accountability "
+            "and climate justice"
+        ),
+        source_id="1a085795-b1bb-41b8-b0fe-e556b83599df",
+        names=("Ekō", "Eko", "SumOfUs", "SumOfUs.org"),
+    ),
+    _p(
+        "Peace & governance",
+        "Evidence & learning",
+        "Protection",
+        sdgs=(16,),
+        evidence=(
+            "c4ads.org / job-boards.greenhouse.io/c4ads: Center for Advanced "
+            "Defense Studies (C4ADS) — data-driven analysis of conflict, "
+            "corruption, and transnational threats"
+        ),
+        source_id="f8e07850-5c04-47d2-b704-b76b84451748",
+        names=(
+            "C4ADS",
+            "Center for Advanced Defense Studies",
+            "The Center for Advanced Defense Studies Inc",
+        ),
+    ),
+    _p(
+        "Economic opportunity",
+        "Food & agriculture",
+        "WASH & water",
+        sdgs=(1, 2, 8),
+        evidence=(
+            "ideglobal.org / apply.workable.com/ide-global: iDE Global — "
+            "market-based approaches to poverty reduction in agriculture, "
+            "WASH, and rural enterprise"
+        ),
+        source_id="a6d18b9d-f2a9-488a-9984-0a4f67df17c1",
+        names=("iDE Global", "iDE", "International Development Enterprises"),
+    ),
+    _p(
+        "Economic opportunity",
+        "Humanitarian",
+        "Education",
+        sdgs=(8, 4, 1),
+        evidence=(
+            "cusointernational.org / apply.workable.com/cuso-international: "
+            "Cuso International — skilled volunteer placements and "
+            "partnerships for inclusive development"
+        ),
+        source_id="8471c4ee-859b-4480-a74c-967152f97fce",
+        names=("Cuso International",),
+    ),
+    _p(
+        "Protection",
+        "Humanitarian",
+        sdgs=(5, 16, 8),
+        evidence=(
+            "destinyrescue.org / apply.workable.com/destiny-rescue: Destiny "
+            "Rescue - rescue and aftercare for survivors of child trafficking"
+        ),
+        source_id="282aba63-ec12-43b3-8647-19994bfb6ce3",
+        names=("Destiny Rescue", "Destiny Rescue USA Inc"),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(9, 16, 4),
+        evidence=(
+            "mozillafoundation.org / job-boards.greenhouse.io/mozilla: Mozilla "
+            "Foundation — open internet, digital rights, and trustworthy AI "
+            "advocacy and programmes"
+        ),
+        source_id="61454c52-29a2-4c63-b53f-94ef900edf89",
+        names=("Mozilla Foundation", "Mozilla"),
+    ),
+    _p(
+        "Climate & nature",
+        sdgs=(13, 14, 15),
+        evidence=(
+            "pacificenvironment.org / jobs.lever.co/pacific-environment: "
+            "Pacific Environment — community-led conservation and climate "
+            "solutions across the Pacific Rim"
+        ),
+        source_id="36636ad8-6cac-4007-9696-dfa8002679cd",
+        names=("Pacific Environment",),
+    ),
 )
 
 
