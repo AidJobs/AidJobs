@@ -774,6 +774,37 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="36636ad8-6cac-4007-9696-dfa8002679cd",
         names=("Pacific Environment",),
     ),
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        "WASH & water",
+        sdgs=(2, 6, 15),
+        evidence=(
+            "biosaline.org / vacancies: International Center for Biosaline "
+            "Agriculture (ICBA) — research on saline and marginal environments, "
+            "genebanks, and climate-resilient crops"
+        ),
+        source_id="40ea5457-d738-4eba-b100-ef4d2313ec6a",
+        names=(
+            "International Center for Biosaline Agriculture",
+            "ICBA",
+        ),
+    ),
+    _p(
+        "Education",
+        "Humanitarian",
+        sdgs=(4, 1),
+        evidence=(
+            "amazima.org / jobs: Amazima Ministries — education and community "
+            "programmes with vulnerable children and families in Uganda"
+        ),
+        source_id="b4c81316-1421-428b-9176-bd8076d60869",
+        names=(
+            "Amazima Ministries International Education and Empowerment for East",
+            "Amazima Ministries",
+            "Amazima",
+        ),
+    ),
 )
 
 
