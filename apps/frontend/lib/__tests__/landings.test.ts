@@ -209,7 +209,9 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain("j.facts.openTo === 'International' ? 'International' : NONE");
     expect(site).toContain("() => 'International candidates'");
     const afterOpenTo = site.slice(site.indexOf("facetSection(\n      'openTo'"));
-    expect(afterOpenTo).toMatch(/facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*\),/);
+    expect(afterOpenTo).toMatch(
+      /facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*false,\s*ALL_OPEN_ROLES_LABEL,\s*MENU_DIGRAPHS\.openTo,/,
+    );
     expect(afterOpenTo).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
     expect(site).toContain('Open to offers International candidates only');
     expect(site).not.toContain('Nationals of the country');

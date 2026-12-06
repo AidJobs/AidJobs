@@ -13,6 +13,8 @@ export type MenuEntry = {
   key: string;
   label: string;
   icon: ReactNode;
+  /** Two-letter mark on the collapsed rail (expanded still uses icon + label). */
+  digraph?: string;
   count?: number;
   active?: boolean;
   href?: string;
@@ -22,11 +24,21 @@ export type MenuEntry = {
 export type MenuSection = {
   title: string;
   icon?: ReactNode;
+  /** Two-letter mark on the collapsed rail section button. */
+  digraph?: string;
   hint?: string;
   entries: MenuEntry[];
   footer?: ReactNode;
   defaultOpen?: boolean;
 };
+
+function DigraphMark({ letters }: { letters: string }) {
+  return (
+    <span className="aj-digraph" aria-hidden>
+      {letters}
+    </span>
+  );
+}
 
 type Props = {
   primary: MenuEntry[];
@@ -44,9 +56,15 @@ type MenuBodyProps = Props & {
 };
 
 function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapsed: boolean; onAfterSelect: () => void }) {
+  const mark =
+    collapsed && entry.digraph ? (
+      <DigraphMark letters={entry.digraph} />
+    ) : (
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{entry.icon}</span>
+    );
   const inner = (
     <>
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{entry.icon}</span>
+      {mark}
       {!collapsed && <span className="min-w-0 truncate">{entry.label}</span>}
       {!collapsed && entry.count !== undefined && <span className="aj-count">{entry.count}</span>}
     </>
@@ -158,7 +176,11 @@ function RailSection({ section }: { section: MenuSection }) {
             aria-haspopup="menu"
             aria-expanded={open}
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{section.icon}</span>
+            {section.digraph ? (
+              <DigraphMark letters={section.digraph} />
+            ) : (
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center">{section.icon}</span>
+            )}
           </button>
         </span>
       </Tip>
