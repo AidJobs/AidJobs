@@ -1,4 +1,6 @@
 import {
+  contractChipHint,
+  CONTRACT_HINT,
   EMPTY_FACTS,
   factsOf,
   parseFacts,
@@ -212,5 +214,15 @@ describe('factsOf (client helper; sectors come from the server)', () => {
     expect(typicalExperience('G-1')).toBe('usually no minimum experience');
     expect(typicalExperience('D-2')).toBe('usually more than 15 years’ experience');
     expect(typicalExperience('NO-B')).toBe('usually 2+ years’ experience');
+  });
+
+  it('Package E: contract tip notes title vs listing clash', () => {
+    expect(contractChipHint('Specialist, FT', 'Fixed term')).toBe(CONTRACT_HINT['Fixed term']);
+    expect(contractChipHint('International Consultant, P-4', 'Fixed term')).toContain(
+      'title reads like Consultancy',
+    );
+    expect(contractChipHint('International Consultant, P-4', 'Fixed term')).toContain(
+      "use Fixed term from the employer's listing type",
+    );
   });
 });
