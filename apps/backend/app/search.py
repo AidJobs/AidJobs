@@ -49,6 +49,26 @@ _redacted = redact_exception
 
 _CONNECTION_WORDS = ("connection", "timeout", "unreachable", "refused")
 
+# Public homepage list (`loadOpenJobs` / `toRawJob`): slim payload only.
+SEARCH_CARD_VIEW_KEYS: tuple[str, ...] = (
+    "id",
+    "org_name",
+    "title",
+    "location_raw",
+    "country_iso",
+    "is_remote",
+    "deadline",
+    "apply_url",
+    "last_seen_at",
+    "org_type",
+    "facts",
+)
+
+
+def project_search_card_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Keep only fields the public card list reads; drop quality/geo/enrichment noise."""
+    return {key: item[key] for key in SEARCH_CARD_VIEW_KEYS if key in item}
+
 
 def _connection_failure(error: BaseException) -> bool:
     """Whether a Meilisearch failure looks like a lost connection, which a reconnect may fix."""
@@ -438,6 +458,7 @@ class SearchService:
         impact_domain: Optional[list[str]] = None,
         functional_role: Optional[list[str]] = None,
         experience_level: Optional[str] = None,
+        view: Optional[str] = None,
     ) -> dict[str, Any]:
         start_time = time.time()
         request_id = current_request_id() or str(uuid.uuid4())
@@ -529,6 +550,11 @@ class SearchService:
             attach_facts_to_items(result.get("items") or [])
         except Exception:
             logger.exception("title facts attach failed")
+
+        if view == "card":
+            result["items"] = [
+                project_search_card_item(item) for item in (result.get("items") or [])
+            ]
 
         env = os.getenv("AIDJOBS_ENV", "").lower()
         if env == "dev":
