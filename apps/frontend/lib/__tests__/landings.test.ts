@@ -231,3 +231,15 @@ describe('Package D title-fact clear row', () => {
   });
 });
 
+describe('Side menu footer', () => {
+  it('pins theme and accessibility at the bottom of the rail', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const menu = fs.readFileSync(path.join(__dirname, '../../components/site/SideMenu.tsx'), 'utf8');
+    expect(menu).toContain('flex h-full min-h-0 w-full flex-col');
+    expect(menu).toContain('mt-auto flex shrink-0');
+    expect(menu).toContain('ThemeToggle');
+    expect(menu).toContain('AccessibilityPanel');
+  });
+});
+
