@@ -1,11 +1,18 @@
-import type { JSX } from 'react';
-import * as Flags from 'country-flag-icons/react/3x2';
-
-type FlagComponent = (props: { title?: string; className?: string }) => JSX.Element;
+﻿import { hasFlag } from 'country-flag-icons';
 
 export default function Flag({ iso, title }: { iso: string | null; title?: string | null }) {
-  if (!iso) return null;
-  const Component = (Flags as unknown as Record<string, FlagComponent | undefined>)[iso];
-  if (!Component) return null;
-  return <Component className="aj-flag" title={title ?? iso} />;
+  if (!iso || !hasFlag(iso)) return null;
+  const label = title ?? iso;
+  return (
+    <img
+      src={`/flags/${iso}.svg`}
+      className="aj-flag"
+      alt={label}
+      title={label}
+      loading="lazy"
+      decoding="async"
+      width={16}
+      height={11}
+    />
+  );
 }
