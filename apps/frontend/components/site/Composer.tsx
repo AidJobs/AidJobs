@@ -1,8 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   filterEntries,
   groupSuggestions,
@@ -10,18 +9,20 @@ import {
   parseAtQuery,
   pickAction,
   pickStarters,
+  type AtKind,
   type CatalogEntry,
   type ComposerPick,
+  type ComposerToken,
 } from '@/lib/site/composerSuggest';
-import { isLandingKind, type LandingKind } from '@/lib/site/landingPaths';
 
-const KIND_LABEL: Record<LandingKind, string> = {
+const KIND_LABEL: Record<AtKind, string> = {
   org: 'Organisation',
   country: 'Country',
   role: 'Role',
   hub: 'Hub',
   sector: 'Sector',
   function: 'Function',
+  contract: 'Contract',
 };
 
 const DEFAULT_PLACEHOLDER = 'Search or type @ for org, country…';
@@ -30,8 +31,11 @@ type Props = {
   catalog: CatalogEntry[];
   remoteCount: number;
   query: string;
+  tokens: ComposerToken[];
   onQueryChange: (value: string) => void;
   onPick: (pick: ComposerPick) => void;
+  onRemoveToken: (token: ComposerToken) => void;
+  onClear: () => void;
   /** Phone bottom bar grows upward; desktop list column grows downward. */
   grow: 'up' | 'down';
   placeholder?: string;
@@ -41,8 +45,11 @@ export default function Composer({
   catalog,
   remoteCount,
   query,
+  tokens,
   onQueryChange,
   onPick,
+  onRemoveToken,
+  onClear,
   grow,
   placeholder = DEFAULT_PLACEHOLDER,
 }: Props) {
@@ -51,8 +58,7 @@ export default function Composer({
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  /** Kind to restore when Forward is pressed after Back from a drilled list. */
-  const [forwardKind, setForwardKind] = useState<LandingKind | null>(null);
+  const [forwardKind, setForwardKind] = useState<AtKind | null>(null);
 
   const at = useMemo(() => parseAtQuery(query), [query]);
   const starters = useMemo(() => pickStarters(catalog, remoteCount), [catalog, remoteCount]);
@@ -63,7 +69,7 @@ export default function Composer({
     return filterEntries(catalog, at.filter, at.kind).slice(0, 12);
   }, [at, catalog]);
   const kindCounts = useMemo(() => {
-    const counts = new Map<LandingKind, number>();
+    const counts = new Map<AtKind, number>();
     for (const e of catalog) {
       if (e.kind === 'title' || e.kind === 'work' || e.count <= 0) continue;
       counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
@@ -71,20 +77,20 @@ export default function Composer({
     return counts;
   }, [catalog]);
 
-  const empty = query.trim() === '';
+  const empty = query.trim() === '' && tokens.length === 0;
   const showStarters = open && empty && starters.length > 0;
-  const showGroups = open && !at && groups.length > 0;
+  const showGroups = open && !at && query.trim() !== '' && groups.length > 0;
   const showAtKinds = open && !!at && !at.kind && atKinds.length > 0;
   const showAtItems = open && !!at?.kind;
   const showAtNav = showAtKinds || showAtItems;
   const panelOpen = showStarters || showGroups || showAtKinds || showAtItems;
-  const canBack = !!at && ( !!at.kind || at.before.length > 0 || at.rawKind.length > 0);
+  const canBack = !!at && (!!at.kind || at.before.length > 0 || at.rawKind.length > 0);
   const canForward = !!at && !at.kind && forwardKind !== null && matchingAtKinds(at.rawKind).includes(forwardKind);
+  const showClear = tokens.length > 0 || query.trim() !== '';
 
-  // Data-only list for keyboard nav — no closures that touch refs (react-hooks/refs).
   type FlatItem =
-    | { key: string; label: string; mode: 'entry'; entry: CatalogEntry; fromAt?: boolean }
-    | { key: string; label: string; mode: 'atKind'; atKind: LandingKind };
+    | { key: string; label: string; mode: 'entry'; entry: CatalogEntry }
+    | { key: string; label: string; mode: 'atKind'; atKind: AtKind };
   const flat: FlatItem[] = [];
   if (showStarters) {
     for (const s of starters) {
@@ -96,7 +102,7 @@ export default function Composer({
     }
   } else if (showAtItems) {
     for (const item of atItems) {
-      flat.push({ key: `a-${item.kind}-${item.key}`, label: item.label, mode: 'entry', entry: item, fromAt: true });
+      flat.push({ key: `a-${item.kind}-${item.key}`, label: item.label, mode: 'entry', entry: item });
     }
   } else if (showGroups) {
     for (const g of groups) {
@@ -106,17 +112,18 @@ export default function Composer({
     }
   }
 
-  function applyEntry(entry: CatalogEntry, fromAt = false) {
+  function applyEntry(entry: CatalogEntry) {
     const pick = pickAction(entry);
-    if (fromAt && at) onQueryChange(at.before);
-    else if (pick.action === 'filter' || pick.action === 'work' || pick.action === 'navigate') onQueryChange('');
+    // Strip trailing @… so another @ can be typed; keep any free text before it.
+    if (at) onQueryChange(at.before.trimEnd() ? `${at.before.trimEnd()} ` : '');
     else if (pick.action === 'query') onQueryChange(pick.text);
+    else onQueryChange('');
     onPick(pick);
-    setOpen(false);
+    setOpen(true);
     setForwardKind(null);
   }
 
-  function enterKind(kind: LandingKind) {
+  function enterKind(kind: AtKind) {
     if (!at) return;
     setForwardKind(null);
     onQueryChange(`${at.before}@${kind} `);
@@ -129,7 +136,6 @@ export default function Composer({
       onQueryChange(`${at.before}@`);
       return;
     }
-    // Leave @ mode; keep typed free text before the token.
     setForwardKind(null);
     onQueryChange(at.before);
   }
@@ -145,8 +151,7 @@ export default function Composer({
       enterKind(item.atKind);
       return;
     }
-    applyEntry(item.entry, item.fromAt === true);
-    areaRef.current?.blur();
+    applyEntry(item.entry);
   }
 
   useEffect(() => {
@@ -163,7 +168,7 @@ export default function Composer({
     el.style.height = '0px';
     const next = Math.min(Math.max(el.scrollHeight, 36), grow === 'up' ? 120 : 160);
     el.style.height = `${next}px`;
-  }, [query, grow]);
+  }, [query, grow, tokens.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -205,8 +210,7 @@ export default function Composer({
     }
   };
 
-  const navTitle =
-    at?.kind && isLandingKind(at.kind) ? KIND_LABEL[at.kind] : at ? 'Mention' : '';
+  const navTitle = at?.kind ? KIND_LABEL[at.kind] : at ? 'Mention' : '';
 
   const panel = !panelOpen ? null : (
     <div
@@ -254,10 +258,7 @@ export default function Composer({
                 role="option"
                 aria-selected={active === i}
                 onMouseEnter={() => setActive(i)}
-                onClick={() => {
-                  applyEntry(s);
-                  areaRef.current?.blur();
-                }}
+                onClick={() => applyEntry(s)}
               >
                 <span className="truncate">{s.label}</span>
                 <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -297,10 +298,7 @@ export default function Composer({
               entry={item}
               active={active === i}
               onHover={() => setActive(i)}
-              onPick={() => {
-                applyEntry(item, true);
-                areaRef.current?.blur();
-              }}
+              onPick={() => applyEntry(item)}
             />
           ))
         ))}
@@ -316,10 +314,7 @@ export default function Composer({
                   entry={item}
                   active={active === idx}
                   onHover={() => setActive(idx)}
-                  onPick={() => {
-                    applyEntry(item);
-                    areaRef.current?.blur();
-                  }}
+                  onPick={() => applyEntry(item)}
                 />
               );
             })}
@@ -331,42 +326,60 @@ export default function Composer({
   return (
     <div ref={rootRef} className="aj-composer relative min-w-0 flex-1" data-grow={grow}>
       {grow === 'up' && panel}
-      <div className="aj-composer-field relative">
-        <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5" />
-        <textarea
-          ref={areaRef}
-          className="aj-composer-input"
-          rows={1}
-          enterKeyHint="search"
-          placeholder={placeholder}
-          value={query}
-          onChange={(e) => {
-            onQueryChange(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-          aria-label="Search jobs"
-          aria-expanded={panelOpen}
-          aria-controls={panelOpen ? listId : undefined}
-          aria-autocomplete="list"
-        />
-        {query && (
-          <button
-            type="button"
-            className="absolute right-2 top-2 inline-flex aj-faint"
-            style={{ border: 'none', background: 'transparent' }}
-            onClick={() => {
-              onQueryChange('');
-              setForwardKind(null);
-              areaRef.current?.focus();
+      <div className="aj-composer-shell">
+        {tokens.length > 0 && (
+          <div className="aj-composer-chips" aria-label="Active filters">
+            {tokens.map((t) => (
+              <span key={`${t.kind}:${t.key}`} className="aj-composer-chip">
+                <span className="truncate">{t.label}</span>
+                <button
+                  type="button"
+                  className="aj-composer-chip-x"
+                  aria-label={`Remove ${t.label}`}
+                  onClick={() => onRemoveToken(t)}
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="aj-composer-field relative">
+          <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5" />
+          <textarea
+            ref={areaRef}
+            className="aj-composer-input"
+            rows={1}
+            enterKeyHint="search"
+            placeholder={tokens.length ? 'Add @ or type more…' : placeholder}
+            value={query}
+            onChange={(e) => {
+              onQueryChange(e.target.value);
               setOpen(true);
             }}
-            aria-label="Clear search"
-          >
-            <X size={14} />
-          </button>
-        )}
+            onFocus={() => setOpen(true)}
+            onKeyDown={onKeyDown}
+            aria-label="Search jobs"
+            aria-expanded={panelOpen}
+            aria-controls={panelOpen ? listId : undefined}
+            aria-autocomplete="list"
+          />
+          {showClear && (
+            <button
+              type="button"
+              className="absolute right-2 top-2 inline-flex aj-faint"
+              style={{ border: 'none', background: 'transparent' }}
+              onClick={() => {
+                onClear();
+                areaRef.current?.focus();
+                setOpen(true);
+              }}
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
       </div>
       {grow === 'down' && panel}
     </div>
@@ -384,32 +397,6 @@ function SuggestRow({
   onHover: () => void;
   onPick: () => void;
 }) {
-  const body = (
-    <>
-      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-      <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {entry.count}
-      </span>
-    </>
-  );
-  if (entry.href && (entry.kind === 'hub' || entry.kind === 'function' || entry.kind === 'role')) {
-    return (
-      <Link
-        href={entry.href}
-        className="aj-option"
-        data-active={active}
-        role="option"
-        aria-selected={active}
-        onMouseEnter={onHover}
-        onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => {
-          e.preventDefault();
-          onPick();
-        }}
-      >
-        {body}
-      </Link>
-    );
-  }
   return (
     <button
       type="button"
@@ -420,7 +407,10 @@ function SuggestRow({
       onMouseEnter={onHover}
       onClick={onPick}
     >
-      {body}
+      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+      <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+        {entry.count}
+      </span>
     </button>
   );
 }

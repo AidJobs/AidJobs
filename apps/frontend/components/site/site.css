@@ -290,7 +290,54 @@ body:has(.aj-root[data-theme='dark']) {
   border-color: var(--sage-5);
 }
 
-/* UX-32 composer: grow-while-typing + suggestion panel */
+/* UX-32 composer: grow-while-typing + suggestion panel + multi-filter chips */
+.aj-composer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aj-composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.aj-composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--sage-1);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.aj-composer-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.aj-composer-chip-x:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .aj-composer-field {
   min-width: 0;
 }

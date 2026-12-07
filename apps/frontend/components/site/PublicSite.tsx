@@ -11,20 +11,25 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Crown,
   FileSignature,
   Globe,
   GraduationCap,
+  HandHelping,
   House,
   Languages,
   Layers,
   MapPin,
   Menu,
+  Mountain,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sprout,
   Target,
   Timer,
   TriangleAlert,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -49,7 +54,14 @@ import Flag from './Flag';
 import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
 import { usePersistentState } from './SiteRoot';
 import Tip from './Tip';
-import { buildCatalog, type ComposerPick } from '@/lib/site/composerSuggest';
+import {
+  addToken,
+  buildCatalog,
+  jobMatchesTokens,
+  removeToken,
+  type ComposerPick,
+  type ComposerToken,
+} from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
 import {
   countBy,
@@ -97,7 +109,7 @@ import {
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
-import { MENU_DIGRAPHS } from '@/lib/site/menuDigraphs';
+import { LANGUAGE_MARKS, MENU_DIGRAPHS } from '@/lib/site/menuDigraphs';
 import JobActions from './job/JobActions';
 import JobFactChips from './job/JobFactChips';
 import JobOverview from './job/JobOverview';
@@ -820,6 +832,22 @@ const CONTRACT_ICONS: Record<Contract, ReactNode> = {
   Fellowship: <Award size={15} strokeWidth={1.8} />,
 };
 
+const LEVEL_ICONS: Record<string, ReactNode> = {
+  Entry: <Sprout size={15} strokeWidth={1.8} />,
+  'Mid-career': <TrendingUp size={15} strokeWidth={1.8} />,
+  Senior: <Mountain size={15} strokeWidth={1.8} />,
+  Leadership: <Crown size={15} strokeWidth={1.8} />,
+  'Support staff': <HandHelping size={15} strokeWidth={1.8} />,
+};
+
+function LanguageMark({ letters }: { letters: string }) {
+  return (
+    <span className="aj-digraph" aria-hidden>
+      {letters}
+    </span>
+  );
+}
+
 type Facet = 'contract' | 'level' | 'openTo' | 'work' | 'language';
 const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
@@ -1005,6 +1033,8 @@ export default function PublicSite({
   const [sectors, setSectors] = useState<string[]>([]);
   const [sort, setSort] = usePersistentState<Sort>('aidjobs.sort', 'recommended');
   const [query, setQuery] = useState('');
+  /** UX-32: stacked composer chips (stay on `/`; AND across kinds). */
+  const [composerTokens, setComposerTokens] = useState<ComposerToken[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [popover, setPopover] = useState<PopoverKey | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1124,6 +1154,11 @@ export default function PublicSite({
   };
   const toggleSave = (id: string) => toggleIn(saved, setSaved, id, 'Saved on this device', 'Removed from saved');
   type Skip = PopoverKey | Facet | 'day';
+  /** Role / function / hub chips have no pill; org/country/sector/contract/work sync into pill state. */
+  const composerOnlyTokens = useMemo(
+    () => composerTokens.filter((t) => t.kind === 'role' || t.kind === 'function' || t.kind === 'hub'),
+    [composerTokens],
+  );
   const matches = (j: JobF, skip?: Skip) =>
     (view !== 'saved' || saved.includes(j.id)) &&
     (skip === 'sector' || sectors.length === 0 || j.facts.sectors.some((s) => sectors.includes(s))) &&
@@ -1132,7 +1167,8 @@ export default function PublicSite({
     (skip === 'deadline' || deadlines.length === 0 || deadlines.some((d) => matchesDeadline(j, d))) &&
     FACETS.every((f) => skip === f || picks[f].length === 0 || picks[f].includes(facetValue(j, f))) &&
     (skip === 'day' || !day || j.deadline === day) &&
-    matchesText(j, query);
+    matchesText(j, query) &&
+    jobMatchesTokens(j, composerOnlyTokens);
   const togglePick = (f: Facet, v: string) =>
     setPicks((prev) => ({ ...prev, [f]: prev[f].includes(v) ? prev[f].filter((x) => x !== v) : [...prev[f], v] }));
 
@@ -1263,11 +1299,47 @@ export default function PublicSite({
     .filter((o) => o.count > 0 || deadlines.includes(o.key));
 
   const pickCount = FACETS.reduce((n, f) => n + picks[f].length, 0);
-  const anyFilter = !!(sectors.length || orgs.length || countries.length || deadlines.length || pickCount || day || query || view !== 'all');
+  const anyFilter = !!(
+    sectors.length ||
+    orgs.length ||
+    countries.length ||
+    deadlines.length ||
+    pickCount ||
+    day ||
+    query ||
+    composerTokens.length ||
+    view !== 'all'
+  );
   const closingView = deadlines.length === 1 && deadlines[0] === 'soon';
   const setClosingView = (on: boolean) => {
     setDeadlines(on ? ['soon'] : []);
     setDay(null);
+  };
+  const mirrorTokenOn = (token: ComposerToken) => {
+    if (token.kind === 'org') setOrgs((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
+    else if (token.kind === 'country') setCountries((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
+    else if (token.kind === 'sector') setSectors((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
+    else if (token.kind === 'contract') {
+      setPicks((prev) => ({
+        ...prev,
+        contract: prev.contract.includes(token.key) ? prev.contract : [...prev.contract, token.key],
+      }));
+    } else if (token.kind === 'work') {
+      setPicks((prev) => ({
+        ...prev,
+        work: prev.work.includes('Remote') ? prev.work : [...prev.work, 'Remote'],
+      }));
+    }
+  };
+  const mirrorTokenOff = (token: ComposerToken) => {
+    if (token.kind === 'org') setOrgs((prev) => prev.filter((k) => k !== token.key));
+    else if (token.kind === 'country') setCountries((prev) => prev.filter((k) => k !== token.key));
+    else if (token.kind === 'sector') setSectors((prev) => prev.filter((k) => k !== token.key));
+    else if (token.kind === 'contract') {
+      setPicks((prev) => ({ ...prev, contract: prev.contract.filter((k) => k !== token.key) }));
+    } else if (token.kind === 'work') {
+      setPicks((prev) => ({ ...prev, work: prev.work.filter((k) => k !== 'Remote') }));
+    }
   };
   const clearAll = () => {
     setDay(null);
@@ -1277,6 +1349,7 @@ export default function PublicSite({
     setPicks(NO_PICKS);
     setSectors([]);
     setQuery('');
+    setComposerTokens([]);
     setView('all');
   };
 
@@ -1385,7 +1458,7 @@ export default function PublicSite({
       <Layers size={15} strokeWidth={1.8} />,
       `${FACTS_HINT} Any level shows every matching job; levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
       (v) => v,
-      () => <Layers size={15} strokeWidth={1.8} />,
+      (v) => LEVEL_ICONS[v] ?? <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
       true,
       true,
@@ -1424,7 +1497,12 @@ export default function PublicSite({
       <Languages size={15} strokeWidth={1.8} />,
       'The language the advert is written in (from the listing text). Leave unselected for any language.',
       (v) => v,
-      () => <Languages size={15} strokeWidth={1.8} />,
+      (v) =>
+        LANGUAGE_MARKS[v] ? (
+          <LanguageMark letters={LANGUAGE_MARKS[v]} />
+        ) : (
+          <Languages size={15} strokeWidth={1.8} />
+        ),
       undefined,
       true,
       false,
@@ -1612,31 +1690,33 @@ export default function PublicSite({
 
   const composerCatalog = useMemo(() => buildCatalog(jobs), [jobs]);
   const onComposerPick = (pick: ComposerPick) => {
-    if (pick.action === 'filter') {
-      if (pick.facet === 'org') setOrgs([pick.key]);
-      else if (pick.facet === 'country') setCountries([pick.key]);
-      else setSectors([pick.key]);
+    if (pick.action === 'token') {
+      setComposerTokens((prev) => addToken(prev, pick.token));
+      mirrorTokenOn(pick.token);
       setView('all');
-      return;
-    }
-    if (pick.action === 'work') {
-      setPicks((prev) => ({ ...prev, work: prev.work.includes('Remote') ? prev.work : [...prev.work, 'Remote'] }));
-      setView('all');
-      return;
-    }
-    if (pick.action === 'navigate') {
-      window.location.assign(pick.href);
       return;
     }
     setQuery(pick.text);
+  };
+  const onComposerRemoveToken = (token: ComposerToken) => {
+    setComposerTokens((prev) => removeToken(prev, token.kind, token.key));
+    mirrorTokenOff(token);
+  };
+  const onComposerClear = () => {
+    for (const t of composerTokens) mirrorTokenOff(t);
+    setComposerTokens([]);
+    setQuery('');
   };
   const searchBox = (grow: 'up' | 'down') => (
     <Composer
       catalog={composerCatalog}
       remoteCount={workRemoteCount}
       query={query}
+      tokens={composerTokens}
       onQueryChange={setQuery}
       onPick={onComposerPick}
+      onRemoveToken={onComposerRemoveToken}
+      onClear={onComposerClear}
       grow={grow}
     />
   );

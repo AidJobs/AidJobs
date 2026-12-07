@@ -1,6 +1,7 @@
 /**
  * UX-32 composer: pure suggestion helpers (no LLM).
  * Catalogues come from open jobs already on the page; empty counts never surface.
+ * Multi-filter chips stack as AND across kinds (OR within a kind).
  */
 
 import { countryName } from './countries';
@@ -13,7 +14,7 @@ import {
   slugifyLabel,
   type LandingKind,
 } from './landingPaths';
-import { WORK_STYLE_REMOTE_LABEL } from './jobs';
+import { isRemoteModality, WORK_STYLE_REMOTE_LABEL } from './jobs';
 
 export type ComposerJob = {
   id: string;
@@ -21,15 +22,25 @@ export type ComposerJob = {
   org: string;
   iso: string | null;
   org_type?: string | null;
+  is_remote?: boolean;
   facts?: {
+    contract?: string | null;
     sectors?: string[];
     functions?: string[];
     roles?: string[];
     sector_primary?: Array<{ browse?: string | null }>;
+    remote?: boolean;
+    modality?: string | null;
   } | null;
 };
 
-export type SuggestKind = LandingKind | 'title' | 'work';
+/** Kinds that become removable composer chips. */
+export type ComposerTokenKind = LandingKind | 'contract' | 'work';
+
+/** `@` drill kinds (landing kinds + contract). */
+export type AtKind = LandingKind | 'contract';
+
+export type SuggestKind = AtKind | 'title' | 'work';
 
 export type CatalogEntry = {
   kind: SuggestKind;
@@ -46,21 +57,23 @@ export type SuggestGroup = {
 };
 
 export type AtParse = {
-  /** Set when `@org` / `@country` / … is complete. */
-  kind: LandingKind | null;
-  /** Partial kind text after `@` when incomplete (e.g. `or` for `@or`). */
+  kind: AtKind | null;
   rawKind: string;
-  /** Type-to-filter text after a complete kind. */
   filter: string;
-  /** Query with the trailing `@…` token removed. */
   before: string;
 };
 
+export type ComposerToken = {
+  kind: ComposerTokenKind;
+  key: string;
+  label: string;
+};
+
 export type ComposerPick =
-  | { action: 'filter'; facet: 'org' | 'country' | 'sector'; key: string }
-  | { action: 'work' }
-  | { action: 'navigate'; href: string }
+  | { action: 'token'; token: ComposerToken }
   | { action: 'query'; text: string };
+
+const AT_KINDS: AtKind[] = ['org', 'country', 'role', 'hub', 'sector', 'function', 'contract'];
 
 const GROUP_ORDER: Array<{ id: SuggestKind; title: string }> = [
   { id: 'country', title: 'Countries' },
@@ -69,6 +82,7 @@ const GROUP_ORDER: Array<{ id: SuggestKind; title: string }> = [
   { id: 'function', title: 'Functions' },
   { id: 'sector', title: 'Sectors' },
   { id: 'hub', title: 'Hubs' },
+  { id: 'contract', title: 'Contract' },
   { id: 'title', title: 'Title words' },
 ];
 
@@ -96,6 +110,10 @@ const CHARITY_RE = /\bcharit(?:y|ies)\b/i;
 const HUMANITARIAN_RE = /\bhumanitarian\b|\bemergency response\b/i;
 const INTL_DEV_RE =
   /\binternational development\b|\bsustainable development\b|\bdevelopment (?:programme|program|cooperation)\b/i;
+
+export function isAtKind(value: string): value is AtKind {
+  return (AT_KINDS as readonly string[]).includes(value);
+}
 
 /** Match backend `hub_membership` (landings.py). */
 export function hubMembership(job: ComposerJob): string[] {
@@ -139,6 +157,12 @@ function displayOrg(name: string): string {
   return name.replace(/\s*\(.*?\)\s*/g, ' ').trim();
 }
 
+const CONTRACT_LABEL: Record<string, string> = {
+  Consultancy: 'Consultancies',
+  Internship: 'Internships',
+  Fellowship: 'Fellowships',
+};
+
 /** Build catalogue entries with counts > 0 only. */
 export function buildCatalog(jobs: ComposerJob[]): CatalogEntry[] {
   const orgs = new Map<string, { label: string; count: number }>();
@@ -147,6 +171,7 @@ export function buildCatalog(jobs: ComposerJob[]): CatalogEntry[] {
   const functions = new Map<string, { label: string; count: number }>();
   const roles = new Map<string, { label: string; count: number }>();
   const hubs = new Map<string, { label: string; count: number }>();
+  const contracts = new Map<string, { label: string; count: number }>();
   const titles = new Map<string, { label: string; count: number }>();
   const hubLabel = new Map(HUBS.map((h) => [h.slug, h.label]));
   const allOrgNames = jobs.map((j) => j.org);
@@ -167,6 +192,10 @@ export function buildCatalog(jobs: ComposerJob[]): CatalogEntry[] {
     }
     for (const slug of hubMembership(job)) {
       bump(hubs, slug, hubLabel.get(slug) ?? slug);
+    }
+    const contract = job.facts?.contract?.trim();
+    if (contract) {
+      bump(contracts, contract, CONTRACT_LABEL[contract] ?? contract);
     }
     for (const word of titleWords(job.title)) {
       bump(titles, word.toLowerCase(), word);
@@ -198,6 +227,10 @@ export function buildCatalog(jobs: ComposerJob[]): CatalogEntry[] {
     if (count <= 0) continue;
     out.push({ kind: 'hub', key, label, count, href: pathFor('hub', key) });
   }
+  for (const [key, { label, count }] of contracts) {
+    if (count <= 0) continue;
+    out.push({ kind: 'contract', key, label, count });
+  }
   for (const [key, { label, count }] of titles) {
     if (count <= 0) continue;
     out.push({ kind: 'title', key, label, count });
@@ -218,20 +251,18 @@ export function titleWords(title: string): string[] {
 
 /** Trailing `@` / `@kind` / `@kind filter`; null when the query is not in @ mode. */
 export function parseAtQuery(query: string): AtParse | null {
-  // Bare `@` at the end (optionally after whitespace).
   const bare = query.match(/(^|[\s])@$/);
   if (bare && bare.index !== undefined) {
     const lead = bare[1] ?? '';
     return { kind: null, rawKind: '', filter: '', before: query.slice(0, bare.index + lead.length) };
   }
-  // `@kind` or `@kind filter` — kind letters required (so "email @ mid" stays free text).
   const m = query.match(/(^|[\s])@([a-z]+)(?:\s+([\s\S]*))?$/i);
   if (!m || m.index === undefined) return null;
   const lead = m[1] ?? '';
   const rawKind = (m[2] ?? '').toLowerCase();
   const filter = (m[3] ?? '').trim();
   const before = query.slice(0, m.index + lead.length);
-  if (isLandingKind(rawKind)) {
+  if (isAtKind(rawKind)) {
     return { kind: rawKind, rawKind, filter, before };
   }
   return { kind: null, rawKind, filter: '', before };
@@ -294,27 +325,69 @@ export function pickStarters(entries: CatalogEntry[], remoteCount: number): Cata
       count: remoteCount,
     });
   }
-  for (const kind of ['hub', 'sector', 'function', 'role', 'org', 'country'] as SuggestKind[]) {
+  for (const kind of ['contract', 'hub', 'sector', 'function', 'role', 'org', 'country'] as SuggestKind[]) {
     if (out.length >= 4) break;
     add(top(kind));
   }
   return out.slice(0, 4);
 }
 
-/** Landing kinds for the `@` kind chooser (partial `@or` → org). */
-export function matchingAtKinds(rawKind: string): LandingKind[] {
+/** `@` kind chooser (partial `@or` → org; `@con` → contract). */
+export function matchingAtKinds(rawKind: string): AtKind[] {
   const n = rawKind.trim().toLowerCase();
-  const kinds: LandingKind[] = ['org', 'country', 'role', 'hub', 'sector', 'function'];
-  if (!n) return kinds;
-  return kinds.filter((k) => k.startsWith(n));
+  if (!n) return [...AT_KINDS];
+  return AT_KINDS.filter((k) => k.startsWith(n));
+}
+
+export function tokenFromEntry(entry: CatalogEntry): ComposerToken | null {
+  if (entry.kind === 'title') return null;
+  if (entry.kind === 'work') {
+    return { kind: 'work', key: 'Remote', label: entry.label };
+  }
+  return { kind: entry.kind, key: entry.key, label: entry.label };
+}
+
+/** Add or refresh a token (dedupe by kind+key; move to end). */
+export function addToken(tokens: ComposerToken[], next: ComposerToken): ComposerToken[] {
+  return [...tokens.filter((t) => !(t.kind === next.kind && t.key === next.key)), next];
+}
+
+export function removeToken(tokens: ComposerToken[], kind: ComposerTokenKind, key: string): ComposerToken[] {
+  return tokens.filter((t) => !(t.kind === kind && t.key === key));
+}
+
+function matchesOne(job: ComposerJob, token: ComposerToken): boolean {
+  if (token.kind === 'org') return job.org === token.key;
+  if (token.kind === 'country') return job.iso === token.key;
+  if (token.kind === 'sector') return (job.facts?.sectors ?? []).includes(token.key);
+  if (token.kind === 'role') return (job.facts?.roles ?? []).includes(token.key);
+  if (token.kind === 'function') return (job.facts?.functions ?? []).includes(token.key);
+  if (token.kind === 'hub') return hubMembership(job).includes(token.key);
+  if (token.kind === 'contract') return job.facts?.contract === token.key;
+  if (token.kind === 'work') return isRemoteModality(job);
+  return true;
+}
+
+/** AND across kinds; OR within the same kind. */
+export function jobMatchesTokens(job: ComposerJob, tokens: ComposerToken[]): boolean {
+  if (tokens.length === 0) return true;
+  const byKind = new Map<ComposerTokenKind, ComposerToken[]>();
+  for (const t of tokens) {
+    const list = byKind.get(t.kind) ?? [];
+    list.push(t);
+    byKind.set(t.kind, list);
+  }
+  for (const list of byKind.values()) {
+    if (!list.some((t) => matchesOne(job, t))) return false;
+  }
+  return true;
 }
 
 export function pickAction(entry: CatalogEntry): ComposerPick {
-  if (entry.kind === 'work') return { action: 'work' };
-  if (entry.kind === 'title') return { action: 'query', text: entry.label };
-  if (entry.kind === 'org' || entry.kind === 'country' || entry.kind === 'sector') {
-    return { action: 'filter', facet: entry.kind, key: entry.key };
-  }
-  if (entry.href) return { action: 'navigate', href: entry.href };
+  const token = tokenFromEntry(entry);
+  if (token) return { action: 'token', token };
   return { action: 'query', text: entry.label };
 }
+
+/** Keep LandingKind helper available for path tests. */
+export { isLandingKind };
