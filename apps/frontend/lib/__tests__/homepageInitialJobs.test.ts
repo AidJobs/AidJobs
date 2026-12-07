@@ -13,12 +13,27 @@ describe('homepage initial jobs (UX-17 Phase 2)', () => {
     expect(page).not.toMatch(/initialJobs=\{/);
     expect(page).toContain('hasInitialJobs');
     expect(page).toContain('seoJobList');
+    expect(page).toContain('openCount');
+    expect(page).toContain('InitialJobsClosingSoon');
+    expect(page).toContain('closingFallback');
   });
 
-  it('PublicSite reads the seed from the DOM', () => {
+  it('PublicSite reads the seed from the DOM and guards first paint', () => {
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
     expect(site).toContain('readInitialJobsFromDom');
     expect(site).not.toMatch(/initialJobs:/);
     expect(site).toContain('seoJobList');
+    expect(site).toContain('openCount');
+    expect(site).toContain('closingFallback');
+    expect(site).toContain('useLayoutEffect');
+    expect(site).toContain('seedingInitialJobs');
+    expect(site).toContain('openRoleCount');
+  });
+
+  it('site.css does not hide collapsed menu children before data-ready', () => {
+    const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
+    expect(css).not.toMatch(
+      /\.aj-root\[data-menu=['']collapsed['']\]:not\(\[data-ready\]\)\s+\.aj-menu\s*>\s*\*[\s\S]*visibility:\s*hidden/,
+    );
   });
 });
