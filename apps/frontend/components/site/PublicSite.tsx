@@ -958,6 +958,7 @@ export default function PublicSite({
   const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
   const { bootPhase } = useSiteBoot();
+  const phone = useIsPhone();
   const jobs = useMemo<JobF[]>(
     () =>
       normaliseJobs(rawJobs, clock.today, clock.dayOf)
@@ -1055,7 +1056,6 @@ export default function PublicSite({
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
-  const phone = useIsPhone();
 
   /** Phone: fold the brand bar and heading away while reading down the list, bring them back on the way up. */
   const onListScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -1548,6 +1548,13 @@ export default function PublicSite({
     <T extends string>(set: Dispatch<SetStateAction<T[]>>) =>
     (k: string) =>
       set((prev) => (prev.includes(k as T) ? prev.filter((x) => x !== k) : [...prev, k as T]));
+  /** Desktop pills dismiss after a pick; phone sheets stay open until Done. */
+  const pickFromPill =
+    (apply: (key: string) => void) =>
+    (key: string) => {
+      apply(key);
+      if (!phone) setPopover(null);
+    };
   const pillProps = (key: PopoverKey) => ({
     open: popover === key,
     onOpen: () => setPopover(popover === key ? null : key),
@@ -1583,7 +1590,13 @@ export default function PublicSite({
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
           {SECTOR_FILTER_HINT}
         </p>
-        <OptionList options={sectorOptions} selected={sectors} searchable placeholder="Find a sector" onPick={toggler(setSectors)} />
+        <OptionList
+          options={sectorOptions}
+          selected={sectors}
+          searchable
+          placeholder="Find a sector"
+          onPick={pickFromPill(toggler(setSectors))}
+        />
       </FilterPill>
       <FilterPill
         label="Organisation"
@@ -1593,7 +1606,13 @@ export default function PublicSite({
         tall
         {...pillProps('org')}
       >
-        <OptionList options={orgOptions} selected={orgs} searchable placeholder="Find an organisation" onPick={toggler(setOrgs)} />
+        <OptionList
+          options={orgOptions}
+          selected={orgs}
+          searchable
+          placeholder="Find an organisation"
+          onPick={pickFromPill(toggler(setOrgs))}
+        />
       </FilterPill>
       <FilterPill
         label="Country"
@@ -1623,7 +1642,7 @@ export default function PublicSite({
               type="button"
               className="aj-option"
               data-active={countries.includes(GLOBAL_ROSTER)}
-              onClick={() => toggler(setCountries)(GLOBAL_ROSTER)}
+              onClick={() => pickFromPill(toggler(setCountries))(GLOBAL_ROSTER)}
               role="option"
               aria-selected={countries.includes(GLOBAL_ROSTER)}
             >
@@ -1644,7 +1663,9 @@ export default function PublicSite({
               type="button"
               className="aj-option"
               data-active={workRemoteOn}
-              onClick={() => togglePick('work', 'Remote')}
+              onClick={() =>
+                pickFromPill((k) => togglePick('work', k))('Remote')
+              }
               aria-pressed={workRemoteOn}
               aria-label={`${WORK_STYLE_REMOTE_LABEL}, ${workRemoteCount}. Same as Work style.`}
             >
@@ -1667,7 +1688,7 @@ export default function PublicSite({
           selected={countries}
           searchable
           placeholder="Find a country"
-          onPick={toggler(setCountries)}
+          onPick={pickFromPill(toggler(setCountries))}
         />
       </FilterPill>
       <FilterPill
@@ -1683,10 +1704,10 @@ export default function PublicSite({
         <OptionList
           options={deadlineOptions}
           selected={deadlines}
-          onPick={(k) => {
+          onPick={pickFromPill((k) => {
             toggler(setDeadlines)(k);
             setDay(null);
-          }}
+          })}
         />
       </FilterPill>
       {anyFilter && (
