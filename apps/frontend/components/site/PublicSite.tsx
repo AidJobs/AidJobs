@@ -1056,7 +1056,6 @@ export default function PublicSite({
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
-  const phone = useIsPhone();
 
   /** Phone: fold the brand bar and heading away while reading down the list, bring them back on the way up. */
   const onListScroll = (e: UIEvent<HTMLDivElement>) => {
