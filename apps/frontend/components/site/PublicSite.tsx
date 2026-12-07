@@ -126,7 +126,12 @@ const SORTS: Record<Sort, { label: string; hint: string }> = {
 };
 
 /** Shared title-fact lead-in. Package D: facet-specific clear rows (not a renamed Not stated). */
-const FACTS_HINT = 'Read from titles and listing details when they name a type.';
+/** One-line section tips (expanded Info only; collapsed pop-outs omit body copy). */
+const CONTRACT_SECTION_HINT = 'Type of appointment from the listing.';
+const LEVEL_SECTION_HINT = 'Seniority from UN grades and title words.';
+const OPEN_TO_SECTION_HINT = 'International candidates; leave blank for any.';
+const WORK_SECTION_HINT = 'Remote or home-based; leave blank for any.';
+const LANGUAGE_SECTION_HINT = 'Language the advert is written in.';
 const ALL_OPEN_ROLES_LABEL = 'All open roles';
 /** Level clear row — same behaviour as Contract's All open roles; facet-specific wording. */
 const ANY_LEVEL_LABEL = 'Any level';
@@ -1447,7 +1452,7 @@ export default function PublicSite({
       'contract',
       'Contract',
       <FileSignature size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} All open roles shows every matching job; choose several named types to combine them.`,
+      CONTRACT_SECTION_HINT,
       (v) => (v === 'Consultancy' ? 'Consultancies' : v === 'Internship' ? 'Internships' : v === 'Fellowship' ? 'Fellowships' : v),
       (v) => CONTRACT_ICONS[v as Contract],
       undefined,
@@ -1460,7 +1465,7 @@ export default function PublicSite({
       'level',
       'Level',
       <Layers size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} Any level shows every matching job; levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
+      LEVEL_SECTION_HINT,
       (v) => v,
       (v) => LEVEL_ICONS[v] ?? <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
@@ -1473,7 +1478,7 @@ export default function PublicSite({
       'openTo',
       'Open to',
       <Users size={15} strokeWidth={1.8} />,
-      `${FACTS_HINT} International candidates covers UN P/D grades and explicit wording (including deeper in the advert). Leave unselected for any eligibility. Global / Roster stays under Country.`,
+      OPEN_TO_SECTION_HINT,
       () => 'International candidates',
       () => <Users size={15} strokeWidth={1.8} />,
       undefined,
@@ -1486,7 +1491,7 @@ export default function PublicSite({
       'work',
       'Work style',
       <House size={15} strokeWidth={1.8} />,
-      'The only Remote filter on the site — shown when the advert or our listing data says remote, home-based, or hybrid (including deep in the job description). Includes roles that also name a duty-station country. Leave unselected for any work style.',
+      WORK_SECTION_HINT,
       () => WORK_STYLE_REMOTE_LABEL,
       () => <House size={15} strokeWidth={1.8} />,
       undefined,
@@ -1499,7 +1504,7 @@ export default function PublicSite({
       'language',
       'Advert language',
       <Languages size={15} strokeWidth={1.8} />,
-      'The language the advert is written in (from the listing text). Leave unselected for any language.',
+      LANGUAGE_SECTION_HINT,
       (v) => v,
       (v) =>
         LANGUAGE_MARKS[v] ? (
@@ -1969,7 +1974,7 @@ export default function PublicSite({
         >
           <div className="aj-scroll min-h-0 flex-1 px-1 pb-3">
             <p className="aj-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-              Contract uses All open roles; Level uses Any level; Open to offers International candidates only. Leave a section unselected for any. Choose as many named options as you like.
+              Leave a section blank for any; choose several to combine.
             </p>
             {facetSections.map((s) => (
               <section key={s.title} className="pt-3" aria-label={s.title}>
