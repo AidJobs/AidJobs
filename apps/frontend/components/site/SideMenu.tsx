@@ -6,7 +6,8 @@ import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
-import { usePersistentState } from './SiteRoot';
+import { MENU_COLLAPSED_KEY } from '@/lib/site/siteBootPrefs';
+import { bootInitialPersistent, usePersistentState } from './SiteRoot';
 import Tip from './Tip';
 
 export type MenuEntry = {
@@ -135,7 +136,8 @@ function RailSection({ section }: { section: MenuSection }) {
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       if (!b) return;
-      const estimate = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38 + (section.hint ? 28 : 0));
+      // Hint stays on expanded-menu Info tip only — not in the collapsed pop-out body.
+      const estimate = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38);
       setPos(placeRailPanel(b, estimate));
     };
     place();
@@ -157,7 +159,7 @@ function RailSection({ section }: { section: MenuSection }) {
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open, section.entries.length, section.hint]);
+  }, [open, section.entries.length]);
 
   const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
 
@@ -198,11 +200,6 @@ function RailSection({ section }: { section: MenuSection }) {
             <div className="aj-section-label" style={{ padding: '6px 8px 6px' }}>
               {section.title}
             </div>
-            {section.hint && (
-              <div className="aj-faint px-2 pb-2" style={{ fontSize: 11 }}>
-                {section.hint}
-              </div>
-            )}
             <div className="flex flex-col gap-0.5">
               {section.entries.map((e) =>
                 e.href ? (
@@ -334,10 +331,24 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
   );
 }
 
+function syncRootMenuAttr(collapsed: boolean) {
+  const root = document.querySelector('.aj-root');
+  if (!root) return;
+  if (collapsed) root.setAttribute('data-menu', 'collapsed');
+  else root.removeAttribute('data-menu');
+}
+
 /** Desktop: a column that collapses to an icon rail. Phone: a drawer from the left. */
 export default function SideMenu(props: Props) {
-  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
-  const toggleCollapsed = () => setCollapsed(!collapsed);
+  const [collapsed, setCollapsed] = usePersistentState<boolean>(
+    MENU_COLLAPSED_KEY,
+    bootInitialPersistent(MENU_COLLAPSED_KEY, (p) => p.menuCollapsed, false),
+  );
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    syncRootMenuAttr(next);
+  };
   const bodyProps: MenuBodyProps = { ...props, collapsed, onToggleCollapsed: toggleCollapsed };
 
   return (

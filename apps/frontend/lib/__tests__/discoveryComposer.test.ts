@@ -1,4 +1,4 @@
-/** UX-32: composer wiring + nested @ picker (chevron drill, back/forward, no row icons). */
+/** UX-32: composer multi-chip wiring + nested @ picker (stay on `/`, no navigate). */
 import fs from 'fs';
 import path from 'path';
 
@@ -24,7 +24,7 @@ describe('UX-32 discovery composer', () => {
   });
 
   it('uses a concise how-to placeholder', () => {
-    expect(composer).toContain("Search or type @ for org, country…");
+    expect(composer).toContain('Search or type @ for org, country…');
   });
 
   it('drills @ kinds with a chevron and back/forward nav, without kind-row icons', () => {
@@ -37,6 +37,20 @@ describe('UX-32 discovery composer', () => {
     expect(composer).toContain('goForward');
     // Kind rows are label + count + ChevronRight only (no Building2/MapPin style leads).
     expect(composer).not.toMatch(/KIND_ICON|Building2|MapPin|BriefcaseBusiness/);
+  });
+
+  it('stacks removable chips, stays on home, and never navigates from picks', () => {
+    expect(composer).toContain('aj-composer-chips');
+    expect(composer).toContain('onRemoveToken');
+    expect(composer).toContain('onClear');
+    expect(composer).not.toMatch(/from 'next\/link'|from \"next\/link\"/);
+    expect(site).toContain('composerTokens');
+    expect(site).toContain('addToken');
+    expect(site).toContain('jobMatchesTokens');
+    expect(site).not.toContain('location.assign');
+    expect(suggest).toContain("'contract'");
+    expect(suggest).toContain('action: \'token\'');
+    expect(suggest).not.toMatch(/action:\s*'navigate'/);
   });
 
   it('keeps org_type on the public job whitelist for hub counts', () => {

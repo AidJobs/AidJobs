@@ -91,13 +91,17 @@ body:has(.aj-root[data-theme='dark']) {
   --split: 56%;
 }
 
-/* Before the page is interactive, a collapsed menu keeps its rail width and hides the expanded content. */
-.aj-root[data-menu='collapsed']:not([data-ready]) .aj-menu {
-  width: 64px !important;
+/* Hide job chrome until boot completes; page background stays visible (not full-root opacity).
+   CSS fail-open matches BOOT_FAIL_OPEN_MS so a missing/hung client never blanks the site forever. */
+.aj-root[data-boot='pending'] .aj-zoom {
+  visibility: hidden;
+  animation: aj-boot-failopen 0s linear 4s forwards;
 }
 
-.aj-root[data-menu='collapsed']:not([data-ready]) .aj-menu > * {
-  visibility: hidden;
+@keyframes aj-boot-failopen {
+  to {
+    visibility: visible;
+  }
 }
 
 .aj-root[data-contrast='high'] {
@@ -294,7 +298,54 @@ body:has(.aj-root[data-theme='dark']) {
   border-color: var(--sage-5);
 }
 
-/* UX-32 composer: grow-while-typing + suggestion panel */
+/* UX-32 composer: grow-while-typing + suggestion panel + multi-filter chips */
+.aj-composer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aj-composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.aj-composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--sage-1);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.aj-composer-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.aj-composer-chip-x:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .aj-composer-field {
   min-width: 0;
 }

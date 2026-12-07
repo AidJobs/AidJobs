@@ -1,3 +1,3 @@
 'use client';
 
-export { useSiteSettings, usePersistentState, type TextSize } from './SiteRootClient';
+export { useSiteSettings, useSiteBoot, usePersistentState, bootInitialPersistent, type TextSize } from './SiteRootClient';

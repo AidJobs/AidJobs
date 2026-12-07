@@ -1,14 +1,18 @@
 import {
+  addToken,
   buildCatalog,
   filterEntries,
   groupSuggestions,
   hubMembership,
+  jobMatchesTokens,
   matchingAtKinds,
   parseAtQuery,
   pickAction,
   pickStarters,
+  removeToken,
   titleWords,
   type ComposerJob,
+  type ComposerToken,
 } from '../site/composerSuggest';
 
 function job(partial: Partial<ComposerJob> & Pick<ComposerJob, 'id' | 'title' | 'org'>): ComposerJob {
@@ -39,6 +43,12 @@ describe('parseAtQuery', () => {
       filter: 'ken',
       before: 'x ',
     });
+    expect(parseAtQuery('@contract Intern')).toEqual({
+      kind: 'contract',
+      rawKind: 'contract',
+      filter: 'Intern',
+      before: '',
+    });
   });
 });
 
@@ -66,6 +76,7 @@ describe('buildCatalog + empty-count exclusion', () => {
       iso: 'KE',
       org_type: 'un',
       facts: {
+        contract: 'Internship',
         sectors: ['Health'],
         functions: ['Finance'],
         roles: ['Finance, Accounting & Audit'],
@@ -109,6 +120,7 @@ describe('buildCatalog + empty-count exclusion', () => {
     const ke = catalog.find((e) => e.kind === 'country' && e.key === 'KE');
     expect(ke?.count).toBe(2);
     expect(catalog.find((e) => e.kind === 'hub' && e.key === 'un')?.count).toBe(2);
+    expect(catalog.find((e) => e.kind === 'contract' && e.key === 'Internship')?.count).toBe(1);
   });
 
   it('groups typed suggestions and skips empty groups', () => {
@@ -124,6 +136,7 @@ describe('buildCatalog + empty-count exclusion', () => {
     const orgs = filterEntries(catalog, 'uni', 'org');
     expect(orgs.map((e) => e.key)).toEqual(['UNICEF']);
     expect(filterEntries(catalog, '', 'org').every((e) => e.count > 0)).toBe(true);
+    expect(filterEntries(catalog, 'intern', 'contract').map((e) => e.key)).toEqual(['Internship']);
   });
 });
 
@@ -149,31 +162,90 @@ describe('pickStarters', () => {
 });
 
 describe('pickAction + matchingAtKinds + titleWords', () => {
-  it('maps filter vs navigate vs query', () => {
+  it('maps picks to tokens (no navigate) or free-text query', () => {
     expect(pickAction({ kind: 'org', key: 'UNICEF', label: 'UNICEF', count: 2, href: '/org/unicef' })).toEqual({
-      action: 'filter',
-      facet: 'org',
-      key: 'UNICEF',
+      action: 'token',
+      token: { kind: 'org', key: 'UNICEF', label: 'UNICEF' },
     });
     expect(pickAction({ kind: 'hub', key: 'un', label: 'UN', count: 2, href: '/hubs/un' })).toEqual({
-      action: 'navigate',
-      href: '/hubs/un',
+      action: 'token',
+      token: { kind: 'hub', key: 'un', label: 'UN' },
+    });
+    expect(pickAction({ kind: 'contract', key: 'Internship', label: 'Internships', count: 1 })).toEqual({
+      action: 'token',
+      token: { kind: 'contract', key: 'Internship', label: 'Internships' },
     });
     expect(pickAction({ kind: 'title', key: 'finance', label: 'Finance', count: 3 })).toEqual({
       action: 'query',
       text: 'Finance',
     });
-    expect(pickAction({ kind: 'work', key: 'Remote', label: 'Remote', count: 1 })).toEqual({ action: 'work' });
+    expect(pickAction({ kind: 'work', key: 'Remote', label: 'Remote', count: 1 })).toEqual({
+      action: 'token',
+      token: { kind: 'work', key: 'Remote', label: 'Remote' },
+    });
   });
 
-  it('matches partial @ kinds', () => {
+  it('matches partial @ kinds including contract', () => {
     expect(matchingAtKinds('')).toContain('org');
+    expect(matchingAtKinds('')).toContain('contract');
     expect(matchingAtKinds('or')).toEqual(['org']);
     expect(matchingAtKinds('sec')).toEqual(['sector']);
+    expect(matchingAtKinds('con')).toEqual(['contract']);
   });
 
   it('drops stopwords from titles', () => {
     expect(titleWords('Officer for the Programme')).toEqual(expect.arrayContaining(['Officer', 'Programme']));
     expect(titleWords('Officer for the Programme').map((w) => w.toLowerCase())).not.toContain('for');
+  });
+});
+
+describe('addToken / removeToken / jobMatchesTokens', () => {
+  const unicef: ComposerToken = { kind: 'org', key: 'UNICEF', label: 'UNICEF' };
+  const oxfam: ComposerToken = { kind: 'org', key: 'Oxfam', label: 'Oxfam' };
+  const role: ComposerToken = {
+    kind: 'role',
+    key: 'Programme management',
+    label: 'Programme management',
+  };
+  const intern: ComposerToken = { kind: 'contract', key: 'Internship', label: 'Internships' };
+
+  const jobs: ComposerJob[] = [
+    job({
+      id: '1',
+      title: 'Programme Manager',
+      org: 'UNICEF',
+      org_type: 'un',
+      facts: { contract: 'Internship', roles: ['Programme management'], functions: [], sectors: [], sector_primary: [] },
+    }),
+    job({
+      id: '2',
+      title: 'Advisor',
+      org: 'UNICEF',
+      org_type: 'un',
+      facts: { contract: 'Staff', roles: ['Programme management'], functions: [], sectors: [], sector_primary: [] },
+    }),
+    job({
+      id: '3',
+      title: 'Intern',
+      org: 'Oxfam',
+      org_type: 'ingo',
+      facts: { contract: 'Internship', roles: ['Logistics'], functions: [], sectors: [], sector_primary: [] },
+    }),
+  ];
+
+  it('dedupes by kind+key and moves refreshed token to the end', () => {
+    expect(addToken([unicef, role], unicef)).toEqual([role, unicef]);
+    expect(addToken([unicef], oxfam)).toEqual([unicef, oxfam]);
+  });
+
+  it('removes a single token', () => {
+    expect(removeToken([unicef, role, intern], 'role', 'Programme management')).toEqual([unicef, intern]);
+  });
+
+  it('ANDs across kinds and ORs within a kind', () => {
+    expect(jobs.filter((j) => jobMatchesTokens(j, [unicef, role, intern])).map((j) => j.id)).toEqual(['1']);
+    expect(jobs.filter((j) => jobMatchesTokens(j, [unicef, oxfam])).map((j) => j.id).sort()).toEqual(['1', '2', '3']);
+    expect(jobs.filter((j) => jobMatchesTokens(j, [role, intern])).map((j) => j.id)).toEqual(['1']);
+    expect(jobMatchesTokens(jobs[0], [])).toBe(true);
   });
 });

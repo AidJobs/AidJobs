@@ -2,6 +2,7 @@
 
 import {
   INITIAL_JOBS_SCRIPT_ID,
+  INITIAL_JOBS_WINDOW_KEY,
   jsonForScriptTag,
   readInitialJobsFromDom,
 } from '../site/initialJobsSeed';
@@ -38,5 +39,12 @@ describe('readInitialJobsFromDom', () => {
     script.textContent = jsonForScriptTag(jobs);
     document.body.appendChild(script);
     expect(readInitialJobsFromDom()).toEqual(jobs);
+  });
+
+  it('prefers the bootstrap window global when set', () => {
+    const jobs = [{ id: 'b', title: 'Analyst', org: 'WFP', location: null, country_iso: null, apply_url: 'https://y' }];
+    window[INITIAL_JOBS_WINDOW_KEY] = jobs;
+    expect(readInitialJobsFromDom()).toEqual(jobs);
+    delete window[INITIAL_JOBS_WINDOW_KEY];
   });
 });
