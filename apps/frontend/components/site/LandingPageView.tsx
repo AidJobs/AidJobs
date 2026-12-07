@@ -9,6 +9,7 @@ import {
 } from '@/lib/site/landings';
 import { countryName } from '@/lib/site/countries';
 import { HOME_PATH } from '@/lib/site/siteUrl';
+import { RecordRecentLanding } from './RecordRecent';
 
 function displayOrg(name: string): string {
   return name.replace(/\s+/g, ' ').trim();
@@ -24,9 +25,14 @@ function headingLabel(landing: LandingDetail): string {
 export default function LandingPageView({ landing }: { landing: LandingDetail }) {
   const title = landingTitle(landing.kind, landing.label).replace(/ \| AidJobs$/, '');
   const intro = landingIntro(landing.kind, landing.label, landing.count);
+  const recentLabel =
+    landing.kind === 'country'
+      ? countryName(landing.label.toUpperCase()) ?? landing.label.toUpperCase()
+      : landing.label;
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <RecordRecentLanding kind={landing.kind} path={landing.path} label={recentLabel} />
       <p className="m-0">
         <Link href={HOME_PATH} className="aj-muted inline-flex items-center gap-1.5 text-sm no-underline hover:underline">
           <ArrowLeft size={14} strokeWidth={1.8} aria-hidden />
