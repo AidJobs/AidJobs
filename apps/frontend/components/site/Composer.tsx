@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   activeAtQuery,
@@ -64,13 +64,15 @@ export default function Composer({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [forwardKind, setForwardKind] = useState<AtKind | null>(null);
-  const [demoCancel, setDemoCancel] = useState(false);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [demoScript, setDemoScript] = useState(0);
   const [demoVisible, setDemoVisible] = useState<DemoStep[]>([]);
 
   const empty = draft.segments.length === 0 && draft.tailText.trim() === '';
   const dirty = isDirty(draft, committed);
-  const showDemo = empty && !demoCancel && !open;
+  /** Demos pause while focused; resume on blur if the field is still empty (no permanent cancel on click-away). */
+  const showDemo = empty && !demoPaused && !focused;
 
   const at = useMemo(() => activeAtQuery(draft), [draft]);
   const groups = useMemo(
@@ -116,13 +118,13 @@ export default function Composer({
     }
   }
 
-  function cancelDemo() {
-    setDemoCancel(true);
+  function pauseDemoForEdit() {
+    setDemoPaused(true);
     setDemoVisible([]);
   }
 
   function applyEntry(entry: CatalogEntry) {
-    cancelDemo();
+    pauseDemoForEdit();
     const pick = pickAction(entry);
     if (pick.action === 'token') {
       onDraftChange(insertMention(draft, pick.token));
@@ -136,7 +138,7 @@ export default function Composer({
 
   function enterKind(kind: AtKind) {
     if (!at) return;
-    cancelDemo();
+    pauseDemoForEdit();
     setForwardKind(null);
     onDraftChange(setTailText(draft, `${at.before}@${kind} `));
   }
@@ -167,7 +169,7 @@ export default function Composer({
   }
 
   function commitNow() {
-    cancelDemo();
+    pauseDemoForEdit();
     onCommit();
     setOpen(false);
   }
@@ -196,6 +198,11 @@ export default function Composer({
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
+
+  // Empty + unfocused → allow demos again (click-away without typing, clear, etc.).
+  useEffect(() => {
+    if (empty && !focused) setDemoPaused(false);
+  }, [empty, focused]);
 
   // Ghost typing demos when empty and idle.
   useEffect(() => {
@@ -368,7 +375,6 @@ export default function Composer({
       {grow === 'up' && panel}
       <div className="aj-composer-shell">
         <div className="aj-composer-field relative">
-          <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5 z-[1]" />
           <div
             className="aj-composer-surface"
             onClick={() => {
@@ -386,7 +392,7 @@ export default function Composer({
                   title="Remove"
                   onClick={(e) => {
                     e.stopPropagation();
-                    cancelDemo();
+                    pauseDemoForEdit();
                     onDraftChange(removeMention(draft, seg.mention.id));
                     areaRef.current?.focus();
                   }}
@@ -419,16 +425,33 @@ export default function Composer({
               className="aj-composer-input"
               rows={1}
               enterKeyHint="search"
-              placeholder={empty && !showDemo ? (committed ? 'Add @ or type more…' : placeholder) : empty && showDemo ? '' : !empty ? '' : placeholder}
+              placeholder={
+                empty && !showDemo
+                  ? committed
+                    ? 'Add @ or type more…'
+                    : placeholder
+                  : empty && showDemo
+                    ? ''
+                    : !empty
+                      ? ''
+                      : placeholder
+              }
               value={draft.tailText}
               onChange={(e) => {
-                cancelDemo();
+                pauseDemoForEdit();
                 onDraftChange(setTailText(draft, e.target.value));
                 setOpen(true);
               }}
               onFocus={() => {
-                cancelDemo();
+                setFocused(true);
                 setOpen(true);
+              }}
+              onBlur={() => {
+                setFocused(false);
+                // Click away with an empty field: demos return.
+                if (draft.segments.length === 0 && draft.tailText.trim() === '') {
+                  setDemoPaused(false);
+                }
               }}
               onKeyDown={onKeyDown}
               aria-label="Search jobs"
@@ -444,7 +467,7 @@ export default function Composer({
                 className="aj-composer-action"
                 onClick={() => {
                   onClear();
-                  setDemoCancel(false);
+                  setDemoPaused(false);
                   areaRef.current?.focus();
                   setOpen(true);
                 }}
