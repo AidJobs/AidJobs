@@ -1,6 +1,6 @@
 # Side menu digraphs (collapsed rail)
 
-**Status:** Building (7 December 2026). User approved digraphs to build; **AJ** locked.  
+**Status:** Done (PR #388, `229e76df`). Follow-on: language option marks + distinct Level icons (Building).  
 **Related:** `public-ux-direction.md` (collapsible side menu); UX-32 slim menu; Package E All open jobs label.
 
 ## Problem
@@ -50,3 +50,34 @@ Branch + PR; no crawl / jobs write / reindex. Live check: collapsed rail shows d
 ## Approve
 
 User approved this plan to build (7 December 2026). Merge the digraph PR at the named head after CI.
+
+## Advert language option marks + Level option icons (7 December 2026)
+
+**Approved to build** (user, 7 December 2026).
+
+### Advert language options (not the LG rail mark)
+
+| Language | Mark |
+| --- | --- |
+| English | En |
+| French | Fr |
+| Spanish | Es |
+| Portuguese | Pt |
+| Arabic | Ar |
+| Swahili | Sw |
+| Amharic | Am |
+| German | De |
+
+Shown on option rows (expanded list + collapsed pop-out + phone Filters sheet) via `aj-digraph`. Section rail stays **LG**.
+
+### Level options (not the LV rail mark)
+
+| Level | Icon |
+| --- | --- |
+| Entry | Sprout |
+| Mid-career | TrendingUp |
+| Senior | Mountain |
+| Leadership | Crown |
+| Support staff | HandHelping |
+
+Avoids Internship GraduationCap, Fellowship Award, Contract/All-jobs Briefcase family, Open to Users, Work style House. Section rail stays **LV**.

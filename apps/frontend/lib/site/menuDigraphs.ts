@@ -10,3 +10,19 @@ export const MENU_DIGRAPHS = {
 } as const;
 
 export type MenuDigraph = (typeof MENU_DIGRAPHS)[keyof typeof MENU_DIGRAPHS];
+
+/** Advert-language option marks (option rows; section rail stays LG). */
+export const LANGUAGE_MARKS: Record<string, string> = {
+  English: 'En',
+  French: 'Fr',
+  Spanish: 'Es',
+  Portuguese: 'Pt',
+  Arabic: 'Ar',
+  Swahili: 'Sw',
+  Amharic: 'Am',
+  German: 'De',
+};
+
+export function languageMark(name: string): string | null {
+  return LANGUAGE_MARKS[name] ?? null;
+}
