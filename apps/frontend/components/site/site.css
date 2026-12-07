@@ -314,7 +314,7 @@ body:has(.aj-root[data-theme='dark']) {
   background: var(--surface);
   padding: 6px 8px 6px 12px;
   max-height: 160px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* Same 1px sage as .aj-input — not the global 2px focus-visible ring. */
@@ -340,16 +340,16 @@ body:has(.aj-root[data-theme='dark']) {
   white-space: pre-wrap;
 }
 
-/* Cursor-style: @mention is accent words in the line — not a control/chip. */
+/* Highlighted @mention: ink black weight, not a chip or coloured pill. */
 .aj-composer-mention {
   display: inline;
   margin: 0;
   padding: 0;
   border: none;
   background: none;
-  color: var(--sage-7);
+  color: var(--text);
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   line-height: inherit;
   white-space: nowrap;
   pointer-events: none;
@@ -389,8 +389,15 @@ body:has(.aj-root[data-theme='dark']) {
   outline: none;
   box-shadow: none;
   resize: none;
-  overflow-y: hidden;
+  overflow: hidden;
+  scrollbar-width: none;
   field-sizing: content;
+}
+
+.aj-composer-input::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .aj-composer-input:focus,

@@ -44,7 +44,8 @@ describe('UX-32 discovery composer (Cursor model)', () => {
     expect(composer).not.toMatch(/import \{[^}]*\bSearch\b[^}]*\} from 'lucide-react'/);
     expect(composer).not.toMatch(/from 'next\/link'|from \"next\/link\"/);
     expect(css).toContain('pointer-events: none');
-    expect(css).toContain('color: var(--sage-7)');
+    expect(css).toMatch(/\.aj-composer-mention[\s\S]*?color:\s*var\(--text\)/);
+    expect(css).toContain('scrollbar-width: none');
     expect(css).toContain('align-items: baseline');
   });
 
