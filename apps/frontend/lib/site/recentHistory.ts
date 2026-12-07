@@ -39,9 +39,9 @@ export type RecentSearch = {
 
 export type RecentItem = RecentLanding | RecentJob | RecentSearch;
 
-export type RecentLandingInput = Omit<RecentLanding, 'at'> & { at?: number };
-export type RecentJobInput = Omit<RecentJob, 'at'> & { at?: number };
-export type RecentSearchInput = Omit<RecentSearch, 'at'> & { at?: number };
+export type RecentLandingInput = Omit<RecentLanding, 'at' | 'type'> & { at?: number };
+export type RecentJobInput = Omit<RecentJob, 'at' | 'type'> & { at?: number };
+export type RecentSearchInput = Omit<RecentSearch, 'at' | 'type'> & { at?: number };
 
 function isLandingKind(value: unknown): value is LandingKind {
   return (
