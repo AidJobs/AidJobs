@@ -1,0 +1,41 @@
+ein,irs_name,irs_amount,old_url,old_bucket,candidates_n,kept_n,best_url,best_system,best_fit,all_kept,searched_at
+461008520,GOOD VENTURES FOUNDATION,8282280191,https://wellfound.com/company/good-ventures-1/jobs,bad_host,0,0,,,,,2026-12-07T09:22:21+00:00
+943299123,CAMP BOWIE SERVICE CENTER,1023272761,https://www.cdcr.ca.gov/careers/career-opportunities/vacancies/,bad_host,3,0,,,,,2026-12-07T09:22:38+00:00
+953203014,WAYNE & GLADYS VALLEY CHARITABLE FOUNDATION,985989299,https://www.cdcr.ca.gov/careers/career-opportunities/vacancies/,bad_host,2,0,,,,,2026-12-07T09:22:53+00:00
+912171891,LOKAHI ASSURANCE LTD,967547788,https://www.cdcr.ca.gov/careers/career-opportunities/vacancies/,bad_host,3,0,,,,,2026-12-07T09:23:17+00:00
+954607931,PHARMACY4HUMANITY,878407307,https://calcareers.ca.gov/,bad_host,2,0,,,,,2026-12-07T09:23:29+00:00
+832118884,MAXWELL HANRAHAN FOUNDATION,775220787,https://impactjobs.org/companies/maxwell-hanrahan-foundation-5700597,bad_host,3,1,https://www.maxwell-hanrahan.org/about/careers,,token_overlap,https://www.maxwell-hanrahan.org/about/careers,2026-12-07T09:23:42+00:00
+953081695,CHILD CARE RESOURCE CENTER INC,774704879,https://socalnonprofitjobs.org/org/child-care-resource-center,bad_host,3,1,https://www.care.org/careers/,,token_overlap,https://www.care.org/careers/,2026-12-07T09:24:02+00:00
+952623230,TRI-COUNTIES ASSOCIATION FOR THE DEVELOPMENTALLY DISABLED INC,659035578,https://socalnonprofitjobs.org/org/tri-counties-regional-center,bad_host,0,0,,,,,2026-12-07T09:24:23+00:00
+845192069,WELLCOME LEAP INC,623665756,https://jobs.gainwelltechnologies.com/go/View-All-Jobs/8808000/,bad_host,1,0,,,,,2026-12-07T09:24:37+00:00
+943068149,EASTER SEALS SOUTHERN CALIFORNIA INC,622282926,https://www.jobsatheadstart.org/employerjobs/jqsf/easterseals-southern-california,bad_host,0,0,,,,,2026-12-07T09:25:08+00:00
+941156533,JEWISH COMMUNITY FEDERATION OF S F MARIN PENINSULA & SONOMA COUNTIES,505170712,https://careers.councilofnonprofits.org/,bad_host,0,0,,,,,2026-12-07T09:25:30+00:00
+461612598,WJO FOUNDATION,391590403,https://calcareers.ca.gov/CalHRPublic/Landing/NewToStateservice.aspx,bad_host,0,0,,,,,2026-12-07T09:25:52+00:00
+952039198,YMCA OF SAN DIEGO COUNTY,371820304,https://www.workforcesandiego.com/employerjobs/ckme/ymca,bad_host,0,0,,,,,2026-12-07T09:26:14+00:00
+863177440,DAFFY CHARITABLE FUND,197184036,https://www.cdss.ca.gov/careers-with-cdss/cdss-job-vacancies,bad_host,4,2,https://www.daffy.org/careers,,token_overlap,https://www.daffy.org/careers | https://www.daffy.org/careers/investments,2026-12-07T09:26:28+00:00
+942364946,CHILD ACTION INCORPORATED,193340558,https://www.cdss.ca.gov/careers-with-cdss/cdss-job-vacancies,bad_host,0,0,,,,,2026-12-07T09:26:40+00:00
+954686318,BROAD FOUNDATION,163352987,https://broadinstitute.avature.net/careers,company_tenant,0,0,,,,,2026-12-07T09:26:59+00:00
+471820379,SUNLIGHT GIVING,155338687,https://www.cdss.ca.gov/careers-with-cdss/cdss-job-vacancies,bad_host,1,1,https://sunlightgiving.org/sunlight-careers,,token_overlap,https://sunlightgiving.org/sunlight-careers,2026-12-07T09:27:11+00:00
+951644052,YOUNG MENS CHRISTIAN ASSOCIATION OF METROPOLITAN LOS ANGELES,144786027,https://www.dreamworkhq.com/research/operations-jobs-at-laymca.org,bad_host,1,0,,,,,2026-12-07T09:27:24+00:00
+951648184,THE NEIGHBORHOOD HOUSE ASSN,130446549,https://socalnonprofitjobs.org/org/neighborhood-house-association,bad_host,1,0,,,,,2026-12-07T09:27:39+00:00
+833135259,AIRBNB ORG INC,45494033,https://job-boards.greenhouse.io/airbnb,company_tenant,2,1,https://careers.airbnb.com/positions/8275370/,,token_overlap,https://careers.airbnb.com/positions/8275370/,2026-12-07T09:27:52+00:00
+814466525,MERCURY FOUNDATION,30696562,https://job-boards.greenhouse.io/mercury,company_tenant,0,0,,,,,2026-12-07T09:28:04+00:00
+941156501,LINCOLN,29596015,https://job-boards.greenhouse.io/lincoln,company_tenant,0,0,,,,,2026-12-07T09:28:29+00:00
+812279757,GOFUNDME ORG,19281412,https://job-boards.greenhouse.io/gofundme,company_tenant,5,2,https://www.gofundme.com/en-ca/c/careers,,token_overlap,https://www.gofundme.com/en-ca/c/careers | https://www.gofundme.com/c/careers,2026-12-07T09:28:45+00:00
+874241796,GITLAB ORG FOUNDATION,17473794,https://job-boards.greenhouse.io/gitlab,company_tenant,0,0,,,,,2026-12-07T09:29:06+00:00
+942493158,WEAVE INC,10305091,https://job-boards.greenhouse.io/weave,company_tenant,3,0,,,,,2026-12-07T09:29:29+00:00
+932219314,AGENCY FUND,3700004,https://job-boards.greenhouse.io/agency,company_tenant,4,2,https://www.agency.fund/careers,,token_overlap,https://www.agency.fund/careers | https://www.instahyre.com/jobs-at-the-agency-fund/,2026-12-07T09:29:42+00:00
+932809510,REFLECTIVE INC,3646000,https://job-boards.greenhouse.io/reflective,company_tenant,3,0,,,,,2026-12-07T09:30:00+00:00
+825480304,HUMANMADE,1459943,https://apply.workable.com/humanmade,company_tenant,0,0,,,,,2026-12-07T09:30:17+00:00
+834087116,GALILEO FOUNDATION US INC,1273379,https://job-boards.greenhouse.io/galileo,company_tenant,6,0,,,,,2026-12-07T09:30:31+00:00
+261670171,ENTERPRISE FOUNDATION,618001,https://enterprise.recruitee.com/,company_tenant,4,2,https://jobs.enterprise.com/,,token_overlap,https://jobs.enterprise.com/ | https://www.enterprisemobility.com/en/careers.html,2026-12-07T09:30:49+00:00
+871300086,ERASCA FOUNDATION,566695,https://job-boards.greenhouse.io/erasca,company_tenant,1,1,https://www.erasca.com/careers/,,token_overlap,https://www.erasca.com/careers/,2026-12-07T09:31:04+00:00
+923631610,FREE NOW FOUNDATION,419722,https://job-boards.greenhouse.io/freenow,company_tenant,0,0,,,,,2026-12-07T09:31:33+00:00
+954549517,OLD MILL FOUNDATION,301525,https://apply.workable.com/oldmill,company_tenant,0,0,,,,,2026-12-07T09:31:56+00:00
+833790353,OPEN TABLE,291828,https://job-boards.greenhouse.io/opentable,company_tenant,5,1,https://www.instahyre.com/opentable-careers/,,name_in_slug,https://www.instahyre.com/opentable-careers/,2026-12-07T09:32:12+00:00
+770480868,MARCUS & MILLICHAP FOUNDATION,174715,https://marcusmillichap.wd108.myworkdayjobs.com/MarcusMillichap,company_tenant,0,0,,,,,2026-12-07T09:32:34+00:00
+261592163,KNOCK FOUNDATION INC,139294,https://job-boards.greenhouse.io/knock,company_tenant,2,0,,,,,2026-12-07T09:32:54+00:00
+932241268,AYANA FOUNDATION,102391,https://apply.workable.com/ayana,company_tenant,1,0,,,,,2026-12-07T09:33:15+00:00
+842204994,SHOPMONKEY FOUNDATION,97958,https://job-boards.greenhouse.io/shopmonkey,company_tenant,0,0,,,,,2026-12-07T09:34:11+00:00
+883951674,CHECKR FOUNDATION,69307,https://job-boards.greenhouse.io/checkr,company_tenant,0,0,,,,,2026-12-07T09:34:58+00:00
+824466856,RCLCO FOUNDATION INC,63345,https://job-boards.greenhouse.io/rclco,company_tenant,2,0,,,,,2026-12-07T09:35:31+00:00

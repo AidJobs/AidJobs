@@ -1,0 +1,31 @@
+tier,ein,irs_name,system,board_url,jobs_seen_est,org_type,source_type,decision,note
+A,832713007,SANDBERG GOLDBERG BERNTHAL FAMILY CHARITABLE FOUNDATION,Lever,https://jobs.lever.co/sgff.org,1,foundation,api,propose_onboard,ready Lever; name↔sgff alias; cool-down 200
+A,932219314,AGENCY FUND,own site,https://www.agency.fund/careers,,foundation,html,propose_onboard,re-discovered; REJECT old greenhouse.io/agency company board
+A,990893544,1-STOPASIA FUND INC,Workable,https://apply.workable.com/1-stopasia,2,foundation,api,propose_onboard,ready Workable; small finance; cool-down 200
+A,946129071,HEALTHRIGHT 360,own site,https://www.healthright360.org/jobs/,330,ingo,html,propose_onboard,own-site HTML; cool-down 200
+A,943007979,MARIN COMMUNITY FOUNDATION,own site,https://www.marincf.org/inside-mcf/jobs-open-positions,,foundation,html,propose_onboard,own-site HTML; cool-down 200
+A,330758237,SAMUELI FOUNDATION,own site,https://www.samueli.org/leadership-staff/careers/,1,foundation,html,propose_onboard,own-site HTML; cool-down 200
+A,863177440,DAFFY CHARITABLE FUND,own site,https://www.daffy.org/careers,,foundation,html,propose_onboard,re-discovered; REJECT old cdss.ca.gov; cool-down 200
+A,237222333,TRUST FOR PUBLIC LAND,Catsone,https://tpl.catsone.com/careers/,6,ingo,html,propose_onboard,niche ATS via general reader; cool-down 200
+A,953510046,CRYSTAL STAIRS INC,ApplicantPro,https://crystalstairs.applicantpro.com/jobs/,1,ingo,html,propose_onboard,jobs listing root (not single job id); cool-down 200
+A,952289916,JWCH INSTITUTE INC,own site,https://jobs.inline.group/JWCH/,28,ingo,html,propose_onboard,inline.group board; cool-down 200
+B,852210545,PRIMED,Personio,https://primedus.jobs.personio.de/,22,ingo,api,hold_spotcheck,Personio reader exists but DE board + tiny IRS finance — confirm org identity before onboard
+B,832118884,MAXWELL HANRAHAN FOUNDATION,own site,https://www.maxwell-hanrahan.org/about/careers,,foundation,html,hold_zero_jobs,re-discovered; careers page signals no open roles
+C,812339233,YOUTH DEVELOPMENT LABS INC,BambooHR,https://ylabs.bamboohr.com/careers,2,ingo,api,hold_allowlist,needs BambooHR allowlist expand + cool-down capture
+C,331034726,TEXTILE EXCHANGE,BambooHR,https://textileexchange.bamboohr.com/careers,1,ingo,api,hold_allowlist,needs BambooHR allowlist expand + cool-down capture
+C,822723327,GLOBAL ENERGY MONITOR,BambooHR,https://globalenergymonitor.bamboohr.com/careers,2,ingo,api,hold_allowlist,needs BambooHR allowlist expand + cool-down capture
+C,872410117,HUMAN APPEAL INC,BambooHR,https://humanappeal.bamboohr.com/careers,40,ingo,api,hold_allowlist,use /careers not /careers/30; needs allowlist
+C,770155782,GLOBAL FUND FOR WOMEN INC,BambooHR,https://globalfundforwomen.bamboohr.com/careers,2,ingo,api,hold_allowlist,use /careers not /careers/146; needs allowlist
+C,941730465,EARTHJUSTICE,Jobvite,https://jobs.jobvite.com/earthjustice/jobs,12,ingo,html,hold_allowlist,needs Jobvite allowlist expand + cool-down capture
+C,200478828,VALHALLA FOUNDATION,own site,https://valhalla.org/careers/,1,foundation,html,hold_html,shortlist said BambooHR but URL is own-site; probe as html first
+D,461008520,GOOD VENTURES FOUNDATION,,,,,foundation,,no_board_found,re-discover kept 0 after rejecting wellfound
+D,943068149,EASTER SEALS SOUTHERN CALIFORNIA INC,,,,,ingo,,no_board_found,re-discover kept 0 after rejecting jobsatheadstart
+D,941156533,JEWISH COMMUNITY FEDERATION OF S F MARIN PENINSULA & SONOMA COUNTIES,,,,,ingo,,no_board_found,re-discover kept 0 after rejecting councilofnonprofits
+D,952039198,YMCA OF SAN DIEGO COUNTY,,,,,ingo,,no_board_found,re-discover kept 0 after rejecting workforcesandiego
+D,951648184,THE NEIGHBORHOOD HOUSE ASSN,,,,,ingo,,no_board_found,re-discover kept 0 after rejecting socalnonprofitjobs
+X,833135259,AIRBNB ORG INC,,,,,foundation,,reject_company,re-discover hit careers.airbnb.com — company board
+X,812279757,GOFUNDME ORG,,,,,foundation,,reject_company,re-discover hit gofundme.com/careers — company board
+X,261670171,ENTERPRISE FOUNDATION,,,,,foundation,,reject_company,re-discover hit jobs.enterprise.com — company board
+X,871300086,ERASCA FOUNDATION,,,,,foundation,,reject_company,re-discover hit erasca.com/careers — company board
+X,833790353,OPEN TABLE,,,,,foundation,,reject_company,re-discover hit instahyre aggregator
+X,953081695,CHILD CARE RESOURCE CENTER INC,,,,,ingo,,reject_mismatch,re-discover hit care.org — wrong org
