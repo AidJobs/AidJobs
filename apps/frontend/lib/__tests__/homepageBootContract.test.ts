@@ -22,6 +22,8 @@ describe('homepage boot contract (Phase A)', () => {
   it('site.css hides .aj-zoom only while data-boot is pending', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
     expect(css).toMatch(/\.aj-root\[data-boot=['']pending['']\]\s+\.aj-zoom[\s\S]*visibility:\s*hidden/);
+    expect(css).toMatch(/animation:\s*aj-boot-failopen\s+0s\s+linear\s+4s\s+forwards/);
+    expect(css).toContain('@keyframes aj-boot-failopen');
     expect(css).not.toContain('data-ready');
   });
 

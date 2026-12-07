@@ -91,9 +91,17 @@ body:has(.aj-root[data-theme='dark']) {
   --split: 56%;
 }
 
-/* Hide job chrome until boot completes; page background stays visible (not full-root opacity). */
+/* Hide job chrome until boot completes; page background stays visible (not full-root opacity).
+   CSS fail-open matches BOOT_FAIL_OPEN_MS so a missing/hung client never blanks the site forever. */
 .aj-root[data-boot='pending'] .aj-zoom {
   visibility: hidden;
+  animation: aj-boot-failopen 0s linear 4s forwards;
+}
+
+@keyframes aj-boot-failopen {
+  to {
+    visibility: visible;
+  }
 }
 
 .aj-root[data-contrast='high'] {
