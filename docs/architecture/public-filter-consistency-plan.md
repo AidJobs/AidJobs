@@ -93,9 +93,9 @@ Direction wants clear/Any; live UI still offers Not stated for Contract, Level, 
 
 **4** jobs titled Consultant… with `facts.contract === 'Fixed term'`.
 
-### F6 — Level ↔ Contract coupling — note only
+### F6 — Level ↔ Contract coupling — **note only** (no build)
 
-Internship/Fellowship force Entry; redundant dual select.
+Internship/Fellowship force Entry in the classifier; picking both Contract and Level can feel redundant or conflicting. **Recorded only** — do not auto-set Level, hide Level, or couple the facet UI until a separate product decision. Confirmed still note-only by the user, 7 December 2026 (side-menu stream close-out).
 
 ### F7 — Outdated copy and small UI nits — Package D/E
 
@@ -432,3 +432,9 @@ Contract tooltip for title/override clash; Fellowship distinct Award icon; side-
 - Merged PR #377 at `7eed4388` as `3465b5b2`. `contractChipHint` on list meta + fact chips; Fellowship **Award** icon; side-menu **All open jobs**.
 - **Live check (Verified, 6 December 2026, production on `3465b5b2`):** side menu aria **All open jobs**; Filters → Contract **All open roles · 1685**, Level **Any level · 1685**, Open to **International candidates · 70**, Fellowships **12**; no Nationals / Not stated on Open to. F6 remains note-only.
 - Public filter consistency sequence **A→E complete**.
+
+### 9.20 Side-menu stream close-out after Package E (7 December 2026)
+
+- After Package E: rail digraphs (#388), footer stick (#385), language marks + Level icons (#390), facet hint one-liners (#392).
+- User: **F6 remains note only** (no Level↔Contract coupling build); **Contract option-row icons left as they are** (optional digraph-plan follow-on declined).
+- Filter consistency A→E and this side-menu tidy stream: **closed** for build. Next product UX elsewhere (e.g. UX-32 Recent).
