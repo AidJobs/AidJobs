@@ -213,7 +213,8 @@ describe('Package D title-fact clear row', () => {
       /facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*false,\s*ALL_OPEN_ROLES_LABEL,\s*MENU_DIGRAPHS\.openTo,/,
     );
     expect(afterOpenTo).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
-    expect(site).toContain('Open to offers International candidates only');
+    expect(site).toContain("OPEN_TO_SECTION_HINT = 'International candidates; leave blank for any.'");
+    expect(site).toContain("() => 'International candidates'");
     expect(site).not.toContain('Nationals of the country');
   });
 
@@ -242,6 +243,26 @@ describe('Side menu footer', () => {
     expect(menu).toContain('mt-auto flex shrink-0');
     expect(menu).toContain('ThemeToggle');
     expect(menu).toContain('AccessibilityPanel');
+  });
+});
+
+describe('Facet section hints', () => {
+  it('uses one-liners and omits hint body from collapsed pop-outs', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    const menu = fs.readFileSync(path.join(root, 'components/site/SideMenu.tsx'), 'utf8');
+    expect(site).toContain("CONTRACT_SECTION_HINT = 'Type of appointment from the listing.'");
+    expect(site).toContain("LEVEL_SECTION_HINT = 'Seniority from UN grades and title words.'");
+    expect(site).toContain("OPEN_TO_SECTION_HINT = 'International candidates; leave blank for any.'");
+    expect(site).toContain("WORK_SECTION_HINT = 'Remote or home-based; leave blank for any.'");
+    expect(site).toContain("LANGUAGE_SECTION_HINT = 'Language the advert is written in.'");
+    expect(site).not.toContain('Read from titles and listing details when they name a type.');
+    expect(site).not.toContain('levels come from UN grades (P, NO, G, D)');
+    expect(site).toContain('Leave a section blank for any; choose several to combine.');
+    // Pop-out shows title only — no section.hint paragraph in the portal body.
+    expect(menu).not.toMatch(/\{section\.hint && \(/);
   });
 });
 

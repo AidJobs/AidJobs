@@ -135,7 +135,8 @@ function RailSection({ section }: { section: MenuSection }) {
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       if (!b) return;
-      const estimate = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38 + (section.hint ? 28 : 0));
+      // Hint stays on expanded-menu Info tip only — not in the collapsed pop-out body.
+      const estimate = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38);
       setPos(placeRailPanel(b, estimate));
     };
     place();
@@ -157,7 +158,7 @@ function RailSection({ section }: { section: MenuSection }) {
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open, section.entries.length, section.hint]);
+  }, [open, section.entries.length]);
 
   const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
 
@@ -198,11 +199,6 @@ function RailSection({ section }: { section: MenuSection }) {
             <div className="aj-section-label" style={{ padding: '6px 8px 6px' }}>
               {section.title}
             </div>
-            {section.hint && (
-              <div className="aj-faint px-2 pb-2" style={{ fontSize: 11 }}>
-                {section.hint}
-              </div>
-            )}
             <div className="flex flex-col gap-0.5">
               {section.entries.map((e) =>
                 e.href ? (
