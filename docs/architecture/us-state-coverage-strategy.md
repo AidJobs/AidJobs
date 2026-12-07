@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 (this PR) — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1.  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3.  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist Done. CA-100 Batch 1 onboard Done** (18 net-new; Street Child already live). Next: quality re-discover of remaining shortlist / further batches (BambooHR/Jobvite then Ashby/Paylocity), then the next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review Done** (records). CA Live from this stream ~**21**; gap to 100 ≈ **79**. Next: §13.4 (Kiva/NRDC + HTML probe wave; BambooHR allowlist; continued CA discovery), then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -317,5 +317,57 @@ After shortlist spot-check (~49 false company/gov/aggregator rows dropped; reali
 
 Package 4 `org_focus` for all 18 new `source_id`s in this PR. Artefact: `us-state-ca100-onboard-batch1.csv`.
 
-**Next:** quality re-discover remaining shortlist rows; further CA batches (BambooHR / Jobvite allowlisted tenants, then Ashby / Paylocity / Rippling when readers exist); then next state (recommend TX or NY).
+### 13.2 Batch 2 Tier A partial — Done 7 December 2026
+
+After quality re-discover of the remaining shortlist (`us-state-ca100-quality-*.csv`) and the user's Tier A onboard approval the same day: probe → pending → activate → first crawl for the cleared boards only.
+
+| Measure | Count |
+| --- | --- |
+| Tier A proposed | 10 |
+| Live-admitted / onboarded | **2** (1-StopAsia Workable +2 jobs; Trust for Public Land Catsone 0-insert canary) |
+| Held | **8** (Sandberg Lever dotted-site regex; Agency Fund Ashby; HealthRight 360 / JWCH timeouts; Marin / Samueli / Daffy / Crystal Stairs html 0-admit) |
+| Live sources after | **86** (85 active, Oxfam GB paused) |
+
+Package 4 `org_focus` for both new `source_id`s. Artefacts: `us-state-ca100-onboard-batch2-candidates.csv`, quality classify / rediscover CSVs. Merged PR #389 as `6dfa9d75`.
+
+**CA-100 stream progress toward the state target:** ~**21** California organisations from this stream are Live (18 Batch 1 net-new + Street Child already Live + 2 Batch 2). Global Live sources **86** is not the CA scoreboard.
+
+### 13.3 California Excel prospects review — Recorded 7 December 2026
+
+**Source (user):** desktop workbook `AidJobs_California_100_Prospects.xlsx` (not committed; research-stage outreach list). Sheets used: California Prospects (100 rows), Read Me, Verification Log, Careers Audit (25), Careers Audit – 75 Review (75). Primary directories cited in the workbook: Philanthropy.org CA international-development, Nonprofit Search CA NTEE Q, CDSS NGO/refugee directories, TaxExemptWorld CA international.
+
+**What it is / is not:** a **separate** prospect universe from the IRS/P0b CA-100 shortlist. It is **not** 100 onboardable boards. Workbook itself warns: research-stage; websites candidate; careers blank until audited; duplicates and weak entities remain.
+
+**Cross-check (read-only, 7 December 2026):** all 100 Excel rows read; careers pages live-checked for every “do now / later” candidate with a URL; matched against CA-100 shortlist, skips, quality classify, Batch 1/2 CSVs, and Live `org_focus`.
+
+| Measure | Count |
+| --- | --- |
+| Excel rows | **100** |
+| Unique after duplicate flags | **98** (Human Appeal / Human Appeal USA; Survival International / Survival International USA) |
+| Rough overlap with CA-100 shortlist | **~5** (Street Child; Human Appeal; Global Fund for Women; plus thin name hits) |
+| Combined unique researched (shortlist + Excel − overlap) | **~193** |
+| Already Live from this Excel set | **1** (Street Child US Workable) |
+| **Do now — ready ATS** | **2** (Kiva Greenhouse; NRDC iCIMS) |
+| **Do now — HTML probe** (paid openings confirmed or strong) | **9** (Asia Foundation; IIBA / Immigration Institute of the Bay Area; ReSurge; Heal the Bay; Muso; Give2Asia; Fair Trade USA; World Relief Sacramento; Proximity Designs) |
+| **Later** (allowlist / Workday / Deltek / Hurma / Jazz / Breezy / robots / prior hold) | **12** named in artefact (incl. Human Appeal + Global Fund for Women + Edify BambooHR) |
+| **Not now** (no page / no openings / volunteer / aggregator / third-party / entity weak) | remainder of the 100 |
+
+**Immigration Institute of the Bay Area** (chat list) = Excel **International Institute of the Bay Area** (careers page title uses “Immigration Institute”).
+
+**Artefact:** `docs/architecture/source-survey/us-state-ca-excel-prospects-review.csv` (one row per Excel org; `bucket` = do_now_ats | do_now_html_probe | later_* | already_live | not_now_*).
+
+**Scoreboard reminder:** researched/Excel rows **do not** count toward the state target until first crawl stores jobs. Gap from this CA wave (~21 Live) to **100 Live CA orgs** ≈ **79**.
+
+### 13.4 Path to 100 Live California orgs (success)
+
+Order (user-approved recording 7 December 2026; execution still needs per-batch onboard approval):
+
+1. **Scoreboard** — track a **California-only Live count**; do not use global Live 86 as CA progress.
+2. **Easy ATS wins** — Kiva (Greenhouse `kivaorg`); NRDC (iCIMS `careers-nrdc.icims.com`); then Lever dotted-site fix + Sandberg re-probe.
+3. **HTML probe wave** — Asia Foundation, IIBA, ReSurge, Heal the Bay, Muso, Fair Trade USA, World Relief Sacramento (dedupe check), Proximity Designs; Give2Asia only if admit path is not email-only.
+4. **Unlock supply** — BambooHR allowlist (Human Appeal ~40 jobs, Global Fund for Women, Edify, YLabs, Textile Exchange, Global Energy Monitor, …); Jobvite allowlist (Earthjustice); do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
+5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery.
+6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
+
+**Next (USA state stream):** execute §13.4 steps 2–3 when the user approves a probe/onboard batch; then BambooHR allowlist; then continued CA discovery; then next state (recommend TX or NY).
 
