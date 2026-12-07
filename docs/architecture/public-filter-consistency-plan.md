@@ -438,3 +438,9 @@ Contract tooltip for title/override clash; Fellowship distinct Award icon; side-
 - After Package E: rail digraphs (#388), footer stick (#385), language marks + Level icons (#390), facet hint one-liners (#392).
 - User: **F6 remains note only** (no Level↔Contract coupling build); **Contract option-row icons left as they are** (optional digraph-plan follow-on declined).
 - Filter consistency A→E and this side-menu tidy stream: **closed** for build. Next product UX elsewhere (e.g. UX-32 Recent).
+
+### 9.21 Sage selection + drop filter-panel blurbs (7 December 2026)
+
+- User: remove instructional copy atop main-panel Sector/Country filter sheets (same as side-menu blurbs); selected AJ/CT, filter pills, day tabs, and tooltips use the light sage chip (`--sage-2` / `--sage-8`) already used for org marks and “N roles”, not black ink. Search primary button stays ink.
+- Build: drop `SECTOR_FILTER_HINT` and Country place/Work-style paragraphs; keep roster + Remote shortcut rows; CSS for `.aj-nav` / `.aj-pill` / `.aj-day` / `.aj-tooltip` active/tooltip surfaces; toast chip to sage; contrast test updated.
+- Phone Filters one-liner (“Leave a section blank…”) kept.
