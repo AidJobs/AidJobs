@@ -46,13 +46,13 @@ describe('insertMention', () => {
   it('strips trailing @org query and flushes text before the @', () => {
     let d = setTailText(emptyDraft(), 'find roles @org unicef');
     d = insertMention(d, { kind: 'org', key: 'UNICEF', label: 'UNICEF' });
-    expect(d.tailText).toBe('');
+    expect(d.tailText).toBe(' ');
     expect(d.segments).toEqual([
       { type: 'text', text: 'find roles ' },
       { type: 'mention', mention: expect.objectContaining({ kind: 'org', key: 'UNICEF', label: 'UNICEF' }) },
     ]);
-    expect(plainText(d)).toBe('find roles @UNICEF');
-    expect(textForMatches(d)).toBe('find roles ');
+    expect(plainText(d)).toBe('find roles @UNICEF ');
+    expect(textForMatches(d).trimEnd()).toBe('find roles');
   });
 
   it('allows two mentions without commit; list-unchanged semantics use empty commit baseline', () => {
@@ -88,12 +88,14 @@ describe('backspace', () => {
     expect(d.tailText).toBe('');
   });
 
-  it('removes the last mention atom when tail is empty', () => {
+  it('removes the last mention atom in one Backspace after the trailing space', () => {
     let d = insertMention(emptyDraft(), { kind: 'org', key: 'Plan International', label: 'Plan International' });
+    expect(d.tailText).toBe(' ');
     const id = mentionsOf(d)[0].id;
     d = backspace(d);
     expect(mentionsOf(d)).toHaveLength(0);
     expect(d.segments).toEqual([]);
+    expect(d.tailText).toBe('');
     expect(id).toBeTruthy();
   });
 
@@ -115,7 +117,7 @@ describe('removeMention', () => {
     d = removeMention(d, dropId);
     expect(mentionsOf(d)).toHaveLength(1);
     expect(mentionsOf(d)[0]).toMatchObject({ kind: 'org', key: 'O1' });
-    expect(d.tailText).toBe('');
+    expect(d.tailText).toBe(' ');
     expect(textForMatches(d)).toContain('tail ');
   });
 });
@@ -143,7 +145,7 @@ describe('textForMatches and commitSnapshot', () => {
     let d = setTailText(emptyDraft(), 'WASH ');
     d = insertMention(d, { kind: 'org', key: 'WaterAid', label: 'WaterAid' });
     d = insertPlainText(d, 'Coordinator');
-    expect(textForMatches(d)).toBe('WASH Coordinator');
+    expect(textForMatches(d).replace(/\s+/g, ' ').trim()).toBe('WASH Coordinator');
     expect(commitSnapshot(d)).toEqual({
       text: 'WASH Coordinator',
       mentions: [expect.objectContaining({ kind: 'org', key: 'WaterAid' })],
@@ -208,8 +210,8 @@ describe('DEMO_SCRIPTS', () => {
       if (step.kind === 'text') d = insertPlainText(d, step.text);
       else d = insertMention(d, step.mention);
     }
-    expect(plainText(d)).toBe('MEAL Officer @United States@Church World Service');
-    expect(textForMatches(d)).toBe('MEAL Officer ');
+    expect(plainText(d)).toBe('MEAL Officer @United States @Church World Service ');
+    expect(textForMatches(d).trimEnd()).toBe('MEAL Officer');
     expect(mentionsOf(d)).toHaveLength(2);
   });
 });

@@ -323,54 +323,45 @@ body:has(.aj-root[data-theme='dark']) {
 }
 
 .aj-composer-surface {
-  display: block;
-  min-height: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35em;
+  row-gap: 0;
+  min-height: 1.45em;
   padding-right: 96px;
   font-size: 13px;
   line-height: 1.45;
-  white-space: pre-wrap;
 }
 
 .aj-composer-text-seg {
   font: inherit;
   color: var(--text);
+  white-space: pre-wrap;
 }
 
-/* Cursor-style: mention is accent text in the sentence, not a chip box. */
+/* Cursor-style: @mention is accent words in the line — not a control/chip. */
 .aj-composer-mention {
   display: inline;
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 0;
-  background: transparent;
+  background: none;
   color: var(--sage-7);
   font: inherit;
   font-weight: 600;
   line-height: inherit;
-  cursor: pointer;
-}
-
-.aj-composer-mention:hover {
-  color: var(--sage-8);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.aj-root .aj-composer-mention:focus-visible {
-  outline: none;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
 .aj-composer-mention-demo {
   opacity: 0.75;
-  cursor: default;
-  pointer-events: none;
 }
 
 .aj-composer-demo {
-  display: inline;
+  display: contents;
   pointer-events: none;
   color: var(--text-3);
   font: inherit;
@@ -378,14 +369,13 @@ body:has(.aj-root[data-theme='dark']) {
 
 .aj-composer-demo-text {
   color: var(--text-3);
+  white-space: pre-wrap;
 }
 
 .aj-composer-input {
-  display: inline-block;
-  vertical-align: baseline;
+  flex: 1 1 6ch;
+  min-width: 6ch;
   width: auto;
-  min-width: 8ch;
-  max-width: 100%;
   min-height: 1.45em;
   max-height: 120px;
   margin: 0;
@@ -399,7 +389,7 @@ body:has(.aj-root[data-theme='dark']) {
   outline: none;
   box-shadow: none;
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
   field-sizing: content;
 }
 

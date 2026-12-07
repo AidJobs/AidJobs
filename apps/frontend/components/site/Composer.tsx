@@ -10,7 +10,6 @@ import {
   insertMention,
   insertPlainText,
   isDirty,
-  removeMention,
   setTailText,
   type CommitSnapshot,
   type ComposerDraft,
@@ -185,8 +184,10 @@ export default function Composer({
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    el.style.height = '0px';
-    const next = Math.min(Math.max(el.scrollHeight, 36), grow === 'up' ? 100 : 140);
+    // Stay on the text line — never force a 36px box beside mentions.
+    el.style.height = 'auto';
+    const line = Math.ceil(parseFloat(getComputedStyle(el).lineHeight) || 19);
+    const next = Math.min(Math.max(el.scrollHeight, line), grow === 'up' ? 100 : 140);
     el.style.height = `${next}px`;
   }, [draft.tailText, draft.segments.length, grow]);
 
@@ -261,10 +262,13 @@ export default function Composer({
       setOpen(false);
       return;
     }
-    if (e.key === 'Backspace' && draft.tailText === '' && draft.segments.length > 0) {
-      e.preventDefault();
-      onDraftChange(backspace(draft));
-      return;
+    if (e.key === 'Backspace' && draft.segments.length > 0) {
+      const last = draft.segments[draft.segments.length - 1];
+      if (draft.tailText === '' || (/^\s+$/.test(draft.tailText) && last?.type === 'mention')) {
+        e.preventDefault();
+        onDraftChange(backspace(draft));
+        return;
+      }
     }
     // @ drill owns Enter for insert; free-text suggestions never steal Enter.
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -382,25 +386,17 @@ export default function Composer({
               setOpen(true);
             }}
           >
-            {draft.segments.map((seg) =>
+            {draft.segments.map((seg, i) =>
               seg.type === 'mention' ? (
-                <button
+                <span
                   key={seg.mention.id}
-                  type="button"
                   className="aj-composer-mention"
-                  aria-label={`Remove ${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
-                  title="Remove"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    pauseDemoForEdit();
-                    onDraftChange(removeMention(draft, seg.mention.id));
-                    areaRef.current?.focus();
-                  }}
+                  aria-label={`${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
                 >
                   @{seg.mention.label}
-                </button>
+                </span>
               ) : (
-                <span key={`t-${seg.text.slice(0, 12)}-${seg.text.length}`} className="aj-composer-text-seg">
+                <span key={`t-${i}-${seg.text.length}`} className="aj-composer-text-seg">
                   {seg.text}
                 </span>
               ),

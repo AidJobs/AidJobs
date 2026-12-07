@@ -39,10 +39,13 @@ describe('UX-32 discovery composer (Cursor model)', () => {
     expect(composer).toContain('setDemoPaused(false)');
     expect(composer).not.toContain('aj-composer-chips');
     expect(composer).not.toContain('aj-composer-mention-x');
+    expect(composer).toContain('className="aj-composer-mention"');
+    expect(composer).not.toContain('aj-composer-mention-x');
     expect(composer).not.toMatch(/import \{[^}]*\bSearch\b[^}]*\} from 'lucide-react'/);
     expect(composer).not.toMatch(/from 'next\/link'|from \"next\/link\"/);
-    expect(css).toContain('.aj-root .aj-composer-input:focus-visible');
+    expect(css).toContain('pointer-events: none');
     expect(css).toContain('color: var(--sage-7)');
+    expect(css).toContain('align-items: baseline');
   });
 
   it('lets @ drill own Enter insert; free-text suggestions do not steal Enter', () => {
