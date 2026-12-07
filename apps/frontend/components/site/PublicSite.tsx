@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import AidJobsLogo from '@/components/AidJobsLogo';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -57,12 +58,22 @@ import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
   commitSnapshot,
+  draftFromSnapshot,
   emptyDraft,
   type CommitSnapshot,
   type ComposerDraft,
 } from '@/lib/site/composerDraft';
 import { buildCatalog, jobMatchesTokens } from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
+import {
+  commitFromRecentSearch,
+  parseRecent,
+  pushRecent,
+  readRecent,
+  recentFromCommit,
+  RECENT_KEY,
+  type RecentItem,
+} from '@/lib/site/recentHistory';
 import {
   countBy,
   DEADLINE_LABELS,
@@ -963,11 +974,13 @@ export default function PublicSite({
   seoJobList?: ReactNode;
   closingFallback?: ReactNode;
 }) {
+  const router = useRouter();
   const [rawJobs, setRawJobs] = useState<RawJob[]>([]);
   const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
   const { bootPhase } = useSiteBoot();
   const phone = useIsPhone();
+  const [recent, setRecent] = usePersistentState<RecentItem[]>(RECENT_KEY, []);
   const jobs = useMemo<JobF[]>(
     () =>
       normaliseJobs(rawJobs, clock.today, clock.dayOf)
@@ -1159,6 +1172,19 @@ export default function PublicSite({
     if (selectedId) window.history.replaceState({ ...window.history.state, ajJob: true }, '', url);
     else window.history.pushState({ ajJob: true }, '', url);
     setSelectedId(id);
+    const job = jobs.find((j) => j.id === id);
+    if (job) {
+      setRecent(
+        pushRecent(readRecent(), {
+          type: 'job',
+          id: job.id,
+          title: job.title,
+          org: job.org,
+          href: jobPath(job.title, job.id),
+          at: Date.now(),
+        }),
+      );
+    }
   };
   const closeJob = () => {
     setSelectedId(null);
@@ -1691,11 +1717,30 @@ export default function PublicSite({
 
   const composerCatalog = useMemo(() => buildCatalog(jobs), [jobs]);
   const onComposerCommit = () => {
-    setComposerCommitted(commitSnapshot(composerDraft));
+    const snap = commitSnapshot(composerDraft);
+    setComposerCommitted(snap);
+    const searchRow = recentFromCommit(snap);
+    if (searchRow) setRecent(pushRecent(readRecent(), searchRow));
   };
   const onComposerClear = () => {
     setComposerDraft(emptyDraft());
     setComposerCommitted(null);
+  };
+  const onRecentSelect = (item: RecentItem) => {
+    if (item.type === 'landing') {
+      router.push(item.path);
+      return;
+    }
+    if (item.type === 'job') {
+      if (jobs.some((j) => j.id === item.id)) openJob(item.id);
+      else router.push(item.href);
+      return;
+    }
+    const snap = commitFromRecentSearch(item);
+    setComposerDraft(draftFromSnapshot(snap));
+    setComposerCommitted(snap);
+    setView('all');
+    setRecent(pushRecent(readRecent(), { ...item, at: Date.now() }));
   };
   const searchBox = (grow: 'up' | 'down') => (
     <Composer
@@ -1757,6 +1802,8 @@ export default function PublicSite({
         primary={primary}
         sections={facetSections}
         drawerSections={[]}
+        recent={parseRecent(recent)}
+        onRecentSelect={onRecentSelect}
         drawerOpen={drawerOpen}
         onCloseDrawer={() => setDrawerOpen(false)}
         homeHref={HOME}

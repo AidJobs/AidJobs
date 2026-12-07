@@ -6,6 +6,7 @@ import { formatLongDate } from '@/lib/site/jobs';
 import { jobPath } from '@/lib/site/jobPath';
 import { HOME_PATH } from '@/lib/site/siteUrl';
 import type { PublicJob, PublicJobLifecycle } from '@/lib/site/loadPublicJob';
+import { RecordRecentJob } from './RecordRecent';
 import JobActions from './job/JobActions';
 import JobDescription from './job/JobDescription';
 import JobFactChips from './job/JobFactChips';
@@ -35,6 +36,8 @@ export default function JobPageView({
   const f = job.facts;
   const leafHref = jobPath(job.title, job.id);
   const placeLabel = [place, modality && modality !== place ? modality : null].filter(Boolean).join(', ');
+
+  const recentRecorder = <RecordRecentJob id={job.id} title={job.title} org={job.org} />;
 
   const actionsJob = {
     id: job.id,
@@ -103,6 +106,7 @@ export default function JobPageView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {recentRecorder}
       <header
         className="flex shrink-0 items-center gap-3 border-b px-4 py-3 sm:px-6 aj-hair"
         style={{ background: 'var(--surface)' }}

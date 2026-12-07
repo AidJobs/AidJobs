@@ -1,12 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight, Info, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { Briefcase, ChevronRight, Clock, Info, MapPin, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
 import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
 import { MENU_COLLAPSED_KEY } from '@/lib/site/siteBootPrefs';
+import {
+  RECENT_EMPTY_COPY,
+  recentIdentityKey,
+  recentRowHint,
+  recentRowLabel,
+  type RecentItem,
+} from '@/lib/site/recentHistory';
 import { bootInitialPersistent, usePersistentState } from './SiteRoot';
 import Tip from './Tip';
 
@@ -46,6 +53,9 @@ type Props = {
   sections?: MenuSection[];
   /** Sections for the phone drawer when they differ from the desktop column. */
   drawerSections?: MenuSection[];
+  /** UX-32 Recent — desktop expanded menu only (not collapsed rail, not phone drawer). */
+  recent?: RecentItem[];
+  onRecentSelect?: (item: RecentItem) => void;
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   homeHref: string;
@@ -54,7 +64,62 @@ type Props = {
 type MenuBodyProps = Props & {
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  /** False for phone drawer even though drawer body renders expanded. */
+  showRecent: boolean;
 };
+
+function RecentRowIcon({ item }: { item: RecentItem }) {
+  if (item.type === 'landing') return <MapPin size={14} strokeWidth={1.8} aria-hidden />;
+  if (item.type === 'job') return <Briefcase size={14} strokeWidth={1.8} aria-hidden />;
+  return <Search size={14} strokeWidth={1.8} aria-hidden />;
+}
+
+function RecentBlock({
+  items,
+  onSelect,
+  onAfterSelect,
+}: {
+  items: RecentItem[];
+  onSelect?: (item: RecentItem) => void;
+  onAfterSelect: () => void;
+}) {
+  return (
+    <div className="mt-2 border-t pt-2 aj-hair" data-testid="aj-recent">
+      <div className="aj-section-label flex items-center gap-1">
+        <Clock size={11} strokeWidth={2} aria-hidden />
+        Recent
+      </div>
+      {items.length === 0 ? (
+        <p className="aj-muted m-0 px-2 py-1.5 text-xs leading-snug">{RECENT_EMPTY_COPY}</p>
+      ) : (
+        <div className="flex flex-col gap-0.5">
+              {items.map((item) => {
+            const label = recentRowLabel(item);
+            const hint = recentRowHint(item);
+            return (
+              <button
+                key={recentIdentityKey(item)}
+                type="button"
+                className="aj-nav"
+                aria-label={`${label}, ${hint}`}
+                onClick={() => {
+                  onSelect?.(item);
+                  onAfterSelect();
+                }}
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  <RecentRowIcon item={item} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="aj-faint shrink-0 text-[0.7rem]">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapsed: boolean; onAfterSelect: () => void }) {
   const mark =
@@ -237,6 +302,7 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
   const [openSections, setOpenSections] = usePersistentState<Record<string, boolean>>('aidjobs.menuSections', {});
   const after = props.onCloseDrawer;
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
+  const showRecent = props.showRecent && !collapsed;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={`flex shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
@@ -275,6 +341,9 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
             <Entry key={e.key} entry={e} collapsed={collapsed} onAfterSelect={after} />
           ))}
         </div>
+        {showRecent && (
+          <RecentBlock items={props.recent ?? []} onSelect={props.onRecentSelect} onAfterSelect={after} />
+        )}
         {collapsed && props.sections && props.sections.some((s) => s.icon) && (
           <div className="mt-2 flex flex-col gap-0.5 border-t pt-2 aj-hair">
             {props.sections
@@ -349,7 +418,12 @@ export default function SideMenu(props: Props) {
     setCollapsed(next);
     syncRootMenuAttr(next);
   };
-  const bodyProps: MenuBodyProps = { ...props, collapsed, onToggleCollapsed: toggleCollapsed };
+  const bodyProps: MenuBodyProps = {
+    ...props,
+    collapsed,
+    onToggleCollapsed: toggleCollapsed,
+    showRecent: false,
+  };
 
   return (
     <>
@@ -359,14 +433,17 @@ export default function SideMenu(props: Props) {
       >
         {/* Full-height column + min-h-0 (scroll) so theme/a11y stay at the rail bottom */}
         <div className="flex h-full min-h-0 w-full flex-col">
-          <MenuBody props={bodyProps} collapsed={collapsed} />
+          <MenuBody props={{ ...bodyProps, showRecent: true }} collapsed={collapsed} />
         </div>
       </aside>
       {props.drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0" style={{ background: 'var(--scrim)' }} onClick={props.onCloseDrawer} aria-hidden />
           <aside className="absolute inset-y-0 left-0 flex w-[84%] max-w-[300px] flex-col overflow-hidden" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
-            <MenuBody props={{ ...bodyProps, sections: props.drawerSections ?? props.sections }} collapsed={false} />
+            <MenuBody
+              props={{ ...bodyProps, sections: props.drawerSections ?? props.sections, showRecent: false }}
+              collapsed={false}
+            />
           </aside>
         </div>
       )}

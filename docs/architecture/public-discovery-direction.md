@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Building** (7 December 2026): compose → Enter/Search; inline `@` mentions; ghost demos — see `composer-cursor-model-plan.md` (user approved).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Building** (8 December 2026): device-local last 10 in expanded desktop side menu only.
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -69,7 +69,9 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 
 ### PR 2 — Composer + `@` pickers — **Done** (PR #369 + #384 + #387); **Cursor-model follow-on Building** (`composer-cursor-model-plan.md`)
 
-### PR 3 — Recent (last 10) — after Cursor-model live check
+### PR 3 — Recent (last 10) — **Building** (after Cursor-model Done)
+
+Expanded desktop side menu only (not collapsed rail, not phone drawer). Device-local `aidjobs.recent`, max 10, newest first. Records: landing open, job open (panel or leaf), committed composer search (distinct snapshot; identical bumps to top; no result count). Skips raw reloads, theme, Filters-without-choice. Empty copy + one-tap restore.
 
 **Out of scope for these PRs**
 
