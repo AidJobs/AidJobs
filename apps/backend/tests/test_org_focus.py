@@ -11,7 +11,8 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 64 through discover/truth wave, plus plain14 ICBA/Amazima (66).
+# Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18) and
+# Batch 2 partial (+2) = 86.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -80,6 +81,28 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "36636ad8-6cac-4007-9696-dfa8002679cd",  # Pacific Environment
         "40ea5457-d738-4eba-b100-ef4d2313ec6a",  # ICBA
         "b4c81316-1421-428b-9176-bd8076d60869",  # Amazima Ministries
+        # CA-100 Batch 1
+        "f4c9b31a-6953-4d72-9092-22506c4603d1",  # MidPen Housing
+        "ab706699-85e5-47c9-a26f-696052c51d39",  # Blue Star Families
+        "b72c9ed0-8051-48dd-a9c9-ae59d38ae70d",  # AbilityPath
+        "ae3eb2ca-99df-44be-a97d-eb3ca1d19338",  # Recidiviz
+        "e79fc7f6-f8b4-4fff-b6af-32ede0b82e0d",  # Westcoast Childrens Clinic
+        "aeaa499e-9df0-4c83-b1a5-81463ca7272a",  # Granum Foundation
+        "ed39dc1e-c6f4-4b68-8977-039844486d6d",  # Mercy for Animals
+        "a7e8b829-fcc8-429b-bed0-9679d87ec280",  # Pacific Legal Foundation
+        "e60df37c-deeb-40b0-8fd8-03c9b24fe6af",  # Imagine Worldwide
+        "858a7753-d588-4260-a349-cd5b6708f6e8",  # Thorn
+        "a22bcd70-9994-43c5-b926-e00a0f707f1c",  # Mission Bit
+        "306e8e09-685b-4bfc-8a1d-f2ddaa7ae691",  # Tipping Point Community
+        "d5b5279e-ab5b-4513-8d57-e1eae25a7f55",  # Harriett Buhai Center
+        "392da2f4-4836-4f5b-af5d-388751bac139",  # Unitary Fund
+        "0870f96e-9f45-4172-9e97-a2891d9f0d41",  # News Revenue Hub
+        "6361a2f1-0c1e-4247-a521-951483cb2ac5",  # Access Services
+        "e0222953-24c0-4281-bcce-6a824ecf80d7",  # Center for Elders Independence
+        "1a5d2b45-9891-47b8-ab8a-e001b3ba5774",  # Donor Network West
+        # CA-100 Batch 2 partial
+        "6fb16b15-8dc0-4870-8b68-e3f84f4e7279",  # 1-StopAsia Fund
+        "885bfa5f-6740-47ea-b339-afeca9f09f23",  # Trust for Public Land
     }
 )
 

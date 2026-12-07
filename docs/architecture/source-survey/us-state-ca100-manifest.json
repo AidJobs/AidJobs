@@ -1,0 +1,49 @@
+{
+  "built_at_utc": "2026-12-07T00:23:38+00:00",
+  "state": "CA",
+  "target": 100,
+  "shortlist_count": 100,
+  "skips_count": 224,
+  "hit_100": true,
+  "systems": {
+    "Greenhouse": 40,
+    "own site (system not seen)": 28,
+    "Workable": 9,
+    "BambooHR": 6,
+    "Workday": 4,
+    "Recruitee": 2,
+    "Avature": 2,
+    "Lever": 2,
+    "Personio": 1,
+    "Oracle Recruiting Cloud": 1,
+    "iCIMS": 1,
+    "SuccessFactors": 1,
+    "Paylocity": 1,
+    "Dayforce": 1,
+    "Jobvite": 1
+  },
+  "sources": {
+    "p0b-verify": 60,
+    "discover": 40
+  },
+  "skip_reasons": {
+    "no_website": 82,
+    "ats_zero_jobs": 38,
+    "robots_refused": 35,
+    "refused": 23,
+    "zero_jobs": 17,
+    "robots_forbidden": 15,
+    "http_404": 4,
+    "robots_unreachable": 4,
+    "aggregator": 4,
+    "ConnectError": 1,
+    "timeout": 1
+  },
+  "outputs": {
+    "shortlist": "docs/architecture/source-survey/us-state-ca100-shortlist.csv",
+    "skips": "docs/architecture/source-survey/us-state-ca100-skips.csv",
+    "queue_local_only": "us-state-ca100-queue.csv (regenerate with queue; not committed)"
+  },
+  "phase": "discover",
+  "checked": 139
+}
