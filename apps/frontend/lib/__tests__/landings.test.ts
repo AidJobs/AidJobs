@@ -192,6 +192,25 @@ describe('landing load hardening', () => {
     expect(route).toContain('LandingUnavailableView');
     expect(route).not.toContain('throw new Error(result.message)');
   });
+
+  it('landing chrome is branded and shareable', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const view = fs.readFileSync(path.join(root, 'components/site/LandingPageView.tsx'), 'utf8');
+    const share = fs.readFileSync(path.join(root, 'components/site/LandingShare.tsx'), 'utf8');
+    const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
+    const route = fs.readFileSync(path.join(root, 'lib/site/landingRoute.tsx'), 'utf8');
+    expect(view).toContain('AidJobsLogo');
+    expect(view).toContain('LandingShare');
+    expect(view).toContain('aj-landing');
+    expect(share).toContain('navigator.share');
+    expect(share).toContain('wa.me');
+    expect(share).toContain('linkedin.com/sharing');
+    expect(css).toContain('.aj-landing-job');
+    expect(route).toContain('/brand/og-image.png');
+    expect(route).toContain('summary_large_image');
+  });
 });
 
 describe('Package D title-fact clear row', () => {
