@@ -329,7 +329,7 @@ body:has(.aj-root[data-theme='dark']) {
   column-gap: 0.35em;
   row-gap: 0;
   min-height: 1.45em;
-  padding-right: 96px;
+  padding-right: 68px;
   font-size: 13px;
   line-height: 1.45;
 }
@@ -417,10 +417,11 @@ body:has(.aj-root[data-theme='dark']) {
 .aj-composer-actions {
   position: absolute;
   right: 6px;
-  top: 4px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .aj-composer-action {
@@ -430,26 +431,27 @@ body:has(.aj-root[data-theme='dark']) {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
 }
 
-.aj-composer-search-btn {
+.aj-composer-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0;
   border: none;
   border-radius: 999px;
   background: var(--sage-2);
   color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
 }
 
-.aj-composer-search-btn:hover {
+.aj-composer-submit-btn:hover {
   background: var(--sage-3);
 }
 

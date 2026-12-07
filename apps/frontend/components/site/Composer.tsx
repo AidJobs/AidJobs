@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   activeAtQuery,
@@ -472,8 +472,14 @@ export default function Composer({
                 <X size={14} />
               </button>
             )}
-            <button type="button" className="aj-composer-search-btn" onClick={commitNow} aria-label="Search">
-              Search
+            <button
+              type="button"
+              className="aj-composer-submit-btn"
+              onClick={commitNow}
+              aria-label="Search"
+              title="Search"
+            >
+              <ArrowRight size={15} strokeWidth={2.25} aria-hidden />
             </button>
           </div>
         </div>

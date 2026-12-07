@@ -30,23 +30,26 @@ describe('UX-32 discovery composer (Cursor model)', () => {
     expect(site).toContain('No jobs match');
   });
 
-  it('uses inline accent @mentions (not chip boxes), Search, and compose→Enter', () => {
+  it('uses inline accent @mentions (not chip boxes), submit icon, and compose→Enter', () => {
     expect(composer).toContain('aj-composer-mention');
     expect(composer).toContain('@{seg.mention.label}');
-    expect(composer).toContain('aj-composer-search-btn');
+    expect(composer).toContain('aj-composer-submit-btn');
+    expect(composer).toContain('title="Search"');
+    expect(composer).toContain('ArrowRight');
     expect(composer).toContain('commitNow');
     expect(composer).toContain('DEMO_SCRIPTS');
     expect(composer).toContain('setDemoPaused(false)');
     expect(composer).not.toContain('aj-composer-chips');
     expect(composer).not.toContain('aj-composer-mention-x');
+    expect(composer).not.toContain('aj-composer-search-btn');
     expect(composer).toContain('className="aj-composer-mention"');
-    expect(composer).not.toContain('aj-composer-mention-x');
     expect(composer).not.toMatch(/import \{[^}]*\bSearch\b[^}]*\} from 'lucide-react'/);
     expect(composer).not.toMatch(/from 'next\/link'|from \"next\/link\"/);
     expect(css).toContain('pointer-events: none');
     expect(css).toMatch(/\.aj-composer-mention[\s\S]*?color:\s*var\(--text\)/);
     expect(css).toContain('scrollbar-width: none');
     expect(css).toContain('align-items: baseline');
+    expect(css).toMatch(/\.aj-composer-actions[\s\S]*?top:\s*50%/);
   });
 
   it('lets @ drill own Enter insert; free-text suggestions do not steal Enter', () => {
