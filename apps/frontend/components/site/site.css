@@ -96,10 +96,6 @@ body:has(.aj-root[data-theme='dark']) {
   width: 64px !important;
 }
 
-.aj-root[data-menu='collapsed']:not([data-ready]) .aj-menu > * {
-  visibility: hidden;
-}
-
 .aj-root[data-contrast='high'] {
   --text-2: var(--text);
   --text-3: #3b4139;

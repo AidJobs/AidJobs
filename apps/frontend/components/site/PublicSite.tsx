@@ -30,7 +30,18 @@ import {
 } from 'lucide-react';
 import AidJobsLogo from '@/components/AidJobsLogo';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction, type UIEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  type UIEvent,
+} from 'react';
 import BottomSheet, { useIsPhone } from './BottomSheet';
 import Composer from './Composer';
 import DayStrip, { type DayGroup } from './DayStrip';
@@ -898,12 +909,16 @@ function LoadState({ state, onRetry }: { state: Exclude<Load, 'ready'>; onRetry:
  */
 export default function PublicSite({
   hasInitialJobs,
+  openCount = null,
   serverToday,
   seoJobList = null,
+  closingFallback = null,
 }: {
   hasInitialJobs: boolean;
+  openCount?: number | null;
   serverToday: number;
   seoJobList?: ReactNode;
+  closingFallback?: ReactNode;
 }) {
   const [rawJobs, setRawJobs] = useState<RawJob[]>([]);
   const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
@@ -950,14 +965,19 @@ export default function PublicSite({
       .catch(() => setLoad('failed'));
   }, []);
 
+  useLayoutEffect(() => {
+    if (!hasInitialJobs) return;
+    const seeded = readInitialJobsFromDom();
+    if (seeded?.length) setRawJobs(seeded);
+  }, [hasInitialJobs]);
+
   useEffect(() => {
     if (!hasInitialJobs) {
       fetchJobs();
       return;
     }
     const seeded = readInitialJobsFromDom();
-    if (seeded?.length) setRawJobs(seeded);
-    else fetchJobs();
+    if (!seeded?.length) fetchJobs();
     // Soft-revalidate: keep the ISR snapshot on screen, then replace with live
     // facts so Work style Remote cannot sit on a cold title-only bake (Package R).
     let cancelled = false;
@@ -1118,6 +1138,8 @@ export default function PublicSite({
 
   const filtered = jobs.filter((j) => matches(j));
   const list = sort === 'recommended' ? recommendedOrder(filtered) : sortByDeadline(filtered);
+  const seedingInitialJobs = hasInitialJobs && rawJobs.length === 0;
+  const openRoleCount = list.length > 0 ? list.length : openCount;
   const selected = jobs.find((j) => j.id === selectedId) ?? null;
   const selectedTitle = selected?.title ?? null;
   /** Saves of jobs that have since closed stay stored but are not counted, as they no longer show in Saved. */
@@ -1701,9 +1723,10 @@ export default function PublicSite({
               </div>
             </div>
             <div className="aj-muted mt-1 flex items-center gap-x-2">
-              {load === 'ready' && (
+              {openRoleCount !== null && (load === 'ready' || openCount !== null) && (
                 <span className="shrink-0">
-                  <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{list.length}</strong> {list.length === 1 ? 'open role' : 'open roles'}
+                  <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{openRoleCount}</strong>{' '}
+                  {openRoleCount === 1 ? 'open role' : 'open roles'}
                 </span>
               )}
               {view === 'all' && closingCount > 0 && !closingView && (
@@ -1786,7 +1809,7 @@ export default function PublicSite({
               seoJobList
             )}
             {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
-            {load === 'ready' && list.length === 0 && (
+            {load === 'ready' && list.length === 0 && !seedingInitialJobs && !seoJobList && (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs here yet</span>
                 <span className="aj-muted">{emptyHint}</span>
@@ -1814,7 +1837,12 @@ export default function PublicSite({
         />
         <aside className="aj-scroll hidden h-full min-w-0 flex-1 overflow-x-hidden lg:block" style={{ padding: 20, minWidth: 280 }} aria-label="Job">
           <div className="aj-card" style={{ padding: 20 }}>
-            {detail ?? <ClosingSoon jobs={jobs} onOpen={openJob} />}
+            {detail ??
+              (jobs.length > 0 ? (
+                <ClosingSoon jobs={jobs} onOpen={openJob} />
+              ) : (
+                closingFallback ?? <ClosingSoon jobs={[]} onOpen={openJob} />
+              ))}
           </div>
         </aside>
       </div>
