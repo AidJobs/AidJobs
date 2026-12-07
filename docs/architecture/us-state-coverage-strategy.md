@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 (this PR) — see §13. **Onboard not started** (separate approve).  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 (this PR) — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1.  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist Done.** Next: user approves **CA-100 onboard** (admin probe → activate → first crawl for the shortlist, in batches with cool-downs), then the next state the same way (recommend TX or NY). Survey-onboard waves may run in parallel. No production crawl until an onboard approve.
+**P0 + P0b + CA-100 shortlist Done. CA-100 Batch 1 onboard Done** (18 net-new; Street Child already live). Next: quality re-discover of remaining shortlist / further batches (BambooHR/Jobvite then Ashby/Paylocity), then the next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -303,4 +303,19 @@ BambooHR / JazzHR inventory in the public directory is thin (directory has **no*
 
 **Notes / caveats for onboard:** some P0b name-matches may be company boards attached to a similarly named foundation EIN — spot-check before activate. A share of “own site” rows are general HTML (onboard as `html` / general reader). Health-plan / regional-center EINs that cleared the P0 codebook can still appear; drop at onboard if product-unfit. Vendor API throttles (Ashby, Workday) are cooled and skipped, not bypassed.
 
-**Next:** user approves **CA-100 onboard** in batches; then repeat for the next state (recommend TX or NY).
+### 13.1 Batch 1 onboard — Done 7 December 2026
+
+After shortlist spot-check (~49 false company/gov/aggregator rows dropped; realistic clean pool ~40–45), Batch 1 took **19** high-confidence Greenhouse / Workable / Lever boards. Signed-in admin probe → pending → activate → first crawl.
+
+| Measure | Count |
+| --- | --- |
+| Probed | 19/19 ok (~261 jobs on boards) |
+| Net-new sources activated | **18** (Street Child URL already live) |
+| First crawls | 18/18 `ok`, listing complete, counted |
+| Jobs inserted | **+229** |
+| Live sources after | **84** (83 active, Oxfam GB paused) |
+
+Package 4 `org_focus` for all 18 new `source_id`s in this PR. Artefact: `us-state-ca100-onboard-batch1.csv`.
+
+**Next:** quality re-discover remaining shortlist rows; further CA batches (BambooHR / Jobvite allowlisted tenants, then Ashby / Paylocity / Rippling when readers exist); then next state (recommend TX or NY).
+

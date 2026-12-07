@@ -805,6 +805,216 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "Amazima",
         ),
     ),
+    # CA-100 Batch 1 (7 Dec 2026) — GH/Workable/Lever; Street Child already profiled.
+    _p(
+        "Economic opportunity",
+        "Humanitarian",
+        sdgs=(11, 1, 10),
+        evidence=(
+            "midpen-housing.org / job-boards.greenhouse.io/midpenhousing: MidPen "
+            "Housing — affordable housing development and resident services in "
+            "the Bay Area"
+        ),
+        source_id="f4c9b31a-6953-4d72-9092-22506c4603d1",
+        names=("MidPen Housing Corporation", "MidPen Housing"),
+    ),
+    _p(
+        "Protection",
+        "Humanitarian",
+        "Health",
+        sdgs=(3, 16),
+        evidence=(
+            "bluestarfam.org / job-boards.greenhouse.io/bluestarfamilies: Blue "
+            "Star Families — support and advocacy for military families"
+        ),
+        source_id="ab706699-85e5-47c9-a26f-696052c51d39",
+        names=("Blue Star Families",),
+    ),
+    _p(
+        "Protection",
+        "Health",
+        "Education",
+        sdgs=(3, 4, 10),
+        evidence=(
+            "abilitypath.org / job-boards.greenhouse.io/abilitypath: AbilityPath "
+            "— disability inclusion, therapy, and education for children and "
+            "adults with special needs"
+        ),
+        source_id="b72c9ed0-8051-48dd-a9c9-ae59d38ae70d",
+        names=("AbilityPath",),
+    ),
+    _p(
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(16,),
+        evidence=(
+            "recidiviz.org / job-boards.greenhouse.io/recidiviz: Recidiviz — "
+            "data platforms and tools for criminal justice agencies to reduce "
+            "incarceration"
+        ),
+        source_id="ae3eb2ca-99df-44be-a97d-eb3ca1d19338",
+        names=("Recidiviz", "Recidiviz Inc"),
+    ),
+    _p(
+        "Health",
+        "Protection",
+        sdgs=(3, 16),
+        evidence=(
+            "westcoastchildrens.org / job-boards.greenhouse.io/"
+            "westcoastchildrensclinic: Westcoast Children's Clinic — community "
+            "mental health for children and families"
+        ),
+        source_id="e79fc7f6-f8b4-4fff-b6af-32ede0b82e0d",
+        names=("Westcoast Childrens Clinic", "Westcoast Children's Clinic"),
+    ),
+    _p(
+        "Economic opportunity",
+        "Evidence & learning",
+        sdgs=(8, 9),
+        evidence=(
+            "job-boards.greenhouse.io/granum: Granum Foundation — private "
+            "foundation grantmaking (Greenhouse board)"
+        ),
+        confidence="medium",
+        source_id="aeaa499e-9df0-4c83-b1a5-81463ca7272a",
+        names=("Granum Foundation",),
+    ),
+    _p(
+        "Climate & nature",
+        "Food & agriculture",
+        sdgs=(15, 12, 2),
+        evidence=(
+            "mercyforanimals.org / job-boards.greenhouse.io/mercyforanimals: "
+            "Mercy for Animals — farmed animal protection and food-system "
+            "advocacy"
+        ),
+        source_id="ed39dc1e-c6f4-4b68-8977-039844486d6d",
+        names=("Mercy for Animals",),
+    ),
+    _p(
+        "Peace & governance",
+        "Protection",
+        sdgs=(16,),
+        evidence=(
+            "pacificlegal.org / job-boards.greenhouse.io/pacificlegalfoundation: "
+            "Pacific Legal Foundation — public-interest litigation for property "
+            "rights and limited government"
+        ),
+        source_id="a7e8b829-fcc8-429b-bed0-9679d87ec280",
+        names=("Pacific Legal Foundation",),
+    ),
+    _p(
+        "Education",
+        sdgs=(4,),
+        evidence=(
+            "imagineworldwide.org / job-boards.greenhouse.io/imagineworldwide: "
+            "Imagine Worldwide — tablet-based literacy learning for children in "
+            "low-resource settings"
+        ),
+        source_id="e60df37c-deeb-40b0-8fd8-03c9b24fe6af",
+        names=("Imagine Worldwide",),
+    ),
+    _p(
+        "Protection",
+        sdgs=(16, 5),
+        evidence=(
+            "thorn.org / job-boards.greenhouse.io/thorn: Thorn — technology to "
+            "defend children from sexual abuse and exploitation"
+        ),
+        source_id="858a7753-d588-4260-a349-cd5b6708f6e8",
+        names=("Thorn",),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8),
+        evidence=(
+            "missionbit.org / apply.workable.com/missionbit: Mission Bit — free "
+            "computer science education for Bay Area youth"
+        ),
+        source_id="a22bcd70-9994-43c5-b926-e00a0f707f1c",
+        names=("Mission Bit",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Humanitarian",
+        sdgs=(1, 10),
+        evidence=(
+            "tippingpoint.org / job-boards.greenhouse.io/tippingpointcommunity: "
+            "Tipping Point Community — poverty solutions and community "
+            "investments in the Bay Area"
+        ),
+        source_id="306e8e09-685b-4bfc-8a1d-f2ddaa7ae691",
+        names=("Tipping Point Community",),
+    ),
+    _p(
+        "Protection",
+        "Peace & governance",
+        sdgs=(5, 16),
+        evidence=(
+            "hbcfl.org / apply.workable.com/harriett-buhai-center-for-family-law: "
+            "Harriett Buhai Center — free family-law services for low-income "
+            "people in Los Angeles"
+        ),
+        source_id="d5b5279e-ab5b-4513-8d57-e1eae25a7f55",
+        names=("Harriett Buhai Center for Family Law",),
+    ),
+    _p(
+        "Evidence & learning",
+        "Economic opportunity",
+        sdgs=(9, 4),
+        evidence=(
+            "unitary.fund / apply.workable.com/unitary: Unitary Fund — open-source "
+            "quantum technology research and grants"
+        ),
+        source_id="392da2f4-4836-4f5b-af5d-388751bac139",
+        names=("Unitary Fund",),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        sdgs=(8, 16),
+        evidence=(
+            "newsrevenuehub.com / job-boards.greenhouse.io/newsrevenuehub: News "
+            "Revenue Hub — sustainability and membership models for nonprofit "
+            "newsrooms"
+        ),
+        source_id="0870f96e-9f45-4172-9e97-a2891d9f0d41",
+        names=("News Revenue Hub",),
+    ),
+    _p(
+        "Health",
+        "Protection",
+        sdgs=(3, 10),
+        evidence=(
+            "accessservices.org / apply.workable.com/access-services-3: Access "
+            "Services — community transportation and disability support services"
+        ),
+        source_id="6361a2f1-0c1e-4247-a521-951483cb2ac5",
+        names=("Access Services",),
+    ),
+    _p(
+        "Health",
+        "Protection",
+        sdgs=(3,),
+        evidence=(
+            "cei.aging.org / job-boards.greenhouse.io/centerforeldersindependence: "
+            "Center for Elders' Independence — PACE model elder care in the "
+            "East Bay"
+        ),
+        source_id="e0222953-24c0-4281-bcce-6a824ecf80d7",
+        names=("Center for Elders Independence", "Center for Elders' Independence"),
+    ),
+    _p(
+        "Health",
+        sdgs=(3,),
+        evidence=(
+            "dnwest.org / jobs.lever.co/dnwest: Donor Network West — organ and "
+            "tissue donation recovery for transplant"
+        ),
+        source_id="1a5d2b45-9891-47b8-ab8a-e001b3ba5774",
+        names=("Donor Network West",),
+    ),
 )
 
 
