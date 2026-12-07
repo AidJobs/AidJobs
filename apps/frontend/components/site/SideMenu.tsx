@@ -13,6 +13,8 @@ export type MenuEntry = {
   key: string;
   label: string;
   icon: ReactNode;
+  /** Two-letter mark on the collapsed rail (expanded still uses icon + label). */
+  digraph?: string;
   count?: number;
   active?: boolean;
   href?: string;
@@ -22,11 +24,21 @@ export type MenuEntry = {
 export type MenuSection = {
   title: string;
   icon?: ReactNode;
+  /** Two-letter mark on the collapsed rail section button. */
+  digraph?: string;
   hint?: string;
   entries: MenuEntry[];
   footer?: ReactNode;
   defaultOpen?: boolean;
 };
+
+function DigraphMark({ letters }: { letters: string }) {
+  return (
+    <span className="aj-digraph" aria-hidden>
+      {letters}
+    </span>
+  );
+}
 
 type Props = {
   primary: MenuEntry[];
@@ -44,9 +56,15 @@ type MenuBodyProps = Props & {
 };
 
 function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapsed: boolean; onAfterSelect: () => void }) {
+  const mark =
+    collapsed && entry.digraph ? (
+      <DigraphMark letters={entry.digraph} />
+    ) : (
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{entry.icon}</span>
+    );
   const inner = (
     <>
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{entry.icon}</span>
+      {mark}
       {!collapsed && <span className="min-w-0 truncate">{entry.label}</span>}
       {!collapsed && entry.count !== undefined && <span className="aj-count">{entry.count}</span>}
     </>
@@ -82,21 +100,45 @@ function Entry({ entry, collapsed, onAfterSelect }: { entry: MenuEntry; collapse
   );
 }
 
+type RailPos = { left: number; top: number; maxHeight: number };
+
+/** Keep a fixed flyout inside the viewport (and `.aj-root` if it clips) with room to scroll. */
+export function placeRailPanel(anchor: DOMRect, estimateHeight: number): RailPos {
+  const root = document.querySelector('.aj-root')?.getBoundingClientRect();
+  const pad = 8;
+  const leftBound = root?.left ?? 0;
+  const topBound = root?.top ?? 0;
+  const rightBound = root?.right ?? window.innerWidth;
+  const bottomBound = root?.bottom ?? window.innerHeight;
+  const width = 260;
+  let left = anchor.right + 10;
+  if (left + width > rightBound - pad) left = Math.max(leftBound + pad, anchor.left - width - 10);
+
+  // Prefer top-aligned with the icon; if that leaves too little room below, shift up.
+  const idealTop = anchor.top - 8;
+  const spaceBelowIdeal = bottomBound - pad - Math.max(idealTop, topBound + pad);
+  const maxHeight = Math.max(120, Math.min(estimateHeight, spaceBelowIdeal > 160 ? spaceBelowIdeal : bottomBound - topBound - pad * 2));
+  let top = Math.min(Math.max(idealTop, topBound + pad), bottomBound - pad - maxHeight);
+  return { left, top, maxHeight };
+}
+
 /** A section as one icon on the collapsed rail; tapping it opens its options beside the rail. */
 function RailSection({ section }: { section: MenuSection }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<RailPos | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const active = section.entries.some((e) => e.active);
 
   useEffect(() => {
     if (!open) return;
-    const b = button.current?.getBoundingClientRect();
-    if (b) {
-      const height = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38);
-      setPos({ left: b.right + 10, top: Math.max(8, Math.min(b.top - 8, window.innerHeight - height - 8)) });
-    }
+    const place = () => {
+      const b = button.current?.getBoundingClientRect();
+      if (!b) return;
+      const estimate = Math.min(window.innerHeight * 0.7, 56 + section.entries.length * 38 + (section.hint ? 28 : 0));
+      setPos(placeRailPanel(b, estimate));
+    };
+    place();
     const outside = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
@@ -107,13 +149,15 @@ function RailSection({ section }: { section: MenuSection }) {
         button.current?.focus();
       }
     };
+    window.addEventListener('resize', place);
     document.addEventListener('mousedown', outside);
     document.addEventListener('keydown', escape);
     return () => {
+      window.removeEventListener('resize', place);
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open, section.entries.length]);
+  }, [open, section.entries.length, section.hint]);
 
   const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
 
@@ -132,7 +176,11 @@ function RailSection({ section }: { section: MenuSection }) {
             aria-haspopup="menu"
             aria-expanded={open}
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{section.icon}</span>
+            {section.digraph ? (
+              <DigraphMark letters={section.digraph} />
+            ) : (
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center">{section.icon}</span>
+            )}
           </button>
         </span>
       </Tip>
@@ -140,7 +188,13 @@ function RailSection({ section }: { section: MenuSection }) {
         layer &&
         pos &&
         createPortal(
-          <div ref={panel} className="aj-popover aj-scroll fixed" style={{ left: pos.left, top: pos.top, width: 260, maxHeight: '70vh' }} role="menu" aria-label={section.title}>
+          <div
+            ref={panel}
+            className="aj-popover aj-scroll fixed"
+            style={{ left: pos.left, top: pos.top, width: 260, maxHeight: pos.maxHeight }}
+            role="menu"
+            aria-label={section.title}
+          >
             <div className="aj-section-label" style={{ padding: '6px 8px 6px' }}>
               {section.title}
             </div>
@@ -187,8 +241,8 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
   const after = props.onCloseDrawer;
   const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
   return (
-    <div className="flex h-full flex-col">
-      <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={`flex shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between'} px-3 pb-2 pt-4`}>
         <Link href={props.homeHref} className="flex items-center gap-2" aria-label="AidJobs home" style={{ color: 'var(--text)', textDecoration: 'none' }}>
           <AidJobsLogo starSize={collapsed ? 21 : 22} showWordmark={!collapsed} wordmarkSize={17} />
         </Link>
@@ -209,7 +263,7 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
       </div>
 
       {collapsed && (
-        <div className="flex justify-center pb-2">
+        <div className="flex shrink-0 justify-center pb-2">
           <Tip label="Expand menu" side="right">
             <button type="button" className="aj-icon-btn" style={{ border: 'none', width: 28, height: 28 }} onClick={props.onToggleCollapsed} aria-label="Expand menu">
               <PanelLeftOpen size={15} strokeWidth={1.7} />
@@ -218,7 +272,7 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
         </div>
       )}
 
-      <nav className="aj-scroll flex-1 px-2 pb-3" aria-label="Main">
+      <nav className="aj-scroll min-h-0 flex-1 px-2 pb-3" aria-label="Main">
         <div className="flex flex-col gap-0.5">
           {props.primary.map((e) => (
             <Entry key={e.key} entry={e} collapsed={collapsed} onAfterSelect={after} />
@@ -270,7 +324,9 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
           ))}
       </nav>
 
-      <div className={`flex ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}>
+      <div
+        className={`mt-auto flex shrink-0 ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}
+      >
         <ThemeToggle side={collapsed ? 'right' : 'top'} />
         <AccessibilityPanel side={collapsed ? 'right' : 'top'} />
       </div>
@@ -287,17 +343,18 @@ export default function SideMenu(props: Props) {
   return (
     <>
       <aside
-        className="aj-menu hidden h-full shrink-0 overflow-hidden border-r lg:block aj-hair"
+        className="aj-menu hidden h-full min-h-0 shrink-0 overflow-hidden border-r lg:block aj-hair"
         style={{ width: collapsed ? 64 : 248, background: 'var(--surface)' }}
       >
-        <div style={{ width: '100%', minHeight: '100%' }}>
+        {/* Full-height column + min-h-0 (scroll) so theme/a11y stay at the rail bottom */}
+        <div className="flex h-full min-h-0 w-full flex-col">
           <MenuBody props={bodyProps} collapsed={collapsed} />
         </div>
       </aside>
       {props.drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0" style={{ background: 'var(--scrim)' }} onClick={props.onCloseDrawer} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-[84%] max-w-[300px]" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
+          <aside className="absolute inset-y-0 left-0 flex w-[84%] max-w-[300px] flex-col overflow-hidden" style={{ background: 'var(--surface)', borderRadius: '0 24px 24px 0' }} aria-label="Menu">
             <MenuBody props={{ ...bodyProps, sections: props.drawerSections ?? props.sections }} collapsed={false} />
           </aside>
         </div>

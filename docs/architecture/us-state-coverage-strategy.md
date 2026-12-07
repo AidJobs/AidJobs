@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** 7 December 2026 (§11). **P0b ATS ceiling Done** 7 December 2026 (this PR) — see §12. **P1 pilot / onboard not started.**  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 (this PR) — see §13. **Onboard not started** (separate approve).  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b Done.** Next: user approves **P1 pilot** (two large + two small states, careers-discovery → feed when present, skip-until-100 or exhaustion) and/or a survey-onboard wave in parallel. No production crawl until an onboard approve.
+**P0 + P0b + CA-100 shortlist Done.** Next: user approves **CA-100 onboard** (admin probe → activate → first crawl for the shortlist, in batches with cool-downs), then the next state the same way (recommend TX or NY). Survey-onboard waves may run in parallel. No production crawl until an onboard approve.
 
 ---
 
@@ -272,4 +272,35 @@ BambooHR / JazzHR inventory in the public directory is thin (directory has **no*
 
 **Outputs:** `docs/architecture/source-survey/us-state-p0b-ceiling.csv`, `us-state-p0b-matches.csv`, `us-state-p0b-manifest.json`.
 
-**Implication (decision 1 / measured floor):** known public ATS harvest + survey **cannot** fill 100 onboardable boards per state. The 100/state target still stands as product intent, but the **supply path must be careers-page discovery on the IRS-ranked queue** (then prefer a feed reader when an ATS is detected), not harvest-only. P1 should measure real hit rates on that path; after P1, set a **measured floor** for sparse states if discovery yield stays low. Ceiling here is an upper bound on *name-matched known boards*, not live probe success.
+**Implication (decision 1 / measured floor):** known public ATS harvest + survey **cannot** fill 100 onboardable boards per state. The 100/state target still stands as product intent, but the **supply path must be careers-page discovery on the IRS-ranked queue** (then prefer a feed reader when an ATS is detected), not harvest-only. Ceiling here is an upper bound on *name-matched known boards*, not live probe success. **CA-100 (§13) proved the discovery path can hit 100 in California.**
+
+---
+
+## 13. CA-100 shortlist — Done 7 December 2026
+
+**Scope:** California only (user: one state at a time). Target **100** verified employer careers/ATS URLs with open jobs. Feed preferred; **direct / own-site HTML allowed**. Aggregators (Indeed, Idealist, Builtin, publichealthcareers.org, …) excluded. No production crawl.
+
+**Method:** `tools/survey/us_state_ca100.py` (+ tests).
+
+1. **Queue** — 49,757 CA eligible-with-finance EINs ranked by IRS finance (`queue`; CSV regenerated locally, not committed).
+2. **Verify** — live-probe the **103** CA P0b name-matched boards (robots + feed or page). **60** verified with jobs.
+3. **Discover** — walk the IRS queue; resolve website via survey domains then DuckDuckGo careers/ATS search (ProPublica often omits websites); try `/careers` paths and follow ATS catalogue links; skip failures until **100**.
+
+**Result:**
+
+| Measure | Count |
+| --- | --- |
+| Shortlist (verified) | **100** |
+| From P0b verify | 60 |
+| From discover | 40 |
+| Skips recorded | 224 |
+| Live jobs seen on boards (sum) | ~3,656 |
+| Aggregators remaining | 0 |
+
+**Systems on shortlist (top):** Greenhouse 40 · own-site/direct 28 · Workable 9 · BambooHR 6 · Workday 4 · plus Lever, Recruitee, Avature, iCIMS, SuccessFactors, Dayforce, Jobvite, Paylocity, Personio, Oracle Recruiting Cloud.
+
+**Outputs:** `docs/architecture/source-survey/us-state-ca100-shortlist.csv`, `us-state-ca100-skips.csv`, `us-state-ca100-manifest.json`.
+
+**Notes / caveats for onboard:** some P0b name-matches may be company boards attached to a similarly named foundation EIN — spot-check before activate. A share of “own site” rows are general HTML (onboard as `html` / general reader). Health-plan / regional-center EINs that cleared the P0 codebook can still appear; drop at onboard if product-unfit. Vendor API throttles (Ashby, Workday) are cooled and skipped, not bypassed.
+
+**Next:** user approves **CA-100 onboard** in batches; then repeat for the next state (recommend TX or NY).

@@ -209,7 +209,9 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain("j.facts.openTo === 'International' ? 'International' : NONE");
     expect(site).toContain("() => 'International candidates'");
     const afterOpenTo = site.slice(site.indexOf("facetSection(\n      'openTo'"));
-    expect(afterOpenTo).toMatch(/facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*\),/);
+    expect(afterOpenTo).toMatch(
+      /facetSection\(\s*'openTo'[\s\S]*?undefined,\s*true,\s*false,\s*ALL_OPEN_ROLES_LABEL,\s*MENU_DIGRAPHS\.openTo,/,
+    );
     expect(afterOpenTo).not.toMatch(/facetSection\(\s*'openTo'[\s\S]*?true,\s*true,/);
     expect(site).toContain('Open to offers International candidates only');
     expect(site).not.toContain('Nationals of the country');
@@ -228,6 +230,18 @@ describe('Package D title-fact clear row', () => {
     expect(site).toContain('title={job.title}');
     expect(chips).toContain('contractChipHint(title ??');
     expect(leaf).toContain('title={job.title}');
+  });
+});
+
+describe('Side menu footer', () => {
+  it('pins theme and accessibility at the bottom of the rail', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const menu = fs.readFileSync(path.join(__dirname, '../../components/site/SideMenu.tsx'), 'utf8');
+    expect(menu).toContain('flex h-full min-h-0 w-full flex-col');
+    expect(menu).toContain('mt-auto flex shrink-0');
+    expect(menu).toContain('ThemeToggle');
+    expect(menu).toContain('AccessibilityPanel');
   });
 });
 
