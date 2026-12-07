@@ -1015,6 +1015,30 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="1a5d2b45-9891-47b8-ab8a-e001b3ba5774",
         names=("Donor Network West",),
     ),
+    # CA-100 Batch 2 (7 Dec 2026) — Tier A subset that passed Live probe.
+    _p(
+        "Economic opportunity",
+        "Evidence & learning",
+        sdgs=(8, 4),
+        evidence=(
+            "1stopasia.com / apply.workable.com/1-stopasia: 1-StopAsia Fund — "
+            "language services and localisation programmes"
+        ),
+        source_id="6fb16b15-8dc0-4870-8b68-e3f84f4e7279",
+        names=("1-StopAsia Fund", "1-StopAsia Fund Inc", "1-STOPASIA FUND INC"),
+    ),
+    _p(
+        "Climate & nature",
+        "Economic opportunity",
+        sdgs=(15, 11, 13),
+        evidence=(
+            "tpl.org / tpl.catsone.com/careers: Trust for Public Land — parks, "
+            "conservation, and land protection (canary: listing seen, 0 admit)"
+        ),
+        confidence="medium",
+        source_id="885bfa5f-6740-47ea-b339-afeca9f09f23",
+        names=("Trust for Public Land",),
+    ),
 )
 
 
