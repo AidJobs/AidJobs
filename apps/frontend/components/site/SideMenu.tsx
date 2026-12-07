@@ -56,6 +56,12 @@ type Props = {
   /** UX-32 Recent — desktop expanded menu only (not collapsed rail, not phone drawer). */
   recent?: RecentItem[];
   onRecentSelect?: (item: RecentItem) => void;
+  /** Remove one Recent row (not the whole list). */
+  onRecentRemove?: (item: RecentItem) => void;
+  /** Toggle Saved for a Recent job row (same aidjobs.saved as the bookmark). */
+  onRecentToggleSave?: (item: RecentItem) => void;
+  /** Job ids currently in Saved — for the Recent context menu label. */
+  savedIds?: string[];
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   homeHref: string;
@@ -74,15 +80,43 @@ function RecentRowIcon({ item }: { item: RecentItem }) {
   return <Search size={14} strokeWidth={1.8} aria-hidden />;
 }
 
+type RecentMenu = { item: RecentItem; x: number; y: number };
+
 function RecentBlock({
   items,
   onSelect,
+  onRemove,
+  onToggleSave,
+  savedIds,
   onAfterSelect,
 }: {
   items: RecentItem[];
   onSelect?: (item: RecentItem) => void;
+  onRemove?: (item: RecentItem) => void;
+  onToggleSave?: (item: RecentItem) => void;
+  savedIds?: string[];
   onAfterSelect: () => void;
 }) {
+  const [menu, setMenu] = useState<RecentMenu | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (menuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
   return (
     <div className="mt-2 border-t pt-2 aj-hair" data-testid="aj-recent">
       <div className="aj-section-label flex items-center gap-1">
@@ -93,7 +127,7 @@ function RecentBlock({
         <p className="aj-muted m-0 px-2 py-1.5 text-xs leading-snug">{RECENT_EMPTY_COPY}</p>
       ) : (
         <div className="flex flex-col gap-0.5">
-              {items.map((item) => {
+          {items.map((item) => {
             const label = recentRowLabel(item);
             const hint = recentRowHint(item);
             return (
@@ -106,6 +140,10 @@ function RecentBlock({
                   onSelect?.(item);
                   onAfterSelect();
                 }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ item, x: e.clientX, y: e.clientY });
+                }}
               >
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                   <RecentRowIcon item={item} />
@@ -117,6 +155,42 @@ function RecentBlock({
           })}
         </div>
       )}
+      {menu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            className="aj-recent-menu"
+            style={{ left: menu.x, top: menu.y }}
+            data-testid="aj-recent-menu"
+          >
+            {menu.item.type === 'job' && (
+              <button
+                type="button"
+                role="menuitem"
+                className="aj-recent-menu-item"
+                onClick={() => {
+                  onToggleSave?.(menu.item);
+                  setMenu(null);
+                }}
+              >
+                {savedIds?.includes(menu.item.id) ? 'Remove from Saved' : 'Save'}
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="aj-recent-menu-item"
+              onClick={() => {
+                onRemove?.(menu.item);
+                setMenu(null);
+              }}
+            >
+              Remove from Recent
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -301,7 +375,8 @@ function RailSection({ section }: { section: MenuSection }) {
 function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boolean }) {
   const [openSections, setOpenSections] = usePersistentState<Record<string, boolean>>('aidjobs.menuSections', {});
   const after = props.onCloseDrawer;
-  const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? true;
+  /** First load / unset: closed. Collapse↔expand keeps the user's stored open/closed state. */
+  const isOpen = (s: MenuSection) => openSections[s.title] ?? s.defaultOpen ?? false;
   const showRecent = props.showRecent && !collapsed;
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -341,9 +416,6 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
             <Entry key={e.key} entry={e} collapsed={collapsed} onAfterSelect={after} />
           ))}
         </div>
-        {showRecent && (
-          <RecentBlock items={props.recent ?? []} onSelect={props.onRecentSelect} onAfterSelect={after} />
-        )}
         {collapsed && props.sections && props.sections.some((s) => s.icon) && (
           <div className="mt-2 flex flex-col gap-0.5 border-t pt-2 aj-hair">
             {props.sections
@@ -353,41 +425,54 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
               ))}
           </div>
         )}
-        {!collapsed &&
-          props.sections?.map((s) => (
-            <div key={s.title}>
-              <div className="aj-section-label flex items-center gap-1">
-                <button
-                  type="button"
-                  className="flex flex-1 items-center gap-1"
-                  style={{ border: 'none', background: 'transparent', padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', cursor: 'pointer' }}
-                  onClick={() => setOpenSections({ ...openSections, [s.title]: !isOpen(s) })}
-                  aria-expanded={isOpen(s)}
-                >
-                  <ChevronRight size={11} strokeWidth={2.2} style={{ transform: isOpen(s) ? 'rotate(90deg)' : 'none', transition: 'transform 120ms ease' }} />
-                  {s.title}
-                  {!isOpen(s) && <span className="ml-auto" style={{ textTransform: 'none', letterSpacing: 0 }}>{s.entries.length}</span>}
-                </button>
-                {s.hint && (
-                  <Tip label={s.hint} side="right">
-                    <span className="inline-flex" tabIndex={0} aria-label={s.hint}>
-                      <Info size={11} strokeWidth={2} />
-                    </span>
-                  </Tip>
+        {!collapsed && props.sections && props.sections.length > 0 && (
+          <div className="mt-2 border-t pt-1 aj-hair">
+            {props.sections.map((s) => (
+              <div key={s.title}>
+                <div className="aj-section-label flex items-center gap-1">
+                  <button
+                    type="button"
+                    className="flex flex-1 items-center gap-1"
+                    style={{ border: 'none', background: 'transparent', padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', cursor: 'pointer' }}
+                    onClick={() => setOpenSections({ ...openSections, [s.title]: !isOpen(s) })}
+                    aria-expanded={isOpen(s)}
+                  >
+                    <ChevronRight size={11} strokeWidth={2.2} style={{ transform: isOpen(s) ? 'rotate(90deg)' : 'none', transition: 'transform 120ms ease' }} />
+                    {s.title}
+                    {!isOpen(s) && <span className="ml-auto" style={{ textTransform: 'none', letterSpacing: 0 }}>{s.entries.length}</span>}
+                  </button>
+                  {s.hint && (
+                    <Tip label={s.hint} side="right">
+                      <span className="inline-flex" tabIndex={0} aria-label={s.hint}>
+                        <Info size={11} strokeWidth={2} />
+                      </span>
+                    </Tip>
+                  )}
+                </div>
+                {isOpen(s) && (
+                  <>
+                    <div className="flex flex-col gap-0.5">
+                      {s.entries.map((e) => (
+                        <Entry key={e.key} entry={e} collapsed={false} onAfterSelect={after} />
+                      ))}
+                    </div>
+                    {s.footer}
+                  </>
                 )}
               </div>
-              {isOpen(s) && (
-                <>
-                  <div className="flex flex-col gap-0.5">
-                    {s.entries.map((e) => (
-                      <Entry key={e.key} entry={e} collapsed={false} onAfterSelect={after} />
-                    ))}
-                  </div>
-                  {s.footer}
-                </>
-              )}
-            </div>
-          ))}
+            ))}
+          </div>
+        )}
+        {showRecent && (
+          <RecentBlock
+            items={props.recent ?? []}
+            onSelect={props.onRecentSelect}
+            onRemove={props.onRecentRemove}
+            onToggleSave={props.onRecentToggleSave}
+            savedIds={props.savedIds}
+            onAfterSelect={after}
+          />
+        )}
       </nav>
 
       <div
