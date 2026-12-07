@@ -19,6 +19,22 @@ describe('homepage boot contract (Phase A)', () => {
     expect(page).toContain('closingFallback');
   });
 
+  it('soft-fails job load in development and build; production still throws for ISR', () => {
+    const page = fs.readFileSync(path.join(root, 'app/(site)/page.tsx'), 'utf8');
+    expect(page).toContain("NODE_ENV === 'development'");
+    expect(page).toContain('softFail');
+    expect(page).toMatch(/if\s*\(\s*!softFail\s*\)\s*throw\s+error/);
+  });
+
+  it('FOUC boot script is not passed through the client SiteRoot', () => {
+    const chrome = fs.readFileSync(path.join(root, 'components/site/SiteChrome.tsx'), 'utf8');
+    const client = fs.readFileSync(path.join(root, 'components/site/SiteRootClient.tsx'), 'utf8');
+    expect(chrome).not.toContain('SiteSettingsScript');
+    expect(chrome).not.toContain('settingsScript');
+    expect(client).not.toContain('settingsScript');
+    expect(client).toContain('id="aj-root"');
+  });
+
   it('site.css hides .aj-zoom only while data-boot is pending', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
     expect(css).toMatch(/\.aj-root\[data-boot=['']pending['']\]\s+\.aj-zoom[\s\S]*visibility:\s*hidden/);

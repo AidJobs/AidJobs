@@ -12,13 +12,18 @@ import {
 import { THEME_KEY } from './siteSettingsKeys';
 
 /**
- * Runs while the HTML is parsed, before the first paint: applies stored settings to the parent
- * `.aj-root` so visitors never see defaults first. Keys match `usePersistentState` in SiteRootClient
+ * Runs while the HTML is parsed, before the first paint: applies stored settings to `#aj-root`
+ * so visitors never see defaults first. Keys match `usePersistentState` in SiteRootClient
  * and PublicSite.
+ *
+ * Placed in the root layout `<head>` (not inside a client React tree) so React 19 / Next 16
+ * do not flag an inline `<script>` in a component. Targets `#aj-root` once the body parses.
  */
-function buildSettingsScript(): string {
+export function buildSiteSettingsBootScript(): string {
   return `(function(){try{
-var r=document.currentScript.parentElement;
+var apply=function(){
+var r=document.getElementById('aj-root');
+if(!r)return;
 r.setAttribute('data-boot','pending');
 var g=function(k){var v=localStorage.getItem(k);return v===null?null:JSON.parse(v)};
 var t=g('${THEME_KEY}');
@@ -35,10 +40,8 @@ if(mc)r.setAttribute('data-menu','collapsed');else r.removeAttribute('data-menu'
 var p=g('${SPLIT_KEY}');var split=typeof p==='number'&&p>=${SPLIT_MIN}&&p<=${SPLIT_MAX}?p:${SPLIT_DEFAULT};
 r.style.setProperty('--split',split+'%');
 window.${BOOT_PREFS_GLOBAL}={theme:t,textSize:ts,highContrast:hc,reduceMotion:rm,menuCollapsed:mc,split:split};
+};
+if(document.getElementById('aj-root'))apply();
+else document.addEventListener('DOMContentLoaded',apply);
 }catch(e){}})();`;
-}
-
-/** Inline script must be a direct child of `.aj-root` (uses `document.currentScript.parentElement`). */
-export default function SiteSettingsScript() {
-  return <script dangerouslySetInnerHTML={{ __html: buildSettingsScript() }} />;
 }

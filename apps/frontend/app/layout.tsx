@@ -1,6 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import { Analytics } from '@vercel/analytics/react';
+import { buildSiteSettingsBootScript } from '@/components/site/SiteSettingsScript';
 import { SITE_INDEXABLE } from '@/lib/site/siteUrl';
 
 export const metadata: Metadata = {
@@ -26,6 +27,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        {/* Inline FOUC boot for `#aj-root`; must stay outside client React trees (Next 16 / React 19). */}
+        <script dangerouslySetInnerHTML={{ __html: buildSiteSettingsBootScript() }} />
+      </head>
       <body>
         {children}
         {process.env.VERCEL === '1' && <Analytics />}

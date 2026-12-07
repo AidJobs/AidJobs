@@ -16,10 +16,13 @@ export default async function SitePage() {
   try {
     jobs = await loadOpenJobs({ origin: backendOrigin(), timeoutMs: building ? 40_000 : OPEN_JOBS_TIMEOUT_MS });
   } catch (error) {
-    // Throwing during a background rebuild keeps the cached page. During a deploy there is no page to keep,
-    // so the deploy ships the frame and the browser loads the jobs.
-    if (!building) throw error;
-    console.warn(`Building / without jobs: ${error instanceof Error ? error.message : String(error)}`);
+    // Production: throw so a failed ISR rebuild keeps the last good cached page.
+    // Build and `next dev`: ship the frame; the browser loads jobs (or shows the failed state).
+    const softFail = building || process.env.NODE_ENV === 'development';
+    if (!softFail) throw error;
+    console.warn(
+      `${building ? 'Building' : 'Dev'} / without jobs: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   // eslint-disable-next-line react-hooks/purity -- server render once per ISR rebuild
   const serverToday = utcDay(Date.now());
