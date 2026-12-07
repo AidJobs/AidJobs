@@ -252,11 +252,6 @@ export function sectorProvenanceHint(provenance: SectorProvenance | null | undef
   return "This role's programme area.";
 }
 
-/** Sector filter sheet: option counts can exceed open roles (multi-sector jobs). */
-export const SECTOR_FILTER_HINT =
-  "A job can count in more than one sector, so these totals can add up to more than the number of open roles. Browse from the role or the organisation's focus.";
-
-
 export const CONTRACT_HINT: Record<Contract, string> = {
   Consultancy: 'A consultancy contract for a set task and period',
   'Fixed term': 'A staff contract for a fixed period, usually renewable',

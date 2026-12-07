@@ -52,12 +52,12 @@ const TEXT_PAIRS: Array<[string, string, string]> = [
   ['text-2', 'surface-2', 'chips'],
   ['text-3', 'page', 'faint text'],
   ['text-3', 'surface', 'faint text on cards, placeholders, labels'],
-  ['on-ink', 'ink', 'active pills, menu entry, tooltips, buttons'],
+  ['on-ink', 'ink', 'primary Search and ink buttons'],
   ['amber', 'amber-bg', 'deadline chips, 10-day count'],
   ['amber', 'surface', 'day-strip counts'],
   ['red', 'red-bg', 'urgent deadline chips'],
   ['red', 'surface', 'urgent day-strip counts'],
-  ['sage-8', 'sage-2', 'sage chips, organisation marks'],
+  ['sage-8', 'sage-2', 'sage chips, organisation marks, selected nav/pills/days, tooltips'],
   ['sage-8', 'surface', 'Clear links'],
 ];
 

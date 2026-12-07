@@ -103,7 +103,6 @@ import {
   contractChipHint,
   EMPTY_FACTS,
   LEVELS,
-  SECTOR_FILTER_HINT,
   SECTOR_SDG,
   sectorProvenanceHint,
   type Contract,
@@ -1557,9 +1556,6 @@ export default function PublicSite({
         tall
         {...pillProps('sector')}
       >
-        <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          {SECTOR_FILTER_HINT}
-        </p>
         <OptionList
           options={sectorOptions}
           selected={sectors}
@@ -1603,9 +1599,6 @@ export default function PublicSite({
         tall
         {...pillProps('country')}
       >
-        <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
-          Place only below. Remote / home-based / hybrid is Work style — one count for the whole site (shortcut under Global / Roster).
-        </p>
         {rosterOption && (
           <div className="shrink-0" role="listbox" aria-label="Global or roster places" aria-multiselectable>
             <button
@@ -1648,9 +1641,6 @@ export default function PublicSite({
                 {workRemoteOn && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}
               </span>
             </button>
-            <p className="aj-faint px-1" style={{ margin: '2px 0 6px', fontSize: 11 }}>
-              Work style — not a place
-            </p>
           </div>
         ) : null}
         <OptionList
@@ -2008,7 +1998,7 @@ export default function PublicSite({
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 lg:bottom-6" role="status">
-          <span className="aj-chip" style={{ background: 'var(--ink)', color: 'var(--on-ink)', height: 30, padding: '0 14px', fontSize: 12 }}>
+          <span className="aj-chip" data-tone="sage" style={{ height: 30, padding: '0 14px', fontSize: 12 }}>
             {toast}
           </span>
         </div>
