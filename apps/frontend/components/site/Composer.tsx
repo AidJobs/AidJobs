@@ -378,26 +378,21 @@ export default function Composer({
           >
             {draft.segments.map((seg) =>
               seg.type === 'mention' ? (
-                <span
+                <button
                   key={seg.mention.id}
+                  type="button"
                   className="aj-composer-mention"
-                  aria-label={`${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
+                  aria-label={`Remove ${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
+                  title="Remove"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    cancelDemo();
+                    onDraftChange(removeMention(draft, seg.mention.id));
+                    areaRef.current?.focus();
+                  }}
                 >
-                  <span className="truncate">{seg.mention.label}</span>
-                  <button
-                    type="button"
-                    className="aj-composer-mention-x"
-                    aria-label={`Remove ${seg.mention.label}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cancelDemo();
-                      onDraftChange(removeMention(draft, seg.mention.id));
-                      areaRef.current?.focus();
-                    }}
-                  >
-                    <X size={12} strokeWidth={2} />
-                  </button>
-                </span>
+                  @{seg.mention.label}
+                </button>
               ) : (
                 <span key={`t-${seg.text.slice(0, 12)}-${seg.text.length}`} className="aj-composer-text-seg">
                   {seg.text}
@@ -413,7 +408,7 @@ export default function Composer({
                     </span>
                   ) : (
                     <span key={`d-m-${i}`} className="aj-composer-mention aj-composer-mention-demo">
-                      {step.mention.label}
+                      @{step.mention.label}
                     </span>
                   ),
                 )}
