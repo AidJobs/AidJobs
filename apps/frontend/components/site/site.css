@@ -298,28 +298,51 @@ body:has(.aj-root[data-theme='dark']) {
   border-color: var(--sage-5);
 }
 
-/* UX-32 composer: grow-while-typing + suggestion panel + multi-filter chips */
+/* UX-32 composer: inline mentions + compose→Enter + ghost demos */
 .aj-composer-shell {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
-.aj-composer-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 2px;
+.aj-composer-field {
+  position: relative;
+  min-width: 0;
+  border-radius: 18px;
+  border: 1px solid var(--hair);
+  background: var(--surface);
+  padding: 4px 8px 4px 30px;
+  max-height: 160px;
+  overflow-y: auto;
 }
 
-.aj-composer-chip {
-  display: inline-flex;
+.aj-composer-field:focus-within {
+  border-color: var(--sage-5);
+}
+
+.aj-composer-surface {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-height: 28px;
+  padding-right: 96px;
+}
+
+.aj-composer-text-seg {
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+
+.aj-composer-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   max-width: 100%;
-  height: 26px;
-  padding: 0 4px 0 10px;
+  min-height: 24px;
+  padding: 0 2px 0 8px;
   border-radius: 999px;
   border: 1px solid var(--hair);
   background: var(--sage-1);
@@ -328,12 +351,17 @@ body:has(.aj-root[data-theme='dark']) {
   line-height: 1;
 }
 
-.aj-composer-chip-x {
+.aj-composer-mention-demo {
+  padding-right: 8px;
+  opacity: 0.72;
+}
+
+.aj-composer-mention-x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -341,24 +369,33 @@ body:has(.aj-root[data-theme='dark']) {
   cursor: pointer;
 }
 
-.aj-composer-chip-x:hover {
+.aj-composer-mention-x:hover {
   background: var(--surface);
   color: var(--text);
 }
 
-.aj-composer-field {
-  min-width: 0;
+.aj-composer-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.aj-composer-demo-text {
+  white-space: pre-wrap;
 }
 
 .aj-composer-input {
-  display: block;
-  width: 100%;
-  min-height: 36px;
-  max-height: 160px;
-  padding: 8px 32px 8px 34px;
-  border-radius: 18px;
-  border: 1px solid var(--hair);
-  background: var(--surface);
+  flex: 1 1 80px;
+  min-width: 80px;
+  min-height: 28px;
+  max-height: 120px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -373,8 +410,53 @@ body:has(.aj-root[data-theme='dark']) {
   color: var(--text-3);
 }
 
-.aj-composer-input:focus {
-  border-color: var(--sage-5);
+.aj-composer-actions {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aj-composer-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.aj-composer-search-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sage-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aj-composer-search-btn:hover {
+  background: var(--sage-3);
+}
+
+.aj-composer-dirty {
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.aj-composer[data-grow='up'] {
+  max-height: min(42vh, 280px);
 }
 
 .aj-composer-panel {
