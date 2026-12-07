@@ -11,8 +11,8 @@ from core.org_focus import (
 )
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
-# Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18) and
-# Batch 2 partial (+2) = 86.
+# Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
+# Batch 2 partial (+2), and §13.4 Step 1 Kiva (+1) = 87.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -103,6 +103,8 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         # CA-100 Batch 2 partial
         "6fb16b15-8dc0-4870-8b68-e3f84f4e7279",  # 1-StopAsia Fund
         "885bfa5f-6740-47ea-b339-afeca9f09f23",  # Trust for Public Land
+        # CA-100 §13.4 Step 1
+        "6c48cae2-7553-4298-a62f-7d40b7c55713",  # Kiva
     }
 )
 
