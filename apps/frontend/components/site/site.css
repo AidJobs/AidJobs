@@ -312,7 +312,9 @@ body:has(.aj-root[data-theme='dark']) {
   border-radius: 18px;
   border: 1px solid var(--hair);
   background: var(--surface);
-  padding: 6px 8px 6px 12px;
+  /* Resting height ~15% taller than the prior 6px + 1.45em + 6px box. */
+  padding: 8px 8px 8px 12px;
+  min-height: 38px;
   max-height: 160px;
   overflow: hidden;
 }
@@ -328,7 +330,7 @@ body:has(.aj-root[data-theme='dark']) {
   align-items: baseline;
   column-gap: 0.35em;
   row-gap: 0;
-  min-height: 1.45em;
+  min-height: 1.67em;
   padding-right: 68px;
   font-size: 13px;
   line-height: 1.45;
@@ -376,7 +378,7 @@ body:has(.aj-root[data-theme='dark']) {
   flex: 1 1 6ch;
   min-width: 6ch;
   width: auto;
-  min-height: 1.45em;
+  min-height: 1.67em;
   max-height: 120px;
   margin: 0;
   padding: 0;
