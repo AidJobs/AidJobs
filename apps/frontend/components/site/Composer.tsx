@@ -3,16 +3,26 @@
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  activeAtQuery,
+  backspace,
+  DEMO_SCRIPTS,
+  emptyDraft,
+  insertMention,
+  insertPlainText,
+  isDirty,
+  removeMention,
+  setTailText,
+  type CommitSnapshot,
+  type ComposerDraft,
+  type DemoStep,
+} from '@/lib/site/composerDraft';
+import {
   filterEntries,
   groupSuggestions,
   matchingAtKinds,
-  parseAtQuery,
   pickAction,
-  pickStarters,
   type AtKind,
   type CatalogEntry,
-  type ComposerPick,
-  type ComposerToken,
 } from '@/lib/site/composerSuggest';
 
 const KIND_LABEL: Record<AtKind, string> = {
@@ -29,26 +39,21 @@ const DEFAULT_PLACEHOLDER = 'Search or type @ for org, country…';
 
 type Props = {
   catalog: CatalogEntry[];
-  remoteCount: number;
-  query: string;
-  tokens: ComposerToken[];
-  onQueryChange: (value: string) => void;
-  onPick: (pick: ComposerPick) => void;
-  onRemoveToken: (token: ComposerToken) => void;
+  draft: ComposerDraft;
+  committed: CommitSnapshot | null;
+  onDraftChange: (draft: ComposerDraft) => void;
+  onCommit: () => void;
   onClear: () => void;
-  /** Phone bottom bar grows upward; desktop list column grows downward. */
   grow: 'up' | 'down';
   placeholder?: string;
 };
 
 export default function Composer({
   catalog,
-  remoteCount,
-  query,
-  tokens,
-  onQueryChange,
-  onPick,
-  onRemoveToken,
+  draft,
+  committed,
+  onDraftChange,
+  onCommit,
   onClear,
   grow,
   placeholder = DEFAULT_PLACEHOLDER,
@@ -59,10 +64,19 @@ export default function Composer({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [forwardKind, setForwardKind] = useState<AtKind | null>(null);
+  const [demoCancel, setDemoCancel] = useState(false);
+  const [demoScript, setDemoScript] = useState(0);
+  const [demoVisible, setDemoVisible] = useState<DemoStep[]>([]);
 
-  const at = useMemo(() => parseAtQuery(query), [query]);
-  const starters = useMemo(() => pickStarters(catalog, remoteCount), [catalog, remoteCount]);
-  const groups = useMemo(() => (at ? [] : groupSuggestions(catalog, query)), [at, catalog, query]);
+  const empty = draft.segments.length === 0 && draft.tailText.trim() === '';
+  const dirty = isDirty(draft, committed);
+  const showDemo = empty && !demoCancel && !open;
+
+  const at = useMemo(() => activeAtQuery(draft), [draft]);
+  const groups = useMemo(
+    () => (at || draft.tailText.trim() === '' ? [] : groupSuggestions(catalog, draft.tailText)),
+    [at, catalog, draft.tailText],
+  );
   const atKinds = useMemo(() => (at && !at.kind ? matchingAtKinds(at.rawKind) : []), [at]);
   const atItems = useMemo(() => {
     if (!at?.kind) return [];
@@ -77,33 +91,23 @@ export default function Composer({
     return counts;
   }, [catalog]);
 
-  const empty = query.trim() === '' && tokens.length === 0;
-  const showStarters = open && empty && starters.length > 0;
-  const showGroups = open && !at && query.trim() !== '' && groups.length > 0;
+  const showGroups = open && !at && draft.tailText.trim() !== '' && groups.length > 0;
   const showAtKinds = open && !!at && !at.kind && atKinds.length > 0;
   const showAtItems = open && !!at?.kind;
   const showAtNav = showAtKinds || showAtItems;
-  const panelOpen = showStarters || showGroups || showAtKinds || showAtItems;
+  const panelOpen = showGroups || showAtKinds || showAtItems;
   const canBack = !!at && (!!at.kind || at.before.length > 0 || at.rawKind.length > 0);
   const canForward = !!at && !at.kind && forwardKind !== null && matchingAtKinds(at.rawKind).includes(forwardKind);
-  const showClear = tokens.length > 0 || query.trim() !== '';
+  const showClear = !empty || committed !== null;
 
   type FlatItem =
     | { key: string; label: string; mode: 'entry'; entry: CatalogEntry }
     | { key: string; label: string; mode: 'atKind'; atKind: AtKind };
   const flat: FlatItem[] = [];
-  if (showStarters) {
-    for (const s of starters) {
-      flat.push({ key: `s-${s.kind}-${s.key}`, label: s.label, mode: 'entry', entry: s });
-    }
-  } else if (showAtKinds) {
-    for (const k of atKinds) {
-      flat.push({ key: `k-${k}`, label: KIND_LABEL[k], mode: 'atKind', atKind: k });
-    }
+  if (showAtKinds) {
+    for (const k of atKinds) flat.push({ key: `k-${k}`, label: KIND_LABEL[k], mode: 'atKind', atKind: k });
   } else if (showAtItems) {
-    for (const item of atItems) {
-      flat.push({ key: `a-${item.kind}-${item.key}`, label: item.label, mode: 'entry', entry: item });
-    }
+    for (const item of atItems) flat.push({ key: `a-${item.kind}-${item.key}`, label: item.label, mode: 'entry', entry: item });
   } else if (showGroups) {
     for (const g of groups) {
       for (const item of g.items) {
@@ -112,37 +116,45 @@ export default function Composer({
     }
   }
 
+  function cancelDemo() {
+    setDemoCancel(true);
+    setDemoVisible([]);
+  }
+
   function applyEntry(entry: CatalogEntry) {
+    cancelDemo();
     const pick = pickAction(entry);
-    // Strip trailing @… so another @ can be typed; keep any free text before it.
-    if (at) onQueryChange(at.before.trimEnd() ? `${at.before.trimEnd()} ` : '');
-    else if (pick.action === 'query') onQueryChange(pick.text);
-    else onQueryChange('');
-    onPick(pick);
+    if (pick.action === 'token') {
+      onDraftChange(insertMention(draft, pick.token));
+    } else {
+      onDraftChange(insertPlainText(at ? { ...draft, tailText: at.before } : draft, pick.text));
+    }
     setOpen(true);
     setForwardKind(null);
+    areaRef.current?.focus();
   }
 
   function enterKind(kind: AtKind) {
     if (!at) return;
+    cancelDemo();
     setForwardKind(null);
-    onQueryChange(`${at.before}@${kind} `);
+    onDraftChange(setTailText(draft, `${at.before}@${kind} `));
   }
 
   function goBack() {
     if (!at) return;
     if (at.kind) {
       setForwardKind(at.kind);
-      onQueryChange(`${at.before}@`);
+      onDraftChange(setTailText(draft, `${at.before}@`));
       return;
     }
     setForwardKind(null);
-    onQueryChange(at.before);
+    onDraftChange(setTailText(draft, at.before));
   }
 
   function goForward() {
     if (!at || at.kind || !forwardKind) return;
-    onQueryChange(`${at.before}@${forwardKind} `);
+    onDraftChange(setTailText(draft, `${at.before}@${forwardKind} `));
     setForwardKind(null);
   }
 
@@ -154,21 +166,27 @@ export default function Composer({
     applyEntry(item.entry);
   }
 
+  function commitNow() {
+    cancelDemo();
+    onCommit();
+    setOpen(false);
+  }
+
   useEffect(() => {
     if (!at) setForwardKind(null);
   }, [at]);
 
   useEffect(() => {
     setActive(0);
-  }, [query, panelOpen]);
+  }, [draft.tailText, panelOpen]);
 
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
     el.style.height = '0px';
-    const next = Math.min(Math.max(el.scrollHeight, 36), grow === 'up' ? 120 : 160);
+    const next = Math.min(Math.max(el.scrollHeight, 36), grow === 'up' ? 100 : 140);
     el.style.height = `${next}px`;
-  }, [query, grow, tokens.length]);
+  }, [draft.tailText, draft.segments.length, grow]);
 
   useEffect(() => {
     if (!open) return;
@@ -179,7 +197,54 @@ export default function Composer({
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
 
+  // Ghost typing demos when empty and idle.
+  useEffect(() => {
+    if (!showDemo) return;
+    let cancelled = false;
+    const script = DEMO_SCRIPTS[demoScript % DEMO_SCRIPTS.length] ?? [];
+    let step = 0;
+    setDemoVisible([]);
+
+    const run = () => {
+      if (cancelled) return;
+      if (step >= script.length) {
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setDemoVisible([]);
+          setDemoScript((s) => (s + 1) % DEMO_SCRIPTS.length);
+        }, 2200);
+        return;
+      }
+      const item = script[step];
+      step += 1;
+      if (item.kind === 'text') {
+        const words = item.text.trim().split(/\s+/).filter(Boolean);
+        let wi = 0;
+        const tick = () => {
+          if (cancelled) return;
+          wi += 1;
+          setDemoVisible((prev) => {
+            const withoutLastText = prev.filter((p, i) => !(i === prev.length - 1 && p.kind === 'text'));
+            return [...withoutLastText, { kind: 'text', text: `${words.slice(0, wi).join(' ')} ` }];
+          });
+          if (wi < words.length) window.setTimeout(tick, 280);
+          else window.setTimeout(run, 420);
+        };
+        tick();
+      } else {
+        setDemoVisible((prev) => [...prev, item]);
+        window.setTimeout(run, 520);
+      }
+    };
+    const start = window.setTimeout(run, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(start);
+    };
+  }, [showDemo, demoScript]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       if (at?.kind) {
@@ -189,37 +254,36 @@ export default function Composer({
       setOpen(false);
       return;
     }
-    if (!panelOpen || flat.length === 0) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        e.currentTarget.blur();
-        setOpen(false);
-      }
+    if (e.key === 'Backspace' && draft.tailText === '' && draft.segments.length > 0) {
+      e.preventDefault();
+      onDraftChange(backspace(draft));
       return;
     }
+    // @ drill owns Enter for insert; free-text suggestions never steal Enter.
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if ((showAtKinds || showAtItems) && flat.length > 0) {
+        const item = flat[active];
+        if (item) runFlat(item);
+        return;
+      }
+      commitNow();
+      return;
+    }
+    if (!panelOpen || flat.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((i) => (i + 1) % flat.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((i) => (i - 1 + flat.length) % flat.length);
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      const item = flat[active];
-      if (item) runFlat(item);
     }
   };
 
   const navTitle = at?.kind ? KIND_LABEL[at.kind] : at ? 'Mention' : '';
 
   const panel = !panelOpen ? null : (
-    <div
-      id={listId}
-      className="aj-composer-panel aj-scroll"
-      data-grow={grow}
-      role="listbox"
-      aria-label="Suggestions"
-    >
+    <div id={listId} className="aj-composer-panel aj-scroll" data-grow={grow} role="listbox" aria-label="Suggestions">
       {showAtNav && (
         <div className="aj-composer-nav">
           <button
@@ -243,30 +307,6 @@ export default function Composer({
             <ChevronRight size={14} strokeWidth={2} />
           </button>
           <span className="aj-composer-nav-title truncate">{navTitle}</span>
-        </div>
-      )}
-      {showStarters && (
-        <div className="aj-composer-starters">
-          <div className="aj-option-label">Try</div>
-          <div className="aj-composer-starter-row">
-            {starters.map((s, i) => (
-              <button
-                key={`s-${s.kind}-${s.key}`}
-                type="button"
-                className="aj-composer-starter"
-                data-active={active === i}
-                role="option"
-                aria-selected={active === i}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => applyEntry(s)}
-              >
-                <span className="truncate">{s.label}</span>
-                <span className="aj-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                  {s.count}
-                </span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
       {showAtKinds &&
@@ -327,59 +367,103 @@ export default function Composer({
     <div ref={rootRef} className="aj-composer relative min-w-0 flex-1" data-grow={grow}>
       {grow === 'up' && panel}
       <div className="aj-composer-shell">
-        {tokens.length > 0 && (
-          <div className="aj-composer-chips" aria-label="Active filters">
-            {tokens.map((t) => (
-              <span key={`${t.kind}:${t.key}`} className="aj-composer-chip">
-                <span className="truncate">{t.label}</span>
-                <button
-                  type="button"
-                  className="aj-composer-chip-x"
-                  aria-label={`Remove ${t.label}`}
-                  onClick={() => onRemoveToken(t)}
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
         <div className="aj-composer-field relative">
-          <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5" />
-          <textarea
-            ref={areaRef}
-            className="aj-composer-input"
-            rows={1}
-            enterKeyHint="search"
-            placeholder={tokens.length ? 'Add @ or type more…' : placeholder}
-            value={query}
-            onChange={(e) => {
-              onQueryChange(e.target.value);
+          <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5 z-[1]" />
+          <div
+            className="aj-composer-surface"
+            onClick={() => {
+              areaRef.current?.focus();
               setOpen(true);
             }}
-            onFocus={() => setOpen(true)}
-            onKeyDown={onKeyDown}
-            aria-label="Search jobs"
-            aria-expanded={panelOpen}
-            aria-controls={panelOpen ? listId : undefined}
-            aria-autocomplete="list"
-          />
-          {showClear && (
-            <button
-              type="button"
-              className="absolute right-2 top-2 inline-flex aj-faint"
-              style={{ border: 'none', background: 'transparent' }}
-              onClick={() => {
-                onClear();
-                areaRef.current?.focus();
+          >
+            {draft.segments.map((seg) =>
+              seg.type === 'mention' ? (
+                <span
+                  key={seg.mention.id}
+                  className="aj-composer-mention"
+                  aria-label={`${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
+                >
+                  <span className="truncate">{seg.mention.label}</span>
+                  <button
+                    type="button"
+                    className="aj-composer-mention-x"
+                    aria-label={`Remove ${seg.mention.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cancelDemo();
+                      onDraftChange(removeMention(draft, seg.mention.id));
+                      areaRef.current?.focus();
+                    }}
+                  >
+                    <X size={12} strokeWidth={2} />
+                  </button>
+                </span>
+              ) : (
+                <span key={`t-${seg.text.slice(0, 12)}-${seg.text.length}`} className="aj-composer-text-seg">
+                  {seg.text}
+                </span>
+              ),
+            )}
+            {showDemo && (
+              <div className="aj-composer-demo" aria-hidden>
+                {demoVisible.map((step, i) =>
+                  step.kind === 'text' ? (
+                    <span key={`d-t-${i}`} className="aj-composer-demo-text">
+                      {step.text}
+                    </span>
+                  ) : (
+                    <span key={`d-m-${i}`} className="aj-composer-mention aj-composer-mention-demo">
+                      {step.mention.label}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+            <textarea
+              ref={areaRef}
+              className="aj-composer-input"
+              rows={1}
+              enterKeyHint="search"
+              placeholder={empty && !showDemo ? (committed ? 'Add @ or type more…' : placeholder) : empty && showDemo ? '' : !empty ? '' : placeholder}
+              value={draft.tailText}
+              onChange={(e) => {
+                cancelDemo();
+                onDraftChange(setTailText(draft, e.target.value));
                 setOpen(true);
               }}
-              aria-label="Clear search"
-            >
-              <X size={14} />
+              onFocus={() => {
+                cancelDemo();
+                setOpen(true);
+              }}
+              onKeyDown={onKeyDown}
+              aria-label="Search jobs"
+              aria-expanded={panelOpen}
+              aria-controls={panelOpen ? listId : undefined}
+              aria-autocomplete="list"
+            />
+          </div>
+          <div className="aj-composer-actions">
+            {showClear && (
+              <button
+                type="button"
+                className="aj-composer-action"
+                onClick={() => {
+                  onClear();
+                  setDemoCancel(false);
+                  areaRef.current?.focus();
+                  setOpen(true);
+                }}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+            <button type="button" className="aj-composer-search-btn" onClick={commitNow} aria-label="Search">
+              Search
             </button>
-          )}
+          </div>
         </div>
+        {dirty && <div className="aj-composer-dirty">Enter to search</div>}
       </div>
       {grow === 'down' && panel}
     </div>
@@ -414,3 +498,5 @@ function SuggestRow({
     </button>
   );
 }
+
+export { emptyDraft };

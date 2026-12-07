@@ -56,13 +56,12 @@ import { bootInitialPersistent, usePersistentState, useSiteBoot } from './SiteRo
 import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
-  addToken,
-  buildCatalog,
-  jobMatchesTokens,
-  removeToken,
-  type ComposerPick,
-  type ComposerToken,
-} from '@/lib/site/composerSuggest';
+  commitSnapshot,
+  emptyDraft,
+  type CommitSnapshot,
+  type ComposerDraft,
+} from '@/lib/site/composerDraft';
+import { buildCatalog, jobMatchesTokens } from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
 import {
   countBy,
@@ -958,6 +957,7 @@ export default function PublicSite({
   const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
   const { bootPhase } = useSiteBoot();
+  const phone = useIsPhone();
   const jobs = useMemo<JobF[]>(
     () =>
       normaliseJobs(rawJobs, clock.today, clock.dayOf)
@@ -1038,9 +1038,9 @@ export default function PublicSite({
   const [day, setDay] = useState<string | null>(null);
   const [sectors, setSectors] = useState<string[]>([]);
   const [sort, setSort] = usePersistentState<Sort>('aidjobs.sort', 'recommended');
-  const [query, setQuery] = useState('');
-  /** UX-32: stacked composer chips (stay on `/`; AND across kinds). */
-  const [composerTokens, setComposerTokens] = useState<ComposerToken[]>([]);
+  /** UX-32: compose in draft; list uses committed snapshot only (Enter/Search). */
+  const [composerDraft, setComposerDraft] = useState<ComposerDraft>(() => emptyDraft());
+  const [composerCommitted, setComposerCommitted] = useState<CommitSnapshot | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [popover, setPopover] = useState<PopoverKey | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1055,7 +1055,6 @@ export default function PublicSite({
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
-  const phone = useIsPhone();
 
   /** Phone: fold the brand bar and heading away while reading down the list, bring them back on the way up. */
   const onListScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -1163,11 +1162,8 @@ export default function PublicSite({
   };
   const toggleSave = (id: string) => toggleIn(saved, setSaved, id, 'Saved on this device', 'Removed from saved');
   type Skip = PopoverKey | Facet | 'day';
-  /** Role / function / hub chips have no pill; org/country/sector/contract/work sync into pill state. */
-  const composerOnlyTokens = useMemo(
-    () => composerTokens.filter((t) => t.kind === 'role' || t.kind === 'function' || t.kind === 'hub'),
-    [composerTokens],
-  );
+  const committedMentions = composerCommitted?.mentions ?? [];
+  const committedText = composerCommitted?.text ?? '';
   const matches = (j: JobF, skip?: Skip) =>
     (view !== 'saved' || saved.includes(j.id)) &&
     (skip === 'sector' || sectors.length === 0 || j.facts.sectors.some((s) => sectors.includes(s))) &&
@@ -1176,8 +1172,8 @@ export default function PublicSite({
     (skip === 'deadline' || deadlines.length === 0 || deadlines.some((d) => matchesDeadline(j, d))) &&
     FACETS.every((f) => skip === f || picks[f].length === 0 || picks[f].includes(facetValue(j, f))) &&
     (skip === 'day' || !day || j.deadline === day) &&
-    matchesText(j, query) &&
-    jobMatchesTokens(j, composerOnlyTokens);
+    matchesText(j, committedText) &&
+    jobMatchesTokens(j, committedMentions);
   const togglePick = (f: Facet, v: string) =>
     setPicks((prev) => ({ ...prev, [f]: prev[f].includes(v) ? prev[f].filter((x) => x !== v) : [...prev[f], v] }));
 
@@ -1308,6 +1304,7 @@ export default function PublicSite({
     .filter((o) => o.count > 0 || deadlines.includes(o.key));
 
   const pickCount = FACETS.reduce((n, f) => n + picks[f].length, 0);
+  const composerActive = !!(committedText || committedMentions.length);
   const anyFilter = !!(
     sectors.length ||
     orgs.length ||
@@ -1315,40 +1312,13 @@ export default function PublicSite({
     deadlines.length ||
     pickCount ||
     day ||
-    query ||
-    composerTokens.length ||
+    composerActive ||
     view !== 'all'
   );
   const closingView = deadlines.length === 1 && deadlines[0] === 'soon';
   const setClosingView = (on: boolean) => {
     setDeadlines(on ? ['soon'] : []);
     setDay(null);
-  };
-  const mirrorTokenOn = (token: ComposerToken) => {
-    if (token.kind === 'org') setOrgs((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
-    else if (token.kind === 'country') setCountries((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
-    else if (token.kind === 'sector') setSectors((prev) => (prev.includes(token.key) ? prev : [...prev, token.key]));
-    else if (token.kind === 'contract') {
-      setPicks((prev) => ({
-        ...prev,
-        contract: prev.contract.includes(token.key) ? prev.contract : [...prev.contract, token.key],
-      }));
-    } else if (token.kind === 'work') {
-      setPicks((prev) => ({
-        ...prev,
-        work: prev.work.includes('Remote') ? prev.work : [...prev.work, 'Remote'],
-      }));
-    }
-  };
-  const mirrorTokenOff = (token: ComposerToken) => {
-    if (token.kind === 'org') setOrgs((prev) => prev.filter((k) => k !== token.key));
-    else if (token.kind === 'country') setCountries((prev) => prev.filter((k) => k !== token.key));
-    else if (token.kind === 'sector') setSectors((prev) => prev.filter((k) => k !== token.key));
-    else if (token.kind === 'contract') {
-      setPicks((prev) => ({ ...prev, contract: prev.contract.filter((k) => k !== token.key) }));
-    } else if (token.kind === 'work') {
-      setPicks((prev) => ({ ...prev, work: prev.work.filter((k) => k !== 'Remote') }));
-    }
   };
   const clearAll = () => {
     setDay(null);
@@ -1357,8 +1327,8 @@ export default function PublicSite({
     setDeadlines([]);
     setPicks(NO_PICKS);
     setSectors([]);
-    setQuery('');
-    setComposerTokens([]);
+    setComposerDraft(emptyDraft());
+    setComposerCommitted(null);
     setView('all');
   };
 
@@ -1548,6 +1518,13 @@ export default function PublicSite({
     <T extends string>(set: Dispatch<SetStateAction<T[]>>) =>
     (k: string) =>
       set((prev) => (prev.includes(k as T) ? prev.filter((x) => x !== k) : [...prev, k as T]));
+  /** Desktop pills dismiss after a pick; phone sheets stay open until Done. */
+  const pickFromPill =
+    (apply: (key: string) => void) =>
+    (key: string) => {
+      apply(key);
+      if (!phone) setPopover(null);
+    };
   const pillProps = (key: PopoverKey) => ({
     open: popover === key,
     onOpen: () => setPopover(popover === key ? null : key),
@@ -1583,7 +1560,13 @@ export default function PublicSite({
         <p className="aj-faint shrink-0 px-1" style={{ margin: '0 0 6px', fontSize: 12 }}>
           {SECTOR_FILTER_HINT}
         </p>
-        <OptionList options={sectorOptions} selected={sectors} searchable placeholder="Find a sector" onPick={toggler(setSectors)} />
+        <OptionList
+          options={sectorOptions}
+          selected={sectors}
+          searchable
+          placeholder="Find a sector"
+          onPick={pickFromPill(toggler(setSectors))}
+        />
       </FilterPill>
       <FilterPill
         label="Organisation"
@@ -1593,7 +1576,13 @@ export default function PublicSite({
         tall
         {...pillProps('org')}
       >
-        <OptionList options={orgOptions} selected={orgs} searchable placeholder="Find an organisation" onPick={toggler(setOrgs)} />
+        <OptionList
+          options={orgOptions}
+          selected={orgs}
+          searchable
+          placeholder="Find an organisation"
+          onPick={pickFromPill(toggler(setOrgs))}
+        />
       </FilterPill>
       <FilterPill
         label="Country"
@@ -1623,7 +1612,7 @@ export default function PublicSite({
               type="button"
               className="aj-option"
               data-active={countries.includes(GLOBAL_ROSTER)}
-              onClick={() => toggler(setCountries)(GLOBAL_ROSTER)}
+              onClick={() => pickFromPill(toggler(setCountries))(GLOBAL_ROSTER)}
               role="option"
               aria-selected={countries.includes(GLOBAL_ROSTER)}
             >
@@ -1644,7 +1633,9 @@ export default function PublicSite({
               type="button"
               className="aj-option"
               data-active={workRemoteOn}
-              onClick={() => togglePick('work', 'Remote')}
+              onClick={() =>
+                pickFromPill((k) => togglePick('work', k))('Remote')
+              }
               aria-pressed={workRemoteOn}
               aria-label={`${WORK_STYLE_REMOTE_LABEL}, ${workRemoteCount}. Same as Work style.`}
             >
@@ -1667,7 +1658,7 @@ export default function PublicSite({
           selected={countries}
           searchable
           placeholder="Find a country"
-          onPick={toggler(setCountries)}
+          onPick={pickFromPill(toggler(setCountries))}
         />
       </FilterPill>
       <FilterPill
@@ -1683,10 +1674,10 @@ export default function PublicSite({
         <OptionList
           options={deadlineOptions}
           selected={deadlines}
-          onPick={(k) => {
+          onPick={pickFromPill((k) => {
             toggler(setDeadlines)(k);
             setDay(null);
-          }}
+          })}
         />
       </FilterPill>
       {anyFilter && (
@@ -1698,33 +1689,20 @@ export default function PublicSite({
   );
 
   const composerCatalog = useMemo(() => buildCatalog(jobs), [jobs]);
-  const onComposerPick = (pick: ComposerPick) => {
-    if (pick.action === 'token') {
-      setComposerTokens((prev) => addToken(prev, pick.token));
-      mirrorTokenOn(pick.token);
-      setView('all');
-      return;
-    }
-    setQuery(pick.text);
-  };
-  const onComposerRemoveToken = (token: ComposerToken) => {
-    setComposerTokens((prev) => removeToken(prev, token.kind, token.key));
-    mirrorTokenOff(token);
+  const onComposerCommit = () => {
+    setComposerCommitted(commitSnapshot(composerDraft));
   };
   const onComposerClear = () => {
-    for (const t of composerTokens) mirrorTokenOff(t);
-    setComposerTokens([]);
-    setQuery('');
+    setComposerDraft(emptyDraft());
+    setComposerCommitted(null);
   };
   const searchBox = (grow: 'up' | 'down') => (
     <Composer
       catalog={composerCatalog}
-      remoteCount={workRemoteCount}
-      query={query}
-      tokens={composerTokens}
-      onQueryChange={setQuery}
-      onPick={onComposerPick}
-      onRemoveToken={onComposerRemoveToken}
+      draft={composerDraft}
+      committed={composerCommitted}
+      onDraftChange={setComposerDraft}
+      onCommit={onComposerCommit}
       onClear={onComposerClear}
       grow={grow}
     />
@@ -1766,7 +1744,11 @@ export default function PublicSite({
     </>
   );
   const emptyHint =
-    view === 'saved' ? 'Save a job with the bookmark and it appears here.' : 'Try fewer filters.';
+    view === 'saved'
+      ? 'Save a job with the bookmark and it appears here.'
+      : composerActive && (sectors.length || orgs.length || countries.length || pickCount)
+        ? 'Your search and filters do not overlap. Clear the search or a filter and try again.'
+        : 'Try fewer filters, or clear the search.';
 
   return (
     <div className="flex h-full">
@@ -1894,13 +1876,9 @@ export default function PublicSite({
                   onToggleSave={() => toggleSave(j.id)}
                 />
               ))
-            ) : (
-              seoJobList
-            )}
-            {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
-            {load === 'ready' && list.length === 0 && !seedingInitialJobs && !seoJobList && (
+            ) : load === 'ready' && !seedingInitialJobs ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
-                <span className="aj-title">No jobs here yet</span>
+                <span className="aj-title">No jobs match</span>
                 <span className="aj-muted">{emptyHint}</span>
                 {anyFilter && (
                   <button type="button" className="aj-pill" onClick={clearAll}>
@@ -1908,7 +1886,10 @@ export default function PublicSite({
                   </button>
                 )}
               </div>
+            ) : (
+              seoJobList
             )}
+            {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
           </div>
         </section>
 
