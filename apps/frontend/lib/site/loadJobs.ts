@@ -5,11 +5,19 @@ import { EMPTY_FACTS, parseFacts } from './facts';
 export const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
-/** Parallel fetches for pages 2+ while page 1 runs alone for `total`. */
+/** Parallel fetches for pages 2+ while page 1 runs alone for `total` (production / test). */
 export const OPEN_JOBS_PARALLEL_CONCURRENCY = 6;
+
+/** Gentler parallel fetches in `next dev` so local boot does not knock over free Render. */
+export const OPEN_JOBS_DEV_PARALLEL_CONCURRENCY = 2;
 
 /** Default server timeout for all pages together (under Vercel `maxDuration` 60s). */
 export const OPEN_JOBS_TIMEOUT_MS = 55_000;
+
+/** Retries after the first attempt for transient upstream answers. */
+export const OPEN_JOBS_MAX_RETRIES = 3;
+
+const RETRYABLE_STATUSES = new Set([429, 503]);
 
 type SearchItem = {
   id?: unknown;
@@ -58,12 +66,25 @@ export function backendOrigin(): string {
   return (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/api\/?$/, '').replace(/\/+$/, '');
 }
 
+/** Parallel page fetches: 2 in development, 6 otherwise (override via `LoadOptions.concurrency`). */
+export function openJobsParallelConcurrency(): number {
+  return process.env.NODE_ENV === 'development'
+    ? OPEN_JOBS_DEV_PARALLEL_CONCURRENCY
+    : OPEN_JOBS_PARALLEL_CONCURRENCY;
+}
+
 export type LoadOptions = {
   /** Backend origin on the server; '' in the browser, which goes through the site's `/api/search` rewrite. */
   origin: string;
   /** Time allowed for all pages together. */
   timeoutMs: number;
   fetchImpl?: typeof fetch;
+  /** Override parallel page fetches (defaults from `openJobsParallelConcurrency`). */
+  concurrency?: number;
+  /** Override retries for 429/503 (default `OPEN_JOBS_MAX_RETRIES`). */
+  maxRetries?: number;
+  /** Injectable delay for tests (default real sleep). */
+  sleepImpl?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
 /**
@@ -76,6 +97,33 @@ function timeoutSignal(ms: number): AbortSignal {
   const controller = new AbortController();
   setTimeout(() => controller.abort(new Error('timed out')), ms);
   return controller.signal;
+}
+
+function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Backoff for attempt index 0..n after a retryable failure; caps at 4s; honours Retry-After seconds. */
+export function retryDelayMs(attempt: number, retryAfterHeader: string | null): number {
+  if (retryAfterHeader) {
+    const sec = Number(retryAfterHeader);
+    if (Number.isFinite(sec) && sec >= 0) return Math.min(Math.ceil(sec * 1000), 10_000);
+  }
+  return Math.min(250 * 2 ** attempt, 4_000);
 }
 
 function ingestItems(items: SearchItem[], seen: Set<string>, byId: Map<string, RawJob>): void {
@@ -100,16 +148,24 @@ async function fetchSearchPage(
   page: number,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
+  maxRetries: number,
+  sleepImpl: (ms: number, signal: AbortSignal) => Promise<void>,
 ): Promise<SearchBody> {
-  const res = await fetchImpl(
-    `${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}&view=card`,
-    {
-    signal,
+  for (let attempt = 0; ; attempt++) {
+    if (signal.aborted) {
+      throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
+    }
+    const res = await fetchImpl(`${origin}/api/search/query?size=${PAGE_SIZE}&page=${page}&view=card`, {
+      signal,
       headers: { accept: 'application/json' },
-    },
-  );
-  if (!res.ok) throw new Error(`search answered ${res.status} on page ${page}`);
-  return (await res.json()) as SearchBody;
+    });
+    if (res.ok) return (await res.json()) as SearchBody;
+    const retryable = RETRYABLE_STATUSES.has(res.status);
+    if (!retryable || attempt >= maxRetries) {
+      throw new Error(`search answered ${res.status} on page ${page}`);
+    }
+    await sleepImpl(retryDelayMs(attempt, res.headers.get('retry-after')), signal);
+  }
 }
 
 async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -128,12 +184,20 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T)
   return results;
 }
 
-export async function loadOpenJobs({ origin, timeoutMs, fetchImpl = fetch }: LoadOptions): Promise<RawJob[]> {
+export async function loadOpenJobs({
+  origin,
+  timeoutMs,
+  fetchImpl = fetch,
+  concurrency,
+  maxRetries = OPEN_JOBS_MAX_RETRIES,
+  sleepImpl = defaultSleep,
+}: LoadOptions): Promise<RawJob[]> {
   const signal = timeoutSignal(timeoutMs);
   const byId = new Map<string, RawJob>();
   const seen = new Set<string>();
+  const parallel = concurrency ?? openJobsParallelConcurrency();
 
-  const firstBody = await fetchSearchPage(origin, 1, signal, fetchImpl);
+  const firstBody = await fetchSearchPage(origin, 1, signal, fetchImpl, maxRetries, sleepImpl);
   const first = assertSearchPage(firstBody, 1);
   const total = first.total;
   ingestItems(first.items, seen, byId);
@@ -141,8 +205,8 @@ export async function loadOpenJobs({ origin, timeoutMs, fetchImpl = fetch }: Loa
   const lastPage = Math.min(MAX_PAGES, Math.ceil(total / PAGE_SIZE));
   if (lastPage > 1) {
     const extraPages = Array.from({ length: lastPage - 1 }, (_, i) => i + 2);
-    await mapWithConcurrency(extraPages, OPEN_JOBS_PARALLEL_CONCURRENCY, async (page) => {
-      const body = await fetchSearchPage(origin, page, signal, fetchImpl);
+    await mapWithConcurrency(extraPages, parallel, async (page) => {
+      const body = await fetchSearchPage(origin, page, signal, fetchImpl, maxRetries, sleepImpl);
       const parsed = assertSearchPage(body, page);
       if (parsed.total !== total) throw new Error(`search total changed from ${total} to ${parsed.total} on page ${page}`);
       ingestItems(parsed.items, seen, byId);

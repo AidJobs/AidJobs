@@ -1,7 +1,14 @@
 /**
  * @jest-environment node
  */
-import { loadOpenJobs, OPEN_JOBS_PARALLEL_CONCURRENCY, PAGE_SIZE } from '../site/loadJobs';
+import {
+  loadOpenJobs,
+  OPEN_JOBS_DEV_PARALLEL_CONCURRENCY,
+  OPEN_JOBS_MAX_RETRIES,
+  OPEN_JOBS_PARALLEL_CONCURRENCY,
+  PAGE_SIZE,
+  retryDelayMs,
+} from '../site/loadJobs';
 
 type Item = Record<string, unknown>;
 
@@ -172,6 +179,88 @@ describe('loadOpenJobs', () => {
     await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('502 on page 2');
   });
 
+  it('retries 429 then succeeds', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response('slow down', { status: 429, headers: { 'retry-after': '0' } });
+      return new Response(JSON.stringify(body(range(0, 2), 2)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const sleeps: number[] = [];
+    const jobs = await loadOpenJobs({
+      origin: '',
+      timeoutMs: 5000,
+      fetchImpl: impl,
+      sleepImpl: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    expect(jobs).toHaveLength(2);
+    expect(calls).toBe(2);
+    expect(sleeps).toEqual([0]);
+  });
+
+  it('retries 503 then succeeds', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response('unavailable', { status: 503 });
+      return new Response(JSON.stringify(body(range(0, 1), 1)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const jobs = await loadOpenJobs({
+      origin: '',
+      timeoutMs: 5000,
+      fetchImpl: impl,
+      sleepImpl: async () => undefined,
+    });
+    expect(jobs).toHaveLength(1);
+    expect(calls).toBe(2);
+  });
+
+  it('exhausts retries on persistent 429', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      return new Response('slow down', { status: 429 });
+    }) as unknown as typeof fetch;
+    await expect(
+      loadOpenJobs({
+        origin: '',
+        timeoutMs: 5000,
+        fetchImpl: impl,
+        maxRetries: 2,
+        sleepImpl: async () => undefined,
+      }),
+    ).rejects.toThrow('429 on page 1');
+    expect(calls).toBe(3);
+  });
+
+  it('does not retry non-transient status codes', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      return new Response('nope', { status: 500 });
+    }) as unknown as typeof fetch;
+    await expect(
+      loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl, sleepImpl: async () => undefined }),
+    ).rejects.toThrow('500 on page 1');
+    expect(calls).toBe(1);
+  });
+
+  it('computes retry backoff and honours Retry-After', () => {
+    expect(retryDelayMs(0, null)).toBe(250);
+    expect(retryDelayMs(1, null)).toBe(500);
+    expect(retryDelayMs(0, '2')).toBe(2000);
+    expect(OPEN_JOBS_MAX_RETRIES).toBe(3);
+    expect(OPEN_JOBS_DEV_PARALLEL_CONCURRENCY).toBe(2);
+  });
+
   it('fails when the backend cannot be reached', async () => {
     const { impl } = fakeFetch([new TypeError('fetch failed')]);
     await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('fetch failed');
@@ -204,6 +293,24 @@ describe('loadOpenJobs', () => {
     expect(urls.some((u) => u.includes('page=1'))).toBe(true);
     expect(urls.filter((u) => !u.includes('page=1')).length).toBe(2);
     expect(maxInFlight()).toBeLessThanOrEqual(OPEN_JOBS_PARALLEL_CONCURRENCY);
+  });
+
+  it('honours an explicit lower concurrency override (dev-style)', async () => {
+    const pages = [
+      body(range(0, 100), 400),
+      body(range(100, 200), 400),
+      body(range(200, 300), 400),
+      body(range(300, 400), 400),
+    ];
+    const { impl, maxInFlight } = fakeFetch(pages);
+    const jobs = await loadOpenJobs({
+      origin: 'https://api.example',
+      timeoutMs: 5000,
+      fetchImpl: impl,
+      concurrency: OPEN_JOBS_DEV_PARALLEL_CONCURRENCY,
+    });
+    expect(jobs).toHaveLength(400);
+    expect(maxInFlight()).toBeLessThanOrEqual(OPEN_JOBS_DEV_PARALLEL_CONCURRENCY);
   });
 
   it('fails completeness when parallel pages still leave ids missing', async () => {

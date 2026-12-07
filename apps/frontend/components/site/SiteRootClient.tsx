@@ -91,11 +91,9 @@ export function bootInitialPersistent<T>(key: string, pick: (p: SiteBootPrefs) =
 
 export default function SiteRootClient({
   fontClasses,
-  settingsScript,
   children,
 }: {
   fontClasses: string;
-  settingsScript: ReactNode;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -191,6 +189,7 @@ export default function SiteRootClient({
         value={{ theme, textSize, highContrast, reduceMotion, setTheme, setTextSize, setHighContrast, setReduceMotion }}
       >
         <div
+          id="aj-root"
           ref={rootRef}
           className={`aj-root ${fontClasses}`}
           data-theme={theme}
@@ -201,7 +200,6 @@ export default function SiteRootClient({
           aria-busy={bootPhase === 'pending' ? true : undefined}
           suppressHydrationWarning
         >
-          {settingsScript}
           <div className="aj-zoom">{children}</div>
         </div>
       </SiteContext.Provider>
