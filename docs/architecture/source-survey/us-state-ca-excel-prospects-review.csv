@@ -1,0 +1,101 @@
+ca_rank,organisation,bucket,board_or_careers_url,ats_or_path,openings_at_review,overlap_ca100,notes
+5,Kiva,do_now_ats,https://job-boards.greenhouse.io/kivaorg,greenhouse,multiple paid US remote,no,Excel #5 careers.kiva.org → Greenhouse kivaorg; ready reader
+97,Natural Resources Defense Council,do_now_ats,https://careers-nrdc.icims.com/jobs,icims,~20 incl CA offices,p0b_match_ny,Excel #97; iCIMS reader exists (CWS/SOS path)
+3,The Asia Foundation,do_now_html_probe,https://asiafoundation.org/Careers/,own-site/html,several incl SF Legal/Risk/Compliance,no,Live-checked 7 Dec 2026
+88,International Institute of the Bay Area,do_now_html_probe,https://iibayarea.org/opportunity/,own-site/html,multiple paid attorney/paralegal/comms,no,Same org as Immigration Institute of the Bay Area (page title)
+40,Resurge International,do_now_html_probe,https://resurge.org/careers/,own-site/html,2 fundraising roles,no,Live-checked
+95,Heal the Bay,do_now_html_probe,https://healthebay.org/our-openings/,own-site/html,Science & Policy Director; Watershed Scientist,no,Live-checked
+11,Muso,do_now_html_probe,https://www.musohealth.org/careers,own-site/html,TA Director + internships (Africa),no,Live-checked
+18,Give2Asia,do_now_html_probe,https://give2asia.org/careers/,own-site/html,1 Corporate Philanthropy Associate (email apply),no,May fail admit (email-only)
+69,Fair Trade USA,do_now_html_probe,https://www.fairtradecertified.org/about-us/careers/,own-site/html,openings exist; lock apply URL on probe,no,Third-party listings corroborate openings
+90,World Relief Sacramento,do_now_html_probe,https://worldrelief.org/sacramento/get-involved/open-positions/,own-site/html,local staff openings,no,Check vs any existing World Relief Live source before activate
+29,Proximity Designs,do_now_html_probe,https://proximitydesigns.org/careers/,own-site/html,roles listed (Myanmar-based),no,Excel audit open roles
+14,Human Appeal USA,later_bamboohr_allowlist,https://humanappeal.bamboohr.com/careers,bamboohr,~40,shortlist_batch2_hold,Excel #14/#30 duplicate Human Appeal; Batch 2 hold_allowlist
+9,Global Fund for Women,later_bamboohr_allowlist,https://globalfundforwomen.bamboohr.com/careers,bamboohr,~2,shortlist_batch2_hold,Batch 2 hold_allowlist
+86,Edify,later_bamboohr_allowlist,https://edifyorg.bamboohr.com/careers,bamboohr,4 US/LatAm roles,no,Apply links are BambooHR; needs allowlist
+44,Maisha Meds,later_recheck,https://maishameds.bamboohr.com/careers,bamboohr,zero_jobs at CA-100 skip,ca100_skip_zero_jobs,Excel careers page exists; re-check after allowlist
+10,Thousand Currents,later_recheck,https://thousandcurrents.bamboohr.com/careers,bamboohr,zero_jobs at CA-100 skip,ca100_skip_zero_jobs,BambooHR skip
+96,Environmental Defense Fund,later_workday,https://osv-edf.wd5.myworkdayjobs.com/EDF_External_Careers,workday,openings exist,no,Workday still limited / description hold path
+2,International Medical Corps,later_no_reader_robots,https://internationalmedicalcorps.hua.hrsmart.com/hr/ats/JobSearch/viewAll,deltek/hrsmart,many HQ/field openings,ca100_skip_robots,No Deltek reader; prior robots_forbidden
+1,Direct Relief,later_robots,https://www.directrelief.org/about/job-opportunities/,own-site/html,unknown,ca100_skip_robots,robots_forbidden on discover URL
+13,Nova Ukraine,later_no_reader,https://novaukraine.hurma.work/public-vacancies,hurma,paid portal exists,no,No Hurma reader
+8,Living Goods,later_no_board,https://livinggoods.org/careers/,jazzhr_was_404,careers page only,ca100_skip_404,JazzHR applytojob 404 at P0b verify
+33,Center for Third World Organizing,later_no_reader,https://the-center-for-third-world-organizing.breezy.hr/,breezy,empty at audit,no,No Breezy reader
+37,Anudip Foundation,later_held_zero_admit,https://anudip.org/jobs/,own-site/html,was open at excel audit,plain14_hold,US NGO plain14 hold (0 admit)
+46,Street Child US,already_live,https://apply.workable.com/streetchildcareers/,workable,live,batch1_already,Excel had no US careers URL; Workable board already Live
+6,Palestine Children's Relief Fund,not_now_no_openings,https://www.pcrf.net/careers,own-site/html,none visible,no,Careers shell only at live check
+4,International Relief Teams,not_now_no_openings,https://www.irteams.org/jobs/,own-site/html,none stated,no,
+7,CAMFED USA Foundation,not_now_no_openings,https://careers.camfed.org/locations/united-states,own-site/html,no matching US jobs,no,
+24,Ploughshares Fund,not_now_no_openings,https://ploughshares.org/about/jobs-opportunities/,own-site/html,not hiring at check,no,
+32,Surgical Eye Expeditions International,not_now_no_openings,https://www.seeintl.org/job-postings/,own-site/html,no staff positions,no,
+38,Asylum Access,not_now_no_openings,https://asylumaccess.org/careers/,own-site/html,none listed (alerts only),no,Live-checked empty
+41,Nepal Youth Foundation,not_now_no_openings,https://nepalyouthfoundation.org/careers/,own-site/html,none (send resume),no,Live-checked empty
+56,Child Family Health International,not_now_no_openings,https://www.cfhi.org/careers/,own-site/html,no current postings,no,
+92,Jewish Family Services of Silicon Valley,not_now_no_openings,https://www.jfssv.org/careers,own-site/html,none at audit,no,
+94,Communities for a Better Environment,not_now_no_openings,https://www.cbecal.org/get-involved/jobs/,own-site/html,n/a under positions,no,
+98,Rainforest Action Network,not_now_no_openings,https://www.ran.org/jobs/,own-site/html,none listed,no,Live-checked empty
+93,UURISE,not_now_volunteer_only,https://uurise.org/volunteer-or-intern/,own-site/html,volunteer/intern only,no,
+65,The Samburu Project,not_now_internships,https://thesamburuproject.org/join-our-team,own-site/html,internships LA,no,
+20,Rippleworks,not_now_aggregator,https://careers.rippleworks.org/jobs,multi-employer board,n/a,ca100_skip_zero,Not Rippleworks-only staff board
+30,Human Appeal,not_now_duplicate,https://humanappealusa.org/work-with-us/vacancies?p=1,duplicate_of_14,n/a,see_14,Consolidate into Human Appeal USA
+75,Survival International,not_now_duplicate,Not located,duplicate_of_49,n/a,no,Consolidate into Survival International USA
+12,Seva Foundation,not_now_url_unresolved,https://www.seva.org/,,Not established / verify live,no,Philanthropy.org indexed two roles as sourced from Seva's own careers page (Chief Development and Communications Officer; Full Charge Bookkeeper). Link to official homepage pending
+15,Volunteers for Inter-American Development Assistance (VIDA),not_now_no_page,Not located,,Not established / verify live,no,"Official domain was identified, but targeted searches did not establish a dedicated staff careers page. Confirm whether roles are volunteer, project-based or paid before prospect q"
+16,Middle East Children's Alliance,not_now_no_page,Not located,,Not established / verify live,no,"Official website and organisation identity are present, but targeted searches did not establish a dedicated careers page. Check official announcements and contact route; do not inf"
+17,World Emergency Relief,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced in this pass; use official contact route only after confirming current operations.
+19,Assist International,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment URL surfaced in this pass; continue checking organisation site and professional channels.
+21,New Incentives,not_now_url_unresolved,https://www.newincentives.org/,,Not established / verify live,no,Third-party job trackers reported five active Nigeria-based roles as of 6 Dec 2026 and say they are sourced from New Incentives' own careers page. Official direct URL still needs l
+22,Urgent Action Fund for Feminist Activism,not_now_weak_or_unconfirmed,https://urgentactionfund.org/careers/,,Vacancy status not conclusively established from indexed page,no,Official careers page with current opportunities section; remote-work organisation.
+23,American Himalayan Foundation,not_now_no_page,Not located,,Not established / verify live,no,"Official site has an active grant application portal; that is for grant applicants, not employment. No staff careers page confirmed."
+25,Village Enterprise,not_now_weak_or_unconfirmed,https://villageenterprise.org/about-us/careers/,,Open roles/opportunities displayed or vacancy information available,no,Official careers page with open-positions section and information about field recruitment.
+26,Firelight Foundation,not_now_no_page,Not located,,Not established / verify live,no,Targeted official-domain searches did not return a direct careers URL; monitor official site and professional networks.
+27,Institute of the Americas,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment URL was established in this pass; institute's academic/policy events and fellowships should not be misclassified as jobs.
+28,Good Neighbors Global Partnership Center,not_now_no_page,Not located,,Not established / verify live,no,Duplicate entity row; same finding as above.
+31,Alliance for Medical Outreach and Relief,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment URL surfaced; verify current staff hiring and operating status.
+34,Giving Children Hope,not_now_weak_or_unconfirmed,https://www.givingchildrenhope.org/team,,Not established / verify live,no,Official team page directs applicants to Indeed for available positions; this is not an owned ATS/careers page.
+35,Tilting Futures,not_now_weak_or_unconfirmed,https://tiltingfutures.org/careers/,,Not established / verify live,no,Official FAQ directs applicants to its Careers page. Third-party indexed listings included Finance & Operations Manager; remote-first roles may require California residence.
+36,Mission Without Borders International,not_now_no_page,Not located,,Not established / verify live,no,Official information describes an international network coordinating programmes and governance; no direct staff recruitment URL confirmed in this review.
+39,Golden West Humanitarian Foundation,not_now_no_page,Not located,,Not established / verify live,no,Official site describes humanitarian mine-action work and programme operations; targeted search did not locate a direct staff careers page.
+42,Physicians for Social Responsibility,not_now_affiliate_mismatch,https://www.psr-la.org/careers,,Not established / verify live,no,"Search surfaced PSR-LA careers page showing no openings. This is a Los Angeles affiliate, not confirmed as the national PSR organisation's recruitment page."
+43,Hesperian Health Guides,not_now_third_party,https://www.indeed.com/cmp/Hesperian-Health-Guides,,Third-party listing only; verify on employer site,no,"Indeed indexed an Individual Giving Coordinator role in Oakland. This is a third-party job listing, not an official careers URL; verify role on Hesperian's own site before publicat"
+45,Project Concern International (PCI),not_now_third_party,https://applications-pci.techimpact360.com/Application,,Third-party listing only; verify on employer site,no,Search surfaced a PCI India portal with no active jobs and historical listings. Do not treat as current US/California PCI hiring; confirm whether this is the same legal entity.
+47,The Thirst Project,not_now_weak_or_unconfirmed,https://thirstproject.org/about/careers/,,Open roles/opportunities displayed or vacancy information available,no,Official careers page listed contractor and remote Trailblazer opportunities and points to internships.
+48,World Possible,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page surfaced in targeted search; confirm current operations and use official contact/social channels.
+49,Survival International USA,not_now_no_page,Not located,,Not established / verify live,no,Global Survival International recruitment may be centralised; no US-specific staff recruitment page confirmed.
+50,Maasai Wilderness Conservation Fund,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; roles may be project-based or recruited through partner organisations.
+51,Concern America,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced in targeted search; confirm current hiring and official contact route.
+52,Caravanserai Project,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm active operations and current staffing model.
+53,Human Assistance & Development International,not_now_no_page,Not located,,Not established / verify live,no,Organisation identity/domain not confidently resolved from available official-source searches; do not use as an employer prospect until entity and website are verified.
+54,Medical Ambassadors International,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page surfaced; check official site and social channels before marking as no vacancies.
+55,Rotaplast International,not_now_no_page,Not located,,Not established / verify live,no,No direct staff careers page surfaced; volunteer/surgical mission opportunities are not equivalent to paid vacancies.
+57,Foundation for African Medicine and Education,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm whether staffing is recruited locally in Tanzania and through partner facilities.
+58,Global Family Care Network,not_now_no_page,Not located,,Not established / verify live,no,"No direct staff careers page surfaced; public information points to programme and volunteer involvement, not a formal jobs portal."
+59,Clean International,not_now_no_page,Not located,,Not established / verify live,no,Search results did not establish a reliable official careers URL. Verify the exact legal entity and official domain before outreach.
+60,Organization for Research & Community Development Global,not_now_weak_or_unconfirmed,https://www.orcdglobal.org/,,Not established / verify live,no,"LinkedIn organisation profile identifies ORCD Global as an Elk Grove, California nonprofit and gives orcdglobal.org; no official recruitment page surfaced."
+61,Buyamba,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page surfaced; confirm exact entity and whether staffing is primarily volunteer-based.
+62,Luke Medical Ministry,not_now_no_page,Not located,,Not established / verify live,no,No reliable official careers page found in targeted searches; confirm current operating status and official domain before outreach.
+63,Raising Malawi,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; check parent/partner recruitment channels and current operating model.
+64,Thrive Networks Global,not_now_weak_or_unconfirmed,https://thrivenetworks.org/jobs-at-thrive,,Vacancy status not conclusively established from indexed page,no,Official Jobs at Thrive page invites applications and directs candidates to send a resume if no suitable role is listed.
+66,I-Act,not_now_no_page,Not located,,Not established / verify live,no,"No direct staff careers page surfaced; verify whether opportunities are project-based, volunteer or paid."
+67,The Macedonian Outreach,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm active hiring through the organisation's official channels.
+68,Habibi International,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; check current operations and whether roles are volunteer/project-based.
+70,Hillside Health Care International,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm staffing and current operations in its programme locations.
+71,Asia Leadership Development Network,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page found; confirm entity identity and whether it is actively hiring before treating as a prospect.
+72,Heart to Heart International Children's Medical Alliance,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page found; verify legal entity and operating website.
+73,International Vision Volunteers,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page found; verify current activity and official domain.
+74,Action Kivu,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; verify current operating status and whether recruitment is via partner organisations.
+76,World Dance for Humanity,not_now_no_page,Not located,,Not established / verify live,no,No direct staff careers page surfaced; organisation appears volunteer-led; confirm whether it has paid roles.
+77,Philippine Development Foundation,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; check foundation's official channels and distinguish grant/partner calls from employment.
+78,Philippine International Aid,not_now_url_unresolved,https://phil-aid.org/,,Not established / verify live,no,Duplicate entity row; a third-party nonprofit listing attributed an Executive Director opening to its own careers page. Direct URL needs validation.
+79,Peten Health,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment page found; confirm organisation identity and current operations.
+80,Hunar Foundation,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm exact California entity and whether recruitment is handled by overseas affiliate.
+81,The Rebuilding Alliance,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced in this pass; third-party employer profile exists but is not a substitute for official vacancy information.
+82,Link Global,not_now_no_page,Not located,,Not established / verify live,no,Name is ambiguous and no confidently attributable official recruitment page surfaced; do not import without entity validation.
+83,Centro Binacional para el Desarrollo Indígena Oaxaqueño,not_now_weak_or_unconfirmed,https://www.centrobinacional.org/work-with-us-1,,Not established / verify live,no,Official page invites applicants to send a resume and cover letter to its published administration email.
+84,Floresta USA,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced; confirm current operating model and whether staff are hired by country programme partners.
+85,Whitaker Peace & Development Initiative,not_now_no_page,Not located,,Not established / verify live,no,No direct official careers page surfaced in this pass; verify whether recruitment is posted centrally or through local programme partners.
+87,Migration Dialogue,not_now_no_page,Not located,,Not established / verify live,no,Name is ambiguous; no confidently attributable official recruitment page surfaced. Confirm legal identity and active status.
+89,Upwardly Global,not_now_url_unresolved,https://www.upwardlyglobal.org/,,Not established / verify live,no,Official site exposes a Careers link. Third-party listings showed remote roles; do not use aggregator vacancies as verified official live jobs.
+91,Alliance for African Assistance,not_now_weak_or_unconfirmed,https://www.alliance-for-africa.org/join-the-team,,Not established / verify live,no,"Duplicate of the earlier AAA entry; official Join the Team route found, but current role-level openings not shown in indexed result."
+99,Sierra Club Foundation,not_now_no_page,Not located,,Not established / verify live,no,Search did not establish a Foundation-specific careers page. Sierra Club job postings should not automatically be attributed to the separate Sierra Club Foundation legal entity.
+100,California Environmental Justice Alliance,not_now_no_page,Not located,,Not established / verify live,no,No direct official recruitment URL surfaced in this pass; monitor official site and coalition member organisations for openings.
