@@ -12,6 +12,7 @@ import {
 import { countryName } from '@/lib/site/countries';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 import LandingShare from './LandingShare';
+import { RecordRecentLanding } from './RecordRecent';
 
 function displayOrg(name: string): string {
   return name.replace(/\s+/g, ' ').trim();
@@ -61,6 +62,7 @@ export default function LandingPageView({ landing }: { landing: LandingDetail })
 
   return (
     <div className="aj-landing">
+      <RecordRecentLanding kind={landing.kind} path={landing.path} label={headingLabel(landing)} />
       <header className="aj-landing-top">
         <Link href={HOME_PATH} className="flex items-center gap-2 no-underline" style={{ color: 'var(--text)' }} aria-label="AidJobs home">
           <AidJobsLogo starSize={22} wordmarkSize={17} />
