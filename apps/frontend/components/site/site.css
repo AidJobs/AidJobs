@@ -312,11 +312,14 @@ body:has(.aj-root[data-theme='dark']) {
   border-radius: 18px;
   border: 1px solid var(--hair);
   background: var(--surface);
-  padding: 4px 8px 4px 30px;
+  /* Resting height ~15% taller than the prior 6px + 1.45em + 6px box. */
+  padding: 8px 8px 8px 12px;
+  min-height: 38px;
   max-height: 160px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
+/* Same 1px sage as .aj-input — not the global 2px focus-visible ring. */
 .aj-composer-field:focus-within {
   border-color: var(--sage-5);
 }
@@ -324,86 +327,89 @@ body:has(.aj-root[data-theme='dark']) {
 .aj-composer-surface {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  padding-right: 96px;
+  align-items: baseline;
+  column-gap: 0.35em;
+  row-gap: 0;
+  min-height: 1.67em;
+  padding-right: 68px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .aj-composer-text-seg {
-  font-size: 13px;
-  line-height: 1.35;
+  font: inherit;
+  color: var(--text);
   white-space: pre-wrap;
 }
 
+/* Highlighted @mention: ink black weight, not a chip or coloured pill. */
 .aj-composer-mention {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 100%;
-  min-height: 24px;
-  padding: 0 2px 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--hair);
-  background: var(--sage-1);
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
   color: var(--text);
-  font-size: 12px;
-  line-height: 1;
+  font: inherit;
+  font-weight: 650;
+  line-height: inherit;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
 .aj-composer-mention-demo {
-  padding-right: 8px;
-  opacity: 0.72;
-}
-
-.aj-composer-mention-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.aj-composer-mention-x:hover {
-  background: var(--surface);
-  color: var(--text);
+  opacity: 0.75;
 }
 
 .aj-composer-demo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
+  display: contents;
   pointer-events: none;
   color: var(--text-3);
-  font-size: 13px;
+  font: inherit;
 }
 
 .aj-composer-demo-text {
+  color: var(--text-3);
   white-space: pre-wrap;
 }
 
 .aj-composer-input {
-  flex: 1 1 80px;
-  min-width: 80px;
-  min-height: 28px;
+  flex: 1 1 6ch;
+  min-width: 6ch;
+  width: auto;
+  min-height: 1.67em;
   max-height: 120px;
-  padding: 4px 0;
+  margin: 0;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.45;
   outline: none;
+  box-shadow: none;
   resize: none;
-  overflow-y: auto;
+  overflow: hidden;
+  scrollbar-width: none;
   field-sizing: content;
+}
+
+.aj-composer-input::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.aj-composer-input:focus,
+.aj-composer-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.aj-root .aj-composer-input:focus-visible {
+  outline: none;
 }
 
 .aj-composer-input::placeholder {
@@ -413,10 +419,11 @@ body:has(.aj-root[data-theme='dark']) {
 .aj-composer-actions {
   position: absolute;
   right: 6px;
-  top: 4px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .aj-composer-action {
@@ -426,26 +433,27 @@ body:has(.aj-root[data-theme='dark']) {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
 }
 
-.aj-composer-search-btn {
+.aj-composer-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0;
   border: none;
   border-radius: 999px;
   background: var(--sage-2);
   color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
 }
 
-.aj-composer-search-btn:hover {
+.aj-composer-submit-btn:hover {
   background: var(--sage-3);
 }
 
@@ -568,6 +576,58 @@ body:has(.aj-root[data-theme='dark']) {
   padding: 9px 12px;
   border-radius: 14px;
   cursor: pointer;
+}
+
+/* List meta: wrap instead of stacking sector / contract / SDG on top of each other. */
+.aj-job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-org {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-job-meta-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-fact {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-sdg {
+  flex: 0 0 auto;
+}
+
+.aj-job-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-job-meta-fact .aj-job-meta-text {
+  display: block;
+  max-width: 100%;
 }
 
 .aj-row:hover {

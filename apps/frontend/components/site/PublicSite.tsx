@@ -338,7 +338,7 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
   // Avoid "Country not listed · Remote" when there is no place and the job is remote — show modality once.
   const showPlace = placeText && !(modalityLabel && !job.iso && !job.place && job.locationScope === 'unlisted');
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden">
+    <span className="aj-job-meta-place">
       {job.iso ? (
         <Flag iso={job.iso} title={job.country} />
       ) : job.locationScope === 'global_roster' ? (
@@ -346,12 +346,16 @@ function PlaceMark({ job, orgFallback }: { job: Job; orgFallback?: string }) {
       ) : job.locationScope === 'other_places' ? (
         <MapPin size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
       ) : null}
-      {showPlace && <span className="min-w-0 truncate">{placeText}</span>}
+      {showPlace && <span className="aj-job-meta-text">{placeText}</span>}
       {modalityLabel && (
         <>
-          {showPlace && <span className="aj-faint shrink-0">·</span>}
+          {showPlace && (
+            <span className="aj-faint shrink-0" aria-hidden>
+              ·
+            </span>
+          )}
           <House size={13} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">{modalityLabel}</span>
+          <span className="aj-job-meta-text">{modalityLabel}</span>
         </>
       )}
     </span>
@@ -530,19 +534,24 @@ function JobRow({
         <div className="line-clamp-2 lg:line-clamp-1" style={{ fontSize: 13, fontWeight: 560, lineHeight: 1.35 }}>
           {job.title}
         </div>
-        <div className="aj-muted flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0">{displayOrg(job.org)}</span>
-          <span className="aj-faint">·</span>
+        <div className="aj-job-meta aj-muted">
+          <span className="aj-job-meta-org">{displayOrg(job.org)}</span>
+          <span className="aj-faint" aria-hidden>
+            ·
+          </span>
           <PlaceMark job={job} />
           {job.facts.sectors[0] && (
             <>
-              <span className="aj-faint">·</span>
+              <span className="aj-faint" aria-hidden>
+                ·
+              </span>
               <Tip
+                className="aj-job-meta-fact"
                 label={sectorProvenanceHint(
                   job.facts.sector_primary[0]?.provenance ?? job.facts.sector_provenance,
                 )}
               >
-                <span className="shrink-0" tabIndex={0}>
+                <span className="aj-job-meta-text" tabIndex={0}>
                   {job.facts.sectors[0]}
                 </span>
               </Tip>
@@ -550,9 +559,11 @@ function JobRow({
           )}
           {job.facts.contract && (
             <>
-              <span className="aj-faint">·</span>
-              <Tip label={contractChipHint(job.title, job.facts.contract)}>
-                <span className="shrink-0" tabIndex={0}>
+              <span className="aj-faint" aria-hidden>
+                ·
+              </span>
+              <Tip className="aj-job-meta-fact" label={contractChipHint(job.title, job.facts.contract)}>
+                <span className="aj-job-meta-text" tabIndex={0}>
                   {job.facts.contract}
                 </span>
               </Tip>
@@ -566,7 +577,7 @@ function JobRow({
               job.facts.sdg_primary[0]?.provenance;
             const tip = sdgProv ? `${base}. ${sectorProvenanceHint(sdgProv)}` : base;
             return (
-              <Tip key={s.goal} label={tip}>
+              <Tip key={s.goal} className="aj-job-meta-sdg" label={tip}>
                 <span className="aj-sdg" tabIndex={0}>
                   <span className="aj-sdg-dot" style={{ background: s.colour }} aria-hidden />
                   SDG {s.goal}

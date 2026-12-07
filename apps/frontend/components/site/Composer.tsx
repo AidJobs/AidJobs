@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   activeAtQuery,
@@ -10,7 +10,6 @@ import {
   insertMention,
   insertPlainText,
   isDirty,
-  removeMention,
   setTailText,
   type CommitSnapshot,
   type ComposerDraft,
@@ -64,13 +63,15 @@ export default function Composer({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [forwardKind, setForwardKind] = useState<AtKind | null>(null);
-  const [demoCancel, setDemoCancel] = useState(false);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [demoScript, setDemoScript] = useState(0);
   const [demoVisible, setDemoVisible] = useState<DemoStep[]>([]);
 
   const empty = draft.segments.length === 0 && draft.tailText.trim() === '';
   const dirty = isDirty(draft, committed);
-  const showDemo = empty && !demoCancel && !open;
+  /** Demos pause while focused; resume on blur if the field is still empty (no permanent cancel on click-away). */
+  const showDemo = empty && !demoPaused && !focused;
 
   const at = useMemo(() => activeAtQuery(draft), [draft]);
   const groups = useMemo(
@@ -116,13 +117,13 @@ export default function Composer({
     }
   }
 
-  function cancelDemo() {
-    setDemoCancel(true);
+  function pauseDemoForEdit() {
+    setDemoPaused(true);
     setDemoVisible([]);
   }
 
   function applyEntry(entry: CatalogEntry) {
-    cancelDemo();
+    pauseDemoForEdit();
     const pick = pickAction(entry);
     if (pick.action === 'token') {
       onDraftChange(insertMention(draft, pick.token));
@@ -136,7 +137,7 @@ export default function Composer({
 
   function enterKind(kind: AtKind) {
     if (!at) return;
-    cancelDemo();
+    pauseDemoForEdit();
     setForwardKind(null);
     onDraftChange(setTailText(draft, `${at.before}@${kind} `));
   }
@@ -167,7 +168,7 @@ export default function Composer({
   }
 
   function commitNow() {
-    cancelDemo();
+    pauseDemoForEdit();
     onCommit();
     setOpen(false);
   }
@@ -183,8 +184,10 @@ export default function Composer({
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    el.style.height = '0px';
-    const next = Math.min(Math.max(el.scrollHeight, 36), grow === 'up' ? 100 : 140);
+    // Stay on the text line — never force a 36px box beside mentions.
+    el.style.height = 'auto';
+    const line = Math.ceil(parseFloat(getComputedStyle(el).lineHeight) || 19);
+    const next = Math.min(Math.max(el.scrollHeight, line), grow === 'up' ? 100 : 140);
     el.style.height = `${next}px`;
   }, [draft.tailText, draft.segments.length, grow]);
 
@@ -196,6 +199,11 @@ export default function Composer({
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
+
+  // Empty + unfocused → allow demos again (click-away without typing, clear, etc.).
+  useEffect(() => {
+    if (empty && !focused) setDemoPaused(false);
+  }, [empty, focused]);
 
   // Ghost typing demos when empty and idle.
   useEffect(() => {
@@ -254,10 +262,13 @@ export default function Composer({
       setOpen(false);
       return;
     }
-    if (e.key === 'Backspace' && draft.tailText === '' && draft.segments.length > 0) {
-      e.preventDefault();
-      onDraftChange(backspace(draft));
-      return;
+    if (e.key === 'Backspace' && draft.segments.length > 0) {
+      const last = draft.segments[draft.segments.length - 1];
+      if (draft.tailText === '' || (/^\s+$/.test(draft.tailText) && last?.type === 'mention')) {
+        e.preventDefault();
+        onDraftChange(backspace(draft));
+        return;
+      }
     }
     // @ drill owns Enter for insert; free-text suggestions never steal Enter.
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -368,7 +379,6 @@ export default function Composer({
       {grow === 'up' && panel}
       <div className="aj-composer-shell">
         <div className="aj-composer-field relative">
-          <Search size={14} strokeWidth={1.8} className="aj-faint pointer-events-none absolute left-3 top-2.5 z-[1]" />
           <div
             className="aj-composer-surface"
             onClick={() => {
@@ -376,30 +386,17 @@ export default function Composer({
               setOpen(true);
             }}
           >
-            {draft.segments.map((seg) =>
+            {draft.segments.map((seg, i) =>
               seg.type === 'mention' ? (
                 <span
                   key={seg.mention.id}
                   className="aj-composer-mention"
                   aria-label={`${seg.mention.kind === 'work' ? 'Work style' : KIND_LABEL[seg.mention.kind as AtKind] ?? seg.mention.kind}: ${seg.mention.label}`}
                 >
-                  <span className="truncate">{seg.mention.label}</span>
-                  <button
-                    type="button"
-                    className="aj-composer-mention-x"
-                    aria-label={`Remove ${seg.mention.label}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cancelDemo();
-                      onDraftChange(removeMention(draft, seg.mention.id));
-                      areaRef.current?.focus();
-                    }}
-                  >
-                    <X size={12} strokeWidth={2} />
-                  </button>
+                  @{seg.mention.label}
                 </span>
               ) : (
-                <span key={`t-${seg.text.slice(0, 12)}-${seg.text.length}`} className="aj-composer-text-seg">
+                <span key={`t-${i}-${seg.text.length}`} className="aj-composer-text-seg">
                   {seg.text}
                 </span>
               ),
@@ -413,7 +410,7 @@ export default function Composer({
                     </span>
                   ) : (
                     <span key={`d-m-${i}`} className="aj-composer-mention aj-composer-mention-demo">
-                      {step.mention.label}
+                      @{step.mention.label}
                     </span>
                   ),
                 )}
@@ -424,16 +421,33 @@ export default function Composer({
               className="aj-composer-input"
               rows={1}
               enterKeyHint="search"
-              placeholder={empty && !showDemo ? (committed ? 'Add @ or type more…' : placeholder) : empty && showDemo ? '' : !empty ? '' : placeholder}
+              placeholder={
+                empty && !showDemo
+                  ? committed
+                    ? 'Add @ or type more…'
+                    : placeholder
+                  : empty && showDemo
+                    ? ''
+                    : !empty
+                      ? ''
+                      : placeholder
+              }
               value={draft.tailText}
               onChange={(e) => {
-                cancelDemo();
+                pauseDemoForEdit();
                 onDraftChange(setTailText(draft, e.target.value));
                 setOpen(true);
               }}
               onFocus={() => {
-                cancelDemo();
+                setFocused(true);
                 setOpen(true);
+              }}
+              onBlur={() => {
+                setFocused(false);
+                // Click away with an empty field: demos return.
+                if (draft.segments.length === 0 && draft.tailText.trim() === '') {
+                  setDemoPaused(false);
+                }
               }}
               onKeyDown={onKeyDown}
               aria-label="Search jobs"
@@ -449,7 +463,7 @@ export default function Composer({
                 className="aj-composer-action"
                 onClick={() => {
                   onClear();
-                  setDemoCancel(false);
+                  setDemoPaused(false);
                   areaRef.current?.focus();
                   setOpen(true);
                 }}
@@ -458,8 +472,14 @@ export default function Composer({
                 <X size={14} />
               </button>
             )}
-            <button type="button" className="aj-composer-search-btn" onClick={commitNow} aria-label="Search">
-              Search
+            <button
+              type="button"
+              className="aj-composer-submit-btn"
+              onClick={commitNow}
+              aria-label="Search"
+              title="Search"
+            >
+              <ArrowRight size={15} strokeWidth={2.25} aria-hidden />
             </button>
           </div>
         </div>

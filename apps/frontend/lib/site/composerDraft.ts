@@ -118,7 +118,8 @@ export function insertMention(draft: ComposerDraft, mention: MentionInput): Comp
   }
   segments = [...segments, { type: 'mention', mention: atom }];
 
-  return { segments, tailText: '' };
+  // Trailing space so typing continues like normal text after an @pick.
+  return { segments, tailText: ' ' };
 }
 
 export function insertPlainText(draft: ComposerDraft, text: string): ComposerDraft {
@@ -132,6 +133,11 @@ export function setTailText(draft: ComposerDraft, text: string): ComposerDraft {
 
 export function backspace(draft: ComposerDraft): ComposerDraft {
   if (draft.tailText.length > 0) {
+    // After an @pick we leave a trailing space; one Backspace should remove the mention, not nibble the space.
+    const last = draft.segments[draft.segments.length - 1];
+    if (/^\s+$/.test(draft.tailText) && last?.type === 'mention') {
+      return { segments: draft.segments.slice(0, -1), tailText: '' };
+    }
     return { ...draft, tailText: draft.tailText.slice(0, -1) };
   }
   if (draft.segments.length === 0) return draft;
@@ -141,14 +147,14 @@ export function backspace(draft: ComposerDraft): ComposerDraft {
   if (!last) return draft;
 
   if (last.type === 'mention') {
-    return { segments, tailText: draft.tailText };
+    return { segments, tailText: '' };
   }
 
   const folded = last.text.slice(0, -1);
   if (folded) {
-    return { segments: [...segments, { type: 'text', text: folded }], tailText: draft.tailText };
+    return { segments: [...segments, { type: 'text', text: folded }], tailText: '' };
   }
-  return { segments, tailText: draft.tailText };
+  return { segments, tailText: '' };
 }
 
 export function removeMention(draft: ComposerDraft, id: string): ComposerDraft {
