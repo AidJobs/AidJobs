@@ -578,6 +578,58 @@ body:has(.aj-root[data-theme='dark']) {
   cursor: pointer;
 }
 
+/* List meta: wrap instead of stacking sector / contract / SDG on top of each other. */
+.aj-job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-org {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-job-meta-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-fact {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.aj-job-meta-sdg {
+  flex: 0 0 auto;
+}
+
+.aj-job-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-job-meta-fact .aj-job-meta-text {
+  display: block;
+  max-width: 100%;
+}
+
 .aj-row:hover {
   background: var(--surface-2);
 }
