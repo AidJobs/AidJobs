@@ -1039,6 +1039,17 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="885bfa5f-6740-47ea-b339-afeca9f09f23",
         names=("Trust for Public Land",),
     ),
+    # CA-100 §13.4 Step 1 (7 Dec 2026) — Kiva Greenhouse; NRDC held for iCIMS host expand.
+    _p(
+        "Economic opportunity",
+        sdgs=(1, 8, 10),
+        evidence=(
+            "kiva.org / job-boards.greenhouse.io/kivaorg: Kiva — crowdfunded "
+            "microloans and financial inclusion for underserved entrepreneurs"
+        ),
+        source_id="6c48cae2-7553-4298-a62f-7d40b7c55713",
+        names=("Kiva", "Kiva.org", "Kiva Microfunds"),
+    ),
 )
 
 

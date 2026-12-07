@@ -369,5 +369,18 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** execute §13.4 steps 2–3 when the user approves a probe/onboard batch; then BambooHR allowlist; then continued CA discovery; then next state (recommend TX or NY).
+**Next (USA state stream):** finish §13.4 step 2 NRDC via `icims-nrdc-host-expand-plan.md` (**plan approved** 8 December 2026 → host expand → Render Live → onboard); then HTML probe wave; then Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY).
+
+### 13.5 Step 1 ATS pair — Kiva Done / NRDC held (7 December 2026)
+
+User approved probe/onboard of Kiva (Greenhouse) + NRDC (iCIMS) the same day.
+
+| Org | Outcome |
+| --- | --- |
+| **Kiva** | Probe `api` / `greenhouse-feed` 4/4 complete → pending → activate → first crawl `34126487-3d30-45e6-9757-82f1b74c1610` at 16:14:23 UTC status `ok`, 4 found / 4 inserted; listing complete, counted true. Source `6c48cae2-7553-4298-a62f-7d40b7c55713` (`org_type` ingo, `source_type` api). Fill rates description/posted_on/locations/location_raw/advert_language 100%, country 50%, city 25%, contract_type/deadline/salary_range_text 0%. **+4** jobs. |
+| **NRDC** | Cool-down listing HTTP 200 (~2 pages). Live probe timed out once, then succeeded as reader **`general`** (not `icims`): 26 found / **0 admit** (`needs_job_page` 19). Host `careers-nrdc.icims.com` is outside `ELIGIBLE_HOSTS` (CWS + SOS only). **Not onboarded.** Unblock: `docs/architecture/icims-nrdc-host-expand-plan.md`. |
+
+Live sources after Kiva: **87** (86 active, Oxfam GB paused). CA Live from this stream ~**22** (prior ~21 + Kiva). Gap to 100 ≈ **78**.
+
+Package 4 `org_focus` for Kiva in the Step 1 records PR. Artefact: `us-state-ca100-onboard-kiva-nrdc-step1.csv`.
 
