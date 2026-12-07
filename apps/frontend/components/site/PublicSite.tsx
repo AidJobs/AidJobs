@@ -71,6 +71,7 @@ import {
   pushRecent,
   readRecent,
   recentFromCommit,
+  removeRecent,
   RECENT_KEY,
   type RecentItem,
 } from '@/lib/site/recentHistory';
@@ -1732,8 +1733,8 @@ export default function PublicSite({
       return;
     }
     if (item.type === 'job') {
-      if (jobs.some((j) => j.id === item.id)) openJob(item.id);
-      else router.push(item.href);
+      // Always the home detail panel (not the /jobs/… leaf).
+      openJob(item.id);
       return;
     }
     const snap = commitFromRecentSearch(item);
@@ -1741,6 +1742,13 @@ export default function PublicSite({
     setComposerCommitted(snap);
     setView('all');
     setRecent(pushRecent(readRecent(), { ...item, at: Date.now() }));
+  };
+  const onRecentRemove = (item: RecentItem) => {
+    setRecent(removeRecent(readRecent(), item));
+  };
+  const onRecentToggleSave = (item: RecentItem) => {
+    if (item.type !== 'job') return;
+    toggleSave(item.id);
   };
   const searchBox = (grow: 'up' | 'down') => (
     <Composer
@@ -1804,6 +1812,9 @@ export default function PublicSite({
         drawerSections={[]}
         recent={parseRecent(recent)}
         onRecentSelect={onRecentSelect}
+        onRecentRemove={onRecentRemove}
+        onRecentToggleSave={onRecentToggleSave}
+        savedIds={saved}
         drawerOpen={drawerOpen}
         onCloseDrawer={() => setDrawerOpen(false)}
         homeHref={HOME}

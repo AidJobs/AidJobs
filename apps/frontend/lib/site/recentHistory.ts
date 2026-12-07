@@ -123,6 +123,18 @@ export function pushRecent(list: RecentItem[], next: RecentItem): RecentItem[] {
   return [next, ...rest].slice(0, RECENT_MAX);
 }
 
+/** Remove one Recent row by identity (does not clear the whole list). */
+export function removeRecent(list: RecentItem[], target: RecentItem): RecentItem[] {
+  const key = recentIdentityKey(target);
+  return list.filter((item) => recentIdentityKey(item) !== key);
+}
+
+export function removeRecentItem(target: RecentItem): RecentItem[] {
+  const next = removeRecent(readRecent(), target);
+  writeRecent(next);
+  return next;
+}
+
 export function isNonEmptyCommit(snap: CommitSnapshot): boolean {
   return snap.text.trim() !== '' || snap.mentions.length > 0;
 }

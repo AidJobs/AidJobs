@@ -8,6 +8,7 @@ import {
   recentFromCommit,
   recentIdentityKey,
   recentSearchLabel,
+  removeRecent,
   RECENT_KEY,
   RECENT_MAX,
   recordRecentJob,
@@ -142,6 +143,26 @@ describe('recentHistory', () => {
     writeRecent([]);
     expect(readRecent()).toEqual([]);
   });
+
+  it('removes one Recent row without clearing the rest', () => {
+    const a: RecentItem = {
+      type: 'search',
+      text: 'climate',
+      mentions: [],
+      at: 1,
+    };
+    const b: RecentItem = {
+      type: 'job',
+      id: 'j1',
+      title: 'Officer',
+      org: 'Plan',
+      href: '/jobs/officer-j1',
+      at: 2,
+    };
+    const list = pushRecent(pushRecent([], a), b);
+    expect(removeRecent(list, a)).toEqual([b]);
+    expect(removeRecent(list, a)).toHaveLength(1);
+  });
 });
 
 describe('UX-32 Recent menu placement (source)', () => {
@@ -158,6 +179,29 @@ describe('UX-32 Recent menu placement (source)', () => {
     expect(menu).toContain('RECENT_EMPTY_COPY');
     expect(site).toContain('onRecentSelect');
     expect(site).toContain('recentFromCommit');
+  });
+
+  it('places Recent below facets, defaults sections closed, and wires per-row context actions', () => {
+    const fs = jest.requireActual('fs') as typeof import('fs');
+    const path = jest.requireActual('path') as typeof import('path');
+    const root = path.join(__dirname, '../..');
+    const menu = fs.readFileSync(path.join(root, 'components/site/SideMenu.tsx'), 'utf8');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
+    const bodyStart = menu.indexOf('function MenuBody');
+    const sectionsIdx = menu.indexOf('props.sections.map', bodyStart);
+    const recentRenderIdx = menu.indexOf('{showRecent &&', bodyStart);
+    expect(bodyStart).toBeGreaterThan(-1);
+    expect(sectionsIdx).toBeGreaterThan(bodyStart);
+    expect(recentRenderIdx).toBeGreaterThan(sectionsIdx);
+    expect(menu).toContain('?? s.defaultOpen ?? false');
+    expect(menu).toContain('onContextMenu');
+    expect(menu).toContain('Remove from Recent');
+    expect(menu).toContain('Remove from Saved');
+    expect(site).toContain('onRecentRemove');
+    expect(site).toContain('onRecentToggleSave');
+    expect(site).toContain('Always the home detail panel');
+    expect(css).toContain('.aj-recent-menu');
   });
 
   it('records landing, job leaf, and composer commit paths', () => {

@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Building** (8 December 2026): device-local last 10 in expanded desktop side menu only.
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Done** (PR #404 `4c8ea43d`; live-checked 8 December 2026). **Recent polish Building** (this PR: order below facets, per-row context menu, facet sections closed by default).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -20,7 +20,7 @@
 | Settings / accessibility | |
 | **Desktop only:** Contract, Level, Open to, Work style, Advert language (individual sections, as before) | |
 
-Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed icon rail: Brand · All jobs · Saved · settings · facet section icons — **no** Recent.
+Desktop expanded menu also shows **Recent** below the facet sections (hairline separator). Collapsed icon rail: Brand · All jobs · Saved · settings · facet section icons — **no** Recent. Facet sections stay closed until the user opens them (remembered on this device).
 
 **Amended 5 December 2026 (evening):** user restored desktop title-fact sections in the rail; they do **not** stay Filters-sheet-only on desktop. Phone still uses the Filters sheet (no title-fact lists in the drawer).
 
@@ -46,7 +46,8 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 - Counts as activity: (1) opened a landing, (2) opened a job (panel or leaf), (3) **committed** a composer search (Enter/Search — one row per distinct snapshot; identical commits move to top; no stale result count stored).
 - Skip: raw reloads, theme toggles, opening Filters without a choice.
 - Newest first; max 10; duplicate of the same destination moves to the top. Empty copy: short line that places and searches will appear here.
-- Each row one-tap jumps back.
+- Each row one-tap jumps back (jobs → home detail panel; searches → restore composer; landings → landing URL).
+- Right-click one row: **Remove from Recent** (that row only); for jobs also **Save / Remove from Saved** (same device list as the bookmark).
 - **Ship after** compose→Enter live check (`composer-cursor-model-plan.md` Phase E).
 
 ### 1.5 Landings (UX-25)
@@ -67,11 +68,17 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 
 ### PR 1 — Slim menu (catalogues out; desktop facets stay) — **Done** (PR #366); **follow-on** restores desktop facets
 
-### PR 2 — Composer + `@` pickers — **Done** (PR #369 + #384 + #387); **Cursor-model follow-on Building** (`composer-cursor-model-plan.md`)
+### PR 2 — Composer + `@` pickers — **Done** (PR #369 + #384 + #387); Cursor-model **Done** (PR #397 + #400)
 
-### PR 3 — Recent (last 10) — **Building** (after Cursor-model Done)
+### PR 3 — Recent (last 10) — **Done** (PR #404 `4c8ea43d`)
 
 Expanded desktop side menu only (not collapsed rail, not phone drawer). Device-local `aidjobs.recent`, max 10, newest first. Records: landing open, job open (panel or leaf), committed composer search (distinct snapshot; identical bumps to top; no result count). Skips raw reloads, theme, Filters-without-choice. Empty copy + one-tap restore.
+
+**Live check item 7, 8 December 2026 (Verified):** on `www.aidjobs.co` after merge `4c8ea43d` — 1366px expanded showed Recent (empty copy, then committed `climate`); collapsed rail and ~390px phone drawer had no Recent.
+
+### Recent polish — **Building** (this PR)
+
+Primary + facet sections above Recent (hairline); facet sections default closed and remember open/closed; job left-click → detail panel; right-click per row Remove from Recent; job rows Save / Remove from Saved.
 
 **Out of scope for these PRs**
 
@@ -93,7 +100,7 @@ On `www.aidjobs.co` at 390px (keyboard open) and 1366px:
 4. Free-text suggestion panel: Enter commits (does not insert a row); `@` panel Enter inserts.
 5. Hard filter AND committed search; empty state never remounts the full SEO catalogue.
 6. No landing navigation from composer; Closing soon / Saved still work.
-7. Recent (when shipped): committed searches appear when menu expanded.
+7. Recent: committed searches appear when menu expanded — **Verified** 8 December 2026 (PR #404).
 
 ---
 
