@@ -1,6 +1,6 @@
 # Public composer — Cursor-style compose → Enter (holistic plan)
 
-**Status:** **Approved by the user, 7 December 2026.** Approving the plan covers building Phases A–C, review, and fixes; merge still needs a named head commit. Recent (Phase E) stays a separate approval after live check. **Building** on branch `ux/composer-cursor-model`.
+**Status:** **Approved by the user, 7 December 2026.** **Done:** Phases A–C shipped as PR #397 (`f5f0389b`) + mention polish PR #400 (approved head `1243a466`, merge `0edea263`; preview approved). Recent (Phase E) stays a separate approval after the www live check.
 
 **Product reason (contract rule 15):** UX-32 aimed at Perplexity/Cursor-style discovery. Shipped multi-chip (PR #387) applied each `@` pick immediately and showed constraints as chips *above* the field. That is the wrong interaction model. Users must compose free text and multiple `@` mentions *inside* the field, then **Enter** (or Search) to apply.
 

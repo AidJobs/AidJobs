@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Building** (7 December 2026): compose → Enter/Search; inline `@` mentions; ghost demos — see `composer-cursor-model-plan.md` (user approved).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 `f5f0389b` + mention polish PR #400 `0edea263`; preview approved 7 December 2026). **Next:** www live check, then PR 3 Recent.
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -36,7 +36,7 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 - **Grows in height while typing** so the full query stays visible (multi-line expand). Phone grows upward; desktop grows downward. Suggestions / `@` panels sit with the expanded composer, not clipped inside a one-line field.
 - **Empty state (amended 7 December 2026):** five rotating **ghost typing demos** inside the field (examples only — not clickable, not applied). Scripts locked in `composer-cursor-model-plan.md` §3.2. Real typing / `@` / focus cancels the demo.
 - While typing: **grouped suggestions** with counts — Countries · Organisations · Roles · Functions · Sectors · Hubs · Contract · title words. **`@` picks and typed catalogue rows insert into the draft** as inline highlighted mentions (or free text for title words). They do **not** change the job list until **Enter** or **Search**.
-- **Compose → Enter (amended 7 December 2026):** draft vs committed. Mentions stay **inside** the field (no chip row above). Free-text typeahead rows are click/tap only (Enter commits). `@` drill Enter inserts the highlighted row. Search button commits. Clear empties draft + committed. Hard filters stay live and AND with the committed search. Stay on `/`; composer picks are buttons with **no** navigation to landings.
+- **Compose → Enter (amended 7 December 2026):** draft vs committed. Mentions stay **inside** the field as ink-black weight highlights (no chip row above). Free-text typeahead rows are click/tap only (Enter commits). `@` drill Enter inserts the highlighted row. Centered submit icon (tooltip Search) commits. Clear empties draft + committed. Hard filters stay live and AND with the committed search. Stay on `/`; composer picks are buttons with **no** navigation to landings.
 - **`@` pickers:** `@org`, `@country`, `@role`, `@hub`, `@sector`, `@function`, and **`@contract`** — searchable short picker with counts.
 - Honesty: suggestions only from real open jobs / title facts. **No** Trinity-style invented categories. **No** LLM required for this step (optional “describe a search → plan” is later).
 
@@ -67,7 +67,7 @@ Desktop expanded menu also shows **Recent** (below, when PR 3 ships). Collapsed 
 
 ### PR 1 — Slim menu (catalogues out; desktop facets stay) — **Done** (PR #366); **follow-on** restores desktop facets
 
-### PR 2 — Composer + `@` pickers — **Done** (PR #369 + #384 + #387); **Cursor-model follow-on Building** (`composer-cursor-model-plan.md`)
+### PR 2 — Composer + `@` pickers — **Done** (PR #369 + #384 + #387); **Cursor-model Done** (PR #397 + polish #400)
 
 ### PR 3 — Recent (last 10) — after Cursor-model live check
 
