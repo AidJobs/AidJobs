@@ -1,6 +1,6 @@
 # Side menu digraphs (collapsed rail)
 
-**Status:** Done (PR #388, `229e76df`). Follow-on: language option marks + distinct Level icons (Building).  
+**Status:** Done. Rail digraphs PR #388 (`229e76df`); language marks + Level icons PR #390 (`f700b568`); facet hint one-liners PR #392 (`aaefce3c`). Contract option-row icon redesign **declined** (user, 7 December 2026: leave as they are).  
 **Related:** `public-ux-direction.md` (collapsible side menu); UX-32 slim menu; Package E All open jobs label.
 
 ## Problem
@@ -33,7 +33,7 @@ On the **collapsed** desktop rail (~64px), Lucide outline icons at ~15px are har
 1. Collapsed `Entry` and `RailSection` show digraph text instead of Lucide icons.
 2. Keep existing tooltips / `aria-label` (full name + count).
 3. Do **not** change phone drawer (expanded labels).
-4. Do **not** change Contract **option** row icons inside the pop-out in this step (optional follow-on).
+4. Contract **option** row icons left as they are (optional redesign **declined**, user 7 December 2026).
 5. Unit/source test: digraph constants present; collapsed path uses them; AJ / SV / CT / LV / OT / WS / LG.
 
 ## Out of scope
@@ -53,7 +53,7 @@ User approved this plan to build (7 December 2026). Merge the digraph PR at the 
 
 ## Advert language option marks + Level option icons (7 December 2026)
 
-**Approved to build** (user, 7 December 2026).
+**Done** (PR #390, `f700b568`). Approved to build the same day.
 
 ### Advert language options (not the LG rail mark)
 
@@ -81,3 +81,9 @@ Shown on option rows (expanded list + collapsed pop-out + phone Filters sheet) v
 | Support staff | HandHelping |
 
 Avoids Internship GraduationCap, Fellowship Award, Contract/All-jobs Briefcase family, Open to Users, Work style House. Section rail stays **LV**.
+
+## Stream close-out (7 December 2026)
+
+- User: F6 stays **note only** (no Level↔Contract UI coupling build); Contract option icons **fine as they are**; docs tidy.
+- Facet pop-out body copy removed / Info tips one-liners: PR #392 Done.
+- **Recent** remains UX-32 PR 3 (other stream).
