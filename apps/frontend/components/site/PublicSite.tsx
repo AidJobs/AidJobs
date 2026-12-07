@@ -52,7 +52,8 @@ import Composer from './Composer';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
 import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
-import { usePersistentState } from './SiteRoot';
+import { bootInitialPersistent, usePersistentState, useSiteBoot } from './SiteRoot';
+import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
   addToken,
@@ -956,7 +957,7 @@ export default function PublicSite({
   const [rawJobs, setRawJobs] = useState<RawJob[]>([]);
   const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
-  const [ready, setReady] = useState(false);
+  const { bootPhase } = useSiteBoot();
   const jobs = useMemo<JobF[]>(
     () =>
       normaliseJobs(rawJobs, clock.today, clock.dayOf)
@@ -966,7 +967,6 @@ export default function PublicSite({
   );
 
   useEffect(() => {
-    setReady(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
       const now = Date.now();
@@ -1005,6 +1005,7 @@ export default function PublicSite({
   }, [hasInitialJobs]);
 
   useEffect(() => {
+    if (bootPhase === 'pending') return;
     if (!hasInitialJobs) {
       fetchJobs();
       return;
@@ -1024,7 +1025,7 @@ export default function PublicSite({
     return () => {
       cancelled = true;
     };
-  }, [hasInitialJobs, fetchJobs]);
+  }, [hasInitialJobs, fetchJobs, bootPhase]);
 
   const [view, setView] = useState<View>('all');
   const [orgs, setOrgs] = useState<string[]>([]);
@@ -1046,7 +1047,10 @@ export default function PublicSite({
   const [toast, setToast] = useState<string | null>(null);
   const [saved, setSaved] = usePersistentState<string[]>('aidjobs.saved', []);
   // UX-32: catalogues left the rail; title-fact facets stay on desktop (user, 5 Dec 2026).
-  const [split, setSplit] = usePersistentState<number>('aidjobs.split', 56);
+  const [split, setSplit] = usePersistentState<number>(
+    SPLIT_KEY,
+    bootInitialPersistent(SPLIT_KEY, (p) => p.split, SPLIT_DEFAULT),
+  );
   const [dragging, setDragging] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
@@ -1775,7 +1779,7 @@ export default function PublicSite({
         homeHref={HOME}
       />
 
-      <div ref={mainRef} className="flex min-w-0 flex-1" style={ready ? { ['--split' as string]: `${split}%` } : undefined}>
+      <div ref={mainRef} className="flex min-w-0 flex-1" style={{ ['--split' as string]: `${split}%` }}>
         <section className="flex h-full w-full min-w-0 shrink-0 flex-col lg:w-[var(--split)] lg:min-w-[400px]" aria-label="Jobs">
           <div className="lg:hidden">
             <div className="aj-collapse" data-hidden={compact}>
