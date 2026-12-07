@@ -11,20 +11,25 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Crown,
   FileSignature,
   Globe,
   GraduationCap,
+  HandHelping,
   House,
   Languages,
   Layers,
   MapPin,
   Menu,
+  Mountain,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sprout,
   Target,
   Timer,
   TriangleAlert,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -86,7 +91,7 @@ import {
   type Contract,
   type Facts,
 } from '@/lib/site/facts';
-import { MENU_DIGRAPHS } from '@/lib/site/menuDigraphs';
+import { LANGUAGE_MARKS, MENU_DIGRAPHS } from '@/lib/site/menuDigraphs';
 import JobActions from './job/JobActions';
 import JobFactChips from './job/JobFactChips';
 import JobOverview from './job/JobOverview';
@@ -809,6 +814,22 @@ const CONTRACT_ICONS: Record<Contract, ReactNode> = {
   Fellowship: <Award size={15} strokeWidth={1.8} />,
 };
 
+const LEVEL_ICONS: Record<string, ReactNode> = {
+  Entry: <Sprout size={15} strokeWidth={1.8} />,
+  'Mid-career': <TrendingUp size={15} strokeWidth={1.8} />,
+  Senior: <Mountain size={15} strokeWidth={1.8} />,
+  Leadership: <Crown size={15} strokeWidth={1.8} />,
+  'Support staff': <HandHelping size={15} strokeWidth={1.8} />,
+};
+
+function LanguageMark({ letters }: { letters: string }) {
+  return (
+    <span className="aj-digraph" aria-hidden>
+      {letters}
+    </span>
+  );
+}
+
 type Facet = 'contract' | 'level' | 'openTo' | 'work' | 'language';
 const FACETS: Facet[] = ['contract', 'level', 'openTo', 'work', 'language'];
 const NO_PICKS: Record<Facet, string[]> = { contract: [], level: [], openTo: [], work: [], language: [] };
@@ -1363,7 +1384,7 @@ export default function PublicSite({
       <Layers size={15} strokeWidth={1.8} />,
       `${FACTS_HINT} Any level shows every matching job; levels come from UN grades (P, NO, G, D) and words such as Internship, Senior, Chief, Head of. Choose several to combine them.`,
       (v) => v,
-      () => <Layers size={15} strokeWidth={1.8} />,
+      (v) => LEVEL_ICONS[v] ?? <Layers size={15} strokeWidth={1.8} />,
       [...LEVELS],
       true,
       true,
@@ -1402,7 +1423,12 @@ export default function PublicSite({
       <Languages size={15} strokeWidth={1.8} />,
       'The language the advert is written in (from the listing text). Leave unselected for any language.',
       (v) => v,
-      () => <Languages size={15} strokeWidth={1.8} />,
+      (v) =>
+        LANGUAGE_MARKS[v] ? (
+          <LanguageMark letters={LANGUAGE_MARKS[v]} />
+        ) : (
+          <Languages size={15} strokeWidth={1.8} />
+        ),
       undefined,
       true,
       false,
