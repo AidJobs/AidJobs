@@ -30,10 +30,11 @@ describe('homepage initial jobs (UX-17 Phase 2)', () => {
     expect(site).toContain('openRoleCount');
   });
 
-  it('site.css does not hide collapsed menu children before data-ready', () => {
+  it('site.css does not hide collapsed menu children for width flash guard', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
     expect(css).not.toMatch(
       /\.aj-root\[data-menu=['']collapsed['']\]:not\(\[data-ready\]\)\s+\.aj-menu\s*>\s*\*[\s\S]*visibility:\s*hidden/,
     );
+    expect(css).not.toMatch(/\.aj-root\[data-menu=['']collapsed['']\]:not\(\[data-ready\]\)\s+\.aj-menu/);
   });
 });

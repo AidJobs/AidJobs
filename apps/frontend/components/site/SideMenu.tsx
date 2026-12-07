@@ -6,7 +6,8 @@ import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
-import { usePersistentState } from './SiteRoot';
+import { MENU_COLLAPSED_KEY } from '@/lib/site/siteBootPrefs';
+import { bootInitialPersistent, usePersistentState } from './SiteRoot';
 import Tip from './Tip';
 
 export type MenuEntry = {
@@ -334,10 +335,24 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
   );
 }
 
+function syncRootMenuAttr(collapsed: boolean) {
+  const root = document.querySelector('.aj-root');
+  if (!root) return;
+  if (collapsed) root.setAttribute('data-menu', 'collapsed');
+  else root.removeAttribute('data-menu');
+}
+
 /** Desktop: a column that collapses to an icon rail. Phone: a drawer from the left. */
 export default function SideMenu(props: Props) {
-  const [collapsed, setCollapsed] = usePersistentState<boolean>('aidjobs.menuCollapsed', false);
-  const toggleCollapsed = () => setCollapsed(!collapsed);
+  const [collapsed, setCollapsed] = usePersistentState<boolean>(
+    MENU_COLLAPSED_KEY,
+    bootInitialPersistent(MENU_COLLAPSED_KEY, (p) => p.menuCollapsed, false),
+  );
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    syncRootMenuAttr(next);
+  };
   const bodyProps: MenuBodyProps = { ...props, collapsed, onToggleCollapsed: toggleCollapsed };
 
   return (

@@ -27,7 +27,6 @@ export default async function SitePage() {
     jobs !== null ? normaliseJobs(jobs, serverToday, utcDay).filter(isOpen).length : null;
   return (
     <>
-      {jobs !== null && <InitialJobsScript jobs={jobs} />}
       <PublicSite
         hasInitialJobs={jobs !== null}
         openCount={openCount}
@@ -37,6 +36,7 @@ export default async function SitePage() {
           jobs !== null ? <InitialJobsClosingSoon jobs={jobs} serverToday={serverToday} /> : null
         }
       />
+      {jobs !== null && <InitialJobsScript jobs={jobs} />}
     </>
   );
 }

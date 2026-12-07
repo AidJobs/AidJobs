@@ -91,9 +91,9 @@ body:has(.aj-root[data-theme='dark']) {
   --split: 56%;
 }
 
-/* Before the page is interactive, a collapsed menu keeps its rail width and hides the expanded content. */
-.aj-root[data-menu='collapsed']:not([data-ready]) .aj-menu {
-  width: 64px !important;
+/* Hide job chrome until boot completes; page background stays visible (not full-root opacity). */
+.aj-root[data-boot='pending'] .aj-zoom {
+  visibility: hidden;
 }
 
 .aj-root[data-contrast='high'] {
