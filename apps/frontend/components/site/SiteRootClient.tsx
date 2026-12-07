@@ -196,7 +196,7 @@ export default function SiteRootClient({
           data-theme={theme}
           data-contrast={highContrast ? 'high' : 'normal'}
           data-motion={reduceMotion ? 'reduce' : 'full'}
-          data-text={textSize}
+          data-text={textSize === 'm' ? undefined : textSize}
           data-boot={bootPhase}
           aria-busy={bootPhase === 'pending' ? true : undefined}
           suppressHydrationWarning
