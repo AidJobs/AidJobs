@@ -125,13 +125,32 @@ def test_us_state_slug_and_catalog():
     ]
     for j in jobs:
         j["location_raw"] = "San Francisco, CA"
+    # US UN role in CA must not enter state or nonprofit hubs.
+    un_job = _job(
+        job_id="00000000-0000-0000-0000-000000000199",
+        title="Humanitarian Affairs Officer",
+        org="United Nations",
+        iso="US",
+        org_type="un",
+        sectors=["Humanitarian"],
+    )
+    un_job["location_raw"] = "San Francisco, CA"
+    jobs.append(un_job)
+
     catalog = build_catalog_from_jobs(jobs)
     state = next(e for e in catalog if e["kind"] == "state" and e["slug"] == "ca")
     assert state["indexable"] is True
+    assert state["count"] == 5
     assert state["path"] == "/state/ca"
     assert state["label"] == "California"
+    assert all(j["org_name"] != "United Nations" for j in state["_jobs"])
     nonprofit = next(e for e in catalog if e["kind"] == "hub" and e["slug"] == "nonprofit")
     assert nonprofit["count"] == 5
+    # Four cohort jobs in a state stay below the index threshold.
+    thin = build_catalog_from_jobs(jobs[:4])
+    thin_state = next(e for e in thin if e["kind"] == "state" and e["slug"] == "ca")
+    assert thin_state["indexable"] is False
+    assert thin_state["count"] == 4
 
 
 def test_catalog_threshold_and_kinds():

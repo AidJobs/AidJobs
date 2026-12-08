@@ -70,7 +70,7 @@ export function landingTitle(kind: LandingKind, label: string): string {
   if (kind === 'country') {
     const name = countryName(label.toUpperCase()) ?? label.toUpperCase();
     if (label.toUpperCase() === 'US') {
-      return `Nonprofit and charity jobs in the United States | AidJobs`;
+      return `Jobs in the United States | AidJobs`;
     }
     return `Jobs in ${name} | AidJobs`;
   }
@@ -94,12 +94,12 @@ export function landingIntro(kind: LandingKind, label: string, count: number): s
   if (kind === 'country') {
     const name = countryName(label.toUpperCase()) ?? label.toUpperCase();
     if (label.toUpperCase() === 'US') {
-      return `${n} in the United States at nonprofits, charities, foundations, and mission-driven employers, plus roles based in the US — listings from employers’ own career sites.`;
+      return `${n} located in the United States — nonprofit, charity, foundation, NGO, and UN-system roles — from employers’ own career sites. For the US-domestic nonprofit cohort only, see the Nonprofit hub.`;
     }
     return `${n} in ${name} across nonprofit, NGO, and international development employers.`;
   }
   if (kind === 'state') {
-    return `${n} in ${label} with a US location on the listing, from employers’ own career sites.`;
+    return `${n} in the US-domestic nonprofit cohort with a ${label} location on the listing, from employers’ own career sites.`;
   }
   if (kind === 'hub') {
     if (label === 'Nonprofit') {

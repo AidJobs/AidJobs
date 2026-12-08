@@ -428,12 +428,21 @@ def build_catalog_from_jobs(
             cb["last_seen_at"] = _max_seen(cb["last_seen_at"], seen)
             cb["jobs"].append(card)
 
-        # US state (from location_raw when country is US)
+        # US state pages = US-domestic nonprofit cohort with a parseable state
+        # (same predicate as /hubs/nonprofit — titles say nonprofit jobs).
         state_slug = us_state_slug_from_location(
             str(job.get("location_raw") or "") or None,
             iso or None,
         )
-        if state_slug and state_slug in US_STATE_LABELS:
+        if (
+            state_slug
+            and state_slug in US_STATE_LABELS
+            and is_us_domestic_nonprofit(
+                country_iso=iso or None,
+                org_type=str(job.get("org_type") or ""),
+                org_name=org_name,
+            )
+        ):
             sbucket = state_buckets[state_slug]
             sbucket["label"] = US_STATE_LABELS[state_slug]
             sbucket["count"] += 1

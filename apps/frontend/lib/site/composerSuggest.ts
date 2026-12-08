@@ -372,6 +372,7 @@ function matchesOne(job: ComposerJob, token: ComposerToken): boolean {
   if (token.kind === 'role') return (job.facts?.roles ?? []).includes(token.key);
   if (token.kind === 'function') return (job.facts?.functions ?? []).includes(token.key);
   if (token.kind === 'hub') return hubMembership(job).includes(token.key);
+  if (token.kind === 'state') return false; // state chips not in @ picker yet
   if (token.kind === 'contract') return job.facts?.contract === token.key;
   if (token.kind === 'work') return isRemoteModality(job);
   return true;

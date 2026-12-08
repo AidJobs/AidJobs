@@ -124,9 +124,7 @@ describe('landings loaders', () => {
     expect(landingTitle('hub', 'Nonprofit')).toBe('Nonprofit jobs in the USA | AidJobs');
     expect(landingTitle('hub', 'UN')).toBe('UN jobs | AidJobs');
     expect(landingTitle('state', 'California')).toBe('Nonprofit jobs in California | AidJobs');
-    expect(landingTitle('country', 'US')).toBe(
-      'Nonprofit and charity jobs in the United States | AidJobs',
-    );
+    expect(landingTitle('country', 'US')).toBe('Jobs in the United States | AidJobs');
     expect(landingIntro('org', 'UNICEF', 1)).toContain('1 open role');
   });
 

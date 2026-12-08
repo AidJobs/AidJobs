@@ -18,9 +18,10 @@ Code: `is_us_domestic_nonprofit` in `apps/backend/app/landings.py` (mirrored in 
 | Surface | Behaviour |
 |---------|-----------|
 | `/hubs/nonprofit` | Only cohort jobs |
+| `/state/{postal}` | Cohort jobs whose `location_raw` encodes that US state |
 | `/hubs/un` | UN-system (`org_type == un`), including US duty stations |
 | `/hubs/ngo` | Unchanged (ngo/ingo worldwide) |
-| `/country/us` | All US-located open jobs (includes UN-in-US) |
+| `/country/us` | All US-located open jobs (includes UN-in-US); title is not nonprofit-only |
 
 ## Known limits
 
