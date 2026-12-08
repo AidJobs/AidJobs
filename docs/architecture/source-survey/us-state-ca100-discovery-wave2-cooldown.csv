@@ -1,0 +1,12 @@
+org,board_url,expected_system,detected_system,feed_url,robots_status,feed_status,board_status,jobs_seen,note
+Sierra Club,https://jobs.lever.co/sierraclub,Lever,Lever,https://api.lever.co/v0/postings/sierraclub?mode=json,200,200,,11,national env NGO; CA HQ Oakland
+Hively,https://jobs.lever.co/Hively,Lever,Lever,https://api.lever.co/v0/postings/Hively?mode=json,200,200,,10,Bay Area family/childcare nonprofit
+GLIDE Foundation,https://jobs.lever.co/glide,Lever,Lever,https://api.lever.co/v0/postings/glide?mode=json,200,200,,15,SF homelessness/services nonprofit
+Common Future,https://jobs.lever.co/commonfuture,Lever,Lever,https://api.lever.co/v0/postings/commonfuture?mode=json,200,200,,2,Oakland economic equity nonprofit
+Asian Health Services Foundation,https://jobs.lever.co/ahschc,Lever,Lever,https://api.lever.co/v0/postings/ahschc?mode=json,200,200,,30,healthcare clinic foundation — hospital-adjacent; gate carefully
+Habitat for Humanity Greater San Francisco,https://job-boards.greenhouse.io/habitatforhumanitygreatersanfranciscoinc,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/habitatforhumanitygreatersanfranciscoinc/jobs,200,200,,2,Bay Area housing nonprofit
+Climate Cabinet,https://job-boards.greenhouse.io/climatecabinet,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/climatecabinet/jobs,200,200,,5,Bay Area climate nonprofit
+California Academy of Sciences,https://job-boards.greenhouse.io/californiaacademyofsciences,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/californiaacademyofsciences/jobs,200,200,,19,SF science museum / research nonprofit
+Arc Institute,https://job-boards.greenhouse.io/arcinstitute,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/arcinstitute/jobs,200,200,,22,Palo Alto nonprofit research institute
+AI Alignment Foundation,https://job-boards.greenhouse.io/aiaf,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/aiaf/jobs,200,200,,2,SF 501c3 AI safety research
+Earthjustice,https://jobs.jobvite.com/earthjustice/jobs,Jobvite,,,404,,200,14,HOLD allowlist track — reconfirm openings only

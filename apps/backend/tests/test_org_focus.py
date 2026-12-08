@@ -13,7 +13,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
-# BambooHR CA six (+6) + discovery wave 1 Tier A (+4) = 102.
+# BambooHR CA six (+6) + discovery wave 1 Tier A (+4) + wave 2 Tier A (+7) = 109.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -124,6 +124,14 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "8eec6b07-34db-4662-a81d-0cfb05716b66",  # UpStart Bay Area
         "bb3c19a7-1c7a-4d15-b318-62ed3c6cc0db",  # Tilting Futures
         "8b61f560-6418-4173-89d3-72064743db93",  # Greenbelt Alliance
+        # CA discovery wave 2 Tier A
+        "9ad9a572-915f-4365-9c64-8c583d9aaf9a",  # California Academy of Sciences
+        "3cc169dd-9162-4c8d-9fce-db4bdd1ee961",  # GLIDE Foundation
+        "8c6a3c33-d9f5-4eb0-ae26-3d0c86a2952c",  # Hively
+        "50dfd065-e6f1-41c1-aa00-fc486bb6b2ad",  # Climate Cabinet
+        "1b97e2fb-9eca-4a7f-9218-0249b7e05779",  # Habitat for Humanity Greater SF
+        "63bff0ec-bc04-40fb-ba81-a28caeb06dc1",  # Common Future
+        "b6f7789f-4ce3-451b-81ee-5b3db708ba74",  # AI Alignment Foundation
     }
 )
 
