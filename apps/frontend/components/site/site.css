@@ -1293,6 +1293,12 @@ body:has(.aj-root[data-theme='dark']) {
   color: var(--text);
 }
 
+.aj-landing-shown {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
 .aj-landing-toolbar {
   display: flex;
   flex-wrap: wrap;

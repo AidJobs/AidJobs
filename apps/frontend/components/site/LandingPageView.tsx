@@ -84,6 +84,11 @@ export default function LandingPageView({ landing }: { landing: LandingDetail })
           {headingLabel(landing) !== landing.label ? ` · ${headingLabel(landing)}` : null}
           <span className="aj-muted"> · from employers’ own sites</span>
         </p>
+        {landing.count > landing.jobs.length ? (
+          <p className="aj-landing-shown m-0">
+            Showing the {landing.jobs.length} most recently seen · {landing.count} open on AidJobs
+          </p>
+        ) : null}
 
         <div className="aj-landing-toolbar">
           <LandingShare

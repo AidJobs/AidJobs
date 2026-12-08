@@ -2,11 +2,19 @@
 
 Kinds: organisation, country, hub, sector, function, role (role chips).
 Free-text job-title pages are deferred. Indexable when open-job count >= INDEX_ON.
+
+Detail payloads keep the true open-job ``count`` but return at most
+``JOBS_ON_LANDING`` cards (newest ``last_seen_at`` first). An in-memory catalog
+cache is rebuilt on startup and after each successful crawl finish (same pattern
+as title_facts_cache).
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import logging
 import re
+import threading
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
@@ -17,7 +25,18 @@ from app.title_facts_cache import attach_facts, open_jobs_sql_predicate
 from core.browse_sectors import BROWSE_SECTORS
 from core.sector_classifier import _NON_PROGRAMMATIC_ROLES
 
+logger = logging.getLogger(__name__)
+
 INDEX_ON = 5
+# Cap cards on a landing response / in the cached catalog (count stays full).
+JOBS_ON_LANDING = 100
+STARTUP_REBUILD_TIMEOUT_S = 45.0
+
+_lock = threading.Lock()
+_catalog: Optional[list[dict[str, Any]]] = None
+_rebuilding = False
+_rebuild_pending = False
+
 # Keep landings open-job SQL aligned with title_facts_cache.OPEN_JOBS_SQL.
 _OPEN_JOBS_PRED = (
     "j.status = 'active' AND j.deleted_at IS NULL "
@@ -133,6 +152,24 @@ def _max_seen(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime
     return a if a >= b else b
 
 
+def _job_seen_sort_key(job: dict[str, Any]) -> datetime:
+    return _as_datetime(job.get("last_seen_at")) or datetime.min.replace(tzinfo=timezone.utc)
+
+
+def cap_landing_jobs(
+    jobs: list[dict[str, Any]],
+    *,
+    limit: int = JOBS_ON_LANDING,
+) -> list[dict[str, Any]]:
+    """Newest-first; at most ``limit`` cards. Full count stays on the landing entry."""
+    if limit < 1:
+        return []
+    ordered = sorted(jobs, key=_job_seen_sort_key, reverse=True)
+    if len(ordered) <= limit:
+        return ordered
+    return ordered[:limit]
+
+
 def assign_org_slugs(org_names: Iterable[str]) -> dict[str, str]:
     """Map exact org_name → slug; colliding bases get a short hash suffix."""
     names = sorted({(n or "").strip() for n in org_names if (n or "").strip()})
@@ -208,11 +245,15 @@ def build_catalog_from_jobs(
     jobs: list[dict[str, Any]],
     *,
     index_on: int = INDEX_ON,
+    jobs_on_landing: int = JOBS_ON_LANDING,
 ) -> list[dict[str, Any]]:
     """
     Pure catalog builder. Each job must already carry facts (or empty).
     Expected job keys: id, title, org_name, country_iso, last_seen_at,
     org_type (from sources), plus list card fields.
+
+    Each entry keeps the true ``count`` but stores at most ``jobs_on_landing``
+    cards under ``_jobs`` (newest last_seen first).
     """
     org_slugs = assign_org_slugs(j.get("org_name") or "" for j in jobs)
     org_buckets = _bucket_key_jobs()
@@ -308,7 +349,7 @@ def build_catalog_from_jobs(
                     "indexable": count >= index_on,
                     "path": path_for(kind, slug),
                     "last_seen_at": last.isoformat() if isinstance(last, datetime) else None,
-                    "_jobs": data["jobs"],
+                    "_jobs": cap_landing_jobs(data["jobs"], limit=jobs_on_landing),
                 }
             )
 
@@ -410,6 +451,124 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
 
 
 def build_live_catalog(*, index_on: int = INDEX_ON) -> list[dict[str, Any]]:
-    """Load open jobs and return the full catalog (includes internal _jobs)."""
+    """Load open jobs and return the full catalog (includes capped internal _jobs)."""
     jobs = load_open_landing_jobs()
     return build_catalog_from_jobs(jobs, index_on=index_on)
+
+
+def get_cached_catalog() -> Optional[list[dict[str, Any]]]:
+    with _lock:
+        return _catalog
+
+
+def rebuild_sync(*, index_on: int = INDEX_ON) -> int:
+    """
+    Replace the whole landing catalog. On failure, keep the previous catalog and
+    re-raise. Returns the new entry count.
+    """
+    new_catalog = build_live_catalog(index_on=index_on)
+    with _lock:
+        global _catalog
+        _catalog = new_catalog
+    logger.info("[landings] cache rebuilt: %s entries", len(new_catalog))
+    return len(new_catalog)
+
+
+def get_live_catalog(*, index_on: int = INDEX_ON) -> list[dict[str, Any]]:
+    """Return the cached catalog; rebuild once if empty (cold path)."""
+    with _lock:
+        cached = _catalog
+    if cached is not None:
+        return cached
+    rebuild_sync(index_on=index_on)
+    with _lock:
+        if _catalog is None:
+            raise RuntimeError("landings catalog empty after rebuild")
+        return _catalog
+
+
+def _finish_rebuild_locked_state() -> bool:
+    """Clear rebuilding; return whether another rebuild was requested."""
+    global _rebuilding, _rebuild_pending
+    with _lock:
+        _rebuilding = False
+        pending = _rebuild_pending
+        _rebuild_pending = False
+        return pending
+
+
+def _rebuild_once_keep_previous_on_error() -> None:
+    try:
+        rebuild_sync()
+    except Exception:
+        logger.exception("[landings] cache rebuild failed; keeping previous catalog")
+
+
+def schedule_rebuild_after_finish(
+    succeeded: bool,
+    loop: Optional[asyncio.AbstractEventLoop] = None,
+) -> None:
+    """
+    After a crawl finish that committed successfully, rebuild the landing catalog.
+
+    Single-flight: a finish that arrives mid-rebuild queues one follow-up.
+    A finish that rolled back (succeeded=False) does not rebuild.
+    """
+    if not succeeded:
+        return
+
+    global _rebuilding, _rebuild_pending
+    with _lock:
+        if _rebuilding:
+            _rebuild_pending = True
+            return
+        _rebuilding = True
+
+    async def _run() -> None:
+        try:
+            while True:
+                await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
+                if not _finish_rebuild_locked_state():
+                    return
+                with _lock:
+                    global _rebuilding
+                    _rebuilding = True
+        except Exception:
+            logger.exception("[landings] scheduled rebuild task failed")
+            _finish_rebuild_locked_state()
+
+    if loop is not None:
+        try:
+            loop.call_soon_threadsafe(lambda: loop.create_task(_run()))
+        except RuntimeError:
+            logger.warning("[landings] rebuild skipped; the event loop is closed")
+            _finish_rebuild_locked_state()
+        return
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        try:
+            while True:
+                _rebuild_once_keep_previous_on_error()
+                if not _finish_rebuild_locked_state():
+                    return
+                with _lock:
+                    _rebuilding = True
+        except Exception:
+            logger.exception("[landings] inline rebuild failed")
+            _finish_rebuild_locked_state()
+        return
+    running.create_task(_run())
+
+
+async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -> None:
+    """Await a bounded first catalog rebuild before serving. On timeout/failure, keep going."""
+    try:
+        await asyncio.wait_for(asyncio.to_thread(rebuild_sync), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "[landings] startup rebuild timed out after %ss; cold requests rebuild on demand",
+            timeout_s,
+        )
+    except Exception:
+        logger.exception("[landings] startup rebuild failed; cold requests rebuild on demand")

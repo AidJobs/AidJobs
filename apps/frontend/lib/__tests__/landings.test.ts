@@ -204,10 +204,12 @@ describe('landing load hardening', () => {
     expect(view).toContain('AidJobsLogo');
     expect(view).toContain('LandingShare');
     expect(view).toContain('aj-landing');
+    expect(view).toContain('most recently seen');
     expect(share).toContain('navigator.share');
     expect(share).toContain('wa.me');
     expect(share).toContain('linkedin.com/sharing');
     expect(css).toContain('.aj-landing-job');
+    expect(css).toContain('.aj-landing-shown');
     expect(route).toContain('/brand/og-image.png');
     expect(route).toContain('summary_large_image');
   });
