@@ -31,6 +31,7 @@ const KIND_LABEL: Record<AtKind, string> = {
   hub: 'Hub',
   sector: 'Sector',
   function: 'Function',
+  state: 'State',
   contract: 'Contract',
 };
 

@@ -133,7 +133,16 @@ export function hubMembership(job: ComposerJob): string[] {
   };
   if (ot === 'un') add('un');
   if (ot === 'ngo' || ot === 'ingo') add('ngo');
-  if (ot === 'ngo' || ot === 'ingo' || ot === 'foundation' || NONPROFIT_RE.test(org)) add('nonprofit');
+  // Nonprofit hub = US-domestic cohort (parity with landings.is_us_domestic_nonprofit).
+  const iso = (job.iso || '').trim().toUpperCase();
+  const nonprofitClassified =
+    ot === 'ngo' ||
+    ot === 'ingo' ||
+    ot === 'foundation' ||
+    ot === 'charity' ||
+    NONPROFIT_RE.test(org) ||
+    CHARITY_RE.test(org);
+  if (iso === 'US' && ot !== 'un' && nonprofitClassified) add('nonprofit');
   if (ot === 'charity' || CHARITY_RE.test(org)) add('charity');
   if (brows.has('Humanitarian') || HUMANITARIAN_RE.test(text)) add('humanitarian');
   if (

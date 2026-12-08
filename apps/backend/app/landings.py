@@ -1,7 +1,11 @@
 """Public landing-page catalog (UX-25 first landings).
 
-Kinds: organisation, country, hub, sector, function, role (role chips).
+Kinds: organisation, country, hub, sector, function, role (role chips), state
+(US postal code from location_raw when country_iso is US).
 Free-text job-title pages are deferred. Indexable when open-job count >= INDEX_ON.
+
+The nonprofit hub is the US-domestic cohort only (US location, not UN-system,
+nonprofit/charity/foundation classified). See docs/architecture/us-domestic-nonprofit-cohort.md.
 
 Detail payloads keep the true open-job ``count`` but return at most
 ``JOBS_ON_LANDING`` cards (newest ``last_seen_at`` first). An in-memory catalog
@@ -49,8 +53,17 @@ KIND_HUB = "hub"
 KIND_SECTOR = "sector"
 KIND_FUNCTION = "function"
 KIND_ROLE = "role"
+KIND_STATE = "state"
 
-KINDS = (KIND_ORG, KIND_COUNTRY, KIND_HUB, KIND_SECTOR, KIND_FUNCTION, KIND_ROLE)
+KINDS = (
+    KIND_ORG,
+    KIND_COUNTRY,
+    KIND_HUB,
+    KIND_SECTOR,
+    KIND_FUNCTION,
+    KIND_ROLE,
+    KIND_STATE,
+)
 
 # Fixed hub list (growth plan). Slug → display label.
 HUBS: tuple[tuple[str, str], ...] = (
@@ -91,6 +104,124 @@ _INTL_DEV_RE = re.compile(
     re.I,
 )
 
+# US-ST-City / trailing ", ST" / ", ST ZIP" — only used when country_iso is already US.
+_US_STATE_PREFIX_RE = re.compile(r"^US-([A-Za-z]{2})(?:-|$)", re.I)
+_US_STATE_TRAIL_RE = re.compile(
+    r",\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$",
+)
+
+# Display labels for /state/{slug} (postal code lowercased).
+US_STATE_LABELS: dict[str, str] = {
+    "al": "Alabama",
+    "ak": "Alaska",
+    "az": "Arizona",
+    "ar": "Arkansas",
+    "ca": "California",
+    "co": "Colorado",
+    "ct": "Connecticut",
+    "dc": "District of Columbia",
+    "de": "Delaware",
+    "fl": "Florida",
+    "ga": "Georgia",
+    "hi": "Hawaii",
+    "id": "Idaho",
+    "il": "Illinois",
+    "in": "Indiana",
+    "ia": "Iowa",
+    "ks": "Kansas",
+    "ky": "Kentucky",
+    "la": "Louisiana",
+    "me": "Maine",
+    "md": "Maryland",
+    "ma": "Massachusetts",
+    "mi": "Michigan",
+    "mn": "Minnesota",
+    "ms": "Mississippi",
+    "mo": "Missouri",
+    "mt": "Montana",
+    "ne": "Nebraska",
+    "nv": "Nevada",
+    "nh": "New Hampshire",
+    "nj": "New Jersey",
+    "nm": "New Mexico",
+    "ny": "New York",
+    "nc": "North Carolina",
+    "nd": "North Dakota",
+    "oh": "Ohio",
+    "ok": "Oklahoma",
+    "or": "Oregon",
+    "pa": "Pennsylvania",
+    "ri": "Rhode Island",
+    "sc": "South Carolina",
+    "sd": "South Dakota",
+    "tn": "Tennessee",
+    "tx": "Texas",
+    "ut": "Utah",
+    "vt": "Vermont",
+    "va": "Virginia",
+    "wa": "Washington",
+    "wv": "West Virginia",
+    "wi": "Wisconsin",
+    "wy": "Wyoming",
+}
+
+
+def _nonprofit_classified(org_type: str, org_name: str) -> bool:
+    """Mission-sector org types that can enter the nonprofit hub (before US filter)."""
+    ot = _norm_org_type(org_type)
+    if ot in {"ngo", "ingo", "foundation", "charity"}:
+        return True
+    if _NONPROFIT_RE.search(org_name or ""):
+        return True
+    if _CHARITY_RE.search(org_name or ""):
+        return True
+    return False
+
+
+def is_us_domestic_nonprofit(
+    *,
+    country_iso: str | None,
+    org_type: str,
+    org_name: str,
+) -> bool:
+    """US-located nonprofit/charity/foundation role; excludes UN-system org_type.
+
+    v1 uses job ``country_iso == US`` as the domestic signal. True IRS/HQ
+    domestic flags are a follow-on once org_type hygiene is complete.
+    """
+    iso = (country_iso or "").strip().upper()
+    if iso != "US":
+        return False
+    if _norm_org_type(org_type) == "un":
+        return False
+    return _nonprofit_classified(org_type, org_name or "")
+
+
+def us_state_slug_from_location(
+    location_raw: str | None,
+    country_iso: str | None,
+) -> str | None:
+    """Return lowercase US state postal slug when country is US and location encodes a state."""
+    from contracts.places import US_STATE_CODES
+
+    iso = (country_iso or "").strip().upper()
+    if iso != "US":
+        return None
+    raw = (location_raw or "").strip()
+    if not raw:
+        return None
+    prefix = _US_STATE_PREFIX_RE.match(raw)
+    if prefix:
+        code = prefix.group(1).upper()
+        if code in US_STATE_CODES:
+            return code.lower()
+    trail = _US_STATE_TRAIL_RE.search(raw)
+    if trail:
+        code = trail.group(1).upper()
+        if code in US_STATE_CODES:
+            return code.lower()
+    return None
+
 
 def slugify_label(label: str) -> str:
     """URL slug for a fixed label (sector, function, role, hub)."""
@@ -114,6 +245,8 @@ def path_for(kind: str, slug: str) -> str:
         return f"/function/{slug}"
     if kind == KIND_ROLE:
         return f"/role/{slug}"
+    if kind == KIND_STATE:
+        return f"/state/{slug}"
     raise ValueError(f"unknown landing kind: {kind}")
 
 
@@ -193,6 +326,7 @@ def hub_membership(
     org_name: str,
     title: str,
     browse_sectors: Iterable[str],
+    country_iso: str | None = None,
 ) -> set[str]:
     """Which hub slugs include this open job."""
     ot = _norm_org_type(org_type)
@@ -205,7 +339,11 @@ def hub_membership(
         hubs.add("un")
     if ot in {"ngo", "ingo"}:
         hubs.add("ngo")
-    if ot in {"ngo", "ingo", "foundation"} or _NONPROFIT_RE.search(org):
+    if is_us_domestic_nonprofit(
+        country_iso=country_iso,
+        org_type=org_type,
+        org_name=org,
+    ):
         hubs.add("nonprofit")
     if ot == "charity" or _CHARITY_RE.search(org):
         hubs.add("charity")
@@ -262,6 +400,7 @@ def build_catalog_from_jobs(
     sector_buckets = _bucket_key_jobs()
     function_buckets = _bucket_key_jobs()
     role_buckets = _bucket_key_jobs()
+    state_buckets = _bucket_key_jobs()
 
     for job in jobs:
         org_name = (job.get("org_name") or "").strip()
@@ -289,12 +428,25 @@ def build_catalog_from_jobs(
             cb["last_seen_at"] = _max_seen(cb["last_seen_at"], seen)
             cb["jobs"].append(card)
 
+        # US state (from location_raw when country is US)
+        state_slug = us_state_slug_from_location(
+            str(job.get("location_raw") or "") or None,
+            iso or None,
+        )
+        if state_slug and state_slug in US_STATE_LABELS:
+            sbucket = state_buckets[state_slug]
+            sbucket["label"] = US_STATE_LABELS[state_slug]
+            sbucket["count"] += 1
+            sbucket["last_seen_at"] = _max_seen(sbucket["last_seen_at"], seen)
+            sbucket["jobs"].append(card)
+
         browse = _browse_sectors_of(facts)
         for hub in hub_membership(
             org_type=str(job.get("org_type") or ""),
             org_name=org_name,
             title=str(job.get("title") or ""),
             browse_sectors=browse,
+            country_iso=iso or None,
         ):
             hb = hub_buckets[hub]
             hb["label"] = HUB_LABELS.get(hub, hub)
@@ -356,6 +508,7 @@ def build_catalog_from_jobs(
     flush(KIND_ORG, org_buckets)
     flush(KIND_COUNTRY, country_buckets)
     flush(KIND_HUB, hub_buckets)
+    flush(KIND_STATE, state_buckets)
     flush(KIND_SECTOR, sector_buckets)
     flush(KIND_FUNCTION, function_buckets)
     flush(KIND_ROLE, role_buckets)

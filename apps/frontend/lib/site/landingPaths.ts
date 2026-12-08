@@ -2,7 +2,7 @@
 
 import { slugifyJobTitle } from './jobPath';
 
-export const LANDING_KINDS = ['org', 'country', 'hub', 'sector', 'function', 'role'] as const;
+export const LANDING_KINDS = ['org', 'country', 'hub', 'sector', 'function', 'role', 'state'] as const;
 export type LandingKind = (typeof LANDING_KINDS)[number];
 
 export const HUBS: ReadonlyArray<{ slug: string; label: string }> = [
@@ -137,6 +137,61 @@ export function pathFor(kind: LandingKind, slug: string): string {
   if (kind === 'hub') return `/hubs/${slug}`;
   return `/${kind}/${slug}`;
 }
+
+/** Display name for a US state postal slug (parity with backend US_STATE_LABELS). */
+export const US_STATE_LABELS: Record<string, string> = {
+  al: 'Alabama',
+  ak: 'Alaska',
+  az: 'Arizona',
+  ar: 'Arkansas',
+  ca: 'California',
+  co: 'Colorado',
+  ct: 'Connecticut',
+  dc: 'District of Columbia',
+  de: 'Delaware',
+  fl: 'Florida',
+  ga: 'Georgia',
+  hi: 'Hawaii',
+  id: 'Idaho',
+  il: 'Illinois',
+  in: 'Indiana',
+  ia: 'Iowa',
+  ks: 'Kansas',
+  ky: 'Kentucky',
+  la: 'Louisiana',
+  me: 'Maine',
+  md: 'Maryland',
+  ma: 'Massachusetts',
+  mi: 'Michigan',
+  mn: 'Minnesota',
+  ms: 'Mississippi',
+  mo: 'Missouri',
+  mt: 'Montana',
+  ne: 'Nebraska',
+  nv: 'Nevada',
+  nh: 'New Hampshire',
+  nj: 'New Jersey',
+  nm: 'New Mexico',
+  ny: 'New York',
+  nc: 'North Carolina',
+  nd: 'North Dakota',
+  oh: 'Ohio',
+  ok: 'Oklahoma',
+  or: 'Oregon',
+  pa: 'Pennsylvania',
+  ri: 'Rhode Island',
+  sc: 'South Carolina',
+  sd: 'South Dakota',
+  tn: 'Tennessee',
+  tx: 'Texas',
+  ut: 'Utah',
+  vt: 'Vermont',
+  va: 'Virginia',
+  wa: 'Washington',
+  wv: 'West Virginia',
+  wi: 'Wisconsin',
+  wy: 'Wyoming',
+};
 
 export function orgLandingPath(orgName: string, allOrgNames: Iterable<string>): string {
   const slugs = assignOrgSlugs(allOrgNames);

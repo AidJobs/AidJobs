@@ -4,7 +4,7 @@ import AidJobsLogo from '@/components/AidJobsLogo';
 import { formatDate } from '@/lib/dates';
 import { formatLongDate } from '@/lib/site/jobs';
 import { jobPath } from '@/lib/site/jobPath';
-import { HOME_PATH } from '@/lib/site/siteUrl';
+import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 import type { PublicJob, PublicJobLifecycle } from '@/lib/site/loadPublicJob';
 import { RecordRecentJob } from './RecordRecent';
 import JobActions from './job/JobActions';
@@ -88,10 +88,20 @@ export default function JobPageView({
     <JobActions job={actionsJob} orgLabel={org} shareUrl={leafHref} closed={closed} />
   );
 
+  const reportHref = `mailto:care@aidjobs.co?subject=${encodeURIComponent(
+    `Report a problem: ${job.title}`,
+  )}&body=${encodeURIComponent(
+    `Please describe the problem with this listing.\n\n${SITE_URL.replace(/\/$/, '')}${leafHref}\n`,
+  )}`;
+
   const disclaimer = (
     <p className="aj-muted m-0" style={{ fontSize: 11 }}>
       Listed on AidJobs from the employer’s own careers page. Always confirm details on the employer
-      site before you apply.
+      site before you apply.{' '}
+      <a href={reportHref} style={{ color: 'inherit' }}>
+        Report a problem
+      </a>
+      .
     </p>
   );
 
@@ -120,13 +130,23 @@ export default function JobPageView({
           <AidJobsLogo starSize={22} wordmarkSize={17} />
         </Link>
         <nav className="ml-auto flex items-center gap-1" aria-label="Job page">
+          <a href={reportHref} className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
+            Report
+          </a>
+          <Link
+            href="/about"
+            className="aj-nav"
+            style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}
+          >
+            About
+          </Link>
           <Link
             href={HOME_PATH}
             className="aj-nav"
             style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}
           >
             <Briefcase size={15} strokeWidth={1.8} aria-hidden />
-            <span>All jobs</span>
+            <span>All roles</span>
           </Link>
         </nav>
       </header>

@@ -9,6 +9,8 @@ export const revalidate = 600;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}${HOME_PATH}`, changeFrequency: 'hourly', priority: 1 },
+    { url: `${SITE_URL}/about`, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${SITE_URL}/privacy`, changeFrequency: 'monthly', priority: 0.4 },
   ];
 
   const building = process.env.NEXT_PHASE === 'phase-production-build';

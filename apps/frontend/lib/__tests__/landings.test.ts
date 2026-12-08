@@ -121,6 +121,12 @@ describe('landings loaders', () => {
     expect(result.landing.jobs).toHaveLength(1);
     expect(result.landing.jobs[0].org).toBe('UNICEF');
     expect(landingTitle('org', 'UNICEF')).toBe('UNICEF jobs | AidJobs');
+    expect(landingTitle('hub', 'Nonprofit')).toBe('Nonprofit jobs in the USA | AidJobs');
+    expect(landingTitle('hub', 'UN')).toBe('UN jobs | AidJobs');
+    expect(landingTitle('state', 'California')).toBe('Nonprofit jobs in California | AidJobs');
+    expect(landingTitle('country', 'US')).toBe(
+      'Nonprofit and charity jobs in the United States | AidJobs',
+    );
     expect(landingIntro('org', 'UNICEF', 1)).toContain('1 open role');
   });
 
@@ -247,7 +253,7 @@ describe('Package D title-fact clear row', () => {
     const chips = fs.readFileSync(path.join(root, 'components/site/job/JobFactChips.tsx'), 'utf8');
     const leaf = fs.readFileSync(path.join(root, 'components/site/JobPageView.tsx'), 'utf8');
     expect(site).toContain('Fellowship: <Award');
-    expect(site).toContain("label: 'All open jobs'");
+    expect(site).toContain("label: 'All open roles'");
     expect(site).toContain('contractChipHint(job.title, job.facts.contract)');
     expect(site).toContain('title={job.title}');
     expect(chips).toContain('contractChipHint(title ??');
