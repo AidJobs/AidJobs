@@ -1076,6 +1076,7 @@ export default function PublicSite({
     hasMore,
     refresh: fetchJobs,
     loadMore,
+    rememberJob,
   } = discovery;
 
   const normalize = useCallback(
@@ -1256,13 +1257,41 @@ export default function PublicSite({
     return saved.filter((id) => open.has(id)).length;
   }, [knownJobs, saved]);
 
-  // A shared link to a job that has closed, or is no longer listed, says so and clears the address.
+  // Shared `/?job=` link: if the card is not on the current page, resolve via public job API
+  // before treating it as closed (UX-11 page-sized list).
   useEffect(() => {
     if (load !== 'ready' || !selectedId || selected) return;
-    setSelectedId(null);
-    window.history.replaceState({ ...window.history.state }, '', HOME);
-    setToast('That job is no longer open');
-  }, [load, selectedId, selected]);
+    let cancelled = false;
+    void (async () => {
+      const result = await loadPublicJob(selectedId, { origin: '', timeoutMs: 15_000 });
+      if (cancelled) return;
+      if (result.kind === 'ok' && result.lifecycle === 'open') {
+        rememberJob({
+          id: result.job.id,
+          title: result.job.title,
+          org: result.job.org,
+          location: result.job.location,
+          country_iso: result.job.country_iso,
+          is_remote: result.job.is_remote,
+          deadline: result.job.deadline,
+          apply_url: result.job.apply_url,
+          last_seen_at: result.job.last_seen_at,
+          facts: result.job.facts,
+        });
+        return;
+      }
+      if (result.kind === 'error') {
+        // Network / cold backend: keep the id; do not claim the job is closed.
+        return;
+      }
+      setSelectedId(null);
+      window.history.replaceState({ ...window.history.state }, '', HOME);
+      setToast('That job is no longer open');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [load, selectedId, selected, rememberJob]);
 
   const [teaserById, setTeaserById] = useState<Record<string, string>>({});
   const [teaserLoadingId, setTeaserLoadingId] = useState<string | null>(null);

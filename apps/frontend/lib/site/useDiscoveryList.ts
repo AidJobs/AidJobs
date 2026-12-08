@@ -89,6 +89,8 @@ export type DiscoveryListState = {
   hasMore: boolean;
   refresh: () => void;
   loadMore: () => void;
+  /** Merge a card into knownById (deep link / public job fetch). */
+  rememberJob: (job: RawJob) => void;
 };
 
 export function useDiscoveryList(opts: {
@@ -265,6 +267,10 @@ export function useDiscoveryList(opts: {
     void runFetch(page + 1, 'append');
   }, [loadingMore, query.savedOnly, listJobs.length, matchTotal, page, runFetch]);
 
+  const rememberJob = useCallback((job: RawJob) => {
+    setKnownById((prev) => mergeKnown(prev, [job]));
+  }, []);
+
   const hasMore = !query.savedOnly && listJobs.length < matchTotal;
 
   return {
@@ -280,5 +286,6 @@ export function useDiscoveryList(opts: {
     hasMore,
     refresh,
     loadMore,
+    rememberJob,
   };
 }
