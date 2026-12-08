@@ -1243,8 +1243,9 @@ export default function PublicSite({
         : sortByDeadline(filtered)
       : listJobs;
   const seedingInitialJobs = hasInitialJobs && listJobs.length === 0 && load === 'ready';
+  /** Header “N open roles” is the unfiltered open set; filtered totals stay on pills / Show N. */
   const openRoleCount =
-    view === 'saved' ? filtered.length : matchTotal > 0 ? matchTotal : openCount;
+    view === 'saved' ? filtered.length : openCount != null ? openCount : matchTotal > 0 ? matchTotal : null;
   const selected =
     listJobs.find((j) => j.id === selectedId) ??
     knownJobs.find((j) => j.id === selectedId) ??

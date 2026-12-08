@@ -376,6 +376,25 @@ def is_still_open(job: dict[str, Any], *, server_today: Optional[date] = None) -
     return True
 
 
+def is_open_for_visitor(
+    job: dict[str, Any],
+    *,
+    visitor_today: date,
+    server_today: Optional[date] = None,
+) -> bool:
+    """UTC open-set, then hide deadlines already past on the visitor's calendar (UX-08).
+
+    PublicSite also filters with local ``isOpen``; returning visitor-past rows first
+    (recommended = soonest deadline) emptied the interactive list east of UTC.
+    """
+    if not is_still_open(job, server_today=server_today):
+        return False
+    days = days_left(job.get("_deadline_date"), visitor_today)
+    if days is not None and days < 0:
+        return False
+    return True
+
+
 def facet_value(job: dict[str, Any], dim: str) -> str:
     facts = job.get("facts") if isinstance(job.get("facts"), dict) else {}
     if dim == "contract":
@@ -821,9 +840,15 @@ def search_index(
 ) -> dict[str, Any]:
     page = max(1, page)
     size = max(1, min(100, size))
-    # Drop past-deadline rows using the server UTC clock (visitor ``today`` is sort/buckets only).
+    # UTC open-set, then visitor calendar: PublicSite hides local-past deadlines (UX-08).
     server_today = _server_today()
-    open_jobs = [j for j in jobs if is_still_open(j, server_today=server_today)]
+    open_jobs = [
+        j
+        for j in jobs
+        if is_open_for_visitor(
+            j, visitor_today=filters.today, server_today=server_today
+        )
+    ]
     matched = [j for j in open_jobs if job_matches(j, filters)]
     if filters.sort == "closing":
         ordered = sort_by_deadline(matched, filters.today)
