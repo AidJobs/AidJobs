@@ -608,12 +608,18 @@ def delete_source(
                 deletion_reason = 'Source deleted'
             WHERE source_id::text = %s
             AND deleted_at IS NULL
+            RETURNING id::text
         """, (source_id,))
-        
-        jobs_deleted = cursor.rowcount
+        deleted_job_ids = [row["id"] for row in cursor.fetchall()]
+        jobs_deleted = len(deleted_job_ids)
         logger.info(f"[sources] Soft-deleted {jobs_deleted} jobs for source {source_id}")
         
         conn.commit()
+
+        if deleted_job_ids:
+            from app.public_search_index import drop_ids_or_schedule_rebuild
+
+            drop_ids_or_schedule_rebuild(deleted_job_ids)
         
         return {
             "status": "ok",

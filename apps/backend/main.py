@@ -89,6 +89,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_failure(logger, "[landings] startup rebuild failed", e)
 
+    # UX-11: PublicSite in-memory search index (after title-facts).
+    try:
+        from app.public_search_index import ensure_startup_rebuild as ensure_search_index_startup
+        await ensure_search_index_startup()
+    except Exception as e:
+        log_failure(logger, "[public_search_index] startup rebuild failed", e)
+
     yield
     
     # Shutdown
@@ -264,8 +271,14 @@ async def search_query(
     q: Optional[str] = Query(None, description="Search query"),
     page: int = Query(1, description="Page number", ge=1),
     size: int = Query(20, description="Page size", ge=1, le=100),
-    sort: Optional[str] = Query(None, description="Sort order: relevance, newest, closing_soon"),
-    country: Optional[str] = Query(None, description="Filter by country (name or ISO-2)"),
+    sort: Optional[str] = Query(
+        None,
+        description="Sort: recommended|closing (PublicSite) or relevance|newest|closing_soon (legacy)",
+    ),
+    country: Optional[list[str]] = Query(
+        None,
+        description="Country filter: ISO-2 or __global|__other_places|__none (repeatable); legacy single name/ISO still accepted",
+    ),
     level_norm: Optional[str] = Query(None, description="Filter by job level"),
     international_eligible: Optional[bool] = Query(None, description="Filter by international eligibility"),
     mission_tags: Optional[list[str]] = Query(None, description="Filter by mission tags"),
@@ -285,6 +298,30 @@ async def search_query(
     view: Optional[str] = Query(
         None,
         description='Response shape: "card" returns only public list fields (homepage); default is full',
+    ),
+    # UX-11 PublicSite discovery (in-memory index). Unfiltered paging stays on SQL.
+    discovery: bool = Query(False, description="Force PublicSite in-memory search path"),
+    org: Optional[list[str]] = Query(None, description="Organisation name filter (repeatable)"),
+    deadline: Optional[list[str]] = Query(
+        None, description="Deadline buckets: soon|month|later|rolling|none (repeatable)"
+    ),
+    sector: Optional[list[str]] = Query(None, description="Title-fact sector labels (repeatable)"),
+    contract: Optional[list[str]] = Query(None, description="Contract facet values (repeatable)"),
+    level: Optional[list[str]] = Query(None, description="Level facet values (repeatable)"),
+    open_to: Optional[list[str]] = Query(None, description="Open-to facet values (repeatable)"),
+    work: Optional[list[str]] = Query(None, description="Work style facet values, e.g. Remote (repeatable)"),
+    language: Optional[list[str]] = Query(None, description="Language facet values (repeatable)"),
+    day: Optional[str] = Query(None, description="Exact deadline day YYYY-MM-DD"),
+    mention: Optional[list[str]] = Query(
+        None, description="Composer mentions as kind:key (repeatable)"
+    ),
+    today: Optional[str] = Query(None, description="Visitor calendar day YYYY-MM-DD for buckets"),
+    facets: bool = Query(False, description="Include PublicSite facet counts"),
+    facet_skip: Optional[list[str]] = Query(
+        None, description="Dimensions whose own selections are skipped in counts"
+    ),
+    include_open_count: bool = Query(
+        False, description="Include unfiltered open_count (All open jobs)"
     ),
 ):
     return await search_service.search_query(
@@ -309,6 +346,21 @@ async def search_query(
         functional_role=functional_role,
         experience_level=experience_level,
         view=view,
+        discovery=discovery,
+        org=org,
+        deadline=deadline,
+        sector=sector,
+        contract=contract,
+        level=level,
+        open_to=open_to,
+        work=work,
+        language=language,
+        day=day,
+        mention=mention,
+        today=today,
+        facets=facets,
+        facet_skip=facet_skip,
+        include_open_count=include_open_count,
     )
 
 

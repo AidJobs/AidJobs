@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg Done** (records). **BambooHR CA allowlist code Done** (cool-down 8 Dec; nine-tenant gate). **CA discovery wave 1 onboard Done** (`ca-discovery-wave1-plan.md`; four Tier A Live, +19 jobs). CA Live from this stream ~**24+** (BambooHR six may already be Live); gap to 100 still large. Next: wave 1 Tier A onboard and/or BambooHR six if pending; discovery wave 2; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery wave 1 Done** (records). CA Live from this stream ~**34**; gap to 100 ≈ **66**. Next: discovery wave 2 / Jobvite Earthjustice; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -365,11 +365,11 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 1. **Scoreboard** — track a **California-only Live count**; do not use global Live 88 as CA progress.
 2. **Easy ATS wins** — Kiva **Done**; NRDC **Done**; Lever dotted-site + Sandberg **Done** (`241b4687`, +1 job; Live sources 92).
 3. **HTML probe wave** — **Done** 8 Dec 2026 as Phase 0 + three 0-insert canaries (IIBA / Muso / Heal the Bay); six holds Cloudflare/robots (see §13.4a).
-4. **Unlock supply** — BambooHR CA allowlist **code Done** 8 Dec 2026 (plan `bamboohr-ca-allowlist-plan.md`; Wave A three + six CA tenants; cool-down fixtures; no onboard yet). After merge + Render Live: W-40 for Human Appeal / Global Fund for Women / Edify / YLabs / Textile Exchange / Global Energy Monitor (~56 jobs live at cool-down). Still later: Jobvite Earthjustice; zero-job BambooHR recheck; CLEAR/ActionAid Wave B. Do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
+4. **Unlock supply** — BambooHR CA allowlist + W-40 six **Done** 8 Dec 2026 (+51 jobs; Live sources 98; Package 4 in PR #418; plan `bamboohr-ca-allowlist-plan.md`). Still later: Jobvite Earthjustice; zero-job BambooHR recheck; CLEAR/ActionAid Wave B. Do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery. **Wave 1 onboard Done** 8 Dec 2026 (`ca-discovery-wave1-plan.md`; +19 jobs; four Tier A Live): Mission Graduates / UpStart / Tilting Futures / Greenbelt Alliance; holds Jobvite Earthjustice / Cornerstone Packard / Paycom LifeMoves / Recruitee Baker Street / broken Homebridge.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** merge wave 1 Package 4 records (+ BambooHR CA Package 4 [PR #418](https://github.com/AidJobs/AidJobs/pull/418) if still open); discovery wave 2 / Jobvite Earthjustice; then next state (recommend TX or NY). HTML wave Done; Lever/Sandberg Done; BambooHR CA six Live; six HTML holds remain Cloudflare/robots.
+**Next (USA state stream):** discovery wave 2 / Jobvite Earthjustice; then next state (recommend TX or NY). BambooHR six Done; wave 1 Done; HTML wave Done; Lever/Sandberg Done; six HTML holds remain Cloudflare/robots.
 
 ### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
 
