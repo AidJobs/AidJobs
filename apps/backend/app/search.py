@@ -1265,6 +1265,9 @@ class SearchService:
                     return None
                 except Exception as e:
                     logger.error(f"Database job lookup error: {redact_exception(e)}")
+                    # Do not fall through to Meilisearch after a DB failure (stale index
+                    # may lack deleted_at). Fail closed for the public surface.
+                    return None
 
         if self.meili_enabled and self.meili_client:
             try:
