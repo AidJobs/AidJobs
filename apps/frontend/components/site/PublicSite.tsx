@@ -1422,7 +1422,7 @@ export default function PublicSite({
     .filter((o) => o.count > 0 || deadlines.includes(o.key));
 
   const pickCount = FACETS.reduce((n, f) => n + picks[f].length, 0);
-  const composerActive = !!(committedText || committedMentions.length);
+  const composerActive = !!(committedText || (committedMentions?.length ?? 0));
   const anyFilter = !!(
     sectors.length ||
     orgs.length ||
