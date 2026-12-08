@@ -15,7 +15,8 @@ describe('desktop filter pills close on select', () => {
 
   it('routes every main-panel OptionList pick through pickFromPill', () => {
     const pillsStart = site.indexOf('const pills = (');
-    const pillsEnd = site.indexOf('const composerCatalog');
+    // Pills block ends before the searchBox / Composer wiring (catalog comes from discovery now).
+    const pillsEnd = site.indexOf('const onComposerCommit');
     expect(pillsStart).toBeGreaterThan(-1);
     expect(pillsEnd).toBeGreaterThan(pillsStart);
     const pills = site.slice(pillsStart, pillsEnd);
