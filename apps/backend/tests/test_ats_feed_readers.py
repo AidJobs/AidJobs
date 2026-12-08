@@ -350,6 +350,18 @@ def test_ats_url_helpers():
         "acme",
         "api.eu.lever.co",
     )
+    assert ats_feeds.lever_site("https://jobs.lever.co/sgff.org") == (
+        "sgff.org",
+        "api.lever.co",
+    )
+    assert ats_feeds.lever_site(
+        "https://jobs.lever.co/sgff.org/eca3f279-3d34-40b1-9645-8c73f455a87c"
+    ) == ("sgff.org", "api.lever.co")
+    assert ats_feeds.lever_site("https://jobs.lever.co/cascade-climate") == (
+        "cascade-climate",
+        "api.lever.co",
+    )
+    assert ats_feeds.lever_site("https://api.lever.co/v0/postings/wr") is None
     assert ats_feeds.personio_account(
         "https://technopolis-group.jobs.personio.com/"
     ) == ("technopolis-group", "com")
@@ -401,6 +413,11 @@ def test_lever_first_request_and_reader():
     req = reader.first_request({"careers_url": "https://jobs.lever.co/example-aid"})
     assert req == Request(
         "https://api.lever.co/v0/postings/example-aid?mode=json",
+        accept="application/json",
+    )
+    dotted = reader.first_request({"careers_url": "https://jobs.lever.co/sgff.org"})
+    assert dotted == Request(
+        "https://api.lever.co/v0/postings/sgff.org?mode=json",
         accept="application/json",
     )
     eu = reader.first_request({"careers_url": "https://jobs.eu.lever.co/example-aid"})

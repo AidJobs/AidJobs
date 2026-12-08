@@ -37,7 +37,8 @@ _GREENHOUSE_TOKEN = re.compile(
     r"^/(?:v1/boards/)?([A-Za-z0-9][A-Za-z0-9_-]*)(?:/jobs(?:/(\d+))?)?/?$",
     re.I,
 )
-_LEVER_SITE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_-]*)(?:/.*)?$", re.I)
+# Lever site tokens may include a dot (e.g. jobs.lever.co/sgff.org).
+_LEVER_SITE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_.-]*)(?:/.*)?$", re.I)
 _REMOTE_STATUS = frozenset({"fully", "remote", "fully_remote", "fully-remote"})
 
 
