@@ -1995,27 +1995,10 @@ export default function PublicSite({
                   {heading}
                 </h1>
                 {!inSaved ? (
-                  <>
-                    <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
-                      Discover nonprofit jobs, jobs in charities, foundations, community organisations and international
-                      development.
-                    </p>
-                    {/* A10: compact dual audience — not a card grid; About holds the full copy. */}
-                    <p
-                      className="aj-muted m-0 mt-2 flex flex-wrap gap-x-3 gap-y-1"
-                      style={{ maxWidth: '42rem', fontSize: 12, lineHeight: 1.45 }}
-                    >
-                      <Link href="/about#for-organizations" style={{ color: 'inherit' }}>
-                        For organizations · Hire mission-driven talent with AI-assisted hiring
-                      </Link>
-                      <span className="aj-faint hidden sm:inline" aria-hidden>
-                        ·
-                      </span>
-                      <a href="#aidjobs-search" style={{ color: 'inherit' }}>
-                        For talent · Explore nonprofit jobs and career paths
-                      </a>
-                    </p>
-                  </>
+                  <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
+                    Discover nonprofit jobs, jobs in charities, foundations, community organisations and international
+                    development.
+                  </p>
                 ) : null}
               </div>
             </div>
