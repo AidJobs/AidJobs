@@ -69,7 +69,19 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 export function landingTitle(kind: LandingKind, label: string): string {
   if (kind === 'country') {
     const name = countryName(label.toUpperCase()) ?? label.toUpperCase();
+    if (label.toUpperCase() === 'US') {
+      return `Jobs in the United States | AidJobs`;
+    }
     return `Jobs in ${name} | AidJobs`;
+  }
+  if (kind === 'state') {
+    return `Nonprofit jobs in ${label} | AidJobs`;
+  }
+  if (kind === 'hub' && label === 'Nonprofit') {
+    return `Nonprofit jobs in the USA | AidJobs`;
+  }
+  if (kind === 'hub' && label === 'UN') {
+    return `UN jobs | AidJobs`;
   }
   return `${label} jobs | AidJobs`;
 }
@@ -81,13 +93,25 @@ export function landingIntro(kind: LandingKind, label: string, count: number): s
   }
   if (kind === 'country') {
     const name = countryName(label.toUpperCase()) ?? label.toUpperCase();
-    return `${n} in ${name} across NGO, humanitarian and development employers.`;
+    if (label.toUpperCase() === 'US') {
+      return `${n} located in the United States — nonprofit, charity, foundation, NGO, and UN-system roles — from employers’ own career sites. For the US-domestic nonprofit cohort only, see the Nonprofit hub.`;
+    }
+    return `${n} in ${name} across nonprofit, NGO, and international development employers.`;
+  }
+  if (kind === 'state') {
+    return `${n} in the US-domestic nonprofit cohort with a ${label} location on the listing, from employers’ own career sites.`;
   }
   if (kind === 'hub') {
+    if (label === 'Nonprofit') {
+      return `${n} in the United States at nonprofit, charity, and foundation employers (US-domestic cohort; UN-system roles are on the UN hub).`;
+    }
+    if (label === 'UN') {
+      return `${n} from United Nations and UN-system career listings AidJobs reads, with deadlines and a link to apply on the employer site.`;
+    }
     return `${n} under the ${label} hub on AidJobs.`;
   }
   if (kind === 'sector') {
-    return `${n} in ${label}, drawn from open NGO, humanitarian and development vacancies.`;
+    return `${n} in ${label}, drawn from open roles AidJobs indexes from employer career sites.`;
   }
   if (kind === 'function') {
     return `${n} tagged ${label} from job titles on AidJobs.`;

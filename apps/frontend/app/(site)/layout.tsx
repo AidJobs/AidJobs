@@ -7,8 +7,9 @@ import '@/components/site/site.css';
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope', display: 'swap' });
 
-const TITLE = 'NGO, humanitarian and development jobs | AidJobs';
-const DESCRIPTION = 'Open NGO, humanitarian and development jobs, read from the employers’ own career sites, with deadlines and a link to apply.';
+const TITLE = 'Nonprofit and charity careers in the US | AidJobs';
+const DESCRIPTION =
+  'Find nonprofit, charity, and foundation jobs in the United States, plus UN and NGO roles. Listings from employers’ career sites, with deadlines and apply links.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -51,6 +52,23 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
+const orgJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'AidJobs',
+  url: SITE_URL.replace(/\/$/, '') + '/',
+  description: DESCRIPTION,
+  logo: SITE_URL.replace(/\/$/, '') + '/brand/icon-512.png',
+};
+
 export default function SiteLayout({ children }: { children: ReactNode }) {
-  return <SiteChrome fontClasses={manrope.variable}>{children}</SiteChrome>;
+  return (
+    <SiteChrome fontClasses={manrope.variable}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+      />
+      {children}
+    </SiteChrome>
+  );
 }

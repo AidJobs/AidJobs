@@ -59,11 +59,39 @@ describe('hubMembership', () => {
         id: '1',
         title: 'Emergency response officer',
         org: 'UNICEF',
+        iso: 'US',
         org_type: 'un',
         facts: { sectors: ['Humanitarian'], functions: [], roles: [], sector_primary: [] },
       }),
     );
     expect(hubs).toEqual(expect.arrayContaining(['un', 'humanitarian']));
+    expect(hubs).not.toContain('nonprofit');
+  });
+
+  it('adds nonprofit only for US-domestic classified roles', () => {
+    const us = hubMembership(
+      job({
+        id: '1',
+        title: 'Program Manager',
+        org: 'Nature Conservancy',
+        iso: 'US',
+        org_type: 'ingo',
+        facts: { sectors: ['Environment'], functions: [], roles: [], sector_primary: [] },
+      }),
+    );
+    expect(us).toContain('nonprofit');
+    const overseas = hubMembership(
+      job({
+        id: '2',
+        title: 'Education Specialist',
+        org: 'Plan International',
+        iso: 'KE',
+        org_type: 'ingo',
+        facts: { sectors: ['Education'], functions: [], roles: [], sector_primary: [] },
+      }),
+    );
+    expect(overseas).not.toContain('nonprofit');
+    expect(overseas).toContain('ngo');
   });
 });
 

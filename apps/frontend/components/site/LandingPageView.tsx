@@ -44,6 +44,7 @@ const KIND_EYEBROW: Record<LandingKind, string> = {
   sector: 'Sector',
   function: 'Function',
   role: 'Role',
+  state: 'State',
 };
 
 function headingLabel(landing: LandingDetail): string {
@@ -68,6 +69,12 @@ export default function LandingPageView({ landing }: { landing: LandingDetail })
           <AidJobsLogo starSize={22} wordmarkSize={17} />
         </Link>
         <nav className="ml-auto flex items-center gap-1" aria-label="Landing page">
+          <Link href="/hubs/un" className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
+            <span>UN</span>
+          </Link>
+          <Link href="/about" className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
+            <span>About</span>
+          </Link>
           <Link href={HOME_PATH} className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
             <Briefcase size={15} strokeWidth={1.8} aria-hidden />
             <span>All jobs</span>

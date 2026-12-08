@@ -529,7 +529,7 @@ Approved plan, 23 October 2026:
 
 ### UX-27. Launch pages
 
-**Status:** Not started. Added 21 October 2026. Widened on 30 October 2026 (`growth-and-seo-plan.md`, decision 5 and section 4.6): About also carries the employer opt-out and takedown route, and Privacy says that recruiters' contact details are not stored.
+**Status:** Building, 8 December 2026 (US SEO website plan): About, Privacy, Report a problem (mailto), menu links; employer opt-out on About; Privacy states recruiter contacts are not stored as a database. Live check after merge.
 
 - **Scope:** About (what AidJobs is, which organisations it reads, how often), Privacy (saved jobs stay on the device; what the site does and does not collect), and "Report a problem" on each job and in the menu.
 - **Depends on:** UX-14.

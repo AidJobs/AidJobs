@@ -458,7 +458,7 @@ async def get_public_job_by_id(job_id: str):
 @app.get("/api/public/landings")
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landings_catalog(request: Request):
-    """UX-25: catalog of org/country/hub/sector/function/role landings (count >= 1)."""
+    """UX-25: catalog of org/country/hub/state/sector/function/role landings (count >= 1)."""
     from app.landings import INDEX_ON, catalog_public_view, get_live_catalog
 
     try:

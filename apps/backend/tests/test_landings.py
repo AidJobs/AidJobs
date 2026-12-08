@@ -73,21 +73,84 @@ def test_hub_membership_un_and_humanitarian():
         org_name="United Nations",
         title="Humanitarian Affairs Officer",
         browse_sectors=["Humanitarian"],
+        country_iso="US",
     )
     assert "un" in hubs
     assert "humanitarian" in hubs
     # Pure Humanitarian browse alone does not force international-development.
     assert "international-development" not in hubs
+    # UN roles in the US stay off the US-domestic nonprofit hub.
+    assert "nonprofit" not in hubs
 
     hubs_dev = hub_membership(
         org_type="ingo",
         org_name="Plan International",
         title="Education Specialist",
         browse_sectors=["Education"],
+        country_iso="KE",
     )
     assert "ngo" in hubs_dev
-    assert "nonprofit" in hubs_dev
+    assert "nonprofit" not in hubs_dev
     assert "international-development" in hubs_dev
+
+    hubs_us = hub_membership(
+        org_type="ingo",
+        org_name="Nature Conservancy",
+        title="Program Manager",
+        browse_sectors=["Environment"],
+        country_iso="US",
+    )
+    assert "nonprofit" in hubs_us
+    assert "ngo" in hubs_us
+
+
+def test_us_state_slug_and_catalog():
+    from app.landings import us_state_slug_from_location
+
+    assert us_state_slug_from_location("US-CA-Oakland", "US") == "ca"
+    assert us_state_slug_from_location("Austin, TX", "US") == "tx"
+    assert us_state_slug_from_location("Berlin, DE", "DE") is None
+    assert us_state_slug_from_location("Remote", "US") is None
+
+    jobs = [
+        _job(
+            job_id=f"00000000-0000-0000-0000-00000000010{i}",
+            title=f"Advisor {i}",
+            org="MidPen Housing",
+            iso="US",
+            org_type="ingo",
+            sectors=["Housing"],
+        )
+        for i in range(5)
+    ]
+    for j in jobs:
+        j["location_raw"] = "San Francisco, CA"
+    # US UN role in CA must not enter state or nonprofit hubs.
+    un_job = _job(
+        job_id="00000000-0000-0000-0000-000000000199",
+        title="Humanitarian Affairs Officer",
+        org="United Nations",
+        iso="US",
+        org_type="un",
+        sectors=["Humanitarian"],
+    )
+    un_job["location_raw"] = "San Francisco, CA"
+    jobs.append(un_job)
+
+    catalog = build_catalog_from_jobs(jobs)
+    state = next(e for e in catalog if e["kind"] == "state" and e["slug"] == "ca")
+    assert state["indexable"] is True
+    assert state["count"] == 5
+    assert state["path"] == "/state/ca"
+    assert state["label"] == "California"
+    assert all(j["org_name"] != "United Nations" for j in state["_jobs"])
+    nonprofit = next(e for e in catalog if e["kind"] == "hub" and e["slug"] == "nonprofit")
+    assert nonprofit["count"] == 5
+    # Four cohort jobs in a state stay below the index threshold.
+    thin = build_catalog_from_jobs(jobs[:4])
+    thin_state = next(e for e in thin if e["kind"] == "state" and e["slug"] == "ca")
+    assert thin_state["indexable"] is False
+    assert thin_state["count"] == 4
 
 
 def test_catalog_threshold_and_kinds():
