@@ -54,7 +54,7 @@ Desktop expanded menu also shows **Recent** below the facet sections (hairline s
 
 - Keep current separate pages (`/org/…`, `/country/…`, etc.) for **sitemap, shares, and direct URLs**.
 - The composer is **not** a landing destination (amended 7 December 2026). Picks stay on `/`.
-- **Do not** redesign landing chrome in this step (no “open main UI with filter preselected” yet).
+- **Branded shareable chrome Done** 8 December 2026 (PR #407): AidJobs header, sage atmosphere, familiar job rows, Share/copy/WhatsApp/LinkedIn/email, OG preview — still **not** a clone of the home search UI; **no page-specific filters** (user). Deferred: open main UI with that filter already applied.
 
 ### 1.6 What this is not
 
