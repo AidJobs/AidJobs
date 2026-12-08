@@ -133,7 +133,8 @@ function RecentBlock({
   }, [menu]);
 
   const openAt = (item: RecentItem, x: number, y: number) => {
-    setMenu({ item, ...placeRecentMenu(x, y) });
+    const pos = placeRecentMenu(x, y);
+    setMenu({ item, x: pos.left, y: pos.top });
   };
 
   const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
