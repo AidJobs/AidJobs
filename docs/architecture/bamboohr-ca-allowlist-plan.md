@@ -1,6 +1,6 @@
 # BambooHR CA allowlist expand (Human Appeal cohort)
 
-**Status:** Done (code; cool-down verified 8 December 2026). Awaiting merge → Render Live → W-40 onboard (separate approves).  
+**Status:** Done (code + W-40 six onboard 8 December 2026). Render Live on `3f25884a`; +51 jobs; Live sources 98.  
 **Why:** CA-100 §13.4 step 4 unlocks BambooHR supply. The GET-only `BambooHRFeedReader` already exists ([PR #334](https://github.com/AidJobs/AidJobs/pull/334); Wave A Live). It is gated by `ELIGIBLE_TENANTS` = `{eastwestcenter, civilians, icct}` only. Six California-stream boards with open jobs are held solely because their tenants are outside that set. Expanding the allowlist (with cool-down fixtures + tests) unblocks W-40 onboard toward the CA scoreboard; **no new reader**.
 
 **Hard rules (already decided):** honest crawler identity only; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; GET-only `/careers` → `/careers/list` JSON (existing reader); store careers URL as `https://{tenant}.bamboohr.com/careers` (never `/careers/{id}` or `/careers/list`); no production probe / Activate / crawl / jobs DB write in the allowlist code PR — those stay a separate onboard approve after Render Live.
