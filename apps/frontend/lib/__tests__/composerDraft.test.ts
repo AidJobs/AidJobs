@@ -99,12 +99,32 @@ describe('backspace', () => {
     expect(id).toBeTruthy();
   });
 
-  it('shrink-wraps a trailing text segment one character at a time', () => {
+  it('folds flushed text back into the editable tail when Backspace clears the mention', () => {
+    // Regression: pick after typing left "wa" in a dead span; typing "h" looked like "wa h".
+    let d = setTailText(emptyDraft(), 'wa');
+    d = insertMention(d, { kind: 'country', key: 'CH', label: 'Switzerland' });
+    expect(d.segments).toEqual([
+      { type: 'text', text: 'wa' },
+      { type: 'mention', mention: expect.objectContaining({ key: 'CH' }) },
+    ]);
+    expect(d.tailText).toBe(' ');
+    d = backspace(d);
+    expect(mentionsOf(d)).toHaveLength(0);
+    expect(d.segments).toEqual([]);
+    expect(d.tailText).toBe('wa');
+    d = insertPlainText(d, 'h');
+    expect(d.tailText).toBe('wah');
+    expect(d.segments).toEqual([]);
+    expect(plainText(d)).toBe('wah');
+  });
+
+  it('moves a trailing text segment into tailText when backspacing with an empty tail', () => {
     let d = emptyDraft();
     d = insertMention(d, { kind: 'org', key: 'A', label: 'A' });
-    d = { segments: [...d.segments, { type: 'text' as const, text: 'x' }], tailText: '' };
+    d = { segments: [...d.segments, { type: 'text' as const, text: 'xy' }], tailText: '' };
     d = backspace(d);
     expect(d.segments).toEqual([{ type: 'mention', mention: expect.objectContaining({ key: 'A' }) }]);
+    expect(d.tailText).toBe('x');
   });
 });
 
@@ -119,6 +139,15 @@ describe('removeMention', () => {
     expect(mentionsOf(d)[0]).toMatchObject({ kind: 'org', key: 'O1' });
     expect(d.tailText).toBe(' ');
     expect(textForMatches(d)).toContain('tail ');
+  });
+
+  it('folds trailing text into the editable tail when the last mention is removed', () => {
+    let d = setTailText(emptyDraft(), 'wash');
+    d = insertMention(d, { kind: 'org', key: 'WaterAid', label: 'WaterAid' });
+    const id = mentionsOf(d)[0].id;
+    d = removeMention(d, id);
+    expect(d.segments).toEqual([]);
+    expect(d.tailText).toBe('wash');
   });
 });
 

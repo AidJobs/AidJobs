@@ -131,12 +131,26 @@ export function setTailText(draft: ComposerDraft, text: string): ComposerDraft {
   return { ...draft, tailText: text };
 }
 
+/**
+ * Keep the invariant: segments never end with a text run — active typing lives in `tailText`.
+ * After mention removal, leftover flushed text must return to the editable tail (not a dead span).
+ */
+function foldTrailingText(segments: DraftSegment[], tailText: string): ComposerDraft {
+  if (segments.length === 0) return { segments, tailText };
+  const last = segments[segments.length - 1];
+  if (last.type !== 'text') return { segments, tailText };
+  return {
+    segments: segments.slice(0, -1),
+    tailText: last.text + tailText,
+  };
+}
+
 export function backspace(draft: ComposerDraft): ComposerDraft {
   if (draft.tailText.length > 0) {
     // After an @pick we leave a trailing space; one Backspace should remove the mention, not nibble the space.
     const last = draft.segments[draft.segments.length - 1];
     if (/^\s+$/.test(draft.tailText) && last?.type === 'mention') {
-      return { segments: draft.segments.slice(0, -1), tailText: '' };
+      return foldTrailingText(draft.segments.slice(0, -1), '');
     }
     return { ...draft, tailText: draft.tailText.slice(0, -1) };
   }
@@ -147,21 +161,20 @@ export function backspace(draft: ComposerDraft): ComposerDraft {
   if (!last) return draft;
 
   if (last.type === 'mention') {
-    return { segments, tailText: '' };
+    return foldTrailingText(segments, '');
   }
 
-  const folded = last.text.slice(0, -1);
-  if (folded) {
-    return { segments: [...segments, { type: 'text', text: folded }], tailText: '' };
-  }
-  return { segments, tailText: '' };
+  // Text segment with empty tail: delete one char and keep the rest editable in tailText.
+  return { segments, tailText: last.text.slice(0, -1) };
 }
 
 export function removeMention(draft: ComposerDraft, id: string): ComposerDraft {
-  return {
-    ...draft,
-    segments: draft.segments.filter((s) => s.type !== 'mention' || s.mention.id !== id),
-  };
+  const segments = draft.segments.filter((s) => s.type !== 'mention' || s.mention.id !== id);
+  const last = segments[segments.length - 1];
+  // Drop the synthetic post-mention space when folding flushed text back into the editable tail.
+  const tail =
+    last?.type === 'text' && /^\s+$/.test(draft.tailText) ? '' : draft.tailText;
+  return foldTrailingText(segments, tail);
 }
 
 export function activeAtQuery(draft: ComposerDraft) {
