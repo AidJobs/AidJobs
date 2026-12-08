@@ -5,8 +5,8 @@ import path from 'path';
 
 const root = path.join(__dirname, '..', '..');
 
-describe('homepage initial jobs (UX-17 Phase 2)', () => {
-  it('page embeds a JSON seed and does not pass RawJob[] to PublicSite', () => {
+describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
+  it('page embeds a discovery seed and does not pass RawJob[] to PublicSite', () => {
     const page = fs.readFileSync(path.join(root, 'app/(site)/page.tsx'), 'utf8');
     expect(page).toContain('InitialJobsScript');
     expect(page).toContain('InitialJobsSeoList');
@@ -16,18 +16,20 @@ describe('homepage initial jobs (UX-17 Phase 2)', () => {
     expect(page).toContain('openCount');
     expect(page).toContain('InitialJobsClosingSoon');
     expect(page).toContain('closingFallback');
+    expect(page).toContain('searchDiscoveryPage');
   });
 
-  it('PublicSite reads the seed from the DOM and guards first paint', () => {
+  it('PublicSite uses discovery list (seed via hook) and guards first paint', () => {
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
-    expect(site).toContain('readInitialJobsFromDom');
+    expect(site).toContain('useDiscoveryList');
     expect(site).not.toMatch(/initialJobs:/);
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    expect(site).toContain('useLayoutEffect');
     expect(site).toContain('seedingInitialJobs');
     expect(site).toContain('openRoleCount');
+    const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
+    expect(hook).toContain('readInitialJobsFromDom');
   });
 
   it('site.css does not hide collapsed menu children for width flash guard', () => {
