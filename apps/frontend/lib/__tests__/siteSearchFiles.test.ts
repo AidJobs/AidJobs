@@ -76,6 +76,8 @@ describe('search engine files', () => {
     const entries = await sitemap();
     expect(entries.map((e) => e.url)).toEqual([
       'https://aid-jobs-frontend.vercel.app/',
+      'https://aid-jobs-frontend.vercel.app/about',
+      'https://aid-jobs-frontend.vercel.app/privacy',
       `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
       'https://aid-jobs-frontend.vercel.app/org/unicef',
     ]);
@@ -99,7 +101,11 @@ describe('search engine files', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const sitemap = (await import('../../app/sitemap')).default;
     const entries = await sitemap();
-    expect(entries.map((e) => e.url)).toEqual(['https://aid-jobs-frontend.vercel.app/']);
+    expect(entries.map((e) => e.url)).toEqual([
+      'https://aid-jobs-frontend.vercel.app/',
+      'https://aid-jobs-frontend.vercel.app/about',
+      'https://aid-jobs-frontend.vercel.app/privacy',
+    ]);
     warn.mockRestore();
   });
 });
