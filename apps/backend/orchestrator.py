@@ -1009,23 +1009,41 @@ class CrawlerOrchestrator:
                 )
                 # W-42: whole open-job facts map, only after a successful commit.
                 if ok:
+                    expired_ids = list(result.get("expired_ids") or ())
+                    if expired_ids:
+                        from app.public_search_index import drop_ids_or_schedule_rebuild
+
+                        drop_ids_or_schedule_rebuild(expired_ids)
                     try:
                         from app.title_facts_cache import schedule_rebuild_after_finish
                         schedule_rebuild_after_finish(True)
-                    except Exception:
-                        logger.exception(
-                            "[orchestrator] title-facts rebuild schedule failed for %s",
+                    except Exception as exc:
+                        logger.error(
+                            "[orchestrator] title-facts rebuild schedule failed for %s: %s",
                             source.get("org_name"),
+                            redact_exception(exc),
                         )
                     try:
                         from app.landings import (
                             schedule_rebuild_after_finish as schedule_landings_rebuild,
                         )
                         schedule_landings_rebuild(True)
-                    except Exception:
-                        logger.exception(
-                            "[orchestrator] landings rebuild schedule failed for %s",
+                    except Exception as exc:
+                        logger.error(
+                            "[orchestrator] landings rebuild schedule failed for %s: %s",
                             source.get("org_name"),
+                            redact_exception(exc),
+                        )
+                    try:
+                        from app.public_search_index import (
+                            schedule_rebuild_after_finish as schedule_search_index_rebuild,
+                        )
+                        schedule_search_index_rebuild(True)
+                    except Exception as exc:
+                        logger.error(
+                            "[orchestrator] public search index rebuild schedule failed for %s: %s",
+                            source.get("org_name"),
+                            redact_exception(exc),
                         )
                     try:
                         from app.search_indexing import schedule_notify_after_finish
@@ -1036,10 +1054,11 @@ class CrawlerOrchestrator:
                             deleted_ids=list(result.get("expired_ids") or ()),
                             succeeded=True,
                         )
-                    except Exception:
-                        logger.exception(
-                            "[orchestrator] search-indexing notify schedule failed for %s",
+                    except Exception as exc:
+                        logger.error(
+                            "[orchestrator] search-indexing notify schedule failed for %s: %s",
                             source.get("org_name"),
+                            redact_exception(exc),
                         )
                 return ok
             except Exception:
