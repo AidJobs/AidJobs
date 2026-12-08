@@ -257,3 +257,36 @@ def test_query_discovery_uses_cache(monkeypatch, sample_jobs):
     assert result["open_count"] == 5
     assert "Education" in result["facets"]["sector"]
     assert {i["id"] for i in result["items"]} == {"ke-1", "other-1"}
+
+
+def test_past_deadline_not_soon_and_dropped_from_open_set():
+    past = _job(
+        id="past-1",
+        title="Closed Yesterday",
+        org="Org",
+        deadline=(TODAY - timedelta(days=1)).isoformat(),
+        last_seen_at=datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+        facts={},
+    )
+    assert past["_deadline_date"] is not None
+    days = psi.days_left(past["_deadline_date"], TODAY)
+    assert days == -1
+    assert psi.matches_deadline_bucket(days=days, rolling=False, bucket="soon") is False
+    assert psi.is_still_open(past, server_today=TODAY) is False
+
+    filters = psi.DiscoveryFilters(sort="closing", today=TODAY.isoformat(), include_open_count=True)
+    result = psi.search_index([past], filters, page=1, size=10, view="card")
+    assert result["total"] == 0
+    assert result["open_count"] == 0
+
+
+def test_drop_ids_removes_from_cache(monkeypatch):
+    row = _job(id="gone", title="X", org="Y", facts={})
+    with psi._lock:
+        psi._index = [row]
+        psi._built = True
+    assert psi.drop_ids(["gone"]) == 1
+    assert psi.get_cached_index() == []
+    # Built-empty stays built (no forced DB rebuild on empty catalogue).
+    with psi._lock:
+        assert psi._built is True

@@ -546,8 +546,11 @@ class SearchService:
                     size=size,
                     view=view,
                 )
-            except Exception:
-                logger.exception("public search index query failed")
+            except Exception as exc:
+                logger.error(
+                    "public search index query failed: %s",
+                    redact_exception(exc),
+                )
                 data = {
                     "items": [],
                     "total": 0,

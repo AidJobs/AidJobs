@@ -653,6 +653,23 @@ async def bulk_delete_jobs(
         import time
         time.sleep(0.1)  # 100ms delay
         
+        # UX-11: drop soft/hard-deleted ids from the PublicSite in-memory index immediately
+        # (crawl-finish rebuild remains the full refresh).
+        if deleted_ids:
+            try:
+                from app.public_search_index import drop_ids as drop_search_index_ids
+
+                dropped = drop_search_index_ids(deleted_ids)
+                logger.info(
+                    "[bulk_delete] Dropped %s jobs from public search index",
+                    dropped,
+                )
+            except Exception:
+                logger.warning(
+                    "[bulk_delete] Failed to update public search index after deletion",
+                    exc_info=True,
+                )
+
         # Remove deleted jobs from Meilisearch index (both hard and soft deletes)
         # Soft-deleted jobs should also be removed from search since they're filtered out
         if deleted_ids and MEILISEARCH_AVAILABLE:

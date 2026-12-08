@@ -62,6 +62,7 @@ DISCOVERY_SORTS = frozenset({"recommended", "closing"})
 STARTUP_REBUILD_TIMEOUT_S = 30.0
 
 _index: list[dict[str, Any]] = []
+_built = False  # True after a completed rebuild (including an empty open set).
 _lock = threading.Lock()
 _rebuilding = False
 _rebuild_pending = False
@@ -331,7 +332,8 @@ def matches_deadline_bucket(
         return days is None and rolling
     if bucket == "none":
         return days is None and not rolling
-    if days is None:
+    # Past deadlines are not open; never count them in soon/month/later.
+    if days is None or days < 0:
         return False
     if bucket == "soon":
         return days <= SOON_DAYS
@@ -340,6 +342,15 @@ def matches_deadline_bucket(
     if bucket == "later":
         return days > 30
     return False
+
+
+def is_still_open(job: dict[str, Any], *, server_today: Optional[date] = None) -> bool:
+    """Open-set gate using the server calendar (not the visitor ``today`` param)."""
+    today = server_today or date.today()
+    deadline = job.get("_deadline_date")
+    if deadline is not None and deadline < today:
+        return False
+    return True
 
 
 def facet_value(job: dict[str, Any], dim: str) -> str:
@@ -706,17 +717,17 @@ def search_index(
 ) -> dict[str, Any]:
     page = max(1, page)
     size = max(1, min(100, size))
-    matched = [j for j in jobs if job_matches(j, filters)]
+    # Drop past-deadline rows using the server clock (visitor ``today`` is sort/buckets only).
+    server_today = date.today()
+    open_jobs = [j for j in jobs if is_still_open(j, server_today=server_today)]
+    matched = [j for j in open_jobs if job_matches(j, filters)]
     if filters.sort == "closing":
         ordered = sort_by_deadline(matched, filters.today)
     else:
         ordered = recommended_order(matched, filters.today)
     start = (page - 1) * size
     page_items = ordered[start : start + size]
-    if view == "card":
-        items = [project_card(j) for j in page_items]
-    else:
-        items = [project_card(j) for j in page_items]
+    items = [project_card(j) for j in page_items]
 
     result: dict[str, Any] = {
         "items": items,
@@ -726,9 +737,9 @@ def search_index(
         "source": "index",
     }
     if filters.include_open_count:
-        result["open_count"] = len(jobs)
+        result["open_count"] = len(open_jobs)
     if filters.include_facets:
-        result["facets"] = build_facets(jobs, filters)
+        result["facets"] = build_facets(open_jobs, filters)
     return result
 
 
@@ -742,26 +753,38 @@ def index_size() -> int:
         return len(_index)
 
 
+def drop_ids(ids: Iterable[str]) -> int:
+    """Remove jobs by id immediately (admin soft/hard delete). Returns how many were dropped."""
+    wanted = {str(i) for i in ids if i}
+    if not wanted:
+        return 0
+    with _lock:
+        global _index
+        before = len(_index)
+        _index = [j for j in _index if j.get("id") not in wanted]
+        return before - len(_index)
+
+
 def rebuild_sync() -> int:
     """Replace the whole index. On failure, keep the previous index."""
     jobs = load_open_landing_jobs()
     new_index = build_index_from_jobs(jobs)
     with _lock:
-        global _index
+        global _index, _built
         _index = new_index
+        _built = True
     logger.info("[public_search_index] cache rebuilt: %s jobs", len(new_index))
     return len(new_index)
 
 
 def get_live_index() -> list[dict[str, Any]]:
     with _lock:
-        cached = list(_index)
-    if cached:
-        return cached
+        if _built:
+            return list(_index)
     rebuild_sync()
     with _lock:
-        if not _index:
-            raise RuntimeError("public search index empty after rebuild")
+        if not _built:
+            raise RuntimeError("public search index not built after rebuild")
         return list(_index)
 
 
@@ -777,8 +800,13 @@ def _finish_rebuild_locked_state() -> bool:
 def _rebuild_once_keep_previous_on_error() -> None:
     try:
         rebuild_sync()
-    except Exception:
-        logger.exception("[public_search_index] cache rebuild failed; keeping previous index")
+    except Exception as exc:
+        from app.log_safety import redact_exception
+
+        logger.error(
+            "[public_search_index] cache rebuild failed; keeping previous index: %s",
+            redact_exception(exc),
+        )
 
 
 def schedule_rebuild_after_finish(
