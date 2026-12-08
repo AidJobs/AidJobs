@@ -8,7 +8,7 @@
 **User decisions this plan needs (only these):**
 1. **Approve this plan** — **Done** 8 December 2026 (covers cool-down capture under AidJobsBot, fixture + host add + tests, independent review and review fixes; not Render Live confirmation beyond naming it, not W-40 onboard).
 2. **Merge approval naming the head** of the code PR.
-3. **Separate approvals later:** Render Live on the tip; then W-40 NRDC onboard (probe → pending → activate → first crawl) + Package 4 `org_focus` in the onboard records PR.
+3. **Separate approvals later:** Render Live on the tip; then W-40 NRDC onboard (probe → pending → activate → first crawl) + Package 4 `org_focus` in the onboard records PR. **Done** 8 December 2026 — Render Live on `8fda52dc`; source `2d851ffc-c058-4105-9220-6682c5951ff7`; crawl `e5d436cc-0714-42a0-960e-2b40cdff576b` 23/23; Live sources **88**.
 
 ---
 
