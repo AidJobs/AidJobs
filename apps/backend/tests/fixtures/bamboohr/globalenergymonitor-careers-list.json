@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "totalCount": 2
+  },
+  "result": [
+    {
+      "id": "72",
+      "jobOpeningName": "General Interest Application - Remote",
+      "departmentId": null,
+      "departmentLabel": null,
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "124",
+      "jobOpeningName": "Researcher (Chinese/English fluency) - Remote",
+      "departmentId": "18631",
+      "departmentLabel": "Renewables & Other Power",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United States",
+        "state": "California",
+        "province": null,
+        "city": "Covina"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    }
+  ]
+}
