@@ -1,0 +1,60 @@
+# AidJobs — brand positioning and public language
+
+**Status:** Recorded by the user, 8 December 2026. Binding for agents and copy: use this voice in plans, PR text, docs, UI copy, and SEO metadata unless a later user decision supersedes it.  
+**Does not by itself change live homepage or landing strings** — applying new wording to shipped UI/SEO is a separate approved step (parked note: home / landing wording).
+
+## Positioning (authoritative)
+
+AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and organizations across the global development ecosystem.
+
+We bring together intelligent hiring technology, talent discovery and live opportunity data to help mission-driven organizations find and attract the right people, while enabling candidates to discover opportunities across nonprofits, charities, foundations, NGOs and international development, navigate their careers and make better-informed decisions.
+
+**For organizations:** Reduce recruitment costs and time-to-hire, eliminate process inefficiencies and direct more resources towards the mission.
+
+**For talent:** One place to explore opportunities, understand skills alignment and discover career paths across local nonprofits and international development.
+
+**Tagline:** Smarter hiring. Clearer careers. Better connections between talent and the missions that matter.
+
+## What we are (and are not)
+
+| Prefer | Avoid (unless quoting a third party or a technical filename) |
+| --- | --- |
+| hiring and talent **platform** | **job board** / jobboard |
+| opportunity discovery / live opportunity data | “just another jobs site” |
+| careers / career paths / talent | commodity “listings dump” framing |
+| mission-driven organizations / nonprofit sector / global development ecosystem | narrowing the brand to “aid only” when the market is wider |
+| nonprofits, charities, foundations, NGOs, international development | dropping those SEO terms from public copy |
+
+Calling AidJobs a “job board” understates the product and fights the positioning. Internal crawler talk may still say “board” for an employer careers **URL** (e.g. Greenhouse board); that is a data term, not brand copy.
+
+## SEO-friendly vocabulary (use naturally)
+
+Prefer these phrases in titles, descriptions, landings, About, and marketing when accurate:
+
+- nonprofit / nonprofits  
+- charity / charities  
+- foundation / foundations  
+- NGO / NGOs  
+- international development  
+- humanitarian (when the role or hub truly is)  
+- hiring, talent, careers, career paths  
+- opportunities / open roles / vacancies (roles and vacancies are fine; avoid “job board”)  
+- mission-driven organizations  
+- global development ecosystem  
+- skills alignment (talent side)  
+- time-to-hire / recruitment (organization side)
+
+Keep accuracy: do not slap “charity” on a UN role or “humanitarian” on every NGO post. Hubs and landings already encode those distinctions.
+
+## Agents and writers
+
+1. Read this file before drafting public or marketing copy, UX plans that touch headlines, or SEO metadata.  
+2. Do not introduce “job board” as AidJobs’s self-description in new text.  
+3. When replacing legacy demo strings (e.g. “NGO, humanitarian and development jobs”), align with this positioning and Keyword Planner evidence; that rewrite needs its own user approve.  
+4. USA brand-name fit (“AidJobs” in the US market) stays a separate parked decision; this file does not rename the product.
+
+## Related
+
+- `docs/architecture/public-ux-direction.md` — approved public UX (demo fidelity).  
+- `docs/architecture/growth-and-seo-plan.md` — growth and search-engine rules.  
+- Ledger parked notes: home/landing wording apply step; Brand fit for USA.
