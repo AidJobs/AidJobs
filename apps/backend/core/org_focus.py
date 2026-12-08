@@ -1247,6 +1247,97 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "People for Open Space Inc",
         ),
     ),
+    # CA discovery wave 2 Tier A (9 Dec 2026) — existing Lever/Greenhouse.
+    _p(
+        "Climate & nature",
+        "Education",
+        "Evidence & learning",
+        sdgs=(13, 4, 14),
+        evidence=(
+            "calacademy.org / job-boards.greenhouse.io/californiaacademyofsciences: "
+            "California Academy of Sciences — SF museum, biodiversity research, "
+            "and science education"
+        ),
+        source_id="9ad9a572-915f-4365-9c64-8c583d9aaf9a",
+        names=("California Academy of Sciences", "Cal Academy"),
+    ),
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Economic opportunity",
+        sdgs=(1, 2, 10),
+        evidence=(
+            "glide.org / jobs.lever.co/glide: GLIDE Foundation — San Francisco "
+            "Tenderloin social services, homelessness support, and community "
+            "programmes"
+        ),
+        source_id="3cc169dd-9162-4c8d-9fce-db4bdd1ee961",
+        names=("GLIDE Foundation", "GLIDE", "Glide Foundation"),
+    ),
+    _p(
+        "Protection",
+        "Education",
+        "Economic opportunity",
+        sdgs=(1, 4, 8),
+        evidence=(
+            "behively.org / jobs.lever.co/Hively: Hively (formerly Child Care "
+            "Links) — Alameda County childcare access, family support, and "
+            "community resources"
+        ),
+        source_id="8c6a3c33-d9f5-4eb0-ae26-3d0c86a2952c",
+        names=("Hively", "Child Care Links"),
+    ),
+    _p(
+        "Climate & nature",
+        "Peace & governance",
+        sdgs=(13, 16, 7),
+        evidence=(
+            "climatecabinet.org / job-boards.greenhouse.io/climatecabinet: "
+            "Climate Cabinet (IRS Climate Cabinet Education) — state and local "
+            "climate champions and clean-energy politics"
+        ),
+        source_id="50dfd065-e6f1-41c1-aa00-fc486bb6b2ad",
+        names=("Climate Cabinet", "Climate Cabinet Education"),
+    ),
+    _p(
+        "Humanitarian",
+        "Economic opportunity",
+        sdgs=(1, 11, 8),
+        evidence=(
+            "habitatgsf.org / job-boards.greenhouse.io/"
+            "habitatforhumanitygreatersanfranciscoinc: Habitat for Humanity "
+            "Greater San Francisco — affordable homeownership and housing "
+            "retention in the Bay Area"
+        ),
+        source_id="1b97e2fb-9eca-4a7f-9218-0249b7e05779",
+        names=(
+            "Habitat for Humanity Greater San Francisco",
+            "Habitat for Humanity GSF",
+            "Habitat GSF",
+        ),
+    ),
+    _p(
+        "Economic opportunity",
+        "Peace & governance",
+        sdgs=(8, 10, 16),
+        evidence=(
+            "commonfuture.co / jobs.lever.co/commonfuture: Common Future — "
+            "economic equity, community wealth, and inclusive capital"
+        ),
+        source_id="63bff0ec-bc04-40fb-ba81-a28caeb06dc1",
+        names=("Common Future",),
+    ),
+    _p(
+        "Evidence & learning",
+        "Peace & governance",
+        sdgs=(9, 16, 4),
+        evidence=(
+            "aiaf.org / job-boards.greenhouse.io/aiaf: AI Alignment Foundation — "
+            "501(c)(3) technical AI alignment research and grantmaking"
+        ),
+        source_id="b6f7789f-4ce3-451b-81ee-5b3db708ba74",
+        names=("AI Alignment Foundation", "AIAF"),
+    ),
 )
 
 

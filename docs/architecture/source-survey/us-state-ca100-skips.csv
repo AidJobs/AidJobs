@@ -143,61 +143,61 @@ ein,irs_name,board_url,system,reason,robots,status,bot_protection,jobs_seen,sour
 330378778,ORANGE COUNTY COMMUNITY FOUNDATION,,,ats_zero_jobs,,,,0,discover
 930798039,KAISER FOUNDATION HEALTH PLAN OF THE NORTHWEST,,,ats_zero_jobs,,,,0,discover
 840591617,KAISER FOUNDATION HEALTH PLAN OF COLORADO,,,ats_zero_jobs,,,,0,discover
-581592076,KAISER FOUNDATION HEALTH PLAN OF GEORGIA INC,,,no_website,,,,0,discover
-223850021,AMGEN SAFETY NET FOUNDATION,,,no_website,,,,0,discover
-465066162,H&H EVERGREEN FOUNDATION,,,no_website,,,,0,discover
-463460261,THE ERIC AND WENDY SCHMIDT FUND FOR STRATEGIC INNOVATION,,,no_website,,,,0,discover
-237351340,NORTH LOS ANGELES COUNTY REGIONAL CENTER INC,,,no_website,,,,0,discover
-271208110,XIE FOUNDATION,,,no_website,,,,0,discover
-822674631,GROSS FAMILY CHARITABLE FOUNDATION,,,no_website,,,,0,discover
-262303250,CLIMATEWORKS FOUNDATION,,,no_website,,,,0,discover
-237049877,EASTERN LOS ANGELES REGIONAL CENTER FOR DEVELOPMENTALLY DISABLED INC,,,no_website,,,,0,discover
-953131243,HARBOR DEVLOPMENTAL DISABILITIES FOUNDATION,,,no_website,,,,0,discover
 952833205,FAMILY HEALTH CENTERS OF SAN DIEGO INC,,,ats_zero_jobs,,,,0,discover
-824724473,MEISENBACH FOUNDATION,,,no_website,,,,0,discover
-394036036,NORA MCNEELY HURLEY FOUNDATION,,,no_website,,,,0,discover
 204345935,CLIF BAR FAMILY FOUNDATION,,,robots_unreachable,,,,0,discover
 770348912,SOBRATO FAMILY FOUNDATION,,,refused,,,,0,discover
-237115846,KERN REGIONAL CENTER,,,no_website,,,,0,discover
 953135649,LOS ANGELES REGIONAL FOOD BANK,,,robots_refused,,,,0,discover
 953435919,CITY OF HOPE,,,robots_refused,,,,0,discover
 010679337,SAN FRANCISCO FOUNDATION,,,zero_jobs,,,,0,discover
-953942828,PIH HEALTH PHYSICIANS,,,no_website,,,,0,discover
+951641441,GOODWILL INDUSTRIES OF SOUTHERN CALIFORNIA,,,ats_zero_jobs,,,,0,discover
+946622075,MAY AND STANLEY SMITH CHARITABLE TRUST,,,zero_jobs,,,,0,discover
+200517238,SANTE HEALTH FOUNDATION,,,ats_zero_jobs,,,,0,discover
+941624987,KORET FOUNDATION,,,zero_jobs,,,,0,discover
+845024713,CLIMATE IMPERATIVE FOUNDATION,,,ats_zero_jobs,,,,0,discover
+952942582,THE SAN DIEGO FOUNDATION,,,ats_zero_jobs,,,,0,discover
+952504044,JEWISH COMMUNITY FOUNDATION OF SAN DIEGO,,,zero_jobs,,,,0,discover
+911827109,PRIDE INDUSTRIES ONE INC,,,ats_zero_jobs,,,,0,discover
+770485881,VITAMIN ANGEL ALLIANCE INC,,,refused,,,,0,discover
+832600550,ROOM TO BREATHE PROJECT,,,robots_refused,,,,0,discover
+942278431,DAVID AND LUCILE PACKARD FOUNDATION,https://www.packard.org/about/careers/,Cornerstone,quality_reject_wave1,,,,7,discovery-wave1
+330068583,DAP HEALTH INC,https://www.dsh.ca.gov/Jobs/Job_Openings.html,own site (system not seen),quality_reject_wave1,,,,3,discovery-wave1
+581592076,KAISER FOUNDATION HEALTH PLAN OF GEORGIA INC,,,robots_unreachable,,,,0,discover
+223850021,AMGEN SAFETY NET FOUNDATION,,,no_website,,,,0,discover
+465066162,H&H EVERGREEN FOUNDATION,,,no_website,,,,0,discover
+463460261,THE ERIC AND WENDY SCHMIDT FUND FOR STRATEGIC INNOVATION,,,no_website,,,,0,discover
+271208110,XIE FOUNDATION,,,no_website,,,,0,discover
+262303250,CLIMATEWORKS FOUNDATION,,,no_website,,,,0,discover
+237049877,EASTERN LOS ANGELES REGIONAL CENTER FOR DEVELOPMENTALLY DISABLED INC,,,no_website,,,,0,discover
+953131243,HARBOR DEVLOPMENTAL DISABILITIES FOUNDATION,,,zero_jobs,,,,0,discover
+824724473,MEISENBACH FOUNDATION,,,robots_refused,,,,0,discover
+237115846,KERN REGIONAL CENTER,,,ats_zero_jobs,,,,0,discover
+953942828,PIH HEALTH PHYSICIANS,,,ats_zero_jobs,,,,0,discover
 941648724,FAR NORTHERN COORDINATING COUNCIL ON DEVELOPMENTAL DISABILITIES,,,no_website,,,,0,discover
 680477815,MCF GIFT FUND INC,,,no_website,,,,0,discover
-942967074,ROBERTS FOUNDATION,,,no_website,,,,0,discover
+942967074,ROBERTS FOUNDATION,,,zero_jobs,,,,0,discover
 260799587,THE HEISING-SIMONS FOUNDATION,,,no_website,,,,0,discover
 320341358,WOOD-CLAEYSSENS FOUNDATION,,,no_website,,,,0,discover
-951641441,GOODWILL INDUSTRIES OF SOUTHERN CALIFORNIA,,,ats_zero_jobs,,,,0,discover
 203940983,HOBSON LUCAS FAMILY FOUNDATION,,,no_website,,,,0,discover
-946622075,MAY AND STANLEY SMITH CHARITABLE TRUST,,,zero_jobs,,,,0,discover
 320660398,BASZUCKI FAMILY FOUNDATION,,,no_website,,,,0,discover
-200517238,SANTE HEALTH FOUNDATION,,,ats_zero_jobs,,,,0,discover
 824044627,NANCY DRISCOLL FOUNDATION,,,no_website,,,,0,discover
 956089998,THE AHMANSON FOUNDATION,,,no_website,,,,0,discover
-952707101,CLINICA SIERRA VISTA,,,no_website,,,,0,discover
+952707101,CLINICA SIERRA VISTA,,,zero_jobs,,,,0,discover
 951696734,LOS ANGELES PHILHARMONIC ASSOCIATION,,,no_website,,,,0,discover
 832597810,PWB FOUNDATION,,,no_website,,,,0,discover
 834574297,JEFF AND MARIEKE ROTHSCHILD FOUNDATION,,,no_website,,,,0,discover
 843205480,DIANE AND GUILFORD GLAZER FOUNDATION,,,no_website,,,,0,discover
-941624987,KORET FOUNDATION,,,zero_jobs,,,,0,discover
-202777268,TROPER WOJCICKI FOUNDATION,,,no_website,,,,0,discover
-845024713,CLIMATE IMPERATIVE FOUNDATION,,,ats_zero_jobs,,,,0,discover
+202777268,TROPER WOJCICKI FOUNDATION,,,zero_jobs,,,,0,discover
 942949602,GERSON BAKAR FOUNDATION,,,no_website,,,,0,discover
 464150987,VALLEY CHILDRENS MEDICAL GROUP,,,no_website,,,,0,discover
-952594166,MEXICAN AMERICAN OPPORTUNITY FOUNDATION,,,no_website,,,,0,discover
-330759107,HEALTH QUALITY PARTNERS OF SOUTHERN CALIFORNIA,,,no_website,,,,0,discover
-952942582,THE SAN DIEGO FOUNDATION,,,ats_zero_jobs,,,,0,discover
-951690976,CHILDRENS HOME SOCIETY OF CALIFORNIA & AFFILIATED CHAPTERS,,,no_website,,,,0,discover
-952504044,JEWISH COMMUNITY FOUNDATION OF SAN DIEGO,,,zero_jobs,,,,0,discover
+952594166,MEXICAN AMERICAN OPPORTUNITY FOUNDATION,,,zero_jobs,,,,0,discover
+330759107,HEALTH QUALITY PARTNERS OF SOUTHERN CALIFORNIA,,,http_404,,,,0,discover
+951690976,CHILDRENS HOME SOCIETY OF CALIFORNIA & AFFILIATED CHAPTERS,,,zero_jobs,,,,0,discover
 330686779,THE RUDOLPH J & DAPHNE A MUNZER FOUNDATION,,,no_website,,,,0,discover
-455282243,SIERRA HEALTH FOUNDATION CENTER FOR HEALTH PROGRAM MANAGEMENT,,,no_website,,,,0,discover
-911827109,PRIDE INDUSTRIES ONE INC,,,ats_zero_jobs,,,,0,discover
-770485881,VITAMIN ANGEL ALLIANCE INC,,,refused,,,,0,discover
-832600550,ROOM TO BREATHE PROJECT,,,robots_refused,,,,0,discover
+455282243,SIERRA HEALTH FOUNDATION CENTER FOR HEALTH PROGRAM MANAGEMENT,,,ats_zero_jobs,,,,0,discover
 873374164,GARY AND MARY WEST CHARITABLE TRUST,,,no_website,,,,0,discover
-367700006,DART-L FOUNDATION,,,no_website,,,,0,discover
+367700006,DART-L FOUNDATION,,,robots_refused,,,,0,discover
 952160097,SALK INSTITUTE FOR BIOLOGICAL STUDIES,,,no_website,,,,0,discover
 952402760,COMMUNITY ACTION PARTNERSHIP OF KERN,,,no_website,,,,0,discover
-942278431,DAVID AND LUCILE PACKARD FOUNDATION,https://www.packard.org/about/careers/,Cornerstone,quality_reject_wave1,,,,7,discovery-wave1
-330068583,DAP HEALTH INC,https://www.dsh.ca.gov/Jobs/Job_Openings.html,own site (system not seen),quality_reject_wave1,,,,3,discovery-wave1
+237351340,NORTH LOS ANGELES COUNTY REGIONAL CENTER INC,https://socalnonprofitjobs.org/org/north-los-angeles-county-regional-center,own site (system not seen),quality_reject_wave2,,,,,
+822674631,GROSS FAMILY CHARITABLE FOUNDATION,https://careers.councilofnonprofits.org/,own site (system not seen),quality_reject_wave2,,,,,
+394036036,NORA MCNEELY HURLEY FOUNDATION,https://www.dsh.ca.gov/Jobs/Job_Openings.html,own site (system not seen),quality_reject_wave2,,,,,

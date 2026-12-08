@@ -1,5 +1,5 @@
 {
-  "built_at_utc": "2026-12-08T16:23:14+00:00",
+  "built_at_utc": "2026-12-08T20:53:51+00:00",
   "state": "CA",
   "target": 100,
   "shortlist_count": 100,
@@ -22,11 +22,9 @@
     "Lever": 2,
     "Jobvite": 1
   },
-  "note": "Wave1 quality: removed Packard Cornerstone + DAP Health gov false positive from shortlist; see discovery-wave1 pack",
-  "outputs": {
-    "shortlist": "docs/architecture/source-survey/us-state-ca100-shortlist.csv",
-    "skips": "docs/architecture/source-survey/us-state-ca100-skips.csv",
-    "wave1": "docs/architecture/source-survey/us-state-ca100-discovery-wave1-candidates.csv",
-    "queue_local_only": "us-state-ca100-queue.csv (regenerate with queue; not committed)"
-  }
+  "sources": {
+    "p0b-verify": 60,
+    "discover": 40
+  },
+  "note": "Wave2 quality: removed NLACRC aggregator + Gross Family aggregator + Nora Hurley dsh.ca.gov; see discovery-wave2 pack"
 }
