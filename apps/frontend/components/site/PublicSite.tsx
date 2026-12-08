@@ -1242,9 +1242,9 @@ export default function PublicSite({
         ? recommendedOrder(filtered)
         : sortByDeadline(filtered)
       : listJobs;
-  const seedingInitialJobs = hasInitialJobs && listJobs.length === 0 && load === 'ready';
+  /** Header “N open roles” is the unfiltered open set; filtered totals stay on pills / Show N. */
   const openRoleCount =
-    view === 'saved' ? filtered.length : matchTotal > 0 ? matchTotal : openCount;
+    view === 'saved' ? filtered.length : openCount != null ? openCount : matchTotal > 0 ? matchTotal : null;
   const selected =
     listJobs.find((j) => j.id === selectedId) ??
     knownJobs.find((j) => j.id === selectedId) ??
@@ -2129,7 +2129,7 @@ export default function PublicSite({
                   </div>
                 )}
               </>
-            ) : load === 'ready' && !seedingInitialJobs ? (
+            ) : load === 'ready' ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs match</span>
                 <span className="aj-muted">{emptyHint}</span>
@@ -2140,6 +2140,8 @@ export default function PublicSite({
                 )}
               </div>
             ) : (
+              // Crawler HTML only while the client list is still loading — never leave
+              // /jobs/… SEO links as the clickable UI (that skipped the side panel).
               seoJobList
             )}
             {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}

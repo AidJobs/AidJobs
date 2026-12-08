@@ -26,7 +26,10 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    expect(site).toContain('seedingInitialJobs');
+    // Ready + empty → empty state; SEO /jobs links only while load !== ready.
+    expect(site).not.toContain('seedingInitialJobs');
+    expect(site).toContain("load === 'ready'");
+    expect(site).toContain('No jobs match');
     expect(site).toContain('openRoleCount');
     const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
     expect(hook).toContain('readInitialJobsFromDom');
