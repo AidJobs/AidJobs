@@ -1,6 +1,7 @@
 /**
  * UX-11 PR 3: fetch + merge discovery pages for PublicSite.
  * Keeps a known-by-id map for Saved / job detail without a full catalog dump.
+ * Closing panel: day histogram via facets.day; jobs loaded for the selected day only.
  */
 
 'use client';
@@ -8,6 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogEntry } from './composerSuggest';
 import { catalogFromFacets } from './composerSuggest';
+import {
+  soonDayGroupsFromFacets,
+  type ClosingDayGroup,
+} from './closingDays';
 import {
   DISCOVERY_PAGE_SIZE,
   localTodayIso,
@@ -83,7 +88,13 @@ export type DiscoveryListState = {
   openCount: number | null;
   facets: DiscoveryFacets;
   catalog: CatalogEntry[];
+  /** Jobs for the selected Closing day (not the full soon set). */
   closingJobs: RawJob[];
+  closingDayGroups: ClosingDayGroup[];
+  closingSelectedDay: string | null;
+  closingTotal: number;
+  closingDayLoading: boolean;
+  setClosingSelectedDay: (date: string | null) => void;
   load: 'ready' | 'loading' | 'failed';
   loadingMore: boolean;
   hasMore: boolean;
@@ -119,6 +130,10 @@ export function useDiscoveryList(opts: {
     seed?.facets ? catalogFromFacets(seed.facets) : [],
   );
   const [closingJobs, setClosingJobs] = useState<RawJob[]>([]);
+  const [closingDayGroups, setClosingDayGroups] = useState<ClosingDayGroup[]>([]);
+  const [closingSelectedDay, setClosingSelectedDayState] = useState<string | null>(null);
+  const [closingTotal, setClosingTotal] = useState(0);
+  const [closingDayLoading, setClosingDayLoading] = useState(false);
   const [load, setLoad] = useState<'ready' | 'loading' | 'failed'>(() =>
     seed?.jobs.length || hasInitialJobs ? 'ready' : 'loading',
   );
@@ -126,7 +141,10 @@ export function useDiscoveryList(opts: {
   const [page, setPage] = useState(1);
   const keyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const closingMetaAbort = useRef<AbortController | null>(null);
+  const closingDayAbort = useRef<AbortController | null>(null);
   const hasItemsRef = useRef((seed?.jobs.length ?? 0) > 0);
+  const closingDayRef = useRef<string | null>(null);
 
   // useLayoutEffect path: seed may appear after first paint (script after PublicSite).
   useEffect(() => {
@@ -230,32 +248,105 @@ export function useDiscoveryList(opts: {
     void runFetch(1, 'replace');
   }, [bootPending, query, runFetch]);
 
+  const fetchClosingDayJobs = useCallback(
+    async (date: string, signal: AbortSignal) => {
+      setClosingDayLoading(true);
+      try {
+        const result = await searchDiscoveryPage({
+          origin: '',
+          timeoutMs: 60_000,
+          page: 1,
+          size: DISCOVERY_PAGE_SIZE,
+          filters: {
+            discovery: true,
+            sort: 'closing',
+            deadlines: ['soon'],
+            day: date,
+            today,
+            facets: false,
+          },
+          signal,
+        });
+        if (signal.aborted) return;
+        setClosingJobs(result.items);
+        setKnownById((prev) => mergeKnown(prev, result.items));
+      } catch {
+        if (signal.aborted) return;
+        setClosingJobs([]);
+      } finally {
+        if (!signal.aborted) setClosingDayLoading(false);
+      }
+    },
+    [today],
+  );
+
+  // Closing meta: one light request (size=1) for facets.day histogram across all soon jobs.
   useEffect(() => {
     if (bootPending) return;
+    closingMetaAbort.current?.abort();
+    const ac = new AbortController();
+    closingMetaAbort.current = ac;
     let cancelled = false;
     searchDiscoveryPage({
       origin: '',
       timeoutMs: 60_000,
       page: 1,
-      size: DISCOVERY_PAGE_SIZE,
+      size: 1,
       filters: {
         discovery: true,
         sort: 'closing',
         deadlines: ['soon'],
         today,
-        facets: false,
+        facets: true,
+        includeOpenCount: false,
       },
+      signal: ac.signal,
     })
       .then((result) => {
-        if (cancelled) return;
-        setClosingJobs(result.items);
-        setKnownById((prev) => mergeKnown(prev, result.items));
+        if (cancelled || ac.signal.aborted) return;
+        const groups = soonDayGroupsFromFacets(result.facets.day, today);
+        setClosingDayGroups(groups);
+        setClosingTotal(
+          typeof result.facets.deadline?.soon === 'number'
+            ? result.facets.deadline.soon
+            : result.total,
+        );
+        const nextDay = groups[0]?.date ?? null;
+        closingDayRef.current = nextDay;
+        setClosingSelectedDayState(nextDay);
+        if (nextDay) {
+          closingDayAbort.current?.abort();
+          const dayAc = new AbortController();
+          closingDayAbort.current = dayAc;
+          void fetchClosingDayJobs(nextDay, dayAc.signal);
+        } else {
+          setClosingJobs([]);
+        }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      ac.abort();
     };
-  }, [bootPending, today]);
+  }, [bootPending, today, fetchClosingDayJobs]);
+
+  const setClosingSelectedDay = useCallback(
+    (date: string | null) => {
+      const next = date;
+      if (next === closingDayRef.current) return;
+      closingDayRef.current = next;
+      setClosingSelectedDayState(next);
+      closingDayAbort.current?.abort();
+      if (!next) {
+        setClosingJobs([]);
+        return;
+      }
+      const ac = new AbortController();
+      closingDayAbort.current = ac;
+      void fetchClosingDayJobs(next, ac.signal);
+    },
+    [fetchClosingDayJobs],
+  );
 
   const refresh = useCallback(() => {
     void runFetch(1, 'replace');
@@ -281,6 +372,11 @@ export function useDiscoveryList(opts: {
     facets,
     catalog,
     closingJobs,
+    closingDayGroups,
+    closingSelectedDay,
+    closingTotal,
+    closingDayLoading,
+    setClosingSelectedDay,
     load,
     loadingMore,
     hasMore,
