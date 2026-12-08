@@ -57,7 +57,12 @@ def sample_jobs() -> list[dict]:
             deadline=soon,
             last_seen_at=fresh,
             org_type="un",
-            facts={"sectors": ["Education"], "contract": "Fixed term", "level": "Mid-career", "remote": False},
+            facts={
+                "sectors": ["Education"],
+                "contract": "Fixed term",
+                "level": "Mid-career",
+                "remote": False,
+            },
         ),
         _job(
             id="remote-1",
@@ -68,7 +73,12 @@ def sample_jobs() -> list[dict]:
             deadline=month,
             last_seen_at=fresh,
             org_type="ingo",
-            facts={"sectors": ["Climate"], "remote": True, "modality": "Home-based", "rolling": False},
+            facts={
+                "sectors": ["Climate"],
+                "remote": True,
+                "modality": "Home-based",
+                "rolling": False,
+            },
         ),
         _job(
             id="roster-1",
@@ -200,7 +210,11 @@ def test_recommended_order_interleaves_orgs(sample_jobs):
     # Fresh UNICEF should not occupy three consecutive slots when others remain
     fresh_ids = [i for i in ids if i != "stale-1"]
     for i in range(len(fresh_ids) - 2):
-        orgs = [next(j["org_name"] for j in sample_jobs if j["id"] == fid) for fid in fresh_ids[i : i + 3]]
+        window = fresh_ids[i : i + 3]
+        orgs = [
+            next(j["org_name"] for j in sample_jobs if j["id"] == fid)
+            for fid in window
+        ]
         if orgs[0] == orgs[1] == orgs[2]:
             pytest.fail(f"three consecutive same org: {orgs}")
 
