@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review Done** (records). CA Live from this stream ~**21**; gap to 100 ≈ **79**. Next: §13.4 (Kiva/NRDC + HTML probe wave; BambooHR allowlist; continued CA discovery), then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review + §13.4 Step 1 (Kiva + NRDC) Done** (records). CA Live from this stream ~**23**; gap to 100 ≈ **77**. Next: §13.4 HTML probe wave; Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -347,7 +347,7 @@ Package 4 `org_focus` for both new `source_id`s. Artefacts: `us-state-ca100-onbo
 | Rough overlap with CA-100 shortlist | **~5** (Street Child; Human Appeal; Global Fund for Women; plus thin name hits) |
 | Combined unique researched (shortlist + Excel − overlap) | **~193** |
 | Already Live from this Excel set | **1** (Street Child US Workable) |
-| **Do now — ready ATS** | **2** (Kiva Greenhouse; NRDC iCIMS) |
+| **Do now — ready ATS** | **2** (Kiva Greenhouse; NRDC iCIMS) — **both Live** 7–8 Dec 2026 |
 | **Do now — HTML probe** (paid openings confirmed or strong) | **9** (Asia Foundation; IIBA / Immigration Institute of the Bay Area; ReSurge; Heal the Bay; Muso; Give2Asia; Fair Trade USA; World Relief Sacramento; Proximity Designs) |
 | **Later** (allowlist / Workday / Deltek / Hurma / Jazz / Breezy / robots / prior hold) | **12** named in artefact (incl. Human Appeal + Global Fund for Women + Edify BambooHR) |
 | **Not now** (no page / no openings / volunteer / aggregator / third-party / entity weak) | remainder of the 100 |
@@ -356,31 +356,31 @@ Package 4 `org_focus` for both new `source_id`s. Artefacts: `us-state-ca100-onbo
 
 **Artefact:** `docs/architecture/source-survey/us-state-ca-excel-prospects-review.csv` (one row per Excel org; `bucket` = do_now_ats | do_now_html_probe | later_* | already_live | not_now_*).
 
-**Scoreboard reminder:** researched/Excel rows **do not** count toward the state target until first crawl stores jobs. Gap from this CA wave (~21 Live) to **100 Live CA orgs** ≈ **79**.
+**Scoreboard reminder:** researched/Excel rows **do not** count toward the state target until first crawl stores jobs. After Step 1 ATS pair: CA Live from this stream ~**23**; gap to **100 Live CA orgs** ≈ **77**.
 
 ### 13.4 Path to 100 Live California orgs (success)
 
 Order (user-approved recording 7 December 2026; execution still needs per-batch onboard approval):
 
-1. **Scoreboard** — track a **California-only Live count**; do not use global Live 86 as CA progress.
-2. **Easy ATS wins** — Kiva (Greenhouse `kivaorg`); NRDC (iCIMS `careers-nrdc.icims.com`); then Lever dotted-site fix + Sandberg re-probe.
+1. **Scoreboard** — track a **California-only Live count**; do not use global Live 88 as CA progress.
+2. **Easy ATS wins** — Kiva (Greenhouse `kivaorg`) **Done**; NRDC (iCIMS `careers-nrdc.icims.com`) **Done**; then Lever dotted-site fix + Sandberg re-probe.
 3. **HTML probe wave** — Asia Foundation, IIBA, ReSurge, Heal the Bay, Muso, Fair Trade USA, World Relief Sacramento (dedupe check), Proximity Designs; Give2Asia only if admit path is not email-only.
 4. **Unlock supply** — BambooHR allowlist (Human Appeal ~40 jobs, Global Fund for Women, Edify, YLabs, Textile Exchange, Global Energy Monitor, …); Jobvite allowlist (Earthjustice); do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** after the iCIMS NRDC host-expand PR merges and Render is Live on that tip → W-40 NRDC onboard (+ Package 4); then HTML probe wave; then Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY).
+**Next (USA state stream):** HTML probe wave; Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY).
 
-### 13.5 Step 1 ATS pair — Kiva Done / NRDC held (7–8 December 2026)
+### 13.5 Step 1 ATS pair — Kiva + NRDC Done (7–8 December 2026)
 
-User approved probe/onboard of Kiva (Greenhouse) + NRDC (iCIMS) on 7 December 2026.
+User approved probe/onboard of Kiva (Greenhouse) + NRDC (iCIMS) on 7 December 2026. NRDC held for iCIMS host expand; onboarded 8 December 2026 after PR #408 Live.
 
 | Org | Outcome |
 | --- | --- |
-| **Kiva** | Probe `api` / `greenhouse-feed` 4/4 complete → pending → activate → first crawl `34126487-3d30-45e6-9757-82f1b74c1610` at 16:14:23 UTC status `ok`, 4 found / 4 inserted; listing complete, counted true. Source `6c48cae2-7553-4298-a62f-7d40b7c55713` (`org_type` ingo, `source_type` api). Fill rates description/posted_on/locations/location_raw/advert_language 100%, country 50%, city 25%, contract_type/deadline/salary_range_text 0%. **+4** jobs. |
-| **NRDC** | Live probe on 7 December fell through to **`general`** (0 admit) while host was outside `ELIGIBLE_HOSTS`. **Host expand Done** 8 December 2026 (`icims-nrdc-host-expand-plan.md`): third host `careers-nrdc.icims.com`, Job Locations, two-page `pr=` walk, fixtures 20+3. **Still not onboarded** — needs Render Live on the tip, then a separate W-40 onboard approve. |
+| **Kiva** | Probe `api` / `greenhouse-feed` 4/4 complete → pending → activate → first crawl `34126487-3d30-45e6-9757-82f1b74c1610` at 16:14:23 UTC status `ok`, 4 found / 4 inserted; listing complete, counted true. Source `6c48cae2-7553-4298-a62f-7d40b7c55713` (`org_type` ingo, `source_type` api). Fill rates description/posted_on/locations/location_raw/advert_language 100%, country 50%, city 25%, contract_type/deadline/salary_range_text 0%. **+4** jobs. Package 4 in PR #405. |
+| **NRDC** | Live probe on 7 December fell through to **`general`** (0 admit) while host was outside `ELIGIBLE_HOSTS`. **Host expand Done** 8 December 2026 ([PR #408](https://github.com/AidJobs/AidJobs/pull/408), `8fda52dc`): third host `careers-nrdc.icims.com`, Job Locations, two-page `pr=` walk. After Render Live + onboard approve: probe `html` / `icims` 20/20 (page 1) → pending → activate → first crawl `e5d436cc-0714-42a0-960e-2b40cdff576b` at ~09:37–09:40 UTC status `ok`, 23 found / 23 inserted; listing complete (2 pages, expected 23), counted true, stop `all jobs read`. Source `2d851ffc-c058-4105-9220-6682c5951ff7` (`org_type` ingo, `source_type` html). Fill rates description/posted_on/locations/location_raw/contract_type/advert_language/deadline/country 100%, city 65.2%, salary_range_text 0%. **+23** jobs. |
 
-Live sources after Kiva: **87** (86 active, Oxfam GB paused). CA Live from this stream ~**22** (prior ~21 + Kiva). Gap to 100 ≈ **78**.
+Live sources after NRDC: **88** (87 active, Oxfam GB paused). CA Live from this stream ~**23** (prior ~22 + NRDC). Gap to 100 ≈ **77**.
 
-Package 4 `org_focus` for Kiva in PR #405. Artefact: `us-state-ca100-onboard-kiva-nrdc-step1.csv`.
+Package 4 `org_focus` for NRDC in the Step 1 records PR (Kiva already in #405). Artefact: `us-state-ca100-onboard-kiva-nrdc-step1.csv`.
 
