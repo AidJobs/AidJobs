@@ -1,0 +1,827 @@
+{
+  "meta": {
+    "totalCount": 41
+  },
+  "result": [
+    {
+      "id": "31",
+      "jobOpeningName": "Social Media & Content Marketing Executive",
+      "departmentId": "18900",
+      "departmentLabel": "Communications Digital",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "32",
+      "jobOpeningName": "Social Media Fundraising Executive",
+      "departmentId": "18900",
+      "departmentLabel": "Communications Digital",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "35",
+      "jobOpeningName": "Customer Care Advisor ",
+      "departmentId": "18846",
+      "departmentLabel": "Donor Care",
+      "employmentStatusLabel": "Casual - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Mississauga",
+        "state": "Ontario"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "36",
+      "jobOpeningName": "Mosque Coordinator",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": "West Midlands",
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "38",
+      "jobOpeningName": "Accounts Receivables Finance Officer",
+      "departmentId": "18837",
+      "departmentLabel": "Finance",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "39",
+      "jobOpeningName": "Accounts Receivables Lead",
+      "departmentId": "18837",
+      "departmentLabel": "Finance",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "40",
+      "jobOpeningName": "Operations Manager",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "41",
+      "jobOpeningName": "Mosque Coordinator",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": "Greater London",
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "42",
+      "jobOpeningName": "Mosque Coordinator ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": "Greater Manchester",
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "44",
+      "jobOpeningName": "National Masjid Manager",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "45",
+      "jobOpeningName": "Associate Manager of Student Outreach",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "46",
+      "jobOpeningName": "Donor Care Advisor",
+      "departmentId": "18846",
+      "departmentLabel": "Donor Care",
+      "employmentStatusLabel": "Temporary - Casual Worker",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "52",
+      "jobOpeningName": "Logistics Assistant (Wrap Up Campaign)",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Temporary - Casual Worker",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "2"
+    },
+    {
+      "id": "54",
+      "jobOpeningName": "Volunteers Officer (Scotland)",
+      "departmentId": "18864",
+      "departmentLabel": "People & Culture",
+      "employmentStatusLabel": "Part-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United Kingdom",
+        "state": null,
+        "province": null,
+        "city": "Scotland"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "55",
+      "jobOpeningName": "Reach Officer ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "58",
+      "jobOpeningName": "Website Content Manager",
+      "departmentId": "18900",
+      "departmentLabel": "Communications Digital",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "62",
+      "jobOpeningName": "Programme Partner Assistant",
+      "departmentId": "18813",
+      "departmentLabel": "Programmes",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "63",
+      "jobOpeningName": "Staff Accountant",
+      "departmentId": "18837",
+      "departmentLabel": "Finance",
+      "employmentStatusLabel": "Full-Time - Permanent Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Irving",
+        "state": "Texas"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "64",
+      "jobOpeningName": "Waqf Fundraising Lead",
+      "departmentId": "18898",
+      "departmentLabel": "The Waqf Fund",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Birmingham",
+        "state": "West Midlands"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "66",
+      "jobOpeningName": "Director of Finance",
+      "departmentId": "18837",
+      "departmentLabel": "Finance",
+      "employmentStatusLabel": "Full-Time - Permanent Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Irving",
+        "state": "Texas"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "67",
+      "jobOpeningName": "Head of Emergency Response & Preparedness",
+      "departmentId": "18813",
+      "departmentLabel": "Programmes",
+      "employmentStatusLabel": "Full-Time - Permanent Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United States",
+        "state": "Virginia",
+        "province": null,
+        "city": "Fairfax"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "68",
+      "jobOpeningName": "People and Culture Coordinator",
+      "departmentId": "18864",
+      "departmentLabel": "People & Culture",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "69",
+      "jobOpeningName": " Finance Manager",
+      "departmentId": "18898",
+      "departmentLabel": "The Waqf Fund",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Birmingham",
+        "state": "West Midlands"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "70",
+      "jobOpeningName": "Donor Care Advisor (Middle East)",
+      "departmentId": "19224",
+      "departmentLabel": "Middle East",
+      "employmentStatusLabel": "Temporary - Casual Worker",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "71",
+      "jobOpeningName": "Project Coordinator",
+      "departmentId": "18859",
+      "departmentLabel": "Communications Support",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "72",
+      "jobOpeningName": "Fundraising Officer - Vancouver",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "British Columbia",
+        "province": null,
+        "city": "Vancouver"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "73",
+      "jobOpeningName": "Fundraising Officer - Edmonton/Calgary ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "Alberta",
+        "province": null,
+        "city": "Edmonton/Calgary"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "74",
+      "jobOpeningName": "Fundraising Officer - Western Ontario ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Mississauga",
+        "state": "Ontario"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "2"
+    },
+    {
+      "id": "75",
+      "jobOpeningName": "Fundraising Officer - Montreal ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "Quebec",
+        "province": null,
+        "city": "Montreal"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "76",
+      "jobOpeningName": "Fundraising Officer - GTA ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Mississauga",
+        "state": "Ontario"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "78",
+      "jobOpeningName": "Regional Fundraising Manager (Western Canada) ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "79",
+      "jobOpeningName": "Fundraising Coordinator - GTA ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Mississauga",
+        "state": "Ontario"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "80",
+      "jobOpeningName": "Fundraising Coordinator - Western Ontario",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Mississauga",
+        "state": "Ontario"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "2"
+    },
+    {
+      "id": "81",
+      "jobOpeningName": "Fundraising Coordinator - Montreal ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "Quebec",
+        "province": null,
+        "city": "Montreal"
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "82",
+      "jobOpeningName": "Fundraising Coordinator - Edmonton/Calgary ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "Alberta",
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "83",
+      "jobOpeningName": "Fundraising Coordinator - Vancouver ",
+      "departmentId": "18850",
+      "departmentLabel": "Fundraising",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Canada",
+        "state": "British Columbia",
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "85",
+      "jobOpeningName": "Executive Admin",
+      "departmentId": "19224",
+      "departmentLabel": "Middle East",
+      "employmentStatusLabel": "Temporary - Casual Worker",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "86",
+      "jobOpeningName": "Global Programmes Assistant ",
+      "departmentId": "18813",
+      "departmentLabel": "Programmes",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Islamabad",
+        "state": "ICT"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "87",
+      "jobOpeningName": "Volunteers Officer",
+      "departmentId": "18864",
+      "departmentLabel": "People & Culture",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "88",
+      "jobOpeningName": "Senior People & Culture Coordinator – Global Field Offices",
+      "departmentId": "18864",
+      "departmentLabel": "People & Culture",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Cheadle",
+        "state": "Greater Manchester"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    },
+    {
+      "id": "89",
+      "jobOpeningName": "Systems Performance & Reporting Coordinator ",
+      "departmentId": "18844",
+      "departmentLabel": "Systems & Development",
+      "employmentStatusLabel": "Full-Time - Fixed Term Contract",
+      "employmentType": null,
+      "location": {
+        "city": "Islamabad",
+        "state": "ICT"
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "0"
+    }
+  ]
+}

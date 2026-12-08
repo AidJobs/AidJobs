@@ -1,0 +1,7 @@
+﻿org_name,tenant,careers_url,robots_status,list_status,envelope,total_count,result_count,outcome,notes
+Human Appeal,humanappeal,https://humanappeal.bamboohr.com/careers,200,200,true,41,41,ready_allowlist,Cool-down 8 Dec 2026 AidJobsBot; store /careers not deep job links
+Global Fund for Women,globalfundforwomen,https://globalfundforwomen.bamboohr.com/careers,200,200,true,2,2,ready_allowlist,Cool-down 8 Dec 2026 AidJobsBot
+Edify,edifyorg,https://edifyorg.bamboohr.com/careers,200,200,true,8,8,ready_allowlist,Tenant slug edifyorg not edify
+YLabs (Youth Development Labs),ylabs,https://ylabs.bamboohr.com/careers,200,200,true,2,2,ready_allowlist,Cool-down 8 Dec 2026 AidJobsBot
+Textile Exchange,textileexchange,https://textileexchange.bamboohr.com/careers,200,200,true,1,1,ready_allowlist,Cool-down 8 Dec 2026 AidJobsBot
+Global Energy Monitor,globalenergymonitor,https://globalenergymonitor.bamboohr.com/careers,200,200,true,2,2,ready_allowlist,Includes General Interest Application row
