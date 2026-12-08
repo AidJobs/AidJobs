@@ -167,7 +167,21 @@ export function useDiscoveryList(opts: {
         if (result.open_count != null) setOpenCount(result.open_count);
         if (Object.keys(result.facets).length) {
           setFacets(result.facets);
-          if (result.facets.org || result.facets.role || result.facets.hub) {
+          // Composer @ catalog stays the unfiltered open-set catalogue (UX-32 behaviour).
+          const unfiltered =
+            !query.q &&
+            query.orgs.length === 0 &&
+            query.countries.length === 0 &&
+            query.deadlines.length === 0 &&
+            query.sectors.length === 0 &&
+            query.contract.length === 0 &&
+            query.level.length === 0 &&
+            query.openTo.length === 0 &&
+            query.work.length === 0 &&
+            query.language.length === 0 &&
+            !query.day &&
+            query.mentions.length === 0;
+          if (unfiltered && (result.facets.org || result.facets.role || result.facets.hub)) {
             setCatalog(catalogFromFacets(result.facets));
           }
         }
