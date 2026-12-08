@@ -12,7 +12,7 @@ from core.org_focus import (
 from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
-# Batch 2 partial (+2), and §13.4 Step 1 Kiva + NRDC (+2) = 88.
+# Batch 2 partial (+2), §13.4 Step 1 Kiva + NRDC (+2), HTML wave canaries (+3) = 91.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -106,6 +106,10 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         # CA-100 §13.4 Step 1
         "6c48cae2-7553-4298-a62f-7d40b7c55713",  # Kiva
         "2d851ffc-c058-4105-9220-6682c5951ff7",  # NRDC
+        # CA-100 §13.4 HTML wave canaries
+        "79897ade-90e6-473a-b792-54f71816da51",  # IIBA
+        "c0c9167c-904b-41a8-9ef7-1d836012bcb9",  # Muso
+        "081589a7-6ae9-4d71-8f85-7ec4441c3ab6",  # Heal the Bay
     }
 )
 

@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review + §13.4 Step 1 (Kiva + NRDC) Done** (records). CA Live from this stream ~**23**; gap to 100 ≈ **77**. Next: §13.4 HTML probe wave; Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review + §13.4 Step 1 (Kiva + NRDC) + HTML wave canaries Done** (records). CA Live from this stream ~**23** (canaries +0 jobs); gap to 100 ≈ **77**. Next: Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -364,12 +364,25 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 
 1. **Scoreboard** — track a **California-only Live count**; do not use global Live 88 as CA progress.
 2. **Easy ATS wins** — Kiva (Greenhouse `kivaorg`) **Done**; NRDC (iCIMS `careers-nrdc.icims.com`) **Done**; then Lever dotted-site fix + Sandberg re-probe.
-3. **HTML probe wave** — Asia Foundation, IIBA, ReSurge, Heal the Bay, Muso, Fair Trade USA, World Relief Sacramento (dedupe check), Proximity Designs; Give2Asia only if admit path is not email-only.
+3. **HTML probe wave** — **Done** 8 Dec 2026 as Phase 0 + three 0-insert canaries (IIBA / Muso / Heal the Bay); six holds Cloudflare/robots (see §13.4a).
 4. **Unlock supply** — BambooHR allowlist (Human Appeal ~40 jobs, Global Fund for Women, Edify, YLabs, Textile Exchange, Global Energy Monitor, …); Jobvite allowlist (Earthjustice); do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** HTML probe wave; Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY).
+**Next (USA state stream):** Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). HTML wave Done as Phase 0 + 3 zero-insert canaries (IIBA / Muso / Heal the Bay); six holds remain Cloudflare/robots.
+
+### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
+
+Phase 0 under AidJobsBot then Live W-40. User approved activate of the three Phase 0 survivors despite 0-admit probes.
+
+| Org | Outcome |
+| --- | --- |
+| **IIBA** | Probe 0 admit; source `79897ade` / crawl `b5168fb3` `warn` 0/0; kept active canary. |
+| **Muso** | Probe 0/7 `no_qualifying_family`; source `c0c9167c` / crawl `6fa792f8` `warn` 0/0 canary. |
+| **Heal the Bay** | Probe 0/2; source `081589a7` / crawl `d34685e4` `warn` 0/0 canary. |
+| **Held** | Asia Foundation, ReSurge, Give2Asia, Fair Trade USA (robots 403), World Relief Sacramento (CF; national Lever already Live), Proximity Designs. |
+
+Live sources after: **91**. CA scoreboard unchanged (~**23**; +0 jobs). Artefacts: `us-state-ca100-html-wave-phase0.csv` / `us-state-ca100-html-wave-probe.csv` / `us-state-ca100-onboard-html-wave.csv`.
 
 ### 13.5 Step 1 ATS pair — Kiva + NRDC Done (7–8 December 2026)
 

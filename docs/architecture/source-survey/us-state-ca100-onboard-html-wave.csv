@@ -1,0 +1,10 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_admit,crawl_status,crawl_found,crawl_inserted,listing_complete,counted,notes
+International Institute of the Bay Area,canary_0_insert,https://iibayarea.org/get-involved/careers/,general,79897ade-90e6-473a-b792-54f71816da51,b5168fb3-255e-4e9d-a35a-5a18ab320273,0 (careers/category empty; opportunity 0/1 no_qualifying_family),warn,0,0,false,false,First crawl 2026-12-08T11:57:56Z; No jobs found; kept active canary
+Muso,canary_0_insert,https://www.musohealth.org/careers,general,c0c9167c-904b-41a8-9ef7-1d836012bcb9,6fa792f8-3431-44af-9b57-c6933c05bc6b,0/7 no_qualifying_family,warn,0,0,false,false,First crawl 2026-12-08T11:57:56Z; canary rows read none admitted; kept active
+Heal the Bay,canary_0_insert,https://healthebay.org/our-openings/,general,081589a7-6ae9-4d71-8f85-7ec4441c3ab6,d34685e4-21b9-447d-998b-68324cae3461,0/2 no_qualifying_family,warn,0,0,false,false,First crawl 2026-12-08T11:57:56Z; canary rows read none admitted; ADP apply links; kept active
+The Asia Foundation,hold_challenge,https://asiafoundation.org/Careers/,,,,,,,,,Phase 0 Cloudflare 403 under AidJobsBot
+Resurge International,hold_challenge,https://resurge.org/careers/,,,,,,,,,Phase 0 Cloudflare 403
+Give2Asia,hold_challenge,https://give2asia.org/careers/,,,,,,,,,Phase 0 Cloudflare 403; email-apply risk
+Fair Trade USA,hold_robots,https://www.fairtradecertified.org/about-us/careers/,,,,,,,,,robots.txt HTTP 403 for AidJobsBot
+World Relief Sacramento,hold_challenge,https://worldrelief.org/sacramento/get-involved/open-positions/,,,,,,,,,Phase 0 Cloudflare 403; national World Relief already Live Lever
+Proximity Designs,hold_challenge,https://proximitydesigns.org/careers/,,,,,,,,,Phase 0 Cloudflare 403

@@ -1,0 +1,10 @@
+org_name,bucket,careers_url,http_status,challenge,robots,jobish_hrefs,notes
+The Asia Foundation,hold_challenge,https://asiafoundation.org/Careers/,403,true,allow_before_get,0,Cloudflare Attention Required under AidJobsBot; fail closed
+International Institute of the Bay Area,ready_probe,https://iibayarea.org/get-involved/careers/,200,false,allow,many,"Phase 0 ok; also opportunity/ and category/careers 200. Prefer get-involved/careers catalogue. Paid attorney/paralegal posts present."
+Resurge International,hold_challenge,https://resurge.org/careers/,403,true,allow_before_get,0,Cloudflare Just a moment; fail closed
+Heal the Bay,ready_probe,https://healthebay.org/our-openings/,200,false,allow,job pages + ADP,"First GET connect failed; retry 200. Own /jobs/* pages + ADP Workforce Now apply links (no ADP reader)."
+Muso,ready_probe,https://www.musohealth.org/careers,200,false,allow,3+ role paths,Wix careers page with detail paths; TA Director + internships
+Give2Asia,hold_challenge,https://give2asia.org/careers/,403,true,allow_before_get,0,Cloudflare; also prior email-apply risk; fail closed
+Fair Trade USA,hold_robots,https://www.fairtradecertified.org/about-us/careers/,,false,robots_403_forbidden,0,robots.txt GET returned HTTP 403 for AidJobsBot → FetchError robots refused; fail closed
+World Relief Sacramento,hold_challenge,https://worldrelief.org/sacramento/get-involved/open-positions/,403,true,allow_before_get,0,"Cloudflare; national World Relief already Live (Lever jobs.lever.co/wr source 751a3e33) — dedupe if ever unlocked"
+Proximity Designs,hold_challenge,https://proximitydesigns.org/careers/,403,true,allow_before_get,0,Cloudflare Just a moment; fail closed
