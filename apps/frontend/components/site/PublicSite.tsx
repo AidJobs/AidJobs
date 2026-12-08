@@ -1242,9 +1242,9 @@ export default function PublicSite({
         ? recommendedOrder(filtered)
         : sortByDeadline(filtered)
       : listJobs;
-  const seedingInitialJobs = hasInitialJobs && listJobs.length === 0 && load === 'ready';
+  /** Header “N open roles” is the unfiltered open set; filtered totals stay on pills / Show N. */
   const openRoleCount =
-    view === 'saved' ? filtered.length : matchTotal > 0 ? matchTotal : openCount;
+    view === 'saved' ? filtered.length : openCount != null ? openCount : matchTotal > 0 ? matchTotal : null;
   const selected =
     listJobs.find((j) => j.id === selectedId) ??
     knownJobs.find((j) => j.id === selectedId) ??
@@ -1577,20 +1577,6 @@ export default function PublicSite({
       active: inSaved,
       onSelect: () => setView(inSaved ? 'all' : 'saved'),
     },
-    {
-      key: 'un',
-      label: 'UN and international',
-      icon: <Briefcase size={15} strokeWidth={1.8} />,
-      digraph: 'UN',
-      href: '/hubs/un',
-    },
-    {
-      key: 'about',
-      label: 'About',
-      icon: <Briefcase size={15} strokeWidth={1.8} />,
-      digraph: 'Ab',
-      href: '/about',
-    },
   ];
   const facetSections: MenuSection[] = [
     facetSection(
@@ -1893,15 +1879,23 @@ export default function PublicSite({
     toggleSave(item.id);
   };
   const searchBox = (grow: 'up' | 'down') => (
-    <Composer
-      catalog={composerCatalog}
-      draft={composerDraft}
-      committed={composerCommitted}
-      onDraftChange={setComposerDraft}
-      onCommit={onComposerCommit}
-      onClear={onComposerClear}
-      grow={grow}
-    />
+    <div className="min-w-0 flex-1">
+      {/* A11 cue once on desktop composer; mobile uses placeholder + aria-label. */}
+      {grow === 'down' ? (
+        <p className="aj-muted m-0 mb-1" style={{ fontSize: 11, letterSpacing: '0.02em' }}>
+          Search with AI
+        </p>
+      ) : null}
+      <Composer
+        catalog={composerCatalog}
+        draft={composerDraft}
+        committed={composerCommitted}
+        onDraftChange={setComposerDraft}
+        onCommit={onComposerCommit}
+        onClear={onComposerClear}
+        grow={grow}
+      />
+    </div>
   );
 
   const sameOrg = selected
@@ -1943,8 +1937,8 @@ export default function PublicSite({
     'Saved jobs'
   ) : (
     <>
-      <span className="lg:hidden">Nonprofit and charity careers</span>
-      <span className="hidden lg:inline">Nonprofit and charity careers</span>
+      <span className="lg:hidden">AI hiring platform for nonprofit jobs</span>
+      <span className="hidden lg:inline">AI hiring platform for nonprofit jobs</span>
     </>
   );
   const emptyHint =
@@ -2002,11 +1996,8 @@ export default function PublicSite({
                 </h1>
                 {!inSaved ? (
                   <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
-                    Open roles from employers’ own sites — US nonprofits and charities, plus{' '}
-                    <Link href="/hubs/un" style={{ color: 'inherit' }}>
-                      UN and international development
-                    </Link>
-                    .
+                    Discover nonprofit jobs, jobs in charities, foundations, community organisations and international
+                    development.
                   </p>
                 ) : null}
               </div>
@@ -2016,6 +2007,13 @@ export default function PublicSite({
                 <span className="shrink-0">
                   <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{openRoleCount}</strong>{' '}
                   {openRoleCount === 1 ? 'open role' : 'open roles'}
+                  {Object.keys(facetOrg).length > 0 ? (
+                    <>
+                      <span className="aj-faint"> · </span>
+                      <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{Object.keys(facetOrg).length}</strong>{' '}
+                      {Object.keys(facetOrg).length === 1 ? 'organisation' : 'organisations'}
+                    </>
+                  ) : null}
                 </span>
               )}
               {view === 'all' && closingCount > 0 && !closingView && (
@@ -2083,7 +2081,9 @@ export default function PublicSite({
                 />
               </div>
             )}
-            <div className="mt-3 hidden items-center gap-2 lg:flex">{searchBox('down')}</div>
+            <div id="aidjobs-search" className="mt-3 hidden scroll-mt-4 items-center gap-2 lg:flex">
+              {searchBox('down')}
+            </div>
             <div className="mt-3">{pills}</div>
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
@@ -2112,7 +2112,7 @@ export default function PublicSite({
                   </div>
                 )}
               </>
-            ) : load === 'ready' && !seedingInitialJobs ? (
+            ) : load === 'ready' ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs match</span>
                 <span className="aj-muted">{emptyHint}</span>
@@ -2123,6 +2123,8 @@ export default function PublicSite({
                 )}
               </div>
             ) : (
+              // Crawler HTML only while the client list is still loading — never leave
+              // /jobs/… SEO links as the clickable UI (that skipped the side panel).
               seoJobList
             )}
             {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}

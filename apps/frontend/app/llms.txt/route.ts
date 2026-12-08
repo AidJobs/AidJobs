@@ -1,16 +1,19 @@
+import { formatStatsLine, loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { SITE_URL } from '@/lib/site/siteUrl';
 
 export const revalidate = 3600;
 
-/** llms.txt — honest jobs-directory entity for AI citations (US SEO plan). */
-export function GET(): Response {
+/** llms.txt — AI hiring platform entity for citations (approved copy pack + live stats). */
+export async function GET(): Promise<Response> {
   const base = SITE_URL.replace(/\/$/, '');
+  const stats = await loadPublicCatalogStats();
   const body = [
     '# AidJobs',
     '',
-    '> AidJobs is a mission-sector jobs directory. It lists open nonprofit, charity, foundation, NGO, and UN roles read from employers’ own career sites, with deadlines and a link to apply on the employer site.',
+    '> AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and organizations across the international development ecosystem.',
     '',
-    'Primary focus: nonprofit and charity careers in the United States, with UN and international development as a parallel track.',
+    'Primary focus: nonprofit jobs and hiring, with international development and UN roles as a parallel track.',
+    stats ? formatStatsLine(stats) : null,
     '',
     `Home: ${base}/`,
     `About: ${base}/about`,
@@ -19,17 +22,19 @@ export function GET(): Response {
     '',
     '## Key landings',
     '',
-    `- US nonprofit hub: ${base}/hubs/nonprofit`,
-    `- UN hub: ${base}/hubs/un`,
+    `- Nonprofit hub: ${base}/hubs/nonprofit`,
     `- United States: ${base}/country/us`,
-    '- US state pages: /state/{postal-code} when enough open roles encode a state (for example /state/ca)',
+    `- UN hub: ${base}/hubs/un`,
+    '- US state pages: /state/{postal-code} when enough open roles encode a state',
     '',
-    '## Landings',
+    '## Notes',
     '',
     'Indexed category pages (organisation, country, hub, state, sector, function, role) appear in the sitemap when they have enough open jobs.',
-    'Individual job pages use /jobs/{slug}-{id} and include JobPosting structured data when the role is open.',
+    'Individual job pages use /jobs/{slug}-{id}.',
     '',
-  ].join('\n');
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
 
   return new Response(body, {
     headers: {

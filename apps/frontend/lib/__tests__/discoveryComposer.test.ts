@@ -26,8 +26,10 @@ describe('UX-32 discovery composer (Cursor model)', () => {
   });
 
   it('does not remount the SEO catalogue when a ready filter yields zero matches', () => {
-    expect(site).toContain("load === 'ready' && !seedingInitialJobs");
+    // After client load is ready, never leave crawler /jobs/… links as the clickable list.
+    expect(site).toContain("load === 'ready'");
     expect(site).toContain('No jobs match');
+    expect(site).not.toContain('seedingInitialJobs');
   });
 
   it('uses inline accent @mentions (not chip boxes), submit icon, and compose→Enter', () => {

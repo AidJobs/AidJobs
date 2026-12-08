@@ -121,11 +121,12 @@ describe('landings loaders', () => {
     expect(result.landing.jobs).toHaveLength(1);
     expect(result.landing.jobs[0].org).toBe('UNICEF');
     expect(landingTitle('org', 'UNICEF')).toBe('UNICEF jobs | AidJobs');
-    expect(landingTitle('hub', 'Nonprofit')).toBe('Nonprofit jobs in the USA | AidJobs');
+    expect(landingTitle('hub', 'Nonprofit')).toBe('Nonprofit jobs | AidJobs');
     expect(landingTitle('hub', 'UN')).toBe('UN jobs | AidJobs');
     expect(landingTitle('state', 'California')).toBe('Nonprofit jobs in California | AidJobs');
-    expect(landingTitle('country', 'US')).toBe('Jobs in the United States | AidJobs');
+    expect(landingTitle('country', 'US')).toBe('Nonprofit jobs in the United States | AidJobs');
     expect(landingIntro('org', 'UNICEF', 1)).toContain('1 open role');
+    expect(landingIntro('hub', 'Nonprofit', 12)).toContain('AI-driven hiring');
   });
 
   it('returns missing on 404', async () => {

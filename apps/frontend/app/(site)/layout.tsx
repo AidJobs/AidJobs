@@ -2,14 +2,19 @@ import type { Metadata, Viewport } from 'next';
 import { Manrope } from 'next/font/google';
 import type { ReactNode } from 'react';
 import SiteChrome from '@/components/site/SiteChrome';
+import { loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 import '@/components/site/site.css';
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope', display: 'swap' });
 
-const TITLE = 'Nonprofit and charity careers in the US | AidJobs';
+const TITLE = 'AI hiring platform for nonprofit jobs | AidJobs';
 const DESCRIPTION =
-  'Find nonprofit, charity, and foundation jobs in the United States, plus UN and NGO roles. Listings from employers’ career sites, with deadlines and apply links.';
+  'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and international development. Discover open roles and hire mission-driven talent.';
+const ORG_DESCRIPTION =
+  'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and organizations across the international development ecosystem.';
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -52,21 +57,55 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-const orgJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'AidJobs',
-  url: SITE_URL.replace(/\/$/, '') + '/',
-  description: DESCRIPTION,
-  logo: SITE_URL.replace(/\/$/, '') + '/brand/icon-512.png',
-};
+const siteBase = SITE_URL.replace(/\/$/, '');
 
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const stats = await loadPublicCatalogStats();
+  const orgJsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'AidJobs',
+    url: `${siteBase}/`,
+    description: ORG_DESCRIPTION,
+    logo: `${siteBase}/brand/icon-512.png`,
+  };
+  if (stats) {
+    orgJsonLd.additionalProperty = [
+      { '@type': 'PropertyValue', name: 'Open roles', value: stats.openRoles },
+      {
+        '@type': 'PropertyValue',
+        name: 'Organisations with open roles',
+        value: stats.organisations,
+      },
+    ];
+  }
+  const websiteJsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'AidJobs',
+    url: `${siteBase}/`,
+    description: DESCRIPTION,
+  };
+  if (stats) {
+    websiteJsonLd.additionalProperty = [
+      { '@type': 'PropertyValue', name: 'Open roles', value: stats.openRoles },
+      {
+        '@type': 'PropertyValue',
+        name: 'Organisations with open roles',
+        value: stats.organisations,
+      },
+    ];
+  }
+
   return (
     <SiteChrome fontClasses={manrope.variable}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
       />
       {children}
     </SiteChrome>

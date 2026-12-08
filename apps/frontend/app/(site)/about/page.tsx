@@ -1,39 +1,49 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import StaticInfoPage from '@/components/site/StaticInfoPage';
+import { formatStatsLine, loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { SITE_URL } from '@/lib/site/siteUrl';
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: 'About AidJobs',
   description:
-    'AidJobs is a mission-sector jobs directory: open nonprofit, charity, foundation, NGO, and UN roles from employers’ own career sites.',
+    'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and international development.',
   alternates: { canonical: '/about' },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
   const mail = `mailto:care@aidjobs.co?subject=${encodeURIComponent('AidJobs listing opt-out or takedown')}`;
+  const stats = await loadPublicCatalogStats();
   return (
-    <StaticInfoPage title="About AidJobs">
+    <StaticInfoPage title="AidJobs">
       <p className="m-0">
-        AidJobs is a <strong>mission-sector jobs directory</strong>. We list open roles at nonprofits, charities,
-        foundations, NGOs, and United Nations employers, read from the organisations’ own career sites. Each listing
-        shows what we captured (including deadlines when the employer publishes one) and sends you to apply on the
-        employer site. AidJobs is not the employer’s application system.
+        AidJobs is the <strong>AI-driven hiring and talent platform</strong> for the nonprofit sector and organizations
+        across the international development ecosystem.
       </p>
       <p className="m-0">
-        Our public focus is <strong>nonprofit and charity careers in the United States</strong>, with{' '}
-        <Link href="/hubs/un">UN jobs</Link> and international development as a parallel track. Browse the{' '}
-        <Link href="/hubs/nonprofit">US nonprofit hub</Link>, <Link href="/country/us">United States</Link> country
-        page, organisation pages, and US state pages when enough roles encode a state.
+        We bring together intelligent hiring technology, talent discovery and live opportunity data to help
+        mission-driven organizations find and attract the right people, while enabling candidates to discover
+        opportunities across nonprofits, charities, foundations, NGOs and international development, navigate their
+        careers and make better-informed decisions.
+      </p>
+      {stats ? (
+        <p className="m-0">
+          <strong>Live catalogue.</strong> {formatStatsLine(stats).replace(/^Live catalogue:\s*/, '')}
+        </p>
+      ) : null}
+      <p id="for-organizations" className="m-0">
+        <strong>For organizations:</strong> Reduce recruitment costs and time-to-hire, eliminate process inefficiencies
+        and direct more resources towards the mission.
+      </p>
+      <p id="for-talent" className="m-0">
+        <strong>For talent:</strong> One place to explore opportunities, understand skills alignment and discover career
+        paths across nonprofits and international development.
       </p>
       <p className="m-0">
-        Sources are crawled on a polite schedule. Listings expire when the employer deadline passes or when a complete
-        crawl no longer sees the role. Counts on hubs and landings are derived from open roles in the index.
-      </p>
-      <p className="m-0">
-        Product direction (talent discovery and hiring tools for mission-driven organisations) may grow over time. The
-        live site today is the employer-direct jobs directory described above — not an applicant tracking system and not
-        a generative AI matcher on the public browse surface.
+        Browse the <Link href="/hubs/nonprofit">nonprofit hub</Link>, <Link href="/country/us">United States</Link>{' '}
+        page, and <Link href="/hubs/un">UN hub</Link>.
       </p>
       <h2 className="aj-landing-title m-0" style={{ fontSize: 18 }}>
         Employer opt-out and takedown

@@ -294,6 +294,72 @@ def test_past_deadline_not_soon_and_dropped_from_open_set():
     assert result["open_count"] == 0
 
 
+def test_visitor_today_hides_utc_still_open_deadlines():
+    """East-of-UTC visitors: server UTC still open for deadline=UTC-today; local clock is next day.
+
+    Recommended sort puts soonest first, so page 1 was all visitor-past rows and PublicSite
+    emptied the list with client isOpen — side panel / @ search looked broken.
+    """
+    utc_today = TODAY
+    visitor_today = TODAY + timedelta(days=1)
+    utc_closing = _job(
+        id="utc-today",
+        title="Closes on UTC today",
+        org="Org",
+        deadline=utc_today.isoformat(),
+        last_seen_at=datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+        facts={},
+    )
+    still_open = _job(
+        id="later",
+        title="Closes later",
+        org="Org",
+        deadline=(visitor_today + timedelta(days=5)).isoformat(),
+        last_seen_at=datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+        facts={},
+    )
+    assert psi.is_still_open(utc_closing, server_today=utc_today) is True
+    assert (
+        psi.is_open_for_visitor(
+            utc_closing, visitor_today=visitor_today, server_today=utc_today
+        )
+        is False
+    )
+    assert (
+        psi.is_open_for_visitor(
+            still_open, visitor_today=visitor_today, server_today=utc_today
+        )
+        is True
+    )
+
+    monkey_today = utc_today
+
+    def _fixed_server_today() -> date:
+        return monkey_today
+
+    import app.public_search_index as mod
+
+    original = mod._server_today
+    mod._server_today = _fixed_server_today
+    try:
+        filters = psi.DiscoveryFilters(
+            sort="recommended",
+            today=visitor_today.isoformat(),
+            include_open_count=True,
+            include_facets=True,
+        )
+        result = psi.search_index(
+            [utc_closing, still_open], filters, page=1, size=10, view="card"
+        )
+    finally:
+        mod._server_today = original
+
+    assert result["total"] == 1
+    assert result["open_count"] == 1
+    assert result["items"][0]["id"] == "later"
+    assert result["facets"]["deadline"]["soon"] == 1
+
+
 def test_drop_ids_removes_from_cache(monkeypatch):
     row = _job(id="gone", title="X", org="Y", facts={})
     with psi._cv:

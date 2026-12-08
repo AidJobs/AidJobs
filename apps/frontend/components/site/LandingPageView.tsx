@@ -69,9 +69,6 @@ export default function LandingPageView({ landing }: { landing: LandingDetail })
           <AidJobsLogo starSize={22} wordmarkSize={17} />
         </Link>
         <nav className="ml-auto flex items-center gap-1" aria-label="Landing page">
-          <Link href="/hubs/un" className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
-            <span>UN</span>
-          </Link>
           <Link href="/about" className="aj-nav" style={{ textDecoration: 'none', height: 32, paddingInline: 10 }}>
             <span>About</span>
           </Link>
