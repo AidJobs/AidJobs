@@ -35,7 +35,8 @@ const KIND_LABEL: Record<AtKind, string> = {
   contract: 'Contract',
 };
 
-const DEFAULT_PLACEHOLDER = 'Search or type @ for org, country…';
+/** A11: AI cue in the field — list/results stay the indexable body. */
+const DEFAULT_PLACEHOLDER = 'Search with AI — or type @ for org, country…';
 
 type Props = {
   catalog: CatalogEntry[];
@@ -451,7 +452,7 @@ export default function Composer({
                 }
               }}
               onKeyDown={onKeyDown}
-              aria-label="Search jobs"
+              aria-label="Search with AI"
               aria-expanded={panelOpen}
               aria-controls={panelOpen ? listId : undefined}
               aria-autocomplete="list"
