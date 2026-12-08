@@ -13,7 +13,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
-# discovery wave 1 Tier A (+4) = 96. BambooHR CA six Package 4 is open PR #418.
+# BambooHR CA six (+6) + discovery wave 1 Tier A (+4) = 102.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -112,6 +112,13 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "c0c9167c-904b-41a8-9ef7-1d836012bcb9",  # Muso
         "081589a7-6ae9-4d71-8f85-7ec4441c3ab6",  # Heal the Bay
         "241b4687-a4f2-4f7a-b91b-b530fdd4d5d2",  # Sandberg / SGBFF
+        # CA-100 §13.4 BambooHR CA expand
+        "c1e7be5d-8980-4b10-8a38-829e6c215acf",  # Human Appeal
+        "4c9c7e76-93e4-4414-adb0-2cd6fce2c7f0",  # Global Fund for Women
+        "9ca54181-6097-413f-8e99-001d010b9d54",  # Edify
+        "c4dbaaa6-9951-4269-aa49-d2e203e352b9",  # YLabs
+        "6d6db948-0aca-49a2-8de8-3099b15edc1a",  # Textile Exchange
+        "9a75771a-d1dd-48bd-a2b3-3daeb67ba45e",  # Global Energy Monitor
         # CA discovery wave 1 Tier A
         "53c3109e-9227-4434-8fa6-8ce4b8d60e63",  # Mission Graduates
         "8eec6b07-34db-4662-a81d-0cfb05716b66",  # UpStart Bay Area
