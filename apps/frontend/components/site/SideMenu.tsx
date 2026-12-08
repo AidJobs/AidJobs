@@ -5,7 +5,7 @@ import { ChevronRight, Clock, History, Info, MapPin, MoreVertical, PanelLeftClos
 import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AccessibilityPanel, ThemeToggle } from './SettingsPanel';
+import { AboutPrivacyPanel, AccessibilityPanel, ThemeToggle } from './SettingsPanel';
 import { MENU_COLLAPSED_KEY } from '@/lib/site/siteBootPrefs';
 import {
   RECENT_EMPTY_COPY,
@@ -529,6 +529,7 @@ function MenuBody({ props, collapsed }: { props: MenuBodyProps; collapsed: boole
       <div
         className={`mt-auto flex shrink-0 ${collapsed ? 'flex-col' : ''} items-center gap-1 border-t px-3 py-3 aj-hair`}
       >
+        <AboutPrivacyPanel side={collapsed ? 'right' : 'top'} />
         <ThemeToggle side={collapsed ? 'right' : 'top'} />
         <AccessibilityPanel side={collapsed ? 'right' : 'top'} />
       </div>

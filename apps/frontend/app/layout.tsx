@@ -7,7 +7,7 @@ import { SITE_INDEXABLE } from '@/lib/site/siteUrl';
 export const metadata: Metadata = {
   title: 'AidJobs',
   description:
-    'Find nonprofit, charity, and foundation jobs in the United States, plus UN and NGO roles. Listings from employers’ career sites.',
+    'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and international development. Discover open roles and hire mission-driven talent.',
   robots: SITE_INDEXABLE ? undefined : { index: false, follow: false },
   // File-based app/icon.svg, app/favicon.ico, and app/apple-icon.png also apply.
   icons: {
