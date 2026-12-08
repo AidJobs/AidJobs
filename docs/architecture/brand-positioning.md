@@ -13,7 +13,7 @@ We bring together intelligent hiring technology, talent discovery and live oppor
 
 **For talent:** One place to explore opportunities, understand skills alignment and discover career paths across nonprofits and international development.
 
-**Homepage SEO pack (approved 9 December 2026):** title `AI hiring platform for nonprofit jobs | AidJobs`; H1 `AI-driven hiring for the nonprofit sector`; lead with **nonprofit jobs** (not careers); prefer **international development** over global development in public copy.
+**Homepage SEO pack (approved 9 December 2026; H1/subhead revised same day):** title and H1 `AI hiring platform for nonprofit jobs | AidJobs` / `AI hiring platform for nonprofit jobs`; subhead catalogues nonprofit, charities, foundations, community organisations, and international development; prefer **international development** over global development in public copy.
 
 ## What we are (and are not)
 

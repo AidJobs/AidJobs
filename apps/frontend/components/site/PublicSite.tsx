@@ -1937,8 +1937,8 @@ export default function PublicSite({
     'Saved jobs'
   ) : (
     <>
-      <span className="lg:hidden">AI-driven hiring for the nonprofit sector</span>
-      <span className="hidden lg:inline">AI-driven hiring for the nonprofit sector</span>
+      <span className="lg:hidden">AI hiring platform for nonprofit jobs</span>
+      <span className="hidden lg:inline">AI hiring platform for nonprofit jobs</span>
     </>
   );
   const emptyHint =
@@ -1997,11 +1997,8 @@ export default function PublicSite({
                 {!inSaved ? (
                   <>
                     <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
-                      <span className="lg:hidden">Discover nonprofit jobs. Hire talent. AI-driven.</span>
-                      <span className="hidden lg:inline">
-                        Discover nonprofit jobs. Hire talent. AI-driven hiring for mission-driven organizations across
-                        international development.
-                      </span>
+                      Discover nonprofit jobs, jobs in charities, foundations, community organisations and international
+                      development.
                     </p>
                     {/* A10: compact dual audience — not a card grid; About holds the full copy. */}
                     <p
