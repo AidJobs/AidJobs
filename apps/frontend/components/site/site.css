@@ -758,7 +758,40 @@ body:has(.aj-root[data-theme='dark']) {
   background: var(--surface);
 }
 
-/* UX-32 Recent right-click menu (one row actions; not clear-all). */
+/* UX-32 Recent row + More menu (branded popover; portal into .aj-root). */
+.aj-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  width: 100%;
+}
+.aj-recent-row > .aj-nav {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding-right: 4px;
+}
+.aj-recent-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  margin: 0 2px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.aj-recent-more:hover,
+.aj-recent-more[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
 .aj-recent-menu {
   position: fixed;
   z-index: 120;

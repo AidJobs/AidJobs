@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Briefcase, ChevronRight, Clock, Info, MapPin, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
+import { ChevronRight, Clock, History, Info, MapPin, MoreVertical, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
 import AidJobsLogo from '@/components/AidJobsLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -76,11 +76,22 @@ type MenuBodyProps = Props & {
 
 function RecentRowIcon({ item }: { item: RecentItem }) {
   if (item.type === 'landing') return <MapPin size={14} strokeWidth={1.8} aria-hidden />;
-  if (item.type === 'job') return <Briefcase size={14} strokeWidth={1.8} aria-hidden />;
+  // History — distinct from All open jobs (Briefcase) and Saved (Bookmark).
+  if (item.type === 'job') return <History size={14} strokeWidth={1.8} aria-hidden />;
   return <Search size={14} strokeWidth={1.8} aria-hidden />;
 }
 
 type RecentMenu = { item: RecentItem; x: number; y: number };
+
+function placeRecentMenu(x: number, y: number, width = 180, height = 88): { left: number; top: number } {
+  const edge = 8;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  return {
+    left: Math.max(edge, Math.min(x, vw - width - edge)),
+    top: Math.max(edge, Math.min(y, vh - height - edge)),
+  };
+}
 
 function RecentBlock({
   items,
@@ -99,11 +110,15 @@ function RecentBlock({
 }) {
   const [menu, setMenu] = useState<RecentMenu | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const openKey = menu ? recentIdentityKey(menu.item) : null;
 
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return;
+      const t = e.target as Node | null;
+      if (menuRef.current?.contains(t)) return;
+      // Let the More button toggle (mousedown would otherwise close before click).
+      if (t instanceof Element && t.closest('.aj-recent-more')) return;
       setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -116,6 +131,13 @@ function RecentBlock({
       document.removeEventListener('keydown', onKey);
     };
   }, [menu]);
+
+  const openAt = (item: RecentItem, x: number, y: number) => {
+    const pos = placeRecentMenu(x, y);
+    setMenu({ item, x: pos.left, y: pos.top });
+  };
+
+  const layer = typeof document !== 'undefined' ? document.querySelector('.aj-root') : null;
 
   return (
     <div className="mt-2 border-t pt-2 aj-hair" data-testid="aj-recent">
@@ -130,32 +152,61 @@ function RecentBlock({
           {items.map((item) => {
             const label = recentRowLabel(item);
             const hint = recentRowHint(item);
+            const key = recentIdentityKey(item);
+            const moreOpen = openKey === key;
             return (
-              <button
-                key={recentIdentityKey(item)}
-                type="button"
-                className="aj-nav"
-                aria-label={`${label}, ${hint}`}
-                onClick={() => {
-                  onSelect?.(item);
-                  onAfterSelect();
-                }}
+              <div
+                key={key}
+                className="aj-recent-row"
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMenu({ item, x: e.clientX, y: e.clientY });
+                  openAt(item, e.clientX, e.clientY);
                 }}
               >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                  <RecentRowIcon item={item} />
-                </span>
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                <span className="aj-faint shrink-0 text-[0.7rem]">{hint}</span>
-              </button>
+                <button
+                  type="button"
+                  className="aj-nav"
+                  aria-label={`${label}, ${hint}`}
+                  onClick={() => {
+                    onSelect?.(item);
+                    onAfterSelect();
+                  }}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                    <RecentRowIcon item={item} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <span className="aj-faint shrink-0 text-[0.7rem]">{hint}</span>
+                </button>
+                <Tip label="More" side="right">
+                  <button
+                    type="button"
+                    className="aj-recent-more"
+                    aria-label="More"
+                    aria-haspopup="menu"
+                    aria-expanded={moreOpen}
+                    data-testid="aj-recent-more"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (moreOpen) {
+                        setMenu(null);
+                        return;
+                      }
+                      const r = e.currentTarget.getBoundingClientRect();
+                      openAt(item, r.right - 180, r.bottom + 4);
+                    }}
+                  >
+                    <MoreVertical size={14} strokeWidth={1.8} aria-hidden />
+                  </button>
+                </Tip>
+              </div>
             );
           })}
         </div>
       )}
       {menu &&
+        layer &&
         createPortal(
           <div
             ref={menuRef}
@@ -186,10 +237,10 @@ function RecentBlock({
                 setMenu(null);
               }}
             >
-              Remove from Recent
+              Remove
             </button>
           </div>,
-          document.body,
+          layer,
         )}
     </div>
   );

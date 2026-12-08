@@ -543,6 +543,7 @@ Rule, agreed 19 October 2026: do not edit a source's URL to work around one site
 | UX-32 PR 3 Recent: device-local last-10 in expanded desktop side menu | [PR #404](https://github.com/AidJobs/AidJobs/pull/404), `4c8ea43d` | 8 Dec 2026 | Landings / job panel+leaf / committed composer searches; not collapsed rail or phone drawer; live check item 7 may remain |
 | Records: CA-100 §13.4 Step 1 Kiva onboard (+4) + Package 4; NRDC held; iCIMS NRDC host-expand plan approved | [PR #405](https://github.com/AidJobs/AidJobs/pull/405), `a54123f8` | 8 Dec 2026 | Source `6c48cae2` / crawl `34126487`; Live sources 87; CA Live ~22 / gap ~78; plan `icims-nrdc-host-expand-plan.md` |
 | UX-32 Recent polish: Recent below facets + hairline; per-row right-click Remove / job Save; job click → detail; facets closed by default | [PR #406](https://github.com/AidJobs/AidJobs/pull/406), `3259a883` | 8 Dec 2026 | Merged after PR #404 Recent |
+| UX-32 Recent menu affordance: ⋯ More + Tip; branded `.aj-root` menu; History icon; Save / Remove labels | this PR | 8 Dec 2026 | Follow-on after #406 unstyled body-portal menu |
 | Growth step 6: iCIMS host expand for NRDC (`careers-nrdc.icims.com`; Job Locations; `pr=` listing walk; fixtures page 1+2; no onboard) | [PR #408](https://github.com/AidJobs/AidJobs/pull/408), `8fda52dc` | 8 Dec 2026 | Plan Done; cool-down 8 Dec 2026; 23 jobs across 2 pages in fixtures; Render Live confirmed; W-40 NRDC onboard same day |
 | Records: CA-100 §13.4 Step 1 NRDC onboard (+23) + Package 4; Step 1 ATS pair complete | [PR #410](https://github.com/AidJobs/AidJobs/pull/410), `99a97d26` | 8 Dec 2026 | Source `2d851ffc` / crawl `e5d436cc`; Live sources 88; CA Live ~23 / gap ~77; after host expand #408 Live on `8fda52dc` |
 | Records: CA-100 §13.4 HTML wave 3 canaries (IIBA / Muso / Heal the Bay; +0 jobs) + Package 4; 6 holds | [PR #411](https://github.com/AidJobs/AidJobs/pull/411), `e88ad386` | 8 Dec 2026 | Sources `79897ade` / `c0c9167c` / `081589a7`; crawls `b5168fb3` / `6fa792f8` / `d34685e4`; Live sources 91; CA scoreboard unchanged |
@@ -677,7 +678,9 @@ Backlog sweep on 30 October 2026, read-only, at the user's request, after PR #67
 
 ### Now
 
-**UX-32 Recent polish — Building, 8 December 2026.** Recent below facets (hairline); per-row right-click Remove from Recent; job rows Save / Remove from Saved; job left-click → detail panel; facet sections closed by default and remembered. Records PR #404 Done + live check item 7.
+**UX-32 Recent menu affordance — Building, 8 December 2026.** Trailing ⋯ with Tip More; branded popover portaled into `.aj-root`; Save / Remove from Saved / Remove; job rows use History icon; right-click keeps the same menu.
+
+**UX-32 Recent polish — Done, 8 December 2026.** Merged [PR #406](https://github.com/AidJobs/AidJobs/pull/406) at approved head `928bf3f8` as `3259a883`. Live-checked: facets closed; Contract remembered; Recent under facets; Recent job → `/?job=…`; menu actions present (chrome fixed in menu-affordance PR).
 
 **UX-32 PR 3 Recent — Done, 8 December 2026.** Merged [PR #404](https://github.com/AidJobs/AidJobs/pull/404) at approved head `15f936ce` as `4c8ea43d`. Live-checked on www: Recent at 1366 expanded (empty copy + committed search); absent on collapsed rail and phone drawer.
 

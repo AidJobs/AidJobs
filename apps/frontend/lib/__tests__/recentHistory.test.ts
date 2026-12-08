@@ -181,7 +181,7 @@ describe('UX-32 Recent menu placement (source)', () => {
     expect(site).toContain('recentFromCommit');
   });
 
-  it('places Recent below facets, defaults sections closed, and wires per-row context actions', () => {
+  it('places Recent below facets, defaults sections closed, and wires per-row More menu', () => {
     const fs = jest.requireActual('fs') as typeof import('fs');
     const path = jest.requireActual('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
@@ -196,12 +196,20 @@ describe('UX-32 Recent menu placement (source)', () => {
     expect(recentRenderIdx).toBeGreaterThan(sectionsIdx);
     expect(menu).toContain('?? s.defaultOpen ?? false');
     expect(menu).toContain('onContextMenu');
-    expect(menu).toContain('Remove from Recent');
+    expect(menu).toContain('data-testid="aj-recent-more"');
+    expect(menu).toContain('label="More"');
+    expect(menu).toContain('MoreVertical');
+    expect(menu).toContain('History');
+    expect(menu).toMatch(/>\s*Remove\s*</);
+    expect(menu).not.toContain('Remove from Recent');
     expect(menu).toContain('Remove from Saved');
+    expect(menu).toContain("document.querySelector('.aj-root')");
     expect(site).toContain('onRecentRemove');
     expect(site).toContain('onRecentToggleSave');
     expect(site).toContain('Always the home detail panel');
     expect(css).toContain('.aj-recent-menu');
+    expect(css).toContain('.aj-recent-more');
+    expect(css).toContain('.aj-recent-row');
   });
 
   it('records landing, job leaf, and composer commit paths', () => {
