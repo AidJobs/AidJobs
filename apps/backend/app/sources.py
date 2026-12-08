@@ -608,12 +608,26 @@ def delete_source(
                 deletion_reason = 'Source deleted'
             WHERE source_id::text = %s
             AND deleted_at IS NULL
+            RETURNING id::text
         """, (source_id,))
-        
-        jobs_deleted = cursor.rowcount
+        deleted_job_ids = [row["id"] for row in cursor.fetchall()]
+        jobs_deleted = len(deleted_job_ids)
         logger.info(f"[sources] Soft-deleted {jobs_deleted} jobs for source {source_id}")
         
         conn.commit()
+
+        if deleted_job_ids:
+            try:
+                from app.public_search_index import drop_ids as drop_search_index_ids
+
+                drop_search_index_ids(deleted_job_ids)
+            except Exception as drop_exc:
+                from app.log_safety import redact_exception
+
+                logger.error(
+                    "[sources] Failed to update public search index after source delete: %s",
+                    redact_exception(drop_exc),
+                )
         
         return {
             "status": "ok",

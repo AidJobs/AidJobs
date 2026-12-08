@@ -711,6 +711,7 @@ async def delete_jobs_by_org(
             
             matching_sources = cur.fetchall()
             
+            deleted_job_ids: list[str] = []
             if not matching_sources:
                 # If no sources found, try to delete jobs directly by org_name
                 logger.info(f"No sources found matching '{org_name}', attempting direct job deletion")
@@ -721,10 +722,24 @@ async def delete_jobs_by_org(
                         deletion_reason = 'Organization cleanup: ' || %s
                     WHERE org_name ILIKE %s
                     AND deleted_at IS NULL
+                    RETURNING id::text
                 """, (org_name, f'%{org_name}%'))
-                
-                jobs_deleted = cur.rowcount
+                deleted_job_ids = [row["id"] for row in cur.fetchall()]
+                jobs_deleted = len(deleted_job_ids)
                 conn.commit()
+
+                if deleted_job_ids:
+                    try:
+                        from app.public_search_index import drop_ids as drop_search_index_ids
+
+                        drop_search_index_ids(deleted_job_ids)
+                    except Exception as drop_exc:
+                        from app.log_safety import redact_exception
+
+                        logger.error(
+                            "[delete-jobs-by-org] Failed to update public search index: %s",
+                            redact_exception(drop_exc),
+                        )
                 
                 return {
                     "status": "ok",
@@ -750,13 +765,28 @@ async def delete_jobs_by_org(
                         deletion_reason = 'Organization cleanup: ' || %s
                     WHERE source_id::text = %s
                     AND deleted_at IS NULL
+                    RETURNING id::text
                 """, (org_name, source_id))
-                
-                jobs_deleted = cur.rowcount
+                batch_ids = [row["id"] for row in cur.fetchall()]
+                deleted_job_ids.extend(batch_ids)
+                jobs_deleted = len(batch_ids)
                 total_jobs_deleted += jobs_deleted
                 logger.info(f"Soft-deleted {jobs_deleted} jobs from source {source['org_name']} ({source_id})")
             
             conn.commit()
+
+            if deleted_job_ids:
+                try:
+                    from app.public_search_index import drop_ids as drop_search_index_ids
+
+                    drop_search_index_ids(deleted_job_ids)
+                except Exception as drop_exc:
+                    from app.log_safety import redact_exception
+
+                    logger.error(
+                        "[delete-jobs-by-org] Failed to update public search index: %s",
+                        redact_exception(drop_exc),
+                    )
             
             return {
                 "status": "ok",

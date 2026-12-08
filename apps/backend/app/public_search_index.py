@@ -60,12 +60,34 @@ DEADLINE_BUCKETS = frozenset({"soon", "month", "later", "rolling", "none"})
 DISCOVERY_SORTS = frozenset({"recommended", "closing"})
 
 STARTUP_REBUILD_TIMEOUT_S = 30.0
+# Bound discovery filter abuse (in-memory scan over the whole catalogue).
+MAX_Q_LEN = 200
+MAX_FILTER_VALUES = 50
+COLD_REBUILD_WAIT_S = 30.0
 
 _index: list[dict[str, Any]] = []
 _built = False  # True after a completed rebuild (including an empty open set).
+_tombstones: set[str] = set()  # Ids removed after the last DB load; survive rebuild races.
 _lock = threading.Lock()
+_cv = threading.Condition(_lock)
 _rebuilding = False
 _rebuild_pending = False
+
+
+def _server_today() -> date:
+    """UTC calendar day — matches public_job / production Render clock."""
+    return datetime.now(timezone.utc).date()
+
+
+def _cap_list(values: Optional[list[str]], *, limit: int = MAX_FILTER_VALUES) -> list[str]:
+    out: list[str] = []
+    for value in values or []:
+        if not value:
+            continue
+        out.append(value)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _as_date(value: Any) -> Optional[date]:
@@ -345,8 +367,8 @@ def matches_deadline_bucket(
 
 
 def is_still_open(job: dict[str, Any], *, server_today: Optional[date] = None) -> bool:
-    """Open-set gate using the server calendar (not the visitor ``today`` param)."""
-    today = server_today or date.today()
+    """Open-set gate using the server UTC calendar (not the visitor ``today`` param)."""
+    today = server_today or _server_today()
     deadline = job.get("_deadline_date")
     if deadline is not None and deadline < today:
         return False
@@ -393,6 +415,9 @@ def _match_mention(job: dict[str, Any], kind: str, key: str) -> bool:
     if kind == "contract":
         return facts.get("contract") == key
     if kind == "work":
+        # Frontend token key is always "Remote" (composerSuggest.tokenFromEntry).
+        if key not in ("Remote", "remote"):
+            return False
         return is_remote_modality(job)
     return True
 
@@ -464,20 +489,20 @@ class DiscoveryFilters:
         include_facets: bool = False,
         include_open_count: bool = False,
     ) -> None:
-        self.q = (q or "").strip()
-        self.orgs = [o for o in (orgs or []) if o]
-        self.countries = [c for c in (countries or []) if c]
-        self.deadlines = [d for d in (deadlines or []) if d in DEADLINE_BUCKETS]
-        self.sectors = [s for s in (sectors or []) if s]
-        self.contract = [c for c in (contract or []) if c]
-        self.level = [lv for lv in (level or []) if lv]
-        self.open_to = [o for o in (open_to or []) if o]
-        self.work = [w for w in (work or []) if w]
-        self.language = [lang for lang in (language or []) if lang]
+        self.q = (q or "").strip()[:MAX_Q_LEN]
+        self.orgs = _cap_list(orgs)
+        self.countries = _cap_list(countries)
+        self.deadlines = [d for d in _cap_list(deadlines) if d in DEADLINE_BUCKETS]
+        self.sectors = _cap_list(sectors)
+        self.contract = _cap_list(contract)
+        self.level = _cap_list(level)
+        self.open_to = _cap_list(open_to)
+        self.work = _cap_list(work)
+        self.language = _cap_list(language)
         self.day = (day or "").strip() or None
-        self.mentions = parse_mentions(mentions)
-        today_d = _as_date(today) if today else date.today()
-        self.today = today_d or date.today()
+        self.mentions = parse_mentions(mentions)[:MAX_FILTER_VALUES]
+        today_d = _as_date(today) if today else _server_today()
+        self.today = today_d or _server_today()
         self.sort = sort if sort in DISCOVERY_SORTS else "recommended"
         skips = {s for s in (facet_skip or []) if s in FACET_SKIP_KEYS}
         self.facet_skip = skips
@@ -645,48 +670,56 @@ def build_facets(
     jobs: list[dict[str, Any]],
     filters: DiscoveryFilters,
 ) -> dict[str, dict[str, int]]:
-    """Facet counts with PublicSite skip semantics."""
+    """Facet counts with PublicSite skip semantics.
+
+    When ``facet_skip`` is non-empty, only those dimensions are returned (menu refresh).
+    Each returned dimension always skips its own selections while counting.
+    """
     def pool(skip: str) -> list[dict[str, Any]]:
-        # PublicSite always skips the dimension whose menu is open.
         return [j for j in jobs if job_matches(j, filters, skip=skip)]
 
-    org_pool = pool("org")
-    country_pool = pool("country")
-    deadline_pool = pool("deadline")
-    sector_pool = pool("sector")
-    day_pool = pool("day")
+    want = filters.facet_skip
+    want_all = not want
 
-    facets: dict[str, dict[str, int]] = {
-        "org": _count_map(j.get("org_name") or "" for j in org_pool),
-        "country": _count_map(j.get("country_filter_key") or "" for j in country_pool),
-        "sector": _count_map(
+    def include(dim: str) -> bool:
+        return want_all or dim in want
+
+    facets: dict[str, dict[str, int]] = {}
+
+    if include("org"):
+        facets["org"] = _count_map(j.get("org_name") or "" for j in pool("org"))
+    if include("country"):
+        facets["country"] = _count_map(
+            j.get("country_filter_key") or "" for j in pool("country")
+        )
+    if include("sector"):
+        facets["sector"] = _count_map(
             s
-            for j in sector_pool
+            for j in pool("sector")
             for s in ((j.get("facts") or {}).get("sectors") or [])
             if isinstance(s, str) and s
-        ),
-        "day": _count_map(j.get("deadline") or "" for j in day_pool if j.get("deadline")),
-    }
-
-    deadline_counts = {b: 0 for b in ("soon", "month", "later", "rolling", "none")}
-    for j in deadline_pool:
-        facts = j.get("facts") if isinstance(j.get("facts"), dict) else {}
-        days = days_left(j.get("_deadline_date"), filters.today)
-        rolling = bool(facts.get("rolling"))
-        for bucket in deadline_counts:
-            if matches_deadline_bucket(days=days, rolling=rolling, bucket=bucket):
-                deadline_counts[bucket] += 1
-                break
-    facets["deadline"] = {k: v for k, v in deadline_counts.items() if v > 0}
+        )
+    if include("day"):
+        facets["day"] = _count_map(
+            j.get("deadline") or "" for j in pool("day") if j.get("deadline")
+        )
+    if include("deadline"):
+        deadline_counts = {b: 0 for b in ("soon", "month", "later", "rolling", "none")}
+        for j in pool("deadline"):
+            facts = j.get("facts") if isinstance(j.get("facts"), dict) else {}
+            days = days_left(j.get("_deadline_date"), filters.today)
+            rolling = bool(facts.get("rolling"))
+            for bucket in deadline_counts:
+                if matches_deadline_bucket(days=days, rolling=rolling, bucket=bucket):
+                    deadline_counts[bucket] += 1
+                    break
+        facets["deadline"] = {k: v for k, v in deadline_counts.items() if v > 0}
 
     for dim in FACET_DIMS:
-        dim_pool = pool(dim)
+        if not include(dim):
+            continue
         api_key = "open_to" if dim == "openTo" else dim
-        facets[api_key] = _count_map(facet_value(j, dim) for j in dim_pool)
-
-    # facet_skip from the client is already how PublicSite opens a menu (skip that dim).
-    # Extra skips beyond the dimension's own menu are unused today; keep the param for PR3.
-    _ = filters.facet_skip
+        facets[api_key] = _count_map(facet_value(j, dim) for j in pool(dim))
 
     return facets
 
@@ -717,8 +750,8 @@ def search_index(
 ) -> dict[str, Any]:
     page = max(1, page)
     size = max(1, min(100, size))
-    # Drop past-deadline rows using the server clock (visitor ``today`` is sort/buckets only).
-    server_today = date.today()
+    # Drop past-deadline rows using the server UTC clock (visitor ``today`` is sort/buckets only).
+    server_today = _server_today()
     open_jobs = [j for j in jobs if is_still_open(j, server_today=server_today)]
     matched = [j for j in open_jobs if job_matches(j, filters)]
     if filters.sort == "closing":
@@ -754,46 +787,62 @@ def index_size() -> int:
 
 
 def drop_ids(ids: Iterable[str]) -> int:
-    """Remove jobs by id immediately (admin soft/hard delete). Returns how many were dropped."""
+    """Remove jobs by id immediately; tombstone them so a concurrent rebuild cannot revive them."""
     wanted = {str(i) for i in ids if i}
     if not wanted:
         return 0
-    with _lock:
-        global _index
+    with _cv:
+        global _index, _tombstones
         before = len(_index)
+        _tombstones |= wanted
         _index = [j for j in _index if j.get("id") not in wanted]
         return before - len(_index)
 
 
 def rebuild_sync() -> int:
-    """Replace the whole index. On failure, keep the previous index."""
+    """Replace the whole index. On failure, keep the previous index.
+
+    Ids in ``_tombstones`` stay excluded even if the DB load started before their delete
+    committed. Tombstones for ids the DB no longer returns are cleared after the swap.
+    """
     jobs = load_open_landing_jobs()
+    loaded_ids = {str(j.get("id") or "") for j in jobs if j.get("id")}
     new_index = build_index_from_jobs(jobs)
-    with _lock:
-        global _index, _built
+    with _cv:
+        global _index, _built, _tombstones
+        blocked = set(_tombstones)
+        if blocked:
+            new_index = [j for j in new_index if j.get("id") not in blocked]
         _index = new_index
         _built = True
+        # Keep tombstones only for ids the load still returned (delete-vs-rebuild race).
+        _tombstones = {t for t in _tombstones if t in loaded_ids}
+        _cv.notify_all()
     logger.info("[public_search_index] cache rebuilt: %s jobs", len(new_index))
     return len(new_index)
 
 
-def get_live_index() -> list[dict[str, Any]]:
-    with _lock:
-        if _built:
-            return list(_index)
-    rebuild_sync()
-    with _lock:
-        if not _built:
-            raise RuntimeError("public search index not built after rebuild")
-        return list(_index)
+def _claim_rebuild_locked() -> bool:
+    """Under ``_cv``: claim the rebuild slot, or mark pending if one is running."""
+    global _rebuilding, _rebuild_pending
+    if _rebuilding:
+        _rebuild_pending = True
+        return False
+    _rebuilding = True
+    return True
 
 
 def _finish_rebuild_locked_state() -> bool:
+    """Clear rebuilding; return whether another rebuild was requested. Notify waiters."""
     global _rebuilding, _rebuild_pending
-    with _lock:
+    with _cv:
         _rebuilding = False
         pending = _rebuild_pending
         _rebuild_pending = False
+        if pending:
+            _rebuilding = True
+        else:
+            _cv.notify_all()
         return pending
 
 
@@ -809,6 +858,37 @@ def _rebuild_once_keep_previous_on_error() -> None:
         )
 
 
+def get_live_index() -> list[dict[str, Any]]:
+    """Return the cached index; single-flight rebuild when never built."""
+    with _cv:
+        if _built:
+            return list(_index)
+        if _rebuilding:
+            _cv.wait(timeout=COLD_REBUILD_WAIT_S)
+            if _built:
+                return list(_index)
+            # Still empty after wait — fall through and try once more below.
+        if _built:
+            return list(_index)
+        if not _claim_rebuild_locked():
+            _cv.wait(timeout=COLD_REBUILD_WAIT_S)
+            if _built:
+                return list(_index)
+            raise RuntimeError("public search index not built after wait")
+    try:
+        while True:
+            _rebuild_once_keep_previous_on_error()
+            if not _finish_rebuild_locked_state():
+                break
+    except Exception:
+        _finish_rebuild_locked_state()
+        raise
+    with _cv:
+        if not _built:
+            raise RuntimeError("public search index not built after rebuild")
+        return list(_index)
+
+
 def schedule_rebuild_after_finish(
     succeeded: bool,
     *,
@@ -816,12 +896,9 @@ def schedule_rebuild_after_finish(
 ) -> None:
     if not succeeded:
         return
-    global _rebuilding, _rebuild_pending
-    with _lock:
-        if _rebuilding:
-            _rebuild_pending = True
+    with _cv:
+        if not _claim_rebuild_locked():
             return
-        _rebuilding = True
 
     async def _run() -> None:
         try:
@@ -829,11 +906,13 @@ def schedule_rebuild_after_finish(
                 await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
                 if not _finish_rebuild_locked_state():
                     break
-                with _lock:
-                    global _rebuilding
-                    _rebuilding = True
-        except Exception:
-            logger.exception("[public_search_index] scheduled rebuild task failed")
+        except Exception as exc:
+            from app.log_safety import redact_exception
+
+            logger.error(
+                "[public_search_index] scheduled rebuild task failed: %s",
+                redact_exception(exc),
+            )
             _finish_rebuild_locked_state()
 
     try:
@@ -845,24 +924,45 @@ def schedule_rebuild_after_finish(
                 _rebuild_once_keep_previous_on_error()
                 if not _finish_rebuild_locked_state():
                     break
-                with _lock:
-                    _rebuilding = True
-        except Exception:
-            logger.exception("[public_search_index] inline rebuild failed")
+        except Exception as exc:
+            from app.log_safety import redact_exception
+
+            logger.error(
+                "[public_search_index] inline rebuild failed: %s",
+                redact_exception(exc),
+            )
             _finish_rebuild_locked_state()
 
 
 async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -> None:
+    with _cv:
+        if _built:
+            return
+        if not _claim_rebuild_locked():
+            return
+
+    async def _run() -> None:
+        try:
+            while True:
+                await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
+                if not _finish_rebuild_locked_state():
+                    break
+        except Exception as exc:
+            from app.log_safety import redact_exception
+
+            logger.error(
+                "[public_search_index] startup rebuild task failed: %s",
+                redact_exception(exc),
+            )
+            _finish_rebuild_locked_state()
+
+    task = asyncio.create_task(_run())
     try:
-        await asyncio.wait_for(asyncio.to_thread(rebuild_sync), timeout=timeout_s)
+        await asyncio.wait_for(asyncio.shield(task), timeout=timeout_s)
     except asyncio.TimeoutError:
         logger.warning(
-            "[public_search_index] startup rebuild timed out after %ss; cold requests rebuild on demand",
+            "[public_search_index] startup rebuild timed out after %ss; cold requests wait on the in-flight build",
             timeout_s,
-        )
-    except Exception:
-        logger.exception(
-            "[public_search_index] startup rebuild failed; cold requests rebuild on demand"
         )
 
 

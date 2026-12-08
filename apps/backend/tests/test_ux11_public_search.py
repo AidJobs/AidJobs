@@ -282,11 +282,91 @@ def test_past_deadline_not_soon_and_dropped_from_open_set():
 
 def test_drop_ids_removes_from_cache(monkeypatch):
     row = _job(id="gone", title="X", org="Y", facts={})
-    with psi._lock:
+    with psi._cv:
         psi._index = [row]
         psi._built = True
+        psi._tombstones.clear()
     assert psi.drop_ids(["gone"]) == 1
     assert psi.get_cached_index() == []
-    # Built-empty stays built (no forced DB rebuild on empty catalogue).
-    with psi._lock:
+    with psi._cv:
         assert psi._built is True
+        assert "gone" in psi._tombstones
+
+
+def test_rebuild_respects_tombstones(monkeypatch):
+    kept = _job(id="keep", title="Keep", org="Org", country_iso="KE", facts={})
+    ghost = _job(id="ghost", title="Ghost", org="Org", country_iso="KE", facts={})
+
+    def fake_load():
+        # Simulate a load that started before drop_ids committed.
+        return [
+            {
+                "id": "keep",
+                "title": "Keep",
+                "org_name": "Org",
+                "location_raw": "Nairobi, Kenya",
+                "country_iso": "KE",
+                "is_remote": False,
+                "deadline": None,
+                "apply_url": "https://ex.test/keep",
+                "last_seen_at": datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+                "org_type": "ngo",
+                "facts": {},
+            },
+            {
+                "id": "ghost",
+                "title": "Ghost",
+                "org_name": "Org",
+                "location_raw": "Nairobi, Kenya",
+                "country_iso": "KE",
+                "is_remote": False,
+                "deadline": None,
+                "apply_url": "https://ex.test/ghost",
+                "last_seen_at": datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+                "org_type": "ngo",
+                "facts": {},
+            },
+        ]
+
+    monkeypatch.setattr(psi, "load_open_landing_jobs", fake_load)
+    with psi._cv:
+        psi._index = [kept, ghost]
+        psi._built = True
+        psi._tombstones.clear()
+    psi.drop_ids(["ghost"])
+    n = psi.rebuild_sync()
+    assert n == 1
+    ids = {j["id"] for j in psi.get_cached_index()}
+    assert ids == {"keep"}
+    with psi._cv:
+        # Ghost still in the fake load → tombstone retained until a clean load.
+        assert "ghost" in psi._tombstones
+
+
+def test_facet_skip_limits_returned_facets(sample_jobs):
+    filters = psi.DiscoveryFilters(
+        orgs=["UNICEF"],
+        include_facets=True,
+        facet_skip=["org"],
+        today=TODAY.isoformat(),
+    )
+    facets = psi.build_facets(sample_jobs, filters)
+    assert set(facets.keys()) == {"org"}
+    assert facets["org"]["UNICEF"] == 2
+
+
+def test_work_mention_requires_remote_key(sample_jobs):
+    remote = next(j for j in sample_jobs if j["id"] == "remote-1")
+    assert psi.job_matches_mentions(remote, [("work", "Remote")]) is True
+    assert psi.job_matches_mentions(remote, [("work", "On-site")]) is False
+
+
+def test_q_and_filter_caps():
+    long_q = "x" * 500
+    filters = psi.DiscoveryFilters(
+        q=long_q,
+        orgs=[f"Org{i}" for i in range(100)],
+        today=TODAY.isoformat(),
+    )
+    assert len(filters.q) == psi.MAX_Q_LEN
+    assert len(filters.orgs) == psi.MAX_FILTER_VALUES

@@ -664,10 +664,12 @@ async def bulk_delete_jobs(
                     "[bulk_delete] Dropped %s jobs from public search index",
                     dropped,
                 )
-            except Exception:
-                logger.warning(
-                    "[bulk_delete] Failed to update public search index after deletion",
-                    exc_info=True,
+            except Exception as drop_exc:
+                from app.log_safety import redact_exception
+
+                logger.error(
+                    "[bulk_delete] Failed to update public search index after deletion: %s",
+                    redact_exception(drop_exc),
                 )
 
         # Remove deleted jobs from Meilisearch index (both hard and soft deletes)
@@ -782,6 +784,20 @@ async def restore_jobs(
         not_restored, removed = left['count'], left['removed']
         
         conn.commit()
+
+        # Restore is rare; full rebuild puts open jobs (including restored) back into discovery.
+        if restored_ids:
+            try:
+                from app.public_search_index import schedule_rebuild_after_finish
+
+                schedule_rebuild_after_finish(True)
+            except Exception as rebuild_exc:
+                from app.log_safety import redact_exception
+
+                logger.error(
+                    "[restore] Failed to schedule public search index rebuild: %s",
+                    redact_exception(rebuild_exc),
+                )
         
         message = f"Successfully restored {restored_count} jobs"
         if not_restored:
