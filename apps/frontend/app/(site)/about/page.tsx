@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import StaticInfoPage from '@/components/site/StaticInfoPage';
+import { formatStatsLine, loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { SITE_URL } from '@/lib/site/siteUrl';
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: 'About AidJobs',
@@ -10,8 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/about' },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
   const mail = `mailto:care@aidjobs.co?subject=${encodeURIComponent('AidJobs listing opt-out or takedown')}`;
+  const stats = await loadPublicCatalogStats();
   return (
     <StaticInfoPage title="AidJobs">
       <p className="m-0">
@@ -24,11 +28,16 @@ export default function AboutPage() {
         opportunities across nonprofits, charities, foundations, NGOs and international development, navigate their
         careers and make better-informed decisions.
       </p>
-      <p className="m-0">
+      {stats ? (
+        <p className="m-0">
+          <strong>Live catalogue.</strong> {formatStatsLine(stats).replace(/^Live catalogue:\s*/, '')}
+        </p>
+      ) : null}
+      <p id="for-organizations" className="m-0">
         <strong>For organizations:</strong> Reduce recruitment costs and time-to-hire, eliminate process inefficiencies
         and direct more resources towards the mission.
       </p>
-      <p className="m-0">
+      <p id="for-talent" className="m-0">
         <strong>For talent:</strong> One place to explore opportunities, understand skills alignment and discover career
         paths across nonprofits and international development.
       </p>

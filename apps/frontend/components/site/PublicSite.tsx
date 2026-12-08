@@ -1879,15 +1879,23 @@ export default function PublicSite({
     toggleSave(item.id);
   };
   const searchBox = (grow: 'up' | 'down') => (
-    <Composer
-      catalog={composerCatalog}
-      draft={composerDraft}
-      committed={composerCommitted}
-      onDraftChange={setComposerDraft}
-      onCommit={onComposerCommit}
-      onClear={onComposerClear}
-      grow={grow}
-    />
+    <div className="min-w-0 flex-1">
+      {/* A11 cue once on desktop composer; mobile uses placeholder + aria-label. */}
+      {grow === 'down' ? (
+        <p className="aj-muted m-0 mb-1" style={{ fontSize: 11, letterSpacing: '0.02em' }}>
+          Search with AI
+        </p>
+      ) : null}
+      <Composer
+        catalog={composerCatalog}
+        draft={composerDraft}
+        committed={composerCommitted}
+        onDraftChange={setComposerDraft}
+        onCommit={onComposerCommit}
+        onClear={onComposerClear}
+        grow={grow}
+      />
+    </div>
   );
 
   const sameOrg = selected
@@ -1987,13 +1995,30 @@ export default function PublicSite({
                   {heading}
                 </h1>
                 {!inSaved ? (
-                  <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
-                    <span className="lg:hidden">Discover nonprofit jobs. Hire talent. AI-driven.</span>
-                    <span className="hidden lg:inline">
-                      Discover nonprofit jobs. Hire talent. AI-driven hiring for mission-driven organizations across
-                      international development.
-                    </span>
-                  </p>
+                  <>
+                    <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
+                      <span className="lg:hidden">Discover nonprofit jobs. Hire talent. AI-driven.</span>
+                      <span className="hidden lg:inline">
+                        Discover nonprofit jobs. Hire talent. AI-driven hiring for mission-driven organizations across
+                        international development.
+                      </span>
+                    </p>
+                    {/* A10: compact dual audience — not a card grid; About holds the full copy. */}
+                    <p
+                      className="aj-muted m-0 mt-2 flex flex-wrap gap-x-3 gap-y-1"
+                      style={{ maxWidth: '42rem', fontSize: 12, lineHeight: 1.45 }}
+                    >
+                      <Link href="/about#for-organizations" style={{ color: 'inherit' }}>
+                        For organizations · Hire mission-driven talent with AI-assisted hiring
+                      </Link>
+                      <span className="aj-faint hidden sm:inline" aria-hidden>
+                        ·
+                      </span>
+                      <a href="#aidjobs-search" style={{ color: 'inherit' }}>
+                        For talent · Explore nonprofit jobs and career paths
+                      </a>
+                    </p>
+                  </>
                 ) : null}
               </div>
             </div>
@@ -2002,6 +2027,13 @@ export default function PublicSite({
                 <span className="shrink-0">
                   <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{openRoleCount}</strong>{' '}
                   {openRoleCount === 1 ? 'open role' : 'open roles'}
+                  {Object.keys(facetOrg).length > 0 ? (
+                    <>
+                      <span className="aj-faint"> · </span>
+                      <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{Object.keys(facetOrg).length}</strong>{' '}
+                      {Object.keys(facetOrg).length === 1 ? 'organisation' : 'organisations'}
+                    </>
+                  ) : null}
                 </span>
               )}
               {view === 'all' && closingCount > 0 && !closingView && (
@@ -2069,7 +2101,9 @@ export default function PublicSite({
                 />
               </div>
             )}
-            <div className="mt-3 hidden items-center gap-2 lg:flex">{searchBox('down')}</div>
+            <div id="aidjobs-search" className="mt-3 hidden scroll-mt-4 items-center gap-2 lg:flex">
+              {searchBox('down')}
+            </div>
             <div className="mt-3">{pills}</div>
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
