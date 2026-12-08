@@ -46,6 +46,8 @@ Prefer these phrases in titles, descriptions, landings, About, and marketing whe
 
 Keep accuracy: do not slap “charity” on a UN role or “humanitarian” on every NGO post. Hubs and landings already encode those distinctions. Prefer **nonprofit** in head titles; charity / foundation / social impact on their own hubs and mid-tails.
 
+**UN / international hubs in chrome (9 December 2026):** Do **not** put `/hubs/un` (or other international hubs) in the side menu or landing-page primary nav. Open them via the composer (and keep them in the sitemap, About, and `llms.txt` so SEO discovery stays intact).
+
 ## Agents and writers
 
 1. Read this file before drafting public or marketing copy, UX plans that touch headlines, or SEO metadata.  

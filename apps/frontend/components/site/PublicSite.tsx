@@ -1577,13 +1577,6 @@ export default function PublicSite({
       active: inSaved,
       onSelect: () => setView(inSaved ? 'all' : 'saved'),
     },
-    {
-      key: 'un',
-      label: 'UN and international',
-      icon: <Briefcase size={15} strokeWidth={1.8} />,
-      digraph: 'UN',
-      href: '/hubs/un',
-    },
   ];
   const facetSections: MenuSection[] = [
     facetSection(
