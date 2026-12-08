@@ -46,8 +46,14 @@ export function landingGenerateMetadata(kind: LandingKind) {
         title,
         description,
         url: landing.path,
+        images: [{ url: '/brand/og-image.png', width: 1200, height: 1200, alt: 'aidjobs' }],
       },
-      twitter: { card: 'summary', title, description: description.slice(0, 200) },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description: description.slice(0, 200),
+        images: ['/brand/og-image.png'],
+      },
       robots: indexable
         ? { index: true, follow: true }
         : { index: false, follow: true, nocache: true },
