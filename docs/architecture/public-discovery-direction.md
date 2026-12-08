@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Done** (PR #404 `4c8ea43d`; live-checked 8 December 2026). **Recent polish Building** (this PR: order below facets, per-row context menu, facet sections closed by default).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Done** (PR #404 `4c8ea43d`; live-checked 8 December 2026). **Recent polish Done** (PR #406 `3259a883`; live-checked 8 December 2026). **Recent menu affordance Building** (this PR: ⋯ More, branded menu, History icon).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -47,7 +47,7 @@ Desktop expanded menu also shows **Recent** below the facet sections (hairline s
 - Skip: raw reloads, theme toggles, opening Filters without a choice.
 - Newest first; max 10; duplicate of the same destination moves to the top. Empty copy: short line that places and searches will appear here.
 - Each row one-tap jumps back (jobs → home detail panel; searches → restore composer; landings → landing URL).
-- Right-click one row: **Remove from Recent** (that row only); for jobs also **Save / Remove from Saved** (same device list as the bookmark).
+- Per-row **⋯** (tooltip **More**) opens **Save** / **Remove from Saved** (jobs) and **Remove**; right-click opens the same menu. Job rows use a History icon (not the All-jobs briefcase).
 - **Ship after** compose→Enter live check (`composer-cursor-model-plan.md` Phase E).
 
 ### 1.5 Landings (UX-25)
@@ -76,9 +76,15 @@ Expanded desktop side menu only (not collapsed rail, not phone drawer). Device-l
 
 **Live check item 7, 8 December 2026 (Verified):** on `www.aidjobs.co` after merge `4c8ea43d` — 1366px expanded showed Recent (empty copy, then committed `climate`); collapsed rail and ~390px phone drawer had no Recent.
 
-### Recent polish — **Building** (this PR)
+### Recent polish — **Done** (PR #406 `3259a883`)
 
-Primary + facet sections above Recent (hairline); facet sections default closed and remember open/closed; job left-click → detail panel; right-click per row Remove from Recent; job rows Save / Remove from Saved.
+Primary + facet sections above Recent (hairline); facet sections default closed and remember open/closed; job left-click → detail panel; per-row Save / Remove.
+
+**Live check, 8 December 2026 (Verified):** facets closed by default; Contract stay-open remembered; Recent under facets; left-click Recent job → `/?job=…` panel; right-click showed Save / Remove (unstyled until menu-affordance PR).
+
+### Recent menu affordance — **Building** (this PR)
+
+Trailing ⋯ with Tip **More**; click opens branded popover (portal into `.aj-root`); labels **Save** / **Remove from Saved** / **Remove**; job row **History** icon; right-click keeps the same menu.
 
 **Out of scope for these PRs**
 
