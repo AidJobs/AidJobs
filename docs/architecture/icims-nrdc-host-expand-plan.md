@@ -1,7 +1,7 @@
 # iCIMS host expand — Natural Resources Defense Council (NRDC)
 
-**Status:** plan **approved** 8 December 2026 (user). Not built.  
-**Why:** CA-100 §13.4 Step 1 approved probe/onboard of Kiva + NRDC. Kiva Greenhouse onboarded Live. NRDC Live probe on `https://careers-nrdc.icims.com/jobs/search` fell through to `general` (26 found / **0 admit**: `needs_job_page` 19, `no_qualifying_family` 6, `root_careers_page` 1) because `IcimsPlainListingReader.ELIGIBLE_HOSTS` is still only Church World Service + SOS Children's Villages (PR #261). Without this host on the allowlist, NRDC cannot contribute jobs toward the CA-100 scoreboard (0-insert canary does not count).
+**Status:** **Done** 8 December 2026 (this PR).  
+**Why:** CA-100 §13.4 Step 1 approved probe/onboard of Kiva + NRDC. Kiva Greenhouse onboarded Live. NRDC Live probe on `https://careers-nrdc.icims.com/jobs/search` fell through to `general` (26 found / **0 admit**: `needs_job_page` 19, `no_qualifying_family` 6, `root_careers_page` 1) because `IcimsPlainListingReader.ELIGIBLE_HOSTS` was only Church World Service + SOS Children's Villages (PR #261). Without this host on the allowlist, NRDC cannot contribute jobs toward the CA-100 scoreboard (0-insert canary does not count).
 
 **Hard rules (already decided):** honest crawler identity only; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; GET-only plain iCIMS listing (existing reader); no production probe / Activate / crawl / jobs DB write in the allowlist PR — those stay a separate onboard approve after Render Live.
 
@@ -38,18 +38,18 @@
 
 **Base tip:** rebase/create from current `origin/main` at build start (after the Kiva records PR merges if that lands first).
 
-1. **Cool-down capture (ops, under AidJobsBot + care@aidjobs.co):**
-   - `https://careers-nrdc.icims.com/robots.txt` first; fail closed on refuse / challenge / unreachable.
-   - One GET of `https://careers-nrdc.icims.com/jobs/search` (page 1).
-   - Because cool-down already showed **Page 1 of 2**, also one GET of the real next page (`pr=1` or the next control the page exposes — not the sort control’s `pr=0`). Fail closed the same way.
-   - Save verbatim HTML as fixtures `apps/backend/tests/fixtures/icims/nrdc.html` and `nrdc-page2.html` (same class as `cwsglobal.html` / `sos-kd.html`). Optional gitignored raw copy under `raw-html/` if size warrants.
-2. **Code:** add `careers-nrdc.icims.com` to `ELIGIBLE_HOSTS`; update module docstring (“three known hosts”); keep path rule `/jobs/search` unchanged. No reader behaviour change beyond the host gate.
-3. **Tests:** extend `test_icims.py`:
-   - Rename/replace `test_eligible_hosts_are_only_the_two_known_accounts` for the three-host set; CHAI / other iCIMS still ineligible.
-   - Verbatim NRDC page-1 parse: counts, sample titles+URLs+locations, `page_of == (1, 2)`, `has_next` true when next is real.
-   - Walk with page-1 + page-2 fixtures: complete when both pages read; spy fetch must request only the next listing URL (no job pages).
-   - Admission on listing cards from the walk; fall-through still for non-allowlisted iCIMS.
-4. **Docs in same PR:** short ledger Done line for the expand (no onboard); this plan Status → Done; strategy §13.4/§13.5 pointer that host expand is Live-ready pending Render + onboard approve.
+1. **Cool-down capture (ops, under AidJobsBot + care@aidjobs.co):** **Done** 8 December 2026.
+   - `https://careers-nrdc.icims.com/robots.txt` first; AidJobsBot allowed `/jobs/search` (not a blanket `/jobs` refuse).
+   - One GET of `https://careers-nrdc.icims.com/jobs/search` (page 1) → HTTP 200, Page 1 of 2, 20 cards.
+   - One GET of `https://careers-nrdc.icims.com/jobs/search?pr=1` (page 2) → HTTP 200, Page 2 of 2, 3 cards.
+   - Fixtures `apps/backend/tests/fixtures/icims/nrdc.html` and `nrdc-page2.html`. Gitignored raw under `raw-html/icims-nrdc-cooldown-2026-12-08/`.
+2. **Code:** **Done** in this PR.
+   - Added `careers-nrdc.icims.com` to `ELIGIBLE_HOSTS` (three known hosts).
+   - Path rule `/jobs/search` unchanged.
+   - Walk follows real next pages via `pr=` (page cap 30); last-page detection uses page_of / current `pr` so prior-page links are not treated as next.
+   - Card label **Job Locations** (NRDC) read alongside Location / Additional Locations (CWS/SOS).
+3. **Tests:** **Done** in `test_icims.py` — three-host set; NRDC page-1/page-2 verbatim rows; two-page walk (spy fetches only next listing URL); admission of 23 cards; CHAI / other hosts still ineligible; CWS/SOS regressions kept.
+4. **Docs in same PR:** ledger Done line for the expand (no onboard); this plan Status → Done; strategy §13.4/§13.5 pointer that host expand is Live-ready pending Render + onboard approve.
 5. **Out of this PR:** production probe, Activate, crawl, Package 4 for NRDC, any other iCIMS tenant.
 
 ---

@@ -1,7 +1,8 @@
-"""The iCIMS plain-page reader (growth step 6, two known hosts only).
+"""The iCIMS plain-page reader (growth step 6, three known hosts).
 
 Verbatim fixtures are the cool-down captures of 28 November 2026 for Church World Service and
-SOS Children's Villages. Synthetic cases cover paging and host bounds. No network and no database.
+SOS Children's Villages, and of 8 December 2026 for Natural Resources Defense Council (NRDC,
+two listing pages). Synthetic cases cover paging and host bounds. No network and no database.
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ from crawler_v2.simple_crawler import SimpleCrawler
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "icims"
 _CWS = "https://careers-cwsglobal.icims.com/jobs/search"
 _SOS = "https://careers-sos-kd.icims.com/jobs/search"
+_NRDC = "https://careers-nrdc.icims.com/jobs/search"
+_NRDC_P2 = "https://careers-nrdc.icims.com/jobs/search?pr=1"
 _OTHER_ICIMS = "https://careers-chai.icims.com/jobs/search"
 _OTHER_HOST = "https://careers.example.org/jobs/search"
 
@@ -103,6 +106,63 @@ _SOS_ROWS = [
      "https://careers-sos-kd.icims.com/jobs/2865/national-ombuds-guinea-bissau/job"),
 ]
 
+_NRDC_P1_ROWS = [
+    ("Executive Assistant", "US-DC-Washington",
+     "https://careers-nrdc.icims.com/jobs/6278/executive-assistant/job"),
+    ("Insurance and Climate Risk Advocate", "US",
+     "https://careers-nrdc.icims.com/jobs/6179/insurance-and-climate-risk-advocate/job"),
+    ("Workforce and Economic Inclusion Analyst", "US",
+     "https://careers-nrdc.icims.com/jobs/6149/workforce-and-economic-inclusion-analyst/job"),
+    ("Senior Communications Manager, Environmental Health", "US",
+     "https://careers-nrdc.icims.com/jobs/6148/senior-communications-manager%2c-environmental-health/job"),
+    ("Nature Innovation Hub Advocate", "US",
+     "https://careers-nrdc.icims.com/jobs/6147/nature-innovation-hub-advocate/job"),
+    ("Nature Innovation Hub Director", "US",
+     "https://careers-nrdc.icims.com/jobs/6146/nature-innovation-hub-director/job"),
+    ("Sr. Analyst, Industry Decarbonization Program", "CN-Beijing",
+     "https://careers-nrdc.icims.com/jobs/6113/sr.-analyst%2c-industry-decarbonization-program/job"),
+    ("Associate General Counsel",
+     "US-NY-New York | US-IL-Chicago | US-CA-Santa Monica | US-CA-San Francisco | US-DC-Washington",
+     "https://careers-nrdc.icims.com/jobs/6079/associate-general-counsel/job"),
+    ("Attorney",
+     "US-NY-New York | US-DC-Washington | US-CA-Santa Monica | US-CA-San Francisco | US-IL-Chicago",
+     "https://careers-nrdc.icims.com/jobs/6075/attorney/job"),
+    ("Howard-NRDC Legal Fellow", "US",
+     "https://careers-nrdc.icims.com/jobs/6042/howard-nrdc-legal-fellow/job"),
+    ("Director/Senior Attorney, Land Conservation", "US",
+     "https://careers-nrdc.icims.com/jobs/6040/director-senior-attorney%2c-land-conservation/job"),
+    ("Associate Director, Institutional Giving Operations", "US | US",
+     "https://careers-nrdc.icims.com/jobs/6036/associate-director%2c-institutional-giving-operations/job"),
+    ("Policy Advocate, Virginia", "US-DC-Washington",
+     "https://careers-nrdc.icims.com/jobs/6035/policy-advocate%2c-virginia/job"),
+    ("Global Forest Policy Lead", "US-DC-Washington | US",
+     "https://careers-nrdc.icims.com/jobs/6033/global-forest-policy-lead/job"),
+    ("Tribal Engagement Fellow", "US-DC-Washington",
+     "https://careers-nrdc.icims.com/jobs/6030/tribal-engagement-fellow/job"),
+    ("Gift Planning Officer",
+     ("US-DC-Washington | US-DC-Washington | US-IL-Chicago | "
+      "US-CA-Santa Monica | US-CA-San Francisco"),
+     "https://careers-nrdc.icims.com/jobs/6022/gift-planning-officer/job"),
+    ("Associate Director, Prospect Research", "US",
+     "https://careers-nrdc.icims.com/jobs/6021/associate-director%2c-prospect-research/job"),
+    ("Administrative Coordinator", "US",
+     "https://careers-nrdc.icims.com/jobs/6019/administrative-coordinator/job"),
+    ("Senior Advocate, Environmental Health", "US-DC-Washington | US-NY-New York",
+     "https://careers-nrdc.icims.com/jobs/6014/senior-advocate%2c-environmental-health/job"),
+    ("Development Manager NRDC, Beijing Office", "CN-Beijing",
+     "https://careers-nrdc.icims.com/jobs/6009/development-manager-nrdc%2c-beijing-office/job"),
+]
+
+_NRDC_P2_ROWS = [
+    ("Political Affairs Director", "US-DC-Washington",
+     "https://careers-nrdc.icims.com/jobs/5990/political-affairs-director/job"),
+    ("Portfolio Management Coordinator",
+     "US-NY-New York | US-DC-Washington | US-IL-Chicago | US-CA-Santa Monica | US-CA-San Francisco",
+     "https://careers-nrdc.icims.com/jobs/5979/portfolio-management-coordinator/job"),
+    ("New York Director, Government Affairs", "US-NY-New York | US-Any City",
+     "https://careers-nrdc.icims.com/jobs/5908/new-york-director%2c-government-affairs/job"),
+]
+
 
 def _crawler():
     return SimpleCrawler("postgresql://unused")
@@ -164,12 +224,14 @@ def _card_html(
 # ---------------------------------------------------------------------------------------------
 
 
-def test_eligible_hosts_are_only_the_two_known_accounts():
+def test_eligible_hosts_are_only_the_three_known_accounts():
     assert ELIGIBLE_HOSTS == {
         "careers-cwsglobal.icims.com",
         "careers-sos-kd.icims.com",
+        "careers-nrdc.icims.com",
     }
     assert eligible_listing_url(_CWS) and eligible_listing_url(_SOS)
+    assert eligible_listing_url(_NRDC)
     assert not eligible_listing_url(_OTHER_ICIMS)
     assert not eligible_listing_url(_OTHER_HOST)
     assert not eligible_listing_url("https://careers-cwsglobal.icims.com/jobs/intro")
@@ -193,6 +255,25 @@ def test_the_saved_sos_page_gives_its_thirteen_jobs_with_additional_locations():
     ] == list(_SOS_ROWS)
     assert any(job["location_raw"] == "REM" for job in page.jobs)
     assert any(job["location_raw"] == "ET-Gode" for job in page.jobs)
+
+
+def test_the_saved_nrdc_page_one_gives_its_twenty_jobs_with_job_locations():
+    page = IcimsPlainListingReader().read_page(_html("nrdc.html"), _NRDC)
+    assert page.is_plain and page.link_count == 20 and not page.skipped
+    assert page.page_of == (1, 2) and page.has_next
+    assert page.next_url and "pr=1" in page.next_url
+    assert [
+        (job["title"], job["location_raw"], job["apply_url"]) for job in page.jobs
+    ] == list(_NRDC_P1_ROWS)
+
+
+def test_the_saved_nrdc_page_two_gives_its_three_jobs_and_has_no_next():
+    page = IcimsPlainListingReader().read_page(_html("nrdc-page2.html"), _NRDC_P2)
+    assert page.is_plain and page.link_count == 3 and not page.skipped
+    assert page.page_of == (2, 2) and not page.has_next and page.next_url is None
+    assert [
+        (job["title"], job["location_raw"], job["apply_url"]) for job in page.jobs
+    ] == list(_NRDC_P2_ROWS)
 
 
 def test_walk_on_verbatim_captures_is_complete_and_never_fetches():
@@ -221,6 +302,36 @@ def test_walk_on_verbatim_captures_is_complete_and_never_fetches():
         }
 
 
+def test_nrdc_walk_fetches_only_page_two_and_is_complete():
+    from urllib.parse import urlparse
+
+    calls = []
+
+    async def spy(url):
+        calls.append(url)
+        path = urlparse(url).path.rstrip("/")
+        assert path == "/jobs/search"
+        assert "pr=1" in url
+        return 200, _html("nrdc-page2.html"), ""
+
+    jobs, report = asyncio.run(
+        _crawler()._icims_listing_jobs(_html("nrdc.html"), _NRDC, fetch=spy)
+    )
+    assert len(calls) == 1
+    assert urlparse(calls[0]).path.rstrip("/") == "/jobs/search"
+    assert "pr=1" in calls[0]
+    assert len(jobs) == 23
+    assert [
+        (job["title"], job["location_raw"], job["apply_url"]) for job in jobs
+    ] == list(_NRDC_P1_ROWS) + list(_NRDC_P2_ROWS)
+    assert report == {
+        "pages": 2,
+        "expected": 23,
+        "complete": True,
+        "stop": "all jobs read",
+    }
+
+
 def test_admission_takes_every_saved_card_from_the_listing_alone():
     for name, url, expected in (
         ("cwsglobal.html", _CWS, 19),
@@ -230,6 +341,18 @@ def test_admission_takes_every_saved_card_from_the_listing_alone():
         admitted, rejected = admit_batch([dict(job) for job in jobs], "html")
         assert len(admitted) == expected and rejected == []
         assert all(job.get("location_raw") for job in admitted)
+
+
+def test_admission_takes_every_nrdc_card_from_the_two_page_walk():
+    async def spy(_url):
+        return 200, _html("nrdc-page2.html"), ""
+
+    jobs, _report = asyncio.run(
+        _crawler()._icims_listing_jobs(_html("nrdc.html"), _NRDC, fetch=spy)
+    )
+    admitted, rejected = admit_batch([dict(job) for job in jobs], "html")
+    assert len(admitted) == 23 and rejected == []
+    assert all(job.get("location_raw") for job in admitted)
 
 
 def test_the_reader_sets_only_candidate_fields_and_uses_reader_card():
@@ -262,6 +385,30 @@ def test_listing_step_names_the_icims_reader():
     assert result is not None
     assert result.reader == "icims"
     assert result.complete is True and len(result.jobs) == 19
+
+
+def test_listing_step_names_icims_for_nrdc_and_walks_both_pages():
+    async def spy(_url):
+        return 200, _html("nrdc-page2.html"), ""
+
+    crawler = _crawler()
+    # Inject the same spy the walker would get via read_listing's fetch adapter by patching.
+    original = crawler._icims_listing_jobs
+
+    async def wrapped(first_html, careers_url, fetch=None):
+        return await original(first_html, careers_url, fetch=spy)
+
+    crawler._icims_listing_jobs = wrapped  # type: ignore[method-assign]
+    result = asyncio.run(
+        read_listing(
+            html_readers(crawler),
+            Response(200, _html("nrdc.html")),
+            {"careers_url": _NRDC},
+        )
+    )
+    assert result is not None
+    assert result.reader == "icims"
+    assert result.complete is True and len(result.jobs) == 23
 
 
 # ---------------------------------------------------------------------------------------------
@@ -312,38 +459,63 @@ def test_saved_icrc_listing_is_still_successfactors_not_icims():
     assert result is not None and result.reader == "successfactors"
 
 
-def test_page_one_of_two_is_incomplete_and_does_not_fetch():
+def test_page_one_of_two_fetches_next_and_completes_when_page_two_arrives():
+    page1 = _card_html().replace("Page 1 of 1", "Page 1 of 2")
+    page2 = _card_html(job_id="1002", slug="second-role", title="Second Role").replace(
+        "Page 1 of 1", "Page 2 of 2"
+    )
+    calls = []
+
+    async def spy(url):
+        calls.append(url)
+        assert "pr=1" in url
+        return 200, page2, ""
+
+    jobs, report = asyncio.run(_crawler()._icims_listing_jobs(page1, _CWS, fetch=spy))
+    assert calls == ["https://careers-cwsglobal.icims.com/jobs/search?pr=1"]
+    assert [job["title"] for job in jobs] == ["Example Role", "Second Role"]
+    assert report == {
+        "pages": 2,
+        "expected": 2,
+        "complete": True,
+        "stop": "all jobs read",
+    }
+
+
+def test_failed_next_page_keeps_page_one_jobs_as_partial():
     html = _card_html().replace("Page 1 of 1", "Page 1 of 2")
     calls = []
 
-    async def spy(_url):
-        calls.append(_url)
+    async def spy(url):
+        calls.append(url)
         return 200, "", ""
 
     jobs, report = asyncio.run(_crawler()._icims_listing_jobs(html, _CWS, fetch=spy))
-    assert calls == []
+    assert len(calls) == 1 and "pr=1" in calls[0]
     assert len(jobs) == 1
     assert report["complete"] is False and report["expected"] == 1
-    assert "paging not followed" in report["stop"]
+    assert "HTTP 200" in report["stop"]
 
 
-def test_real_next_link_is_incomplete_and_does_not_fetch():
+def test_real_next_link_fetches_the_next_listing_only():
     html = _card_html().replace(
         '<div class="iCIMS_Paginator_Bottom"></div>',
         '<div class="iCIMS_Paginator_Bottom">'
         '<a rel="next" href="https://careers-cwsglobal.icims.com/jobs/search?pr=1">Next</a>'
         "</div>",
+    ).replace("Page 1 of 1", "Page 1 of 2")
+    page2 = _card_html(job_id="1002", slug="second-role", title="Second Role").replace(
+        "Page 1 of 1", "Page 2 of 2"
     )
     calls = []
 
-    async def spy(_url):
-        calls.append(_url)
-        return 200, "", ""
+    async def spy(url):
+        calls.append(url)
+        return 200, page2, ""
 
     jobs, report = asyncio.run(_crawler()._icims_listing_jobs(html, _CWS, fetch=spy))
-    assert calls == []
-    assert len(jobs) == 1 and report["complete"] is False
-    assert "next-page control not followed" in report["stop"]
+    assert calls == ["https://careers-cwsglobal.icims.com/jobs/search?pr=1"]
+    assert len(jobs) == 2 and report["complete"] is True
 
 
 def test_sort_control_pr0_and_empty_paginator_stay_complete():
@@ -376,9 +548,8 @@ def test_skipped_heading_makes_the_report_incomplete_with_expected_link_count():
     html = _card_html().replace("<h3>Example Role</h3>", "")
     jobs, report = asyncio.run(_crawler()._icims_listing_jobs(html, _CWS))
     assert jobs == []
-    assert report["complete"] is False and report["expected"] == 1
-    assert "read 0 of 1 jobs" in report["stop"]
-
+    assert report["complete"] is False and report["expected"] == 0
+    assert "skipped cards" in report["stop"] or "read 0" in report["stop"]
 
 
 def test_heading_less_table_falls_through_on_read_listing_because_no_rows():

@@ -1,33 +1,36 @@
-"""iCIMS plain-page listing reader (growth step 6, small GET-only side PR).
+"""iCIMS plain-page listing reader (growth step 6).
 
-Bound to the two known plain-page hosts only (`careers-cwsglobal.icims.com` and
-`careers-sos-kd.icims.com`). Chosen by the parsed jobs table on an eligible listing URL, never
-by organisation name. Other iCIMS tenants (including script shells) stay out until they have
-their own fixtures and decision.
+Bound to the known plain-page hosts only (`careers-cwsglobal.icims.com`,
+`careers-sos-kd.icims.com`, and `careers-nrdc.icims.com`). Chosen by the parsed jobs table on
+an eligible listing URL, never by organisation name. Other iCIMS tenants (including script
+shells) stay out until they have their own fixtures and decision.
 
-Fields: the card heading as title, the job link, and Location / Additional Locations when that
-card shows them. Deadline and contract type are left unset. Nothing here makes a request.
+Fields: the card heading as title, the job link, and Location / Job Locations / Additional
+Locations when that card shows them. Deadline and contract type are left unset. Nothing here
+makes a request.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 
 from core.extraction_heuristics import normalize_url
 
-# This pull request's two plain-page accounts only (independent plan review, 1 Dec 2026).
+# Known plain-page accounts only (CWS/SOS 1 Dec 2026; NRDC host expand 8 Dec 2026).
 ELIGIBLE_HOSTS = frozenset({
     "careers-cwsglobal.icims.com",
     "careers-sos-kd.icims.com",
+    "careers-nrdc.icims.com",
 })
 
 _JOB_PATH = re.compile(r"^/jobs/(\d+)/([^/]+)/job$")
 _PAGE_OF = re.compile(r"Page\s+(\d+)\s+of\s+(\d+)\b", re.IGNORECASE)
-_PLACE_LABELS = ("location", "additional locations")
+# NRDC uses "Job Locations"; CWS/SOS use "Location" / "Additional Locations".
+_PLACE_LABELS = ("location", "job locations", "additional locations")
 
 
 @dataclass
@@ -43,6 +46,8 @@ class IcimsPage:
     page_of: Optional[Tuple[int, int]] = None
     # A real next-page control on this page (not the sort control's pr=0 or an empty paginator).
     has_next: bool = False
+    # Absolute next listing URL when has_next; None on the last page or when unclear.
+    next_url: Optional[str] = None
     is_plain: bool = False
 
 
@@ -51,7 +56,7 @@ def _clean(text: str) -> str:
 
 
 def eligible_listing_url(url: str) -> bool:
-    """True when the source listing is one of the two known hosts at `/jobs/search`."""
+    """True when the source listing is one of the known hosts at `/jobs/search`."""
     parsed = urlparse(url or "")
     if parsed.scheme not in ("http", "https"):
         return False
@@ -167,10 +172,23 @@ def _page_of(soup: BeautifulSoup) -> Optional[Tuple[int, int]]:
     return current, total
 
 
-def _has_real_next(soup: BeautifulSoup, page_of: Optional[Tuple[int, int]]) -> bool:
-    """True only for a real next-page control. Sort pr=0 and an empty paginator are not next."""
-    if page_of is not None and page_of[1] > 1:
-        return True
+def _current_pr(page_url: str, page_of: Optional[Tuple[int, int]]) -> int:
+    """0-based iCIMS `pr` for this listing page."""
+    for key, value in parse_qsl(urlparse(page_url or "").query, keep_blank_values=True):
+        if key == "pr" and value.isdigit():
+            return int(value)
+    if page_of is not None and page_of[0] >= 1:
+        return page_of[0] - 1
+    return 0
+
+
+def _has_real_next(
+    soup: BeautifulSoup, page_url: str, page_of: Optional[Tuple[int, int]]
+) -> bool:
+    """True only when another listing page remains. Sort pr=0 / prior pages are not next."""
+    if page_of is not None:
+        return page_of[0] < page_of[1]
+    current = _current_pr(page_url, page_of)
     if soup.select_one('a[rel="next"][href]') is not None:
         return True
     for link in soup.select(
@@ -178,12 +196,57 @@ def _has_real_next(soup: BeautifulSoup, page_of: Optional[Tuple[int, int]]) -> b
         ".iCIMS_Paginator_Top a[href], a.iCIMS_PagingText[href]"
     ):
         text = _clean(link.get_text(" ")).lower()
-        href = (link.get("href") or "").strip().lower()
+        href = (link.get("href") or "").strip()
         if text in {"next", "›", "»"} or "next" in text:
             return True
-        if re.search(r"[?&]pr=([1-9]\d*)\b", href):
+        match = re.search(r"[?&]pr=([1-9]\d*)\b", href)
+        if match and int(match.group(1)) > current:
             return True
     return False
+
+
+def _listing_url_with_pr(page_url: str, pr: int) -> Optional[str]:
+    """Same /jobs/search host with `pr` set (iCIMS 0-based page index)."""
+    if not eligible_listing_url(page_url) or pr < 0:
+        return None
+    parts = urlparse(page_url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "pr"]
+    if pr > 0:
+        query.append(("pr", str(pr)))
+    return urlunparse(
+        (parts.scheme, parts.netloc, parts.path, parts.params, urlencode(query), "")
+    )
+
+
+def _next_listing_url(
+    soup: BeautifulSoup, page_url: str, page_of: Optional[Tuple[int, int]]
+) -> Optional[str]:
+    """Absolute next `/jobs/search` URL, or None on the last page / when unclear."""
+    if not _has_real_next(soup, page_url, page_of):
+        return None
+    current = _current_pr(page_url, page_of)
+    for link in soup.select(
+        'a[rel="next"][href], .iCIMS_Paginator a[href], .iCIMS_Paginator_Bottom a[href], '
+        ".iCIMS_Paginator_Top a[href], a.iCIMS_PagingText[href]"
+    ):
+        href = (link.get("href") or "").strip()
+        if not href:
+            continue
+        text = _clean(link.get_text(" ")).lower()
+        absolute = urljoin(page_url, href)
+        if not eligible_listing_url(absolute):
+            continue
+        match = re.search(r"[?&]pr=(\d+)\b", absolute)
+        pr_value = int(match.group(1)) if match else None
+        if text in {"next", "›", "»"} or "next" in text:
+            if pr_value is None or pr_value > current:
+                return normalize_url(absolute) or absolute
+        if pr_value is not None and pr_value > current:
+            return normalize_url(absolute) or absolute
+    if page_of is not None and page_of[0] < page_of[1]:
+        # iCIMS: page 1 → pr absent/0; page 2 → pr=1.
+        return _listing_url_with_pr(page_url, page_of[0])
+    return None
 
 
 class IcimsPlainListingReader:
@@ -257,11 +320,13 @@ class IcimsPlainListingReader:
             return IcimsPage()
 
         page_of = _page_of(soup)
+        has_next = _has_real_next(soup, page_url, page_of)
         return IcimsPage(
             link_count=len(link_paths),
             jobs=jobs,
             skipped=skipped,
             page_of=page_of,
-            has_next=_has_real_next(soup, page_of),
+            has_next=has_next,
+            next_url=_next_listing_url(soup, page_url, page_of) if has_next else None,
             is_plain=True,
         )
