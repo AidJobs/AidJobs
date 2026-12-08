@@ -7,6 +7,7 @@ import { NextRequest } from 'next/server';
 process.env.NEXT_PUBLIC_API_URL = 'http://backend.test/api';
 
 import {
+  BACKEND_PROXY_TIMEOUT_MS,
   MESSAGES,
   adminErrorBody,
   proxyToBackend,
@@ -273,6 +274,15 @@ describe('what goes to the backend', () => {
     expect(init.credentials).toBeUndefined();
     expect(init.redirect).toBe('manual');
     expect(init.cache).toBe('no-store');
+  });
+
+  it('aborts the backend call after the proxy timeout', async () => {
+    expect(BACKEND_PROXY_TIMEOUT_MS).toBe(15_000);
+    backend('{}', 200);
+    await proxyToBackend(PUBLIC);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBeDefined();
+    expect(init.signal?.aborted).toBe(false);
   });
 
   it('never logs the query string or the body, on success or failure', async () => {

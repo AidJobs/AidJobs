@@ -1,6 +1,6 @@
 # Public discovery — composer, slim menu, Recent
 
-**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Done** (PR #404 `4c8ea43d`; live-checked 8 December 2026). **Recent polish Done** (PR #406 `3259a883`; live-checked 8 December 2026). **Recent menu affordance Building** (this PR: ⋯ More, branded menu, History icon).
+**Status:** **Plan approved by the user, 5 December 2026.** Approving the plan covers building it, review, and fixes; merge still needs a named head commit. **PR 1 Done** (PR #366 + desktop facets restore PR #367). **PR 2 Done** (PR #369 + nested-picker polish PR #384 + multi-chip PR #387). **Composer Cursor-model Done** (PR #397 + mention-text PR #400). **PR 3 Recent Done** (PR #404 `4c8ea43d`; live-checked 8 December 2026). **Recent polish Done** (PR #406 `3259a883`; live-checked 8 December 2026). **Recent menu affordance Done** (PR #412 `d8eb26a9`; live-checked 8 December 2026: ⋯ More, branded Save/Remove, History icon on www).
 
 **Product reason (contract rule 15):** the side menu became a crowded catalogue (org / country / hub / sector / function / role) plus duplicate title-fact filters. Humans need search-first discovery (Perplexity / Cursor-style); SEO landings stay as URLs. This amends `public-ux-direction.md` where it disagrees.
 
@@ -83,9 +83,11 @@ Primary + facet sections above Recent (hairline); facet sections default closed 
 
 **Live check, 8 December 2026 (Verified):** facets closed by default; Contract stay-open remembered; Recent under facets; left-click Recent job → `/?job=…` panel; right-click showed Save / Remove (unstyled until menu-affordance PR).
 
-### Recent menu affordance — **Building** (this PR)
+### Recent menu affordance — **Done** (PR #412 `d8eb26a9`)
 
 Trailing ⋯ with Tip **More**; click opens branded popover (portal into `.aj-root`); labels **Save** / **Remove from Saved** / **Remove**; job row **History** icon; right-click keeps the same menu.
+
+**Live check, 8 December 2026 (Verified):** ⋯ More + Tip; branded menu on www; Save / Remove labels; History icon on job rows.
 
 **Out of scope for these PRs**
 

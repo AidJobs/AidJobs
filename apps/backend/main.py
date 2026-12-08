@@ -445,7 +445,7 @@ async def public_landing_detail(request: Request, kind: str, slug: str):
 
 @app.get("/api/jobs/{job_id}")
 async def get_job_by_id(job_id: str):
-    """Get a single job by ID from database (preferred) or Meilisearch fallback."""
+    """Open job by ID for the public surface (404 when missing, deleted, or closed)."""
     result = await search_service.get_job_by_id(job_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")

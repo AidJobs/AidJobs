@@ -27,6 +27,16 @@ const REQUEST_ID = /^[0-9a-f]{32}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,39}$/;
 const ERROR_NAME = /^[A-Za-z]{1,40}$/;
 
+/** Time limit on each backend call (security stage 7 / UX-11). */
+export const BACKEND_PROXY_TIMEOUT_MS = 15_000;
+
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error('timed out')), ms);
+  return controller.signal;
+}
+
 export type FailureKind = 'unavailable' | 'unreadable' | 'backend' | 'invalid-request';
 
 /** The body of a failed answer, in the shape the route's callers already read. */
@@ -130,7 +140,10 @@ export async function proxyToBackend(call: ProxyCall): Promise<NextResponse> {
     logFailure(call.route, 'refused, a dot segment in the path', null);
     return answer(call.errorBody(MESSAGES.invalidRequest, 'invalid-request', null), 400, null, caching);
   }
-  const init: RequestInit = { method: call.method ?? 'GET' };
+  const init: RequestInit = {
+    method: call.method ?? 'GET',
+    signal: timeoutSignal(BACKEND_PROXY_TIMEOUT_MS),
+  };
   if (call.body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' };
     init.body = JSON.stringify(call.body);
