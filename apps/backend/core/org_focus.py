@@ -1066,6 +1066,47 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "Natural Resources Defense Council, Inc.",
         ),
     ),
+    # CA-100 §13.4 HTML wave canaries (8 Dec 2026) — 0-insert first crawls.
+    _p(
+        "Protection",
+        sdgs=(10, 16),
+        evidence=(
+            "iibayarea.org / get-involved/careers: International Institute of "
+            "the Bay Area (Immigration Institute) — immigration legal services "
+            "and citizenship programmes (canary: listing seen, 0 admit)"
+        ),
+        confidence="medium",
+        source_id="79897ade-90e6-473a-b792-54f71816da51",
+        names=(
+            "International Institute of the Bay Area",
+            "Immigration Institute of the Bay Area",
+            "IIBA",
+        ),
+    ),
+    _p(
+        "Health",
+        sdgs=(3,),
+        evidence=(
+            "musohealth.org / careers: Muso — community health care delivery "
+            "and health-system design in Mali and Côte d'Ivoire (canary: rows "
+            "read, 0 admit)"
+        ),
+        confidence="medium",
+        source_id="c0c9167c-904b-41a8-9ef7-1d836012bcb9",
+        names=("Muso", "Muso Health"),
+    ),
+    _p(
+        "Climate & nature",
+        sdgs=(14, 6, 13),
+        evidence=(
+            "healthebay.org / our-openings: Heal the Bay — coastal and Santa "
+            "Monica Bay water-quality protection and science (canary: rows "
+            "read, 0 admit; ADP apply links)"
+        ),
+        confidence="medium",
+        source_id="081589a7-6ae9-4d71-8f85-7ec4441c3ab6",
+        names=("Heal the Bay",),
+    ),
 )
 
 

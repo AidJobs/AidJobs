@@ -1,0 +1,6 @@
+org_name,careers_url,probe_ok,reader,strategy,count,admitted,rejected,rejected_by_reason,suggested_source_type,notes
+International Institute of the Bay Area,https://iibayarea.org/get-involved/careers/,true,general,selector-divs,0,0,0,,html,Empty extract on published careers page
+International Institute of the Bay Area,https://iibayarea.org/category/careers/,true,general,selector-divs,0,0,0,,html,Empty extract on category archive
+International Institute of the Bay Area,https://iibayarea.org/opportunity/,true,general,selector-divs,1,0,1,no_qualifying_family:1,html,Only volunteer promo link admitted-shape fail
+Muso,https://www.musohealth.org/careers,true,general,selector-links,7,0,7,no_qualifying_family:7,html,"Saw careers/directeur… View Job link but no vacancy family; not needs_job_page"
+Heal the Bay,https://healthebay.org/our-openings/,true,general,selector-divs,2,0,2,no_qualifying_family:2,html,Extracted /our-impact noise not /jobs/* or ADP apply links
