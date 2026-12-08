@@ -7,9 +7,11 @@ import '@/components/site/site.css';
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope', display: 'swap' });
 
-const TITLE = 'Nonprofit and charity careers in the US | AidJobs';
+const TITLE = 'AI hiring platform for nonprofit jobs | AidJobs';
 const DESCRIPTION =
-  'Find nonprofit, charity, and foundation jobs in the United States, plus UN and NGO roles. Listings from employers’ career sites, with deadlines and apply links.';
+  'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and international development. Discover open roles and hire mission-driven talent.';
+const ORG_DESCRIPTION =
+  'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and organizations across the international development ecosystem.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -52,13 +54,23 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
+const siteBase = SITE_URL.replace(/\/$/, '');
+
 const orgJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'AidJobs',
-  url: SITE_URL.replace(/\/$/, '') + '/',
+  url: `${siteBase}/`,
+  description: ORG_DESCRIPTION,
+  logo: `${siteBase}/brand/icon-512.png`,
+};
+
+const websiteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'AidJobs',
+  url: `${siteBase}/`,
   description: DESCRIPTION,
-  logo: SITE_URL.replace(/\/$/, '') + '/brand/icon-512.png',
 };
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
@@ -67,6 +79,10 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
       />
       {children}
     </SiteChrome>

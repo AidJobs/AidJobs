@@ -1584,13 +1584,6 @@ export default function PublicSite({
       digraph: 'UN',
       href: '/hubs/un',
     },
-    {
-      key: 'about',
-      label: 'About',
-      icon: <Briefcase size={15} strokeWidth={1.8} />,
-      digraph: 'Ab',
-      href: '/about',
-    },
   ];
   const facetSections: MenuSection[] = [
     facetSection(
@@ -1943,8 +1936,8 @@ export default function PublicSite({
     'Saved jobs'
   ) : (
     <>
-      <span className="lg:hidden">Nonprofit and charity careers</span>
-      <span className="hidden lg:inline">Nonprofit and charity careers</span>
+      <span className="lg:hidden">AI-driven hiring for the nonprofit sector</span>
+      <span className="hidden lg:inline">AI-driven hiring for the nonprofit sector</span>
     </>
   );
   const emptyHint =
@@ -2002,11 +1995,11 @@ export default function PublicSite({
                 </h1>
                 {!inSaved ? (
                   <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
-                    Open roles from employers’ own sites — US nonprofits and charities, plus{' '}
-                    <Link href="/hubs/un" style={{ color: 'inherit' }}>
-                      UN and international development
-                    </Link>
-                    .
+                    <span className="lg:hidden">Discover nonprofit jobs. Hire talent. AI-driven.</span>
+                    <span className="hidden lg:inline">
+                      Discover nonprofit jobs. Hire talent. AI-driven hiring for mission-driven organizations across
+                      international development.
+                    </span>
                   </p>
                 ) : null}
               </div>
