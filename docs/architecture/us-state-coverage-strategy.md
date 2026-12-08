@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects review + §13.4 Step 1 (Kiva + NRDC) + HTML wave canaries Done** (records). CA Live from this stream ~**23** (canaries +0 jobs); gap to 100 ≈ **77**. Next: Lever dotted-site fix; BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg Done** (records). CA Live from this stream ~**24**; gap to 100 ≈ **76**. Next: BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). Survey-onboard waves may run in parallel.
 
 ---
 
@@ -363,13 +363,13 @@ Package 4 `org_focus` for both new `source_id`s. Artefacts: `us-state-ca100-onbo
 Order (user-approved recording 7 December 2026; execution still needs per-batch onboard approval):
 
 1. **Scoreboard** — track a **California-only Live count**; do not use global Live 88 as CA progress.
-2. **Easy ATS wins** — Kiva (Greenhouse `kivaorg`) **Done**; NRDC (iCIMS `careers-nrdc.icims.com`) **Done**; Lever dotted-site fix **Done** in code (`lever-dotted-site-plan.md`; Sandberg W-40 after Render Live).
+2. **Easy ATS wins** — Kiva **Done**; NRDC **Done**; Lever dotted-site + Sandberg **Done** (`241b4687`, +1 job; Live sources 92).
 3. **HTML probe wave** — **Done** 8 Dec 2026 as Phase 0 + three 0-insert canaries (IIBA / Muso / Heal the Bay); six holds Cloudflare/robots (see §13.4a).
 4. **Unlock supply** — BambooHR allowlist (Human Appeal ~40 jobs, Global Fund for Women, Edify, YLabs, Textile Exchange, Global Energy Monitor, …); Jobvite allowlist (Earthjustice); do **not** block the CA-100 goal on Ashby / Workday description / Deltek / Hurma / Jazz / Breezy.
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** after Lever dotted-site tip is Render Live → W-40 Sandberg; then BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). HTML wave Done as Phase 0 + 3 zero-insert canaries; six holds remain Cloudflare/robots.
+**Next (USA state stream):** BambooHR allowlist; continued CA discovery; then next state (recommend TX or NY). HTML wave Done; Lever/Sandberg Done; six HTML holds remain Cloudflare/robots.
 
 ### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
 

@@ -8,7 +8,7 @@
 **User decisions this plan needs (only these):**
 1. **Approve this plan** — **Done** 8 December 2026 (covers the regex + tests + docs in one code PR; independent review and review fixes; not Render Live confirmation beyond naming it; not W-40 onboard).
 2. **Merge approval naming the head** of the code PR.
-3. **Separate approvals later:** Render Live on the tip; then W-40 Sandberg probe → pending → activate → first crawl + Package 4 in the onboard records PR.
+3. **Separate approvals later:** Render Live on the tip; then W-40 Sandberg probe → pending → activate → first crawl + Package 4 in the onboard records PR. **Done** 8 December 2026 — Render Live on `9324361c`; source `241b4687-a4f2-4f7a-b91b-b530fdd4d5d2`; crawl `00d701db-fea3-4744-ac4b-e2bbdc9a81de` 1/1; Live sources **92**.
 
 ---
 

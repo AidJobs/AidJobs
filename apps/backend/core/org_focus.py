@@ -1107,6 +1107,23 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="081589a7-6ae9-4d71-8f85-7ec4441c3ab6",
         names=("Heal the Bay",),
     ),
+    # CA-100 §13.4 Lever dotted-site / Sandberg (8 Dec 2026).
+    _p(
+        "Protection",
+        "Economic opportunity",
+        sdgs=(5, 10, 8),
+        evidence=(
+            "sgff.org / jobs.lever.co/sgff.org: Sandberg Goldberg Bernthal "
+            "Family Foundation — Lean In, Option B, and related programmes "
+            "for gender equality and women's leadership"
+        ),
+        source_id="241b4687-a4f2-4f7a-b91b-b530fdd4d5d2",
+        names=(
+            "Sandberg Goldberg Bernthal Family Foundation",
+            "SGBFF",
+            "Sandberg Goldberg Bernthal Family Charitable Foundation",
+        ),
+    ),
 )
 
 
