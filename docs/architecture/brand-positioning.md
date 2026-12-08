@@ -53,7 +53,7 @@ Keep accuracy: do not slap “charity” on a UN role or “humanitarian” on e
 1. Read this file before drafting public or marketing copy, UX plans that touch headlines, or SEO metadata.  
 2. Do not introduce “job board” or “jobs directory” as AidJobs’s self-description in new text — we are an AI-driven hiring and talent **platform** (AidJobs beta).  
 3. Live homepage / landing / llms / About apply step: approved 9 December 2026 (AI platform + nonprofit jobs pack).  
-4. Homepage cues (9 December 2026): **A10** dual strip For organizations / For talent; **A11** “Search with AI” on the composer; **B3** live open-role and organisation counts on homepage, About, `llms.txt`, and JSON-LD when the discovery index answers.  
+4. Homepage cues (9 December 2026): **A11** “Search with AI” on the composer; **B3** live open-role and organisation counts on homepage, About, `llms.txt`, and JSON-LD when the discovery index answers. **A10** dual strip was removed from the homepage (org/talent copy stays on About only).  
 5. USA brand-name fit (“AidJobs” in the US market) stays a separate parked decision; this file does not rename the product.
 
 ## Related
