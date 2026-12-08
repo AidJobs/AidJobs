@@ -33,6 +33,13 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('openRoleCount');
     const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
     expect(hook).toContain('readInitialJobsFromDom');
+    // Closing panel: day histogram (facets.day) + per-day job fetch — not one page of all soon jobs.
+    expect(hook).toContain('soonDayGroupsFromFacets');
+    expect(hook).toContain('closingDayGroups');
+    expect(hook).toContain("deadlines: ['soon']");
+    expect(hook).toContain('day: date');
+    expect(site).toContain('closingDayGroups');
+    expect(site).toContain('setClosingSelectedDay');
   });
 
   it('site.css does not hide collapsed menu children for width flash guard', () => {

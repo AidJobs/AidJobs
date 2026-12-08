@@ -782,28 +782,31 @@ function dayLabel(d: number): string {
   return `In ${d} days`;
 }
 
-function dayGroups(soon: Job[]): DayGroup[] {
-  const m = new Map<string, DayGroup>();
-  for (const j of soon) {
-    if (!j.deadline || j.daysLeft === null) continue;
-    const g = m.get(j.deadline) ?? { date: j.deadline, count: 0, daysLeft: j.daysLeft };
-    g.count += 1;
-    m.set(j.deadline, g);
-  }
-  return [...m.values()].sort((a, b) => a.daysLeft - b.daysLeft);
-}
-
-function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => void }) {
-  const soon = sortByDeadline(jobs.filter((j) => j.daysLeft !== null && j.daysLeft <= SOON_DAYS));
-  const [picked, setPicked] = useState<string | null>(null);
-  const groups = new Map<string, JobF[]>();
-  for (const j of soon) {
-    const k = j.deadline as string;
-    groups.set(k, [...(groups.get(k) ?? []), j]);
-  }
-  const firstDay = soon[0]?.deadline ?? null;
-  const day = picked && groups.has(picked) ? picked : firstDay;
-  const shown = [...groups.entries()].filter(([date]) => date === day).map(([date, list]) => [date, recommendedOrder(list)] as [string, JobF[]]);
+function ClosingSoon({
+  groups,
+  jobs,
+  selectedDay,
+  total,
+  loading,
+  onSelectDay,
+  onOpen,
+}: {
+  groups: DayGroup[];
+  jobs: JobF[];
+  selectedDay: string | null;
+  total: number;
+  loading: boolean;
+  onSelectDay: (date: string | null) => void;
+  onOpen: (id: string) => void;
+}) {
+  const firstDay = groups[0]?.date ?? null;
+  const day = selectedDay && groups.some((g) => g.date === selectedDay) ? selectedDay : firstDay;
+  const dayMeta = groups.find((g) => g.date === day);
+  const list = recommendedOrder(
+    sortByDeadline(jobs.filter((j) => j.deadline === day && j.daysLeft !== null && j.daysLeft <= SOON_DAYS)),
+  );
+  const count = dayMeta?.count ?? list.length;
+  const daysLeft = dayMeta?.daysLeft ?? list[0]?.daysLeft ?? 0;
   return (
     <div className="flex min-w-0 flex-col overflow-hidden">
       <div className="flex min-w-0 items-baseline justify-between gap-2 pb-2">
@@ -811,43 +814,50 @@ function ClosingSoon({ jobs, onOpen }: { jobs: JobF[]; onOpen: (id: string) => v
           Closing in the next {SOON_DAYS} days
         </h2>
         <span className="aj-chip shrink-0" data-tone="sage">
-          {soon.length} roles
+          {total} roles
         </span>
       </div>
-      {soon.length === 0 && <p className="aj-muted">No deadlines in the next {SOON_DAYS} days.</p>}
-      {soon.length > 0 && (
-        <DayStrip groups={dayGroups(soon)} value={day} onChange={(d) => setPicked(d ?? firstDay)} />
+      {groups.length === 0 && !loading && (
+        <p className="aj-muted">No deadlines in the next {SOON_DAYS} days.</p>
       )}
-      {shown.map(([date, list]) => {
-        const d = list[0].daysLeft as number;
-        return (
-          <section key={date} aria-label={`${dayLabel(d)}, ${formatLongDate(date)}`}>
-            <div className="sticky top-0 z-10 flex items-center gap-2 py-2" style={{ background: 'var(--surface)' }}>
-              <span style={{ fontWeight: 650 }}>{dayLabel(d)}</span>
-              <span className="aj-faint">{formatLongDate(date)}</span>
-              <span className="ml-auto aj-chip" data-tone={d <= 3 ? 'red' : 'amber'}>
-                {list.length}
-              </span>
-            </div>
-            <div className="flex flex-col gap-0.5 pb-2">
-              {list.map((j) => (
-                <button key={j.id} type="button" className="aj-option" onClick={() => onOpen(j.id)}>
-                  <OrgMark name={j.org} size={18} />
-                  <span className="min-w-0 flex-1 overflow-hidden">
-                    <span className="block truncate" style={{ fontWeight: 560 }}>
-                      {j.title}
-                    </span>
-                    <span className="aj-muted flex min-w-0 items-center gap-1.5 overflow-hidden">
-                      <span className="min-w-0 shrink truncate">{displayOrg(j.org)}</span>
-                      <PlaceMark job={j} />
-                    </span>
+      {groups.length > 0 && (
+        <DayStrip
+          groups={groups}
+          value={day}
+          onChange={(d) => onSelectDay(d ?? firstDay)}
+        />
+      )}
+      {day && (
+        <section aria-label={`${dayLabel(daysLeft)}, ${formatLongDate(day)}`}>
+          <div className="sticky top-0 z-10 flex items-center gap-2 py-2" style={{ background: 'var(--surface)' }}>
+            <span style={{ fontWeight: 650 }}>{dayLabel(daysLeft)}</span>
+            <span className="aj-faint">{formatLongDate(day)}</span>
+            <span className="ml-auto aj-chip" data-tone={daysLeft <= 3 ? 'red' : 'amber'}>
+              {count}
+            </span>
+          </div>
+          <div className="flex flex-col gap-0.5 pb-2">
+            {loading && list.length === 0 && <p className="aj-muted px-1 py-2">Loading…</p>}
+            {list.map((j) => (
+              <button key={j.id} type="button" className="aj-option" onClick={() => onOpen(j.id)}>
+                <OrgMark name={j.org} size={18} />
+                <span className="min-w-0 flex-1 overflow-hidden">
+                  <span className="block truncate" style={{ fontWeight: 560 }}>
+                    {j.title}
                   </span>
-                </button>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+                  <span className="aj-muted flex min-w-0 items-center gap-1.5 overflow-hidden">
+                    <span className="min-w-0 shrink truncate">{displayOrg(j.org)}</span>
+                    <PlaceMark job={j} />
+                  </span>
+                </span>
+              </button>
+            ))}
+            {!loading && list.length === 0 && (
+              <p className="aj-muted px-1 py-2">No roles close on this day.</p>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -1071,6 +1081,11 @@ export default function PublicSite({
     facets: serverFacets,
     catalog: composerCatalog,
     closingJobs: rawClosingJobs,
+    closingDayGroups,
+    closingSelectedDay,
+    closingTotal,
+    closingDayLoading,
+    setClosingSelectedDay,
     load,
     loadingMore,
     hasMore,
@@ -1348,7 +1363,9 @@ export default function PublicSite({
             j.daysLeft <= SOON_DAYS &&
             (deadlines.length === 1 && deadlines[0] === 'soon' ? matches(j, 'day') : matches(j, 'deadline')),
         ).length
-      : (serverFacets.deadline?.soon ?? closingJobs.length);
+      : closingTotal > 0
+        ? closingTotal
+        : (serverFacets.deadline?.soon ?? closingJobs.length);
 
   const facetOrg = serverFacets.org ?? {};
   const facetCountry = serverFacets.country ?? {};
@@ -2071,11 +2088,24 @@ export default function PublicSite({
             {closingView && (
               <div className="mt-2 lg:hidden">
                 <DayStrip
-                  groups={dayGroups(
-                    (view === 'saved' ? filtered : closingJobs).filter(
-                      (j) => j.daysLeft !== null && j.daysLeft <= SOON_DAYS,
-                    ),
-                  )}
+                  groups={
+                    view === 'saved'
+                      ? (() => {
+                          const m = new Map<string, DayGroup>();
+                          for (const j of filtered) {
+                            if (!j.deadline || j.daysLeft === null || j.daysLeft > SOON_DAYS) continue;
+                            const g = m.get(j.deadline) ?? {
+                              date: j.deadline,
+                              count: 0,
+                              daysLeft: j.daysLeft,
+                            };
+                            g.count += 1;
+                            m.set(j.deadline, g);
+                          }
+                          return [...m.values()].sort((a, b) => a.daysLeft - b.daysLeft);
+                        })()
+                      : closingDayGroups
+                  }
                   value={day}
                   onChange={setDay}
                 />
@@ -2146,10 +2176,28 @@ export default function PublicSite({
         <aside className="aj-scroll hidden h-full min-w-0 flex-1 overflow-x-hidden lg:block" style={{ padding: 20, minWidth: 280 }} aria-label="Job">
           <div className="aj-card" style={{ padding: 20 }}>
             {detail ??
-              (closingJobs.length > 0 ? (
-                <ClosingSoon jobs={closingJobs} onOpen={openJob} />
+              (closingDayGroups.length > 0 || closingDayLoading ? (
+                <ClosingSoon
+                  groups={closingDayGroups}
+                  jobs={closingJobs}
+                  selectedDay={closingSelectedDay}
+                  total={closingTotal}
+                  loading={closingDayLoading}
+                  onSelectDay={setClosingSelectedDay}
+                  onOpen={openJob}
+                />
               ) : (
-                closingFallback ?? <ClosingSoon jobs={[]} onOpen={openJob} />
+                closingFallback ?? (
+                  <ClosingSoon
+                    groups={[]}
+                    jobs={[]}
+                    selectedDay={null}
+                    total={0}
+                    loading={false}
+                    onSelectDay={setClosingSelectedDay}
+                    onOpen={openJob}
+                  />
+                )
               ))}
           </div>
         </aside>
