@@ -44,6 +44,9 @@ ADMIN_STATUS_CONNECT_TIMEOUT_SECONDS = 5
 ADMIN_STATUS_STATEMENT_TIMEOUT_MS = 10000
 ADMIN_STATUS_TIMEOUT_SECONDS = 20.0
 
+# Public search / facets / single-job DB work (UX-11 / stage 7 follow-up).
+PUBLIC_DB_TIMEOUT_SECONDS = 30.0
+
 # PR #50's helper now lives in app.log_safety, with the same markers.
 _redacted = redact_exception
 
@@ -252,6 +255,7 @@ class SearchService:
                     'fetched_at',
                     'deadline',
                     'last_seen_at',
+                    'id',
                     'compensation_min_usd',
                     'compensation_max_usd'
                 ])
@@ -730,9 +734,9 @@ class SearchService:
                 }
                 
                 if sort == "newest":
-                    search_params["sort"] = ["last_seen_at:desc"]
+                    search_params["sort"] = ["last_seen_at:desc", "id:desc"]
                 elif sort == "closing_soon":
-                    search_params["sort"] = ["deadline:asc"]
+                    search_params["sort"] = ["deadline:asc", "id:asc"]
                 
                 results = index.search(q or "", search_params)
                 items = []
@@ -769,6 +773,28 @@ class SearchService:
         return None
 
     async def _search_database(
+        self,
+        q: Optional[str],
+        page: int,
+        size: int,
+        filters: dict[str, Any],
+        sort: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Public search page: DB work runs off the event loop (UX-11 / stage 7)."""
+        empty = {"items": [], "total": 0, "page": page, "size": size}
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._search_database_sync, q, page, size, filters, sort),
+                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Database search timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
+            return empty
+        except Exception as e:
+            logger.error("Database search worker failed: %s", redact_exception(e))
+            return empty
+
+    def _search_database_sync(
         self,
         q: Optional[str],
         page: int,
@@ -893,11 +919,11 @@ class SearchService:
             # Get paginated results
             offset = (page - 1) * size
             
-            order_by = "last_seen_at DESC, created_at DESC"
+            order_by = "last_seen_at DESC, id DESC"
             if sort == "newest":
-                order_by = "last_seen_at DESC, created_at DESC"
+                order_by = "last_seen_at DESC, id DESC"
             elif sort == "closing_soon":
-                order_by = "deadline ASC NULLS LAST"
+                order_by = "deadline ASC NULLS LAST, id ASC"
             
             select_query = f"""
                 SELECT 
@@ -972,6 +998,26 @@ class SearchService:
                 conn.close()
 
     async def _get_database_facets(self) -> dict[str, dict[str, int]]:
+        """Facet counts: DB work off the event loop (UX-11 / stage 7)."""
+        empty = {
+            "country_iso": {},
+            "level_norm": {},
+            "mission_tags": {},
+            "international_eligible": {},
+        }
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._get_database_facets_sync),
+                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Database facets timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
+            return empty
+        except Exception as e:
+            logger.error("Database facets worker failed: %s", redact_exception(e))
+            return empty
+
+    def _get_database_facets_sync(self) -> dict[str, dict[str, int]]:
         """Get facet counts from database using GROUP BY queries"""
         if not psycopg2:
             return {
@@ -1168,13 +1214,27 @@ class SearchService:
             logger.exception("title facts attach failed for job %s", job_id)
 
     async def get_job_by_id(self, job_id: str) -> dict[str, Any]:
-        """Get a single job by ID, preferring database over Meilisearch.
+        """Public single-job lookup (open jobs only).
 
-        Used by the admin inspector. It never returns `raw_metadata` or internal `_`
-        keys, in any mode (W-22). Soft-deleted and closed rows are still returned so
-        the admin can inspect them; the public page uses get_public_job_by_id.
+        Never returns `raw_metadata` or internal `_` keys (W-22). Soft-deleted and
+        closed/expired rows answer 404; admin inspection uses admin routes. DB/Meili
+        work runs off the event loop (UX-11 / stage 7).
         """
-        # Prefer database even if Meilisearch is enabled
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._get_job_by_id_sync, job_id),
+                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Single-job lookup timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
+            return None
+        except Exception as e:
+            logger.error("Single-job lookup worker failed: %s", redact_exception(e))
+            return None
+
+    def _get_job_by_id_sync(self, job_id: str) -> Optional[dict[str, Any]]:
+        from app.public_job import is_open_job
+
         if self.db_enabled and psycopg2:
             conn_params = db_config.get_connection_params()
             if conn_params:
@@ -1189,27 +1249,26 @@ class SearchService:
                         """,
                         (job_id,),
                     )
-
                     row = cursor.fetchone()
-
                     cursor.close()
                     conn.close()
-
                     if row:
                         job = self._serialize_job_row(row)
+                        if not is_open_job(job):
+                            return None
                         self._attach_facts_safe(job, job_id)
                         return {
                             "status": "ok",
                             "data": job,
                             "source": "db",
                         }
-                    else:
-                        # Return None if not found (will be handled as 404)
-                        return None
+                    return None
                 except Exception as e:
                     logger.error(f"Database job lookup error: {redact_exception(e)}")
+                    # Do not fall through to Meilisearch after a DB failure (stale index
+                    # may lack deleted_at). Fail closed for the public surface.
+                    return None
 
-        # Fallback to Meilisearch if database fails
         if self.meili_enabled and self.meili_client:
             try:
                 index = self.meili_client.index(self.meili_index_name)
@@ -1221,6 +1280,8 @@ class SearchService:
                             for k, v in doc.items()
                             if not k.startswith("_") and k != "raw_metadata"
                         }
+                    if not is_open_job(doc):
+                        return None
                     self._attach_facts_safe(doc, job_id)
                     return {
                         "status": "ok",
@@ -1230,7 +1291,6 @@ class SearchService:
             except Exception as e:
                 logger.warning(f"Failed to get job from Meilisearch: {redact_exception(e)}")
 
-        # Return None if not found anywhere
         return None
 
     async def get_public_job_by_id(self, job_id: str) -> Optional[dict[str, Any]]:
@@ -1239,7 +1299,21 @@ class SearchService:
         Returns None when the id is unknown or soft-deleted (404).
         Returns lifecycle "gone" when the job closed more than 30 days ago (410).
         Open and recently closed jobs return lifecycle "open" or "closed" with data.
+        DB work runs off the event loop (UX-11 / stage 7).
         """
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._get_public_job_by_id_sync, job_id),
+                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Public job lookup timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
+            return None
+        except Exception as e:
+            logger.error("Public job lookup worker failed: %s", redact_exception(e))
+            return None
+
+    def _get_public_job_by_id_sync(self, job_id: str) -> Optional[dict[str, Any]]:
         from app.public_job import CLOSED_GRACE_DAYS, public_job_lifecycle, public_job_payload
 
         if not self.db_enabled or not psycopg2:
@@ -1512,6 +1586,19 @@ class SearchService:
         """Ids that pass the public eligibility predicate. None means the check failed."""
         if not hit_ids:
             return set()
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._eligible_ids_sync, hit_ids),
+                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("eligibility check timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
+            return None
+        except Exception as exc:
+            logger.warning("eligibility check worker failed: %s", redact_exception(exc))
+            return None
+
+    def _eligible_ids_sync(self, hit_ids):
         if not psycopg2:
             return None
         conn_params = db_config.get_connection_params()

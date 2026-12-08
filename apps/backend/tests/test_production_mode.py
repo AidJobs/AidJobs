@@ -49,7 +49,15 @@ class _Cursor:
         self.sql_log.append(sql)
 
     def fetchone(self):
-        return {"id": "job-1", "title": "Officer", "deadline": None, "last_seen_at": None}
+        return {
+            "id": "job-1",
+            "title": "Officer",
+            "deadline": None,
+            "last_seen_at": None,
+            "status": "active",
+            "deleted_at": None,
+            "expired_at": None,
+        }
 
     def close(self):
         pass
@@ -93,6 +101,9 @@ def test_single_job_from_meilisearch_drops_raw_and_internal_fields(monkeypatch, 
             return {
                 "id": job_id,
                 "title": "Officer",
+                "status": "active",
+                "deleted_at": None,
+                "deadline": None,
                 "raw_metadata": {"html": "x"},
                 "_rankingScore": 1,
             }
