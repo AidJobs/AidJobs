@@ -634,7 +634,7 @@ Approved plan, 23 October 2026:
 
 **Split on 30 October 2026:** landing pages per organisation, per country, and the hubs come before the switch (UX-29); the rest after launch (`growth-and-seo-plan.md`, sections 4.5 and 7).
 
-**Status:** Building (first landings), 3 December 2026. Plan approved: org + country + hubs + sector + function + **role chips**; free-text job-title pages deferred; index when open-job count ≥ 5 (exist ≥ 1, else 404). PR A backend catalog/API Done (`ae7574f` / PR #320, Render Live confirmed). PR B frontend pages + sitemap + filter/menu links + `llms.txt` (this branch). **5 December 2026:** catalogue browse moves out of the side menu into UX-32 composer; landing **URLs and pages stay**; landing chrome redesign deferred.
+**Status:** First landings **Done** (PR A #320 + PR B #324); **branded shareable chrome Done** 8 December 2026 ([PR #407](https://github.com/AidJobs/AidJobs/pull/407), `b8cf6ecd`; preview approved; no page-specific filters). Free-text job-title pages, pairs, guides, and “open main UI with filter preselected” remain deferred.
 
 - **Scope (first landings):** `/org/{slug}`, `/country/{iso}`, `/hubs/{slug}`, `/sector/{slug}`, `/function/{slug}`, `/role/{slug}`; centralised from open jobs; sitemap only when indexable. Deferred: free-text title pages; pairs; contract/grade; evergreen guides; full keyword Planner work; landing chrome redesign (open main UI with filter preselected).
 - **Depends on:** UX-24.
