@@ -1028,6 +1028,16 @@ class CrawlerOrchestrator:
                             source.get("org_name"),
                         )
                     try:
+                        from app.public_search_index import (
+                            schedule_rebuild_after_finish as schedule_search_index_rebuild,
+                        )
+                        schedule_search_index_rebuild(True)
+                    except Exception:
+                        logger.exception(
+                            "[orchestrator] public search index rebuild schedule failed for %s",
+                            source.get("org_name"),
+                        )
+                    try:
                         from app.search_indexing import schedule_notify_after_finish
                         schedule_notify_after_finish(
                             updated_ids=list(result.get("created_ids") or ())
