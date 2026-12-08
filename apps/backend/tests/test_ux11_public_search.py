@@ -376,6 +376,17 @@ def test_facet_skip_limits_returned_facets(sample_jobs):
     assert facets["org"]["UNICEF"] == 2
 
 
+def test_full_facets_include_composer_catalog_dims(sample_jobs):
+    """UX-11 PR 3: unfiltered facets carry role/function/hub/title for the composer catalog."""
+    filters = psi.DiscoveryFilters(include_facets=True, today=TODAY.isoformat())
+    facets = psi.build_facets(sample_jobs, filters)
+    assert "org" in facets
+    assert "role" in facets
+    assert "function" in facets
+    assert "hub" in facets
+    assert "title" in facets
+
+
 def test_work_mention_requires_remote_key(sample_jobs):
     remote = next(j for j in sample_jobs if j["id"] == "remote-1")
     assert psi.job_matches_mentions(remote, [("work", "Remote")]) is True

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import threading
 from collections import defaultdict, deque
 from datetime import date, datetime, timezone
@@ -728,7 +729,70 @@ def build_facets(
         api_key = "open_to" if dim == "openTo" else dim
         facets[api_key] = _count_map(facet_value(j, dim) for j in pool(dim))
 
+    # Composer @ catalog dims (full facets only — not facet_skip menu refresh).
+    if want_all:
+        role_pool = pool("role")
+        facets["role"] = _count_map(
+            r
+            for j in role_pool
+            for r in ((j.get("facts") or {}).get("roles") or [])
+            if isinstance(r, str) and r
+        )
+        function_pool = pool("function")
+        facets["function"] = _count_map(
+            f
+            for j in function_pool
+            for f in ((j.get("facts") or {}).get("functions") or [])
+            if isinstance(f, str) and f
+        )
+        hub_pool = pool("hub")
+        facets["hub"] = _count_map(
+            h for j in hub_pool for h in (j.get("hub_slugs") or []) if isinstance(h, str) and h
+        )
+        title_counts: dict[str, int] = defaultdict(int)
+        title_label: dict[str, str] = {}
+        for j in pool("title"):
+            for word in _title_words(str(j.get("title") or "")):
+                key = word.lower()
+                title_counts[key] += 1
+                title_label.setdefault(key, word)
+        # Cap payload; composer shows top matches only.
+        top_titles = sorted(title_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:200]
+        facets["title"] = {title_label[k]: n for k, n in top_titles if n > 0}
+
     return facets
+
+
+_TITLE_STOP = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "based",
+        "for",
+        "from",
+        "in",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "with",
+        "within",
+    }
+)
+_TITLE_WORD_RE = re.compile(r"[A-Za-z][A-Za-z&/-]{2,}")
+
+
+def _title_words(title: str) -> list[str]:
+    out: list[str] = []
+    for part in _TITLE_WORD_RE.findall(title or ""):
+        if part.lower() in _TITLE_STOP:
+            continue
+        out.append(part)
+    return out
 
 
 def project_card(job: dict[str, Any]) -> dict[str, Any]:

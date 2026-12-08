@@ -88,8 +88,9 @@ export type LoadOptions = {
 };
 
 /**
- * Every open job, in pages. Throws unless the result is complete: the search answers `ok` with no jobs when its
- * database is unreachable, and its order is not unique, so a short or repeated page would otherwise pass as real.
+ * Every open job, in pages (sitemap / legacy full dump only).
+ * Interactive home uses `searchDiscoveryPage` (UX-11 PR 3) — do not call this from PublicSite.
+ * Throws unless the result is complete: the search answers `ok` with no jobs when its database is unreachable.
  */
 /** `AbortSignal.timeout` is missing before Safari 16 (iOS 15), where the browser loads the jobs itself. */
 function timeoutSignal(ms: number): AbortSignal {

@@ -59,4 +59,14 @@ describe('homepage boot contract (Phase A)', () => {
     expect(site).toContain("bootPhase === 'pending'");
     expect(site).toContain('bootInitialPersistent');
   });
+
+  it('homepage ISR uses discovery page seed, not full loadOpenJobs', () => {
+    const page = fs.readFileSync(path.join(root, 'app/(site)/page.tsx'), 'utf8');
+    expect(page).toContain('searchDiscoveryPage');
+    expect(page).toContain('DISCOVERY_PAGE_SIZE');
+    expect(page).not.toContain('loadOpenJobs');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
+    expect(site).toContain('useDiscoveryList');
+    expect(site).not.toContain('loadOpenJobs');
+  });
 });

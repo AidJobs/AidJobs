@@ -39,7 +39,6 @@ import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -63,7 +62,7 @@ import {
   type CommitSnapshot,
   type ComposerDraft,
 } from '@/lib/site/composerDraft';
-import { buildCatalog, jobMatchesTokens } from '@/lib/site/composerSuggest';
+import { jobMatchesTokens } from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
 import {
   commitFromRecentSearch,
@@ -106,11 +105,13 @@ import {
   pathFor,
   slugifyLabel,
 } from '@/lib/site/landingPaths';
-import { readInitialJobsFromDom } from '@/lib/site/initialJobsSeed';
-import { loadOpenJobs } from '@/lib/site/loadJobs';
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
+import {
+  useDiscoveryList,
+  type DiscoveryListQuery,
+} from '@/lib/site/useDiscoveryList';
 import {
   contractChipHint,
   EMPTY_FACTS,
@@ -957,14 +958,14 @@ function LoadState({ state, onRetry }: { state: Exclude<Load, 'ready'>; onRetry:
 }
 
 /**
- * When `hasInitialJobs` is true, open jobs are embedded in `#aidjobs-initial-jobs` (not passed as a prop).
- * If the page was built without jobs (`hasInitialJobs` false), the browser loads them from the API.
+ * When `hasInitialJobs` is true, the first discovery page is embedded in `#aidjobs-initial-jobs`
+ * (UX-11 PR 3 — not a full open-job dump). Soft-revalidate and filter/sort/page changes fetch one page.
  * `serverToday` is the day the cached page was made, read in UTC: the first render uses it so it matches the
  * server's HTML, then days left, "Today", and closed jobs follow the visitor's own clock and time zone.
  */
 export default function PublicSite({
   hasInitialJobs,
-  openCount = null,
+  openCount: initialOpenCount = null,
   serverToday,
   seoJobList = null,
   closingFallback = null,
@@ -976,19 +977,10 @@ export default function PublicSite({
   closingFallback?: ReactNode;
 }) {
   const router = useRouter();
-  const [rawJobs, setRawJobs] = useState<RawJob[]>([]);
-  const [load, setLoad] = useState<Load>(() => (hasInitialJobs ? 'ready' : 'loading'));
   const [clock, setClock] = useState<{ today: number; dayOf: DayOf }>(() => ({ today: serverToday, dayOf: utcDay }));
   const { bootPhase } = useSiteBoot();
   const phone = useIsPhone();
   const [recent, setRecent] = usePersistentState<RecentItem[]>(RECENT_KEY, []);
-  const jobs = useMemo<JobF[]>(
-    () =>
-      normaliseJobs(rawJobs, clock.today, clock.dayOf)
-        .filter(isOpen)
-        .map((j) => ({ ...j, facts: j.facts ?? EMPTY_FACTS })),
-    [rawJobs, clock],
-  );
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1011,45 +1003,6 @@ export default function PublicSite({
       document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
-
-  const fetchJobs = useCallback(() => {
-    setLoad('loading');
-    loadOpenJobs({ origin: '', timeoutMs: 60_000 })
-      .then((list) => {
-        setRawJobs(list);
-        setLoad('ready');
-      })
-      .catch(() => setLoad('failed'));
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!hasInitialJobs) return;
-    const seeded = readInitialJobsFromDom();
-    if (seeded?.length) setRawJobs(seeded);
-  }, [hasInitialJobs]);
-
-  useEffect(() => {
-    if (bootPhase === 'pending') return;
-    if (!hasInitialJobs) {
-      fetchJobs();
-      return;
-    }
-    const seeded = readInitialJobsFromDom();
-    if (!seeded?.length) fetchJobs();
-    // Soft-revalidate: keep the ISR snapshot on screen, then replace with live
-    // facts so Work style Remote cannot sit on a cold title-only bake (Package R).
-    let cancelled = false;
-    loadOpenJobs({ origin: '', timeoutMs: 60_000 })
-      .then((list) => {
-        if (!cancelled) setRawJobs(list);
-      })
-      .catch(() => {
-        /* keep seeded snapshot */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [hasInitialJobs, fetchJobs, bootPhase]);
 
   const [view, setView] = useState<View>('all');
   const [orgs, setOrgs] = useState<string[]>([]);
@@ -1080,6 +1033,69 @@ export default function PublicSite({
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
 
+  const committedMentions = composerCommitted?.mentions;
+  const committedText = composerCommitted?.text ?? '';
+
+  const discoveryQuery = useMemo<DiscoveryListQuery>(
+    () => ({
+      sort,
+      q: committedText,
+      orgs,
+      countries,
+      deadlines,
+      sectors,
+      contract: picks.contract,
+      level: picks.level,
+      openTo: picks.openTo,
+      work: picks.work,
+      language: picks.language,
+      day,
+      mentions: (committedMentions ?? []).map((m) => ({ kind: m.kind, key: m.key })),
+      savedOnly: view === 'saved',
+    }),
+    [sort, committedText, orgs, countries, deadlines, sectors, picks, day, committedMentions, view],
+  );
+
+  const discovery = useDiscoveryList({
+    hasInitialJobs,
+    bootPending: bootPhase === 'pending',
+    initialOpenCount,
+    query: discoveryQuery,
+    todayMs: clock.today,
+  });
+  const {
+    listJobs: rawListJobs,
+    knownById,
+    matchTotal,
+    openCount,
+    facets: serverFacets,
+    catalog: composerCatalog,
+    closingJobs: rawClosingJobs,
+    load,
+    loadingMore,
+    hasMore,
+    refresh: fetchJobs,
+    loadMore,
+  } = discovery;
+
+  const normalize = useCallback(
+    (raw: RawJob[]): JobF[] =>
+      normaliseJobs(raw, clock.today, clock.dayOf)
+        .filter(isOpen)
+        .map((j) => ({ ...j, facts: j.facts ?? EMPTY_FACTS })),
+    [clock],
+  );
+
+  const listJobs = useMemo(() => normalize(rawListJobs), [normalize, rawListJobs]);
+  const closingJobs = useMemo(() => normalize(rawClosingJobs), [normalize, rawClosingJobs]);
+  const knownJobs = useMemo(() => normalize([...knownById.values()]), [normalize, knownById]);
+
+  /** Saved view: device-local ids over jobs we have already seen (returned pages + closing). */
+  const savedJobs = useMemo(() => {
+    const open = new Map(knownJobs.map((j) => [j.id, j]));
+    return saved.map((id) => open.get(id)).filter((j): j is JobF => !!j);
+  }, [knownJobs, saved]);
+
   /** Phone: fold the brand bar and heading away while reading down the list, bring them back on the way up. */
   const onListScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -1089,6 +1105,7 @@ export default function PublicSite({
     else if (top > lastScroll.current + 6) setCompact(true);
     else if (top < lastScroll.current - 6 && !atBottom) setCompact(false);
     lastScroll.current = top;
+    if (atBottom && hasMore && !loadingMore && view !== 'saved') loadMore();
   };
 
   /** Browse stays on `/` with optional `?job=`; the `/jobs/…` leaf is a separate page (Share / Read more). */
@@ -1173,7 +1190,10 @@ export default function PublicSite({
     if (selectedId) window.history.replaceState({ ...window.history.state, ajJob: true }, '', url);
     else window.history.pushState({ ajJob: true }, '', url);
     setSelectedId(id);
-    const job = jobs.find((j) => j.id === id);
+    const job =
+      listJobs.find((j) => j.id === id) ??
+      knownJobs.find((j) => j.id === id) ??
+      savedJobs.find((j) => j.id === id);
     if (job) {
       setRecent(
         pushRecent(readRecent(), {
@@ -1199,8 +1219,7 @@ export default function PublicSite({
   };
   const toggleSave = (id: string) => toggleIn(saved, setSaved, id, 'Saved on this device', 'Removed from saved');
   type Skip = PopoverKey | Facet | 'day';
-  const committedMentions = composerCommitted?.mentions ?? [];
-  const committedText = composerCommitted?.text ?? '';
+  /** Client match — Saved view only (small known set). Browse uses server discovery. */
   const matches = (j: JobF, skip?: Skip) =>
     (view !== 'saved' || saved.includes(j.id)) &&
     (skip === 'sector' || sectors.length === 0 || j.facts.sectors.some((s) => sectors.includes(s))) &&
@@ -1210,21 +1229,32 @@ export default function PublicSite({
     FACETS.every((f) => skip === f || picks[f].length === 0 || picks[f].includes(facetValue(j, f))) &&
     (skip === 'day' || !day || j.deadline === day) &&
     matchesText(j, committedText) &&
-    jobMatchesTokens(j, committedMentions);
+    jobMatchesTokens(j, committedMentions ?? []);
   const togglePick = (f: Facet, v: string) =>
     setPicks((prev) => ({ ...prev, [f]: prev[f].includes(v) ? prev[f].filter((x) => x !== v) : [...prev[f], v] }));
 
-  const filtered = jobs.filter((j) => matches(j));
-  const list = sort === 'recommended' ? recommendedOrder(filtered) : sortByDeadline(filtered);
-  const seedingInitialJobs = hasInitialJobs && rawJobs.length === 0;
-  const openRoleCount = list.length > 0 ? list.length : openCount;
-  const selected = jobs.find((j) => j.id === selectedId) ?? null;
+  const filtered =
+    view === 'saved' ? savedJobs.filter((j) => matches(j)) : listJobs;
+  const list =
+    view === 'saved'
+      ? sort === 'recommended'
+        ? recommendedOrder(filtered)
+        : sortByDeadline(filtered)
+      : listJobs;
+  const seedingInitialJobs = hasInitialJobs && listJobs.length === 0 && load === 'ready';
+  const openRoleCount =
+    view === 'saved' ? filtered.length : matchTotal > 0 ? matchTotal : openCount;
+  const selected =
+    listJobs.find((j) => j.id === selectedId) ??
+    knownJobs.find((j) => j.id === selectedId) ??
+    savedJobs.find((j) => j.id === selectedId) ??
+    null;
   const selectedTitle = selected?.title ?? null;
   /** Saves of jobs that have since closed stay stored but are not counted, as they no longer show in Saved. */
   const savedCount = useMemo(() => {
-    const open = new Set(jobs.map((j) => j.id));
+    const open = new Set(knownJobs.map((j) => j.id));
     return saved.filter((id) => open.has(id)).length;
-  }, [jobs, saved]);
+  }, [knownJobs, saved]);
 
   // A shared link to a job that has closed, or is no longer listed, says so and clears the address.
   useEffect(() => {
@@ -1281,27 +1311,60 @@ export default function PublicSite({
       document.title = before;
     };
   }, [selectedTitle]);
-  const closingCount = jobs.filter(
-    (j) => j.daysLeft !== null && j.daysLeft <= SOON_DAYS && (deadlines.length === 1 && deadlines[0] === 'soon' ? matches(j, 'day') : matches(j, 'deadline')),
-  ).length;
+  const closingCount =
+    view === 'saved'
+      ? savedJobs.filter(
+          (j) =>
+            j.daysLeft !== null &&
+            j.daysLeft <= SOON_DAYS &&
+            (deadlines.length === 1 && deadlines[0] === 'soon' ? matches(j, 'day') : matches(j, 'deadline')),
+        ).length
+      : (serverFacets.deadline?.soon ?? closingJobs.length);
 
-  const allOrgNames = jobs.map((j) => j.org);
-  const orgOptions = countBy(jobs.filter((j) => matches(j, 'org')), (j) => j.org).map(([k, n]) => ({
-    key: k,
-    label: displayOrg(k),
-    count: n,
-    lead: <OrgMark name={k} size={18} />,
-    href: n > 0 ? orgLandingPath(k, allOrgNames) : undefined,
-  }));
+  const facetOrg = serverFacets.org ?? {};
+  const facetCountry = serverFacets.country ?? {};
+  const facetDeadline = serverFacets.deadline ?? {};
+  const facetWork = serverFacets.work ?? {};
+  const allOrgNames = Object.keys(facetOrg);
+  const orgOptions =
+    view === 'saved'
+      ? countBy(
+          savedJobs.filter((j) => matches(j, 'org')),
+          (j) => j.org,
+        ).map(([k, n]) => ({
+          key: k,
+          label: displayOrg(k),
+          count: n,
+          lead: <OrgMark name={k} size={18} />,
+          href: n > 0 ? orgLandingPath(k, allOrgNames) : undefined,
+        }))
+      : Object.entries(facetOrg)
+          .filter(([, n]) => n > 0)
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([k, n]) => ({
+            key: k,
+            label: displayOrg(k),
+            count: n,
+            lead: <OrgMark name={k} size={18} />,
+            href: n > 0 ? orgLandingPath(k, allOrgNames) : undefined,
+          }));
   for (const k of orgs) {
     if (!orgOptions.some((o) => o.key === k)) {
       orgOptions.push({ key: k, label: displayOrg(k), count: 0, lead: <OrgMark name={k} size={18} />, href: undefined });
     }
   }
-  const countryPool = jobs.filter((j) => matches(j, 'country'));
-  const globalRosterCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'global_roster').length;
-  const otherPlacesCount = countryPool.filter((j) => j.iso === null && j.locationScope === 'other_places').length;
-  const noCountry = countryPool.filter((j) => j.iso === null && j.locationScope === 'unlisted').length;
+  const globalRosterCount =
+    view === 'saved'
+      ? savedJobs.filter((j) => matches(j, 'country') && j.iso === null && j.locationScope === 'global_roster').length
+      : facetCountry[GLOBAL_ROSTER] ?? 0;
+  const otherPlacesCount =
+    view === 'saved'
+      ? savedJobs.filter((j) => matches(j, 'country') && j.iso === null && j.locationScope === 'other_places').length
+      : facetCountry[OTHER_PLACES] ?? 0;
+  const noCountry =
+    view === 'saved'
+      ? savedJobs.filter((j) => matches(j, 'country') && j.iso === null && j.locationScope === 'unlisted').length
+      : facetCountry[NONE] ?? 0;
   // Place buckets only (no Remote place bucket). Global/Roster first, then countries, then catch-alls.
   // Remote discoverability uses a Work style shortcut in the Country panel (same modality count).
   const rosterOption =
@@ -1313,8 +1376,17 @@ export default function PublicSite({
           lead: <Globe size={14} strokeWidth={1.8} className="aj-faint" aria-hidden />,
         }
       : null;
+  const countryIsoEntries =
+    view === 'saved'
+      ? countBy(
+          savedJobs.filter((j) => matches(j, 'country') && j.iso),
+          (j) => j.iso as string,
+        )
+      : Object.entries(facetCountry)
+          .filter(([k, n]) => n > 0 && !k.startsWith('__'))
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const countryPlaceOptions = [
-    ...countBy(countryPool, (j) => j.iso).map(([k, n]) => ({
+    ...countryIsoEntries.map(([k, n]) => ({
       key: k,
       label: countryName(k) ?? k,
       count: n,
@@ -1333,11 +1405,20 @@ export default function PublicSite({
       countryPlaceOptions.push({ key: k, label: countryName(k) ?? k, count: 0, lead: <Flag iso={k} title={countryName(k)} /> });
     }
   }
-  const workRemoteCount = jobs.filter((j) => matches(j, 'work') && isRemoteModality(j)).length;
+  const workRemoteCount =
+    view === 'saved'
+      ? savedJobs.filter((j) => matches(j, 'work') && isRemoteModality(j)).length
+      : facetWork.Remote ?? 0;
   const workRemoteOn = picks.work.includes('Remote');
-  const deadlinePool = jobs.filter((j) => matches(j, 'deadline'));
   const deadlineOptions = (Object.keys(DEADLINE_LABELS) as DeadlineFilter[])
-    .map((k) => ({ key: k, label: DEADLINE_LABELS[k], count: deadlinePool.filter((j) => matchesDeadline(j, k)).length }))
+    .map((k) => ({
+      key: k,
+      label: DEADLINE_LABELS[k],
+      count:
+        view === 'saved'
+          ? savedJobs.filter((j) => matches(j, 'deadline') && matchesDeadline(j, k)).length
+          : facetDeadline[k] ?? 0,
+    }))
     .filter((o) => o.count > 0 || deadlines.includes(o.key));
 
   const pickCount = FACETS.reduce((n, f) => n + picks[f].length, 0);
@@ -1390,17 +1471,31 @@ export default function PublicSite({
     clearRowLabel: string = ALL_OPEN_ROLES_LABEL,
     digraph?: string,
   ): MenuSection => {
-    const matching = jobs.filter((x) => matches(x, f));
+    const apiKey = f === 'openTo' ? 'open_to' : f;
     const counts = new Map<string, number>();
-    for (const j of matching) {
-      const v = facetValue(j, f);
-      if (omitNone && v === NONE) continue;
-      counts.set(v, (counts.get(v) ?? 0) + 1);
+    if (view === 'saved') {
+      const matching = savedJobs.filter((x) => matches(x, f));
+      for (const j of matching) {
+        const v = facetValue(j, f);
+        if (omitNone && v === NONE) continue;
+        counts.set(v, (counts.get(v) ?? 0) + 1);
+      }
+    } else {
+      for (const [v, n] of Object.entries(serverFacets[apiKey] ?? {})) {
+        if (omitNone && v === NONE) continue;
+        if (n > 0) counts.set(v, n);
+      }
     }
     for (const v of picks[f]) {
       if (omitNone && v === NONE) continue;
       if (!counts.has(v)) counts.set(v, 0);
     }
+    const matchingCount =
+      view === 'saved'
+        ? savedJobs.filter((x) => matches(x, f)).length
+        : matchTotal > 0
+          ? matchTotal
+          : [...counts.values()].reduce((a, b) => a + b, 0);
     const rank = (v: string) => (order ? order.indexOf(v) : -(counts.get(v) ?? 0));
     const keys = [...counts.keys()].sort((a, b) => Number(a === NONE) - Number(b === NONE) || rank(a) - rank(b));
     const typeEntries = keys.map((v) => ({
@@ -1417,7 +1512,7 @@ export default function PublicSite({
             key: `${f}-all-open-roles`,
             label: clearRowLabel,
             icon: <Briefcase size={15} strokeWidth={1.8} />,
-            count: matching.length,
+            count: matchingCount,
             active: picks[f].length === 0,
             onSelect: () => setPicks((prev) => ({ ...prev, [f]: [] })),
           },
@@ -1440,7 +1535,7 @@ export default function PublicSite({
       label: 'All open roles',
       icon: <Briefcase size={15} strokeWidth={1.8} />,
       digraph: MENU_DIGRAPHS.allOpenJobs,
-      count: jobs.length,
+      count: openCount ?? matchTotal,
       active: view === 'all' && !anyFilter,
       onSelect: clearAll,
     },
@@ -1543,10 +1638,15 @@ export default function PublicSite({
 
   // UX-32: catalogue browse left for the composer (PR 2). Title-fact facets: desktop rail + phone Filters sheet.
 
-  const sectorPool = jobs.filter((j) => matches(j, 'sector'));
   const sectorCounts = new Map<string, number>();
-  for (const j of sectorPool) {
-    for (const s of j.facts.sectors) sectorCounts.set(s, (sectorCounts.get(s) ?? 0) + 1);
+  if (view === 'saved') {
+    for (const j of savedJobs.filter((x) => matches(x, 'sector'))) {
+      for (const s of j.facts.sectors) sectorCounts.set(s, (sectorCounts.get(s) ?? 0) + 1);
+    }
+  } else {
+    for (const [s, n] of Object.entries(serverFacets.sector ?? {})) {
+      if (n > 0) sectorCounts.set(s, n);
+    }
   }
   for (const s of sectors) if (!sectorCounts.has(s)) sectorCounts.set(s, 0);
   const sectorOptions = [...sectorCounts.entries()]
@@ -1579,7 +1679,7 @@ export default function PublicSite({
   const pillProps = (key: PopoverKey) => ({
     open: popover === key,
     onOpen: () => setPopover(popover === key ? null : key),
-    resultCount: filtered.length,
+    resultCount: view === 'saved' ? filtered.length : matchTotal,
   });
 
   const pills = (
@@ -1730,7 +1830,6 @@ export default function PublicSite({
     </div>
   );
 
-  const composerCatalog = useMemo(() => buildCatalog(jobs), [jobs]);
   const onComposerCommit = () => {
     const snap = commitSnapshot(composerDraft);
     setComposerCommitted(snap);
@@ -1776,15 +1875,23 @@ export default function PublicSite({
     />
   );
 
-  const sameOrg = selected ? jobs.filter((j) => j.org === selected.org && j.id !== selected.id).length : 0;
-  const sameCountry = selected?.iso ? jobs.filter((j) => j.iso === selected.iso && j.id !== selected.id).length : 0;
+  const sameOrg = selected
+    ? (serverFacets.org?.[selected.org] != null
+        ? Math.max(0, (serverFacets.org[selected.org] ?? 1) - 1)
+        : knownJobs.filter((j) => j.org === selected.org && j.id !== selected.id).length)
+    : 0;
+  const sameCountry = selected?.iso
+    ? (serverFacets.country?.[selected.iso] != null
+        ? Math.max(0, (serverFacets.country[selected.iso] ?? 1) - 1)
+        : knownJobs.filter((j) => j.iso === selected.iso && j.id !== selected.id).length)
+    : 0;
   const detail = selected ? (
     <JobDetail
       job={selected}
       saved={saved.includes(selected.id)}
       sameOrg={sameOrg}
       sameCountry={sameCountry}
-      similar={similarJobs(selected, jobs)}
+      similar={similarJobs(selected, knownJobs)}
       teaser={teaserById[selected.id] ?? null}
       teaserLoading={teaserLoadingId === selected.id && !teaserById[selected.id]}
       leafHref={jobPath(selected.title, selected.id)}
@@ -1937,7 +2044,11 @@ export default function PublicSite({
             {closingView && (
               <div className="mt-2 lg:hidden">
                 <DayStrip
-                  groups={dayGroups(jobs.filter((j) => matches(j, 'day') && j.daysLeft !== null && j.daysLeft <= SOON_DAYS))}
+                  groups={dayGroups(
+                    (view === 'saved' ? filtered : closingJobs).filter(
+                      (j) => j.daysLeft !== null && j.daysLeft <= SOON_DAYS,
+                    ),
+                  )}
                   value={day}
                   onChange={setDay}
                 />
@@ -1948,16 +2059,30 @@ export default function PublicSite({
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
             {list.length > 0 ? (
-              list.map((j) => (
-                <JobRow
-                  key={j.id}
-                  job={j}
-                  active={j.id === selectedId}
-                  saved={saved.includes(j.id)}
-                  onOpen={() => openJob(j.id)}
-                  onToggleSave={() => toggleSave(j.id)}
-                />
-              ))
+              <>
+                {list.map((j) => (
+                  <JobRow
+                    key={j.id}
+                    job={j}
+                    active={j.id === selectedId}
+                    saved={saved.includes(j.id)}
+                    onOpen={() => openJob(j.id)}
+                    onToggleSave={() => toggleSave(j.id)}
+                  />
+                ))}
+                {hasMore && view !== 'saved' && (
+                  <div className="flex justify-center py-3">
+                    <button
+                      type="button"
+                      className="aj-pill"
+                      disabled={loadingMore}
+                      onClick={loadMore}
+                    >
+                      {loadingMore ? 'Loading…' : 'Load more'}
+                    </button>
+                  </div>
+                )}
+              </>
             ) : load === 'ready' && !seedingInitialJobs ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs match</span>
@@ -1990,8 +2115,8 @@ export default function PublicSite({
         <aside className="aj-scroll hidden h-full min-w-0 flex-1 overflow-x-hidden lg:block" style={{ padding: 20, minWidth: 280 }} aria-label="Job">
           <div className="aj-card" style={{ padding: 20 }}>
             {detail ??
-              (jobs.length > 0 ? (
-                <ClosingSoon jobs={jobs} onOpen={openJob} />
+              (closingJobs.length > 0 ? (
+                <ClosingSoon jobs={closingJobs} onOpen={openJob} />
               ) : (
                 closingFallback ?? <ClosingSoon jobs={[]} onOpen={openJob} />
               ))}
@@ -2031,7 +2156,9 @@ export default function PublicSite({
           }
           footer={
             <button type="button" className="aj-ink-btn w-full justify-center" style={{ height: 44 }} onClick={() => setFiltersOpen(false)}>
-              {filtered.length === 0 ? 'No jobs match' : `Show ${filtered.length} ${filtered.length === 1 ? 'job' : 'jobs'}`}
+              {(view === 'saved' ? filtered.length : matchTotal) === 0
+                ? 'No jobs match'
+                : `Show ${view === 'saved' ? filtered.length : matchTotal} ${(view === 'saved' ? filtered.length : matchTotal) === 1 ? 'job' : 'jobs'}`}
             </button>
           }
         >

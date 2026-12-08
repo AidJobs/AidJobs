@@ -172,6 +172,104 @@ const CONTRACT_LABEL: Record<string, string> = {
   Fellowship: 'Fellowships',
 };
 
+/**
+ * UX-11 PR 3: build the composer `@` catalogue from discovery facet maps
+ * (org / country / sector / role / function / hub / contract / title / work).
+ * Prefer this over `buildCatalog(allJobs)` so the home page never dumps every open job.
+ */
+export function catalogFromFacets(
+  facets: Record<string, Record<string, number>>,
+  opts?: { orgNamesForPaths?: string[] },
+): CatalogEntry[] {
+  const orgNames = opts?.orgNamesForPaths ?? Object.keys(facets.org ?? {});
+  const hubLabel = new Map(HUBS.map((h) => [h.slug, h.label]));
+  const out: CatalogEntry[] = [];
+
+  for (const [key, count] of Object.entries(facets.org ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({
+      kind: 'org',
+      key,
+      label: displayOrg(key),
+      count,
+      href: orgLandingPath(key, orgNames),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.country ?? {})) {
+    if (count <= 0 || !key || key.startsWith('__')) continue;
+    out.push({
+      kind: 'country',
+      key,
+      label: countryName(key) ?? key,
+      count,
+      href: pathFor('country', countryLandingSlug(key)),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.sector ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({
+      kind: 'sector',
+      key,
+      label: key,
+      count,
+      href: pathFor('sector', slugifyLabel(key)),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.function ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({
+      kind: 'function',
+      key,
+      label: key,
+      count,
+      href: pathFor('function', slugifyLabel(key)),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.role ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({
+      kind: 'role',
+      key,
+      label: key,
+      count,
+      href: pathFor('role', slugifyLabel(key)),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.hub ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({
+      kind: 'hub',
+      key,
+      label: hubLabel.get(key) ?? key,
+      count,
+      href: pathFor('hub', key),
+    });
+  }
+  for (const [key, count] of Object.entries(facets.contract ?? {})) {
+    if (count <= 0 || !key || key === '__none') continue;
+    out.push({
+      kind: 'contract',
+      key,
+      label: CONTRACT_LABEL[key] ?? key,
+      count,
+    });
+  }
+  for (const [key, count] of Object.entries(facets.title ?? {})) {
+    if (count <= 0 || !key) continue;
+    out.push({ kind: 'title', key: key.toLowerCase(), label: key, count });
+  }
+  const remoteCount = facets.work?.Remote ?? facets.work?.remote ?? 0;
+  if (remoteCount > 0) {
+    out.push({
+      kind: 'work',
+      key: 'Remote',
+      label: WORK_STYLE_REMOTE_LABEL,
+      count: remoteCount,
+    });
+  }
+  return out;
+}
+
 /** Build catalogue entries with counts > 0 only. */
 export function buildCatalog(jobs: ComposerJob[]): CatalogEntry[] {
   const orgs = new Map<string, { label: string; count: number }>();
