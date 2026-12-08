@@ -1,0 +1,2 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_reader,probe_admit,crawl_found,crawl_inserted,listing_complete,counted,notes
+Sandberg Goldberg Bernthal Family Foundation,onboarded,https://jobs.lever.co/sgff.org,lever,241b4687-a4f2-4f7a-b91b-b530fdd4d5d2,00d701db-fea3-4744-ac4b-e2bbdc9a81de,lever-feed,1/1,1,1,true,true,"First crawl 2026-12-08T13:55:03Z ok after Lever dotted-site PR #413 Live on 9324361c; fill rates description/posted_on/locations/location_raw/contract_type/advert_language/country/city 100%, salary/deadline 0%. Package 4 in records PR."
