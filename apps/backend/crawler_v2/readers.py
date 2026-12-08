@@ -328,7 +328,7 @@ class SuccessFactorsReader(_WalkReader):
 
 
 class IcimsReader(_WalkReader):
-    """iCIMS plain-page jobs table (growth step 6, two known hosts only). The host gate only
+    """iCIMS plain-page jobs table (growth step 6, known hosts only). The host gate only
     allows this reader to look; the page is claimed only when the parsed table has job links."""
 
     name = "icims"

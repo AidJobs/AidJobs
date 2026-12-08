@@ -335,6 +335,7 @@ _SUCCESSFACTORS_COMPLETE_STOP = 'all tiles read'
 # A SuccessFactors tile page shows 25 jobs (ICRC, 28 November 2026): 30 pages reach 750 jobs.
 _SUCCESSFACTORS_PAGE_CAP = 30
 _ICIMS_COMPLETE_STOP = 'all jobs read'
+_ICIMS_PAGE_CAP = 30
 _JOBVITE_COMPLETE_STOP = 'all jobs read'
 
 
@@ -2803,31 +2804,60 @@ class SimpleCrawler:
     async def _icims_listing_jobs(
         self, first_html: str, careers_url: str, fetch=None
     ) -> Tuple[List[Dict], Optional[Dict]]:
-        """A plain iCIMS jobs table on one of the two known hosts (growth step 6 side PR).
+        """A plain iCIMS jobs table on one of the known hosts (growth step 6).
 
-        Single-page only: this walk never follows a next page and never calls `fetch`.
-        ([], None) when the URL is not eligible or the page has no job-shaped table links.
-        A multi-page or unclear catalogue keeps the jobs already read and reports incomplete.
+        Page one's cards, then each next `/jobs/search?pr=` listing page via `fetch`
+        (or `_fetch_listing_page`). Cap `_ICIMS_PAGE_CAP`. ([], None) when the URL is not
+        eligible or the page has no job-shaped table links. A failed later page keeps jobs
+        already read as partial. Missing "Page N of M" stays incomplete.
         """
-        del fetch  # no paging rule in this pull request; never request a second page
+        fetch_page = fetch or self._fetch_listing_page
         first = await asyncio.to_thread(_icims_page_sync, first_html, careers_url)
         if not first.is_plain or first.link_count == 0:
             return [], None
         jobs = _first_row_per_link(first.jobs)
-        expected = first.link_count
+        seen = {job.get('apply_url') for job in jobs}
+        page = first
         pages = 1
         stop = _ICIMS_COMPLETE_STOP
+        # Without "Page N of M" we cannot claim a complete catalogue (same as the single-page era).
         if first.page_of is None:
             stop = f'page total unclear on {careers_url}'
-        elif first.page_of != (1, 1):
-            stop = (
-                f'paging not followed: page {first.page_of[0]} of {first.page_of[1]} '
-                f'on {careers_url}'
-            )
-        elif first.has_next:
-            stop = f'next-page control not followed on {careers_url}'
-        elif first.skipped or len(jobs) != expected:
-            stop = f'read {len(jobs)} of {expected} jobs'
+        while stop == _ICIMS_COMPLETE_STOP and page.has_next:
+            target = page.next_url
+            if not target:
+                stop = f'no next-page address on {careers_url if pages == 1 else "later page"}'
+                break
+            if pages >= _ICIMS_PAGE_CAP:
+                stop = f'page cap {_ICIMS_PAGE_CAP}'
+                break
+            status, page_html, page_stop = await fetch_page(target)
+            if page_stop:
+                stop = f'{_stop_text(page_stop)} on {target}'
+                break
+            if status != 200 or not page_html:
+                stop = f'HTTP {status} on {target}'
+                break
+            pages += 1
+            page = await asyncio.to_thread(_icims_page_sync, page_html, target)
+            if not page.is_plain or page.link_count == 0:
+                stop = f'{target} shows no iCIMS jobs'
+                break
+            new_jobs = [
+                job for job in _first_row_per_link(page.jobs)
+                if job.get('apply_url') not in seen
+            ]
+            if not new_jobs:
+                stop = f'{target} added no new jobs'
+                break
+            seen.update(job.get('apply_url') for job in new_jobs)
+            jobs.extend(new_jobs)
+        expected = len(jobs)
+        if stop == _ICIMS_COMPLETE_STOP:
+            if first.skipped or page.skipped:
+                stop = f'read {len(jobs)} jobs with skipped cards'
+            elif page.has_next:
+                stop = f'next-page control not followed on {page.next_url or careers_url}'
         logger.info(
             "iCIMS listing: %s pages, %s jobs, expected %s, stopped: %s",
             pages, len(jobs), expected, stop,
