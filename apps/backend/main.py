@@ -82,6 +82,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_failure(logger, "[title_facts] startup rebuild failed", e)
 
+    # UX-25: landing catalog cache (after title-facts so attach_facts is warm).
+    try:
+        from app.landings import ensure_startup_rebuild as ensure_landings_startup
+        await ensure_landings_startup()
+    except Exception as e:
+        log_failure(logger, "[landings] startup rebuild failed", e)
+
     yield
     
     # Shutdown
@@ -400,10 +407,10 @@ async def get_public_job_by_id(job_id: str):
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landings_catalog(request: Request):
     """UX-25: catalog of org/country/hub/sector/function/role landings (count >= 1)."""
-    from app.landings import INDEX_ON, build_live_catalog, catalog_public_view
+    from app.landings import INDEX_ON, catalog_public_view, get_live_catalog
 
     try:
-        entries = build_live_catalog()
+        entries = get_live_catalog()
         return {
             "status": "ok",
             "data": {
@@ -420,13 +427,13 @@ async def public_landings_catalog(request: Request):
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landing_detail(request: Request, kind: str, slug: str):
     """UX-25: one landing page payload; 404 when count is zero or unknown."""
-    from app.landings import KINDS, build_live_catalog, find_landing
+    from app.landings import KINDS, find_landing, get_live_catalog
 
     kind_l = (kind or "").strip().lower()
     if kind_l not in KINDS:
         raise HTTPException(status_code=404, detail="Landing not found")
     try:
-        entries = build_live_catalog()
+        entries = get_live_catalog()
         found = find_landing(entries, kind_l, slug)
     except Exception as e:
         log_failure("public_landing_detail", e, request=request)

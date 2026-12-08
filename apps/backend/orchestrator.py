@@ -1018,6 +1018,16 @@ class CrawlerOrchestrator:
                             source.get("org_name"),
                         )
                     try:
+                        from app.landings import (
+                            schedule_rebuild_after_finish as schedule_landings_rebuild,
+                        )
+                        schedule_landings_rebuild(True)
+                    except Exception:
+                        logger.exception(
+                            "[orchestrator] landings rebuild schedule failed for %s",
+                            source.get("org_name"),
+                        )
+                    try:
                         from app.search_indexing import schedule_notify_after_finish
                         schedule_notify_after_finish(
                             updated_ids=list(result.get("created_ids") or ())

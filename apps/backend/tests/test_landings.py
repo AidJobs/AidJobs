@@ -1,12 +1,17 @@
 """UX-25 first landings: catalog rules (org/country/hub/sector/function/role)."""
+from app import landings as landings_mod
 from app.landings import (
     INDEX_ON,
+    JOBS_ON_LANDING,
     assign_org_slugs,
     build_catalog_from_jobs,
     catalog_public_view,
     find_landing,
+    get_live_catalog,
     hub_membership,
     path_for,
+    rebuild_sync,
+    schedule_rebuild_after_finish,
     slugify_label,
 )
 
@@ -152,3 +157,66 @@ def test_blank_country_skipped():
     entries = build_catalog_from_jobs(jobs)
     assert not any(e["kind"] == "country" for e in entries)
     assert any(e["kind"] == "org" and e["slug"] == "world-relief" for e in entries)
+
+
+def test_landing_jobs_capped_newest_first_count_preserved():
+    jobs = []
+    for i in range(JOBS_ON_LANDING + 20):
+        day = 1 + (i % 28)
+        jobs.append(
+            _job(
+                job_id=f"00000000-0000-0000-0000-{i:012d}",
+                title=f"Officer {i}",
+                org="Big Org",
+                last_seen=f"2026-11-{day:02d}T12:00:00+00:00",
+            )
+        )
+    entries = build_catalog_from_jobs(jobs)
+    detail = find_landing(entries, "org", "big-org")
+    assert detail is not None
+    assert detail["count"] == JOBS_ON_LANDING + 20
+    assert len(detail["jobs"]) == JOBS_ON_LANDING
+    seen = [j["last_seen_at"] for j in detail["jobs"]]
+    assert seen == sorted(seen, reverse=True)
+    assert detail["jobs"][0]["last_seen_at"] >= detail["jobs"][-1]["last_seen_at"]
+
+
+def test_get_live_catalog_uses_cache(monkeypatch):
+    calls = []
+
+    def fake_load():
+        calls.append("load")
+        return [
+            _job(
+                job_id="00000000-0000-0000-0000-000000000001",
+                title="Cached Role",
+                org="Cached Org",
+            )
+        ]
+
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", fake_load)
+    with landings_mod._lock:
+        landings_mod._catalog = None
+        landings_mod._rebuilding = False
+        landings_mod._rebuild_pending = False
+
+    first = get_live_catalog()
+    second = get_live_catalog()
+    assert calls == ["load"]
+    assert first is second
+    assert find_landing(first, "org", "cached-org") is not None
+
+    rebuild_sync()
+    assert calls == ["load", "load"]
+
+
+def test_landings_schedule_skips_when_finish_failed(monkeypatch):
+    calls = []
+
+    def boom():
+        calls.append("rebuild")
+        return 0
+
+    monkeypatch.setattr(landings_mod, "rebuild_sync", boom)
+    schedule_rebuild_after_finish(False)
+    assert calls == []

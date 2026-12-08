@@ -55,6 +55,7 @@ Desktop expanded menu also shows **Recent** below the facet sections (hairline s
 - Keep current separate pages (`/org/…`, `/country/…`, etc.) for **sitemap, shares, and direct URLs**.
 - The composer is **not** a landing destination (amended 7 December 2026). Picks stay on `/`.
 - **Branded shareable chrome Done** 8 December 2026 (PR #407): AidJobs header, sage atmosphere, familiar job rows, Share/copy/WhatsApp/LinkedIn/email, OG preview — still **not** a clone of the home search UI; **no page-specific filters** (user). Deferred: open main UI with that filter already applied.
+- **Payload harden Building:** detail responses keep the true open-job count but list at most 100 newest cards; backend catalog cached in memory (startup + after crawl).
 
 ### 1.6 What this is not
 
