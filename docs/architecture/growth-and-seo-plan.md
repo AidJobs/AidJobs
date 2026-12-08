@@ -10,6 +10,8 @@ Evidence labels as in the ledger: **Verified**, **Repository**, **Not verified**
 
 AidJobs aims to be the most complete, freshest, and most useful source of jobs in international aid and development, the UN system, humanitarian work, NGOs, nonprofits, not-for-profits, and charities, better than UNjobs, ReliefWeb, and the others in coverage and service, with search-engine visibility built in from the start (user, 29 and 30 October 2026).
 
+**Brand language (8 December 2026):** public self-description is a hiring and talent **platform** for the nonprofit / global development ecosystem — not a “job board.” Authoritative copy and SEO vocabulary: `docs/architecture/brand-positioning.md`.
+
 Searches AidJobs wants to lead: "international development jobs", "UN jobs", "NGO jobs", "nonprofit jobs", "not-for-profit jobs", "charity jobs", "humanitarian jobs", the searches around ReliefWeb, the major job titles of these sectors, and each of these by country.
 
 **Realistic milestones (independent review, accepted):** first place for broad terms such as "UN jobs" or "NGO jobs" is not realistic within a year against ReliefWeb, UNjobs, LinkedIn, Idealist, and the UN's own careers site. The path is: specific searches first (an organisation, a country, a function, a job title, a grade, and their pairs) and Google's job panel; broad terms over 12 to 24 months as links and citations accumulate. "ReliefWeb" itself is a brand search: the target is the searches around it, not the brand.
