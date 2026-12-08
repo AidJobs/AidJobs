@@ -1124,6 +1124,57 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "Sandberg Goldberg Bernthal Family Charitable Foundation",
         ),
     ),
+    # CA discovery wave 1 Tier A (8 Dec 2026) — existing Lever/GH/Workable.
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8, 10),
+        evidence=(
+            "missiongraduates.org / jobs.lever.co/missiongraduates: Mission "
+            "Graduates — San Francisco youth education, college access, and "
+            "family engagement"
+        ),
+        source_id="53c3109e-9227-4434-8fa6-8ce4b8d60e63",
+        names=("Mission Graduates",),
+    ),
+    _p(
+        "Economic opportunity",
+        sdgs=(8, 10, 17),
+        evidence=(
+            "upstartbayarea.org / job-boards.greenhouse.io/upstartlab: UpStart "
+            "Bay Area (UpStart Lab) — nonprofit capacity-building and "
+            "entrepreneurship for social-impact organisations"
+        ),
+        source_id="8eec6b07-34db-4662-a81d-0cfb05716b66",
+        names=("UpStart Bay Area", "UpStart Lab", "UpStart"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8, 10),
+        evidence=(
+            "tiltingfutures.org / job-boards.greenhouse.io/tiltingfuturescareers: "
+            "Tilting Futures (formerly Global Citizen Year) — immersive "
+            "gap-year and leadership programmes for young people"
+        ),
+        source_id="bb3c19a7-1c7a-4d15-b318-62ed3c6cc0db",
+        names=("Tilting Futures", "Tilting Futures Incorporated", "Global Citizen Year"),
+    ),
+    _p(
+        "Climate & nature",
+        sdgs=(11, 13, 15),
+        evidence=(
+            "greenbelt.org / apply.workable.com/greenbelt-alliance: Greenbelt "
+            "Alliance (IRS People for Open Space) — Bay Area land protection, "
+            "climate resilience, and equitable planning"
+        ),
+        source_id="8b61f560-6418-4173-89d3-72064743db93",
+        names=(
+            "Greenbelt Alliance",
+            "People for Open Space",
+            "People for Open Space Inc",
+        ),
+    ),
 )
 
 
