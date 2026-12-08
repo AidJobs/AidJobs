@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "totalCount": 8
+  },
+  "result": [
+    {
+      "id": "144",
+      "jobOpeningName": "Peru - Lima | Christ-Centered Education Officer",
+      "departmentId": "18639",
+      "departmentLabel": "Peru Christ-Centered Education",
+      "employmentStatusLabel": "Full Time (IC)",
+      "employmentType": null,
+      "location": {
+        "city": "Lima",
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "2"
+    },
+    {
+      "id": "157",
+      "jobOpeningName": "Regional Human Resources Director (South America)",
+      "departmentId": "18664",
+      "departmentLabel": "LATAM Human Resources",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "Peru",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "158",
+      "jobOpeningName": "Regional Human Resources Director (Central America)",
+      "departmentId": "18664",
+      "departmentLabel": "LATAM Human Resources",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "170",
+      "jobOpeningName": "Director of Edification and Philanthropy",
+      "departmentId": "18673",
+      "departmentLabel": "Edification & Philanthropy Directors",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United States",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "182",
+      "jobOpeningName": "Regional EdTech Lead, West Africa Region",
+      "departmentId": "19693",
+      "departmentLabel": "West Africa Regional Operations",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "183",
+      "jobOpeningName": "Administrator and Communications Specialist ",
+      "departmentId": null,
+      "departmentLabel": null,
+      "employmentStatusLabel": "Part-Time (Less than 30 Hrs)",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United States",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    },
+    {
+      "id": "184",
+      "jobOpeningName": "Dominican Republic - Christ-Centered Education Officer",
+      "departmentId": "18659",
+      "departmentLabel": "Dominican Republic Christ Centered Education",
+      "employmentStatusLabel": "Full Time (IC)",
+      "employmentType": null,
+      "location": {
+        "city": "Santo Domingo",
+        "state": null
+      },
+      "atsLocation": {
+        "country": null,
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "2"
+    },
+    {
+      "id": "185",
+      "jobOpeningName": "Travel and Event Coordinator",
+      "departmentId": "18668",
+      "departmentLabel": "People Travel",
+      "employmentStatusLabel": "Full-Time",
+      "employmentType": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "country": "United States",
+        "state": null,
+        "province": null,
+        "city": null
+      },
+      "isRemote": null,
+      "locationType": "1"
+    }
+  ]
+}

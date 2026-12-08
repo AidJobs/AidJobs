@@ -1,8 +1,10 @@
 """BambooHR public careers list reader (growth step 6, GET-only).
 
-Bound to `{tenant}.bamboohr.com` and the first Wave A allowlist
-(`eastwestcenter`, `civilians`, `icct`) only. Chosen by host + `/careers` path,
-never by organisation name. Expanding the allowlist needs its own confirmed cool-down.
+Bound to `{tenant}.bamboohr.com` and the Wave A + CA expand allowlist
+(eastwestcenter / civilians / icct plus humanappeal / globalfundforwomen /
+edifyorg / ylabs / textileexchange / globalenergymonitor). Chosen by host +
+`/careers` path, never by organisation name. Still not all BambooHR; further
+tenants need their own confirmed cool-down (bamboohr-ca-allowlist-plan.md).
 
 Stored careers_url stays `https://{tenant}.bamboohr.com/careers`; `first_request`
 maps it to `GET …/careers/list` with JSON Accept. Listing fields only — no remote
@@ -16,8 +18,20 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
-# First reader PR: Wave A canaries only (bamboohr-reader-plan.md §1.1 / §8).
-ELIGIBLE_TENANTS = frozenset({"eastwestcenter", "civilians", "icct"})
+# Wave A (PR #334) + CA expand cool-down 8 December 2026 (bamboohr-ca-allowlist-plan.md).
+ELIGIBLE_TENANTS = frozenset(
+    {
+        "eastwestcenter",
+        "civilians",
+        "icct",
+        "humanappeal",
+        "globalfundforwomen",
+        "edifyorg",
+        "ylabs",
+        "textileexchange",
+        "globalenergymonitor",
+    }
+)
 
 _TENANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$", re.IGNORECASE)
 _JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
