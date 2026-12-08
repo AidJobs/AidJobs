@@ -1124,6 +1124,129 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "Sandberg Goldberg Bernthal Family Charitable Foundation",
         ),
     ),
+    # CA-100 §13.4 BambooHR allowlist expand onboard (8 Dec 2026).
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Food & agriculture",
+        sdgs=(1, 2, 16),
+        evidence=(
+            "humanappeal.org.uk / humanappeal.bamboohr.com: Human Appeal — "
+            "humanitarian relief, orphan care, and poverty reduction"
+        ),
+        source_id="c1e7be5d-8980-4b10-8a38-829e6c215acf",
+        names=("Human Appeal", "Human Appeal Inc.", "Human Appeal USA"),
+    ),
+    _p(
+        "Protection",
+        "Economic opportunity",
+        sdgs=(5, 10, 8),
+        evidence=(
+            "globalfundforwomen.org / globalfundforwomen.bamboohr.com: Global "
+            "Fund for Women — feminist funding and advocacy for gender "
+            "equality and women's rights"
+        ),
+        source_id="4c9c7e76-93e4-4414-adb0-2cd6fce2c7f0",
+        names=("Global Fund for Women",),
+    ),
+    _p(
+        "Education",
+        sdgs=(4,),
+        evidence=(
+            "edify.org / edifyorg.bamboohr.com: Edify — Christ-centered "
+            "education and school improvement in low-income communities"
+        ),
+        source_id="9ca54181-6097-413f-8e99-001d010b9d54",
+        names=("Edify",),
+    ),
+    _p(
+        "Health",
+        "Evidence & learning",
+        "Economic opportunity",
+        sdgs=(3, 5, 8),
+        evidence=(
+            "ylabsglobal.org / ylabs.bamboohr.com: Youth Development Labs "
+            "(YLabs) — youth-centred design research for health and "
+            "economic opportunity"
+        ),
+        source_id="c4dbaaa6-9951-4269-aa49-d2e203e352b9",
+        names=("YLabs", "Youth Development Labs"),
+    ),
+    _p(
+        "Climate & nature",
+        "Economic opportunity",
+        sdgs=(12, 13, 15),
+        evidence=(
+            "textileexchange.org / textileexchange.bamboohr.com: Textile "
+            "Exchange — preferred fibre standards and climate action for "
+            "the textile industry"
+        ),
+        source_id="6d6db948-0aca-49a2-8de8-3099b15edc1a",
+        names=("Textile Exchange",),
+    ),
+    _p(
+        "Climate & nature",
+        "Evidence & learning",
+        sdgs=(7, 13),
+        evidence=(
+            "globalenergymonitor.org / globalenergymonitor.bamboohr.com: "
+            "Global Energy Monitor — open data and research on fossil fuel "
+            "and energy infrastructure"
+        ),
+        source_id="9a75771a-d1dd-48bd-a2b3-3daeb67ba45e",
+        names=("Global Energy Monitor", "GEM"),
+    ),
+    # CA discovery wave 1 Tier A (8 Dec 2026) — existing Lever/GH/Workable.
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8, 10),
+        evidence=(
+            "missiongraduates.org / jobs.lever.co/missiongraduates: Mission "
+            "Graduates — San Francisco youth education, college access, and "
+            "family engagement"
+        ),
+        source_id="53c3109e-9227-4434-8fa6-8ce4b8d60e63",
+        names=("Mission Graduates",),
+    ),
+    _p(
+        "Economic opportunity",
+        sdgs=(8, 10, 17),
+        evidence=(
+            "upstartbayarea.org / job-boards.greenhouse.io/upstartlab: UpStart "
+            "Bay Area (UpStart Lab) — nonprofit capacity-building and "
+            "entrepreneurship for social-impact organisations"
+        ),
+        source_id="8eec6b07-34db-4662-a81d-0cfb05716b66",
+        names=("UpStart Bay Area", "UpStart Lab", "UpStart"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8, 10),
+        evidence=(
+            "tiltingfutures.org / job-boards.greenhouse.io/tiltingfuturescareers: "
+            "Tilting Futures (formerly Global Citizen Year) — immersive "
+            "gap-year and leadership programmes for young people"
+        ),
+        source_id="bb3c19a7-1c7a-4d15-b318-62ed3c6cc0db",
+        names=("Tilting Futures", "Tilting Futures Incorporated", "Global Citizen Year"),
+    ),
+    _p(
+        "Climate & nature",
+        sdgs=(11, 13, 15),
+        evidence=(
+            "greenbelt.org / apply.workable.com/greenbelt-alliance: Greenbelt "
+            "Alliance (IRS People for Open Space) — Bay Area land protection, "
+            "climate resilience, and equitable planning"
+        ),
+        source_id="8b61f560-6418-4173-89d3-72064743db93",
+        names=(
+            "Greenbelt Alliance",
+            "People for Open Space",
+            "People for Open Space Inc",
+        ),
+    ),
 )
 
 

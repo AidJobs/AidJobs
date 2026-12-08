@@ -133,7 +133,16 @@ export function hubMembership(job: ComposerJob): string[] {
   };
   if (ot === 'un') add('un');
   if (ot === 'ngo' || ot === 'ingo') add('ngo');
-  if (ot === 'ngo' || ot === 'ingo' || ot === 'foundation' || NONPROFIT_RE.test(org)) add('nonprofit');
+  // Nonprofit hub = US-domestic cohort (parity with landings.is_us_domestic_nonprofit).
+  const iso = (job.iso || '').trim().toUpperCase();
+  const nonprofitClassified =
+    ot === 'ngo' ||
+    ot === 'ingo' ||
+    ot === 'foundation' ||
+    ot === 'charity' ||
+    NONPROFIT_RE.test(org) ||
+    CHARITY_RE.test(org);
+  if (iso === 'US' && ot !== 'un' && nonprofitClassified) add('nonprofit');
   if (ot === 'charity' || CHARITY_RE.test(org)) add('charity');
   if (brows.has('Humanitarian') || HUMANITARIAN_RE.test(text)) add('humanitarian');
   if (
@@ -363,6 +372,7 @@ function matchesOne(job: ComposerJob, token: ComposerToken): boolean {
   if (token.kind === 'role') return (job.facts?.roles ?? []).includes(token.key);
   if (token.kind === 'function') return (job.facts?.functions ?? []).includes(token.key);
   if (token.kind === 'hub') return hubMembership(job).includes(token.key);
+  if (token.kind === 'state') return false; // state chips not in @ picker yet
   if (token.kind === 'contract') return job.facts?.contract === token.key;
   if (token.kind === 'work') return isRemoteModality(job);
   return true;

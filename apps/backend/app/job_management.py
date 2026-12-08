@@ -653,6 +653,17 @@ async def bulk_delete_jobs(
         import time
         time.sleep(0.1)  # 100ms delay
         
+        # UX-11: drop soft/hard-deleted ids from the PublicSite in-memory index immediately
+        # (crawl-finish rebuild remains the full refresh).
+        if deleted_ids:
+            from app.public_search_index import drop_ids_or_schedule_rebuild
+
+            dropped = drop_ids_or_schedule_rebuild(deleted_ids)
+            logger.info(
+                "[bulk_delete] Dropped %s jobs from public search index",
+                dropped,
+            )
+
         # Remove deleted jobs from Meilisearch index (both hard and soft deletes)
         # Soft-deleted jobs should also be removed from search since they're filtered out
         if deleted_ids and MEILISEARCH_AVAILABLE:
@@ -765,6 +776,20 @@ async def restore_jobs(
         not_restored, removed = left['count'], left['removed']
         
         conn.commit()
+
+        # Restore is rare; full rebuild puts open jobs (including restored) back into discovery.
+        if restored_ids:
+            try:
+                from app.public_search_index import schedule_rebuild_after_finish
+
+                schedule_rebuild_after_finish(True)
+            except Exception as rebuild_exc:
+                from app.log_safety import redact_exception
+
+                logger.error(
+                    "[restore] Failed to schedule public search index rebuild: %s",
+                    redact_exception(rebuild_exc),
+                )
         
         message = f"Successfully restored {restored_count} jobs"
         if not_restored:

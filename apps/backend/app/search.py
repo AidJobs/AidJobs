@@ -445,7 +445,7 @@ class SearchService:
         page: int = 1,
         size: int = 20,
         sort: Optional[str] = None,
-        country: Optional[str] = None,
+        country: Optional[str | list[str]] = None,
         level_norm: Optional[str] = None,
         international_eligible: Optional[bool] = None,
         mission_tags: Optional[list[str]] = None,
@@ -463,6 +463,22 @@ class SearchService:
         functional_role: Optional[list[str]] = None,
         experience_level: Optional[str] = None,
         view: Optional[str] = None,
+        # UX-11 PublicSite discovery
+        discovery: bool = False,
+        org: Optional[list[str]] = None,
+        deadline: Optional[list[str]] = None,
+        sector: Optional[list[str]] = None,
+        contract: Optional[list[str]] = None,
+        level: Optional[list[str]] = None,
+        open_to: Optional[list[str]] = None,
+        work: Optional[list[str]] = None,
+        language: Optional[list[str]] = None,
+        day: Optional[str] = None,
+        mention: Optional[list[str]] = None,
+        today: Optional[str] = None,
+        facets: bool = False,
+        facet_skip: Optional[list[str]] = None,
+        include_open_count: bool = False,
     ) -> dict[str, Any]:
         start_time = time.time()
         request_id = current_request_id() or str(uuid.uuid4())
@@ -470,8 +486,111 @@ class SearchService:
         page = max(1, page)
         size = max(1, min(100, size))
 
+        country_list: Optional[list[str]]
+        if country is None:
+            country_list = None
+        elif isinstance(country, list):
+            country_list = [c for c in country if c]
+        else:
+            country_list = [country] if country else None
+
+        from app.public_search_index import (
+            DiscoveryFilters,
+            query_discovery,
+            wants_discovery_path,
+        )
+
+        if wants_discovery_path(
+            discovery=discovery,
+            sort=sort,
+            orgs=org,
+            countries=country_list,
+            deadlines=deadline,
+            sectors=sector,
+            contract=contract,
+            level=level,
+            open_to=open_to,
+            work=work,
+            language=language,
+            day=day,
+            mentions=mention,
+            today=today,
+            facets=facets,
+            facet_skip=facet_skip,
+            include_open_count=include_open_count,
+        ):
+            filters = DiscoveryFilters(
+                q=q,
+                orgs=org,
+                countries=country_list,
+                deadlines=deadline,
+                sectors=sector,
+                contract=contract,
+                level=level,
+                open_to=open_to,
+                work=work,
+                language=language,
+                day=day,
+                mentions=mention,
+                today=today,
+                sort=sort,
+                facet_skip=facet_skip,
+                include_facets=facets,
+                include_open_count=include_open_count,
+            )
+            try:
+                data = await asyncio.to_thread(
+                    query_discovery,
+                    filters,
+                    page=page,
+                    size=size,
+                    view=view,
+                )
+            except Exception as exc:
+                logger.error(
+                    "public search index query failed: %s",
+                    redact_exception(exc),
+                )
+                # Do not look like an empty catalogue — clients must not treat this as "0 open jobs".
+                return {
+                    "status": "error",
+                    "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": page,
+                        "size": size,
+                        "source": "none",
+                    },
+                    "error": "Search temporarily unavailable",
+                    "request_id": request_id,
+                }
+            latency_ms = (time.time() - start_time) * 1000
+            analytics_tracker.track_search(
+                query=q,
+                filters={
+                    "org": org,
+                    "country": country_list,
+                    "deadline": deadline,
+                    "sector": sector,
+                    "discovery": True,
+                },
+                source="index",
+                total_results=data.get("total", 0),
+                latency_ms=latency_ms,
+                page=page,
+                size=size,
+            )
+            return {
+                "status": "ok",
+                "data": data,
+                "error": None,
+                "request_id": request_id,
+            }
+
+        legacy_country = country_list[0] if country_list and len(country_list) == 1 else None
+
         original_filters = {
-            "country": country,
+            "country": legacy_country,
             "level_norm": level_norm,
             "international_eligible": international_eligible,
             "mission_tags": mission_tags,
@@ -490,7 +609,7 @@ class SearchService:
         }
         
         normalized_filters = self._normalize_filters(
-            country=country,
+            country=legacy_country,
             level_norm=level_norm,
             international_eligible=international_eligible,
             mission_tags=mission_tags,

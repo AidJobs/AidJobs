@@ -1,0 +1,11 @@
+tier,ein,irs_name,dba_or_alias,system,board_url,jobs_seen,org_type,source_type,decision,note
+A,237172909,MISSION GRADUATES,,Lever,https://jobs.lever.co/missiongraduates,16,ingo,api,propose_probe,AidJobsBot cool-down 200; Lever API 16; existing lever-feed; not on original shortlist
+A,263094076,UPSTART BAY AREA,UpStart Lab,Greenhouse,https://job-boards.greenhouse.io/upstartlab,1,ingo,api,propose_probe,AidJobsBot cool-down 200; GH API 1; slug upstartlab name↔alias OK; existing greenhouse-feed
+A,263161342,TILTING FUTURES INCORPORATED,,Greenhouse,https://job-boards.greenhouse.io/tiltingfuturescareers,1,ingo,api,propose_probe,AidJobsBot cool-down 200; GH API 1; slug tiltingfuturescareers; existing greenhouse-feed
+A,941676747,PEOPLE FOR OPEN SPACE INC,Greenbelt Alliance,Workable,https://apply.workable.com/greenbelt-alliance/,1,ingo,api,propose_probe,AidJobsBot cool-down 200; Workable widget 1; IRS legal name People for Open Space; existing workable-feed
+C,941730465,EARTHJUSTICE,,Jobvite,https://jobs.jobvite.com/earthjustice/jobs,14,ingo,html,hold_allowlist,Jobvite ELIGIBLE_ACCOUNTS=prosperglobal only; needs allowlist expand + cool-down (separate plan); ~14 jobs live
+C,942278431,DAVID AND LUCILE PACKARD FOUNDATION,,Cornerstone,https://packard.csod.com/ux/ats/careersite/1/home,7,foundation,html,hold_no_reader,Discover hit; Cornerstone/CSOD; no AidJobs reader — do not probe as general
+C,770160469,LIFEMOVES,,Paycom,https://www.paycomonline.net/v4/ats/web.php/jobs?clientkey=7E727DF780BD14DC46D8F6654DA626DB, ,ingo,html,hold_no_reader,Careers hub https://lifemoves.org/join-the-team/ embeds Paycom; no Paycom reader
+C,943192365,BAKER STREET FOUNDATION,,Recruitee,https://bakerstreet.recruitee.com/,2,foundation,html,hold_no_reader,Shortlist other_ats; no Recruitee plugin in crawler
+D,942985244,HOMEBRIDGE INC,,Greenhouse,https://homebridgeca.org/careers/,0,ingo,html,hold_broken_board,Careers page references Greenhouse embed for=homebridge but boards-api 404
+X,330068583,DAP HEALTH INC,,own site,https://www.dsh.ca.gov/Jobs/Job_Openings.html,3,ingo,html,reject_gov,Discover false positive — California Dept of State Hospitals jobs page; removed from shortlist

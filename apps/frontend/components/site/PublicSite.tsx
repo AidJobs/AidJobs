@@ -1437,7 +1437,7 @@ export default function PublicSite({
   const primary: MenuEntry[] = [
     {
       key: 'all',
-      label: 'All open jobs',
+      label: 'All open roles',
       icon: <Briefcase size={15} strokeWidth={1.8} />,
       digraph: MENU_DIGRAPHS.allOpenJobs,
       count: jobs.length,
@@ -1452,6 +1452,20 @@ export default function PublicSite({
       count: savedCount,
       active: inSaved,
       onSelect: () => setView(inSaved ? 'all' : 'saved'),
+    },
+    {
+      key: 'un',
+      label: 'UN and international',
+      icon: <Briefcase size={15} strokeWidth={1.8} />,
+      digraph: 'UN',
+      href: '/hubs/un',
+    },
+    {
+      key: 'about',
+      label: 'About',
+      icon: <Briefcase size={15} strokeWidth={1.8} />,
+      digraph: 'Ab',
+      href: '/about',
     },
   ];
   const facetSections: MenuSection[] = [
@@ -1793,8 +1807,8 @@ export default function PublicSite({
     'Saved jobs'
   ) : (
     <>
-      <span className="lg:hidden">NGO, humanitarian &amp; development jobs</span>
-      <span className="hidden lg:inline">NGO, humanitarian and development jobs</span>
+      <span className="lg:hidden">Nonprofit and charity careers</span>
+      <span className="hidden lg:inline">Nonprofit and charity careers</span>
     </>
   );
   const emptyHint =
@@ -1850,6 +1864,15 @@ export default function PublicSite({
                 <h1 className="aj-display aj-h1" style={{ margin: 0 }}>
                   {heading}
                 </h1>
+                {!inSaved ? (
+                  <p className="aj-muted m-0 mt-1" style={{ maxWidth: '42rem', fontSize: 13, lineHeight: 1.45 }}>
+                    Open roles from employers’ own sites — US nonprofits and charities, plus{' '}
+                    <Link href="/hubs/un" style={{ color: 'inherit' }}>
+                      UN and international development
+                    </Link>
+                    .
+                  </p>
+                ) : null}
               </div>
             </div>
             <div className="aj-muted mt-1 flex items-center gap-x-2">
