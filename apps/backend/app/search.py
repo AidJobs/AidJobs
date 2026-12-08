@@ -551,12 +551,18 @@ class SearchService:
                     "public search index query failed: %s",
                     redact_exception(exc),
                 )
-                data = {
-                    "items": [],
-                    "total": 0,
-                    "page": page,
-                    "size": size,
-                    "source": "none",
+                # Do not look like an empty catalogue — clients must not treat this as "0 open jobs".
+                return {
+                    "status": "error",
+                    "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": page,
+                        "size": size,
+                        "source": "none",
+                    },
+                    "error": "Search temporarily unavailable",
+                    "request_id": request_id,
                 }
             latency_ms = (time.time() - start_time) * 1000
             analytics_tracker.track_search(

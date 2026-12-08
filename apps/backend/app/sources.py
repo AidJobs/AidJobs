@@ -617,17 +617,9 @@ def delete_source(
         conn.commit()
 
         if deleted_job_ids:
-            try:
-                from app.public_search_index import drop_ids as drop_search_index_ids
+            from app.public_search_index import drop_ids_or_schedule_rebuild
 
-                drop_search_index_ids(deleted_job_ids)
-            except Exception as drop_exc:
-                from app.log_safety import redact_exception
-
-                logger.error(
-                    "[sources] Failed to update public search index after source delete: %s",
-                    redact_exception(drop_exc),
-                )
+            drop_ids_or_schedule_rebuild(deleted_job_ids)
         
         return {
             "status": "ok",

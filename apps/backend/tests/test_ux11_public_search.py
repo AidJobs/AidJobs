@@ -293,54 +293,61 @@ def test_drop_ids_removes_from_cache(monkeypatch):
         assert "gone" in psi._tombstones
 
 
-def test_rebuild_respects_tombstones(monkeypatch):
+def _open_row(job_id: str, title: str) -> dict:
+    return {
+        "id": job_id,
+        "title": title,
+        "org_name": "Org",
+        "location_raw": "Nairobi, Kenya",
+        "country_iso": "KE",
+        "is_remote": False,
+        "deadline": None,
+        "apply_url": f"https://ex.test/{job_id}",
+        "last_seen_at": datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
+        "org_type": "ngo",
+        "facts": {},
+    }
+
+
+def test_rebuild_excludes_ids_tombstoned_during_load(monkeypatch):
     kept = _job(id="keep", title="Keep", org="Org", country_iso="KE", facts={})
     ghost = _job(id="ghost", title="Ghost", org="Org", country_iso="KE", facts={})
 
     def fake_load():
-        # Simulate a load that started before drop_ids committed.
-        return [
-            {
-                "id": "keep",
-                "title": "Keep",
-                "org_name": "Org",
-                "location_raw": "Nairobi, Kenya",
-                "country_iso": "KE",
-                "is_remote": False,
-                "deadline": None,
-                "apply_url": "https://ex.test/keep",
-                "last_seen_at": datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
-                "org_type": "ngo",
-                "facts": {},
-            },
-            {
-                "id": "ghost",
-                "title": "Ghost",
-                "org_name": "Org",
-                "location_raw": "Nairobi, Kenya",
-                "country_iso": "KE",
-                "is_remote": False,
-                "deadline": None,
-                "apply_url": "https://ex.test/ghost",
-                "last_seen_at": datetime(2026, 12, 1, tzinfo=timezone.utc).isoformat(),
-                "org_type": "ngo",
-                "facts": {},
-            },
-        ]
+        # Delete commits while SELECT is in flight.
+        psi.drop_ids(["ghost"])
+        return [_open_row("keep", "Keep"), _open_row("ghost", "Ghost")]
 
     monkeypatch.setattr(psi, "load_open_landing_jobs", fake_load)
     with psi._cv:
         psi._index = [kept, ghost]
         psi._built = True
         psi._tombstones.clear()
-    psi.drop_ids(["ghost"])
     n = psi.rebuild_sync()
     assert n == 1
-    ids = {j["id"] for j in psi.get_cached_index()}
-    assert ids == {"keep"}
+    assert {j["id"] for j in psi.get_cached_index()} == {"keep"}
     with psi._cv:
-        # Ghost still in the fake load → tombstone retained until a clean load.
         assert "ghost" in psi._tombstones
+
+
+def test_rebuild_publishes_restored_id_after_prior_tombstone(monkeypatch):
+    """Admin restore: id was tombstoned, then open again before this load — must reappear."""
+    row = _job(id="back", title="Back", org="Org", country_iso="KE", facts={})
+
+    def fake_load():
+        return [_open_row("back", "Back")]
+
+    monkeypatch.setattr(psi, "load_open_landing_jobs", fake_load)
+    with psi._cv:
+        psi._index = []
+        psi._built = True
+        psi._tombstones = {"back"}
+    n = psi.rebuild_sync()
+    assert n == 1
+    assert {j["id"] for j in psi.get_cached_index()} == {"back"}
+    with psi._cv:
+        assert "back" not in psi._tombstones
+    assert row["id"] == "back"
 
 
 def test_facet_skip_limits_returned_facets(sample_jobs):

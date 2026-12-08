@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date, datetime, timezone
 from typing import Any, Iterable, Optional
 
@@ -636,25 +636,32 @@ def recommended_order(jobs: list[dict[str, Any]], today: date) -> list[dict[str,
         ],
         today,
     )
-    pool = list(fresh)
+    # Deque: common path is O(1) popleft; org-break skips without list.pop(0) on every take.
+    pool: deque[dict[str, Any]] = deque(fresh)
     out: list[dict[str, Any]] = []
     while pool:
         a = out[-1] if out else None
         b = out[-2] if len(out) >= 2 else None
-        i = 0
         if (
             a
             and b
             and a.get("org_name") == b.get("org_name")
             and pool[0].get("org_name") == a.get("org_name")
         ):
-            other = next(
-                (idx for idx, j in enumerate(pool) if j.get("org_name") != a.get("org_name")),
-                -1,
-            )
-            if other > 0:
-                i = other
-        out.append(pool.pop(i))
+            skipped: deque[dict[str, Any]] = deque()
+            while pool and pool[0].get("org_name") == a.get("org_name"):
+                skipped.append(pool.popleft())
+            if pool:
+                out.append(pool.popleft())
+                while skipped:
+                    pool.appendleft(skipped.pop())
+            else:
+                # Every remaining job is the same org — take the soonest.
+                out.append(skipped.popleft())
+                while skipped:
+                    pool.appendleft(skipped.pop())
+        else:
+            out.append(pool.popleft())
     return out + stale
 
 
@@ -799,24 +806,49 @@ def drop_ids(ids: Iterable[str]) -> int:
         return before - len(_index)
 
 
+def drop_ids_or_schedule_rebuild(ids: Iterable[str]) -> int:
+    """``drop_ids`` with a full rebuild fallback if the in-memory purge fails."""
+    try:
+        return drop_ids(ids)
+    except Exception as exc:
+        from app.log_safety import redact_exception
+
+        logger.error(
+            "[public_search_index] drop_ids failed; scheduling rebuild: %s",
+            redact_exception(exc),
+        )
+        try:
+            schedule_rebuild_after_finish(True)
+        except Exception as schedule_exc:
+            logger.error(
+                "[public_search_index] rebuild schedule after drop_ids failure also failed: %s",
+                redact_exception(schedule_exc),
+            )
+        return 0
+
+
 def rebuild_sync() -> int:
     """Replace the whole index. On failure, keep the previous index.
 
-    Ids in ``_tombstones`` stay excluded even if the DB load started before their delete
-    committed. Tombstones for ids the DB no longer returns are cleared after the swap.
+    Tombstones present *before* this load started are cleared by the DB snapshot:
+    if the id is still open (restore / return-on-sight), it is published; if gone, it
+    stays out. Only ids tombstoned *during* the load are excluded from the swap, so a
+    delete that races the SELECT cannot reappear.
     """
+    global _index, _built, _tombstones
+    with _cv:
+        tombstones_at_start = set(_tombstones)
     jobs = load_open_landing_jobs()
     loaded_ids = {str(j.get("id") or "") for j in jobs if j.get("id")}
     new_index = build_index_from_jobs(jobs)
     with _cv:
-        global _index, _built, _tombstones
-        blocked = set(_tombstones)
-        if blocked:
-            new_index = [j for j in new_index if j.get("id") not in blocked]
+        during = _tombstones - tombstones_at_start
+        if during:
+            new_index = [j for j in new_index if j.get("id") not in during]
         _index = new_index
         _built = True
-        # Keep tombstones only for ids the load still returned (delete-vs-rebuild race).
-        _tombstones = {t for t in _tombstones if t in loaded_ids}
+        # Keep only in-flight tombstones still present in this load (delete-vs-SELECT race).
+        _tombstones = {t for t in during if t in loaded_ids}
         _cv.notify_all()
     logger.info("[public_search_index] cache rebuilt: %s jobs", len(new_index))
     return len(new_index)

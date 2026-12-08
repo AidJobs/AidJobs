@@ -1011,16 +1011,9 @@ class CrawlerOrchestrator:
                 if ok:
                     expired_ids = list(result.get("expired_ids") or ())
                     if expired_ids:
-                        try:
-                            from app.public_search_index import drop_ids as drop_search_index_ids
+                        from app.public_search_index import drop_ids_or_schedule_rebuild
 
-                            drop_search_index_ids(expired_ids)
-                        except Exception as drop_exc:
-                            logger.error(
-                                "[orchestrator] public search index drop after absence expiry failed for %s: %s",
-                                source.get("org_name"),
-                                redact_exception(drop_exc),
-                            )
+                        drop_ids_or_schedule_rebuild(expired_ids)
                     try:
                         from app.title_facts_cache import schedule_rebuild_after_finish
                         schedule_rebuild_after_finish(True)
