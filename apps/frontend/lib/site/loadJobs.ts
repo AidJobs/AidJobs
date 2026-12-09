@@ -139,7 +139,11 @@ function ingestItems(items: SearchItem[], seen: Set<string>, byId: Map<string, R
 function assertSearchPage(body: SearchBody, page: number): { items: SearchItem[]; total: number } {
   const data = body.data;
   if (body.status !== 'ok' || !data || !Array.isArray(data.items)) throw new Error(`search returned no data on page ${page}`);
-  if (data.source === 'none') throw new Error('search has no data source');
+  if (data.source === 'none' || data.source === 'warming') {
+    throw new Error(
+      data.source === 'warming' ? 'search index warming' : 'search has no data source',
+    );
+  }
   if (typeof data.total !== 'number' || data.total <= 0) throw new Error('search reported no open jobs');
   return { items: data.items as SearchItem[], total: data.total };
 }

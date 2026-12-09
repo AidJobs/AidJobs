@@ -60,11 +60,11 @@ MENTION_KINDS = frozenset(
 DEADLINE_BUCKETS = frozenset({"soon", "month", "later", "rolling", "none"})
 DISCOVERY_SORTS = frozenset({"recommended", "closing"})
 
-STARTUP_REBUILD_TIMEOUT_S = 30.0
+# Fire-and-forget on start-up: do not hold lifespan (Render health is 5s).
+STARTUP_REBUILD_TIMEOUT_S = 0.0
 # Bound discovery filter abuse (in-memory scan over the whole catalogue).
 MAX_Q_LEN = 200
 MAX_FILTER_VALUES = 50
-COLD_REBUILD_WAIT_S = 30.0
 
 _index: list[dict[str, Any]] = []
 _built = False  # True after a completed rebuild (including an empty open set).
@@ -979,47 +979,36 @@ def _rebuild_once_keep_previous_on_error() -> None:
         )
 
 
-def get_live_index() -> list[dict[str, Any]]:
-    """Return the cached index; single-flight rebuild when never built."""
+def index_ready() -> bool:
+    """True after at least one completed rebuild (including an empty open set)."""
+    with _lock:
+        return _built
+
+
+def get_live_index() -> Optional[list[dict[str, Any]]]:
+    """Return the cached index, or None while warming.
+
+    Never blocks waiting for a cold rebuild. If the index is not ready, ensures a
+    single-flight rebuild is running and returns None so callers can degrade fast.
+    """
     with _cv:
         if _built:
             return list(_index)
         if _rebuilding:
-            _cv.wait(timeout=COLD_REBUILD_WAIT_S)
-            if _built:
-                return list(_index)
-            # Still empty after wait — fall through and try once more below.
-        if _built:
-            return list(_index)
-        if not _claim_rebuild_locked():
-            _cv.wait(timeout=COLD_REBUILD_WAIT_S)
-            if _built:
-                return list(_index)
-            raise RuntimeError("public search index not built after wait")
-    try:
-        while True:
-            _rebuild_once_keep_previous_on_error()
-            if not _finish_rebuild_locked_state():
-                break
-    except Exception:
-        _finish_rebuild_locked_state()
-        raise
-    with _cv:
-        if not _built:
-            raise RuntimeError("public search index not built after rebuild")
-        return list(_index)
+            return None
+        claimed = _claim_rebuild_locked()
+    if claimed:
+        _spawn_rebuild_task()
+    return None
 
 
-def schedule_rebuild_after_finish(
-    succeeded: bool,
-    *,
-    loop: Optional[asyncio.AbstractEventLoop] = None,
-) -> None:
-    if not succeeded:
-        return
-    with _cv:
-        if not _claim_rebuild_locked():
-            return
+def _spawn_rebuild_task(*, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    """Run the claimed rebuild without blocking the caller.
+
+    Prefers an asyncio task on the running loop; falls back to a daemon thread when
+    called from a worker thread (``asyncio.to_thread``) so request handlers never
+    inline a multi-second DB scan.
+    """
 
     async def _run() -> None:
         try:
@@ -1039,7 +1028,11 @@ def schedule_rebuild_after_finish(
     try:
         running = loop or asyncio.get_running_loop()
         running.create_task(_run())
+        return
     except RuntimeError:
+        pass
+
+    def _thread_main() -> None:
         try:
             while True:
                 _rebuild_once_keep_previous_on_error()
@@ -1049,42 +1042,78 @@ def schedule_rebuild_after_finish(
             from app.log_safety import redact_exception
 
             logger.error(
-                "[public_search_index] inline rebuild failed: %s",
+                "[public_search_index] background rebuild failed: %s",
                 redact_exception(exc),
             )
             _finish_rebuild_locked_state()
 
+    threading.Thread(
+        target=_thread_main,
+        name="public-search-index-rebuild",
+        daemon=True,
+    ).start()
+
+
+def schedule_rebuild_after_finish(
+    succeeded: bool,
+    *,
+    loop: Optional[asyncio.AbstractEventLoop] = None,
+) -> None:
+    if not succeeded:
+        return
+    with _cv:
+        if not _claim_rebuild_locked():
+            return
+    _spawn_rebuild_task(loop=loop)
+
 
 async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -> None:
+    """Kick a single-flight rebuild; do not hold lifespan for Render's 5s health window."""
     with _cv:
         if _built:
             return
         if not _claim_rebuild_locked():
             return
-
-    async def _run() -> None:
-        try:
-            while True:
-                await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
-                if not _finish_rebuild_locked_state():
-                    break
-        except Exception as exc:
-            from app.log_safety import redact_exception
-
-            logger.error(
-                "[public_search_index] startup rebuild task failed: %s",
-                redact_exception(exc),
-            )
-            _finish_rebuild_locked_state()
-
-    task = asyncio.create_task(_run())
-    try:
-        await asyncio.wait_for(asyncio.shield(task), timeout=timeout_s)
-    except asyncio.TimeoutError:
-        logger.warning(
-            "[public_search_index] startup rebuild timed out after %ss; cold requests wait on the in-flight build",
-            timeout_s,
+    _spawn_rebuild_task()
+    if timeout_s <= 0:
+        logger.info(
+            "[public_search_index] startup rebuild started in background; discovery degrades until ready"
         )
+        return
+    # Optional brief wait for local/dev; production uses timeout_s=0.
+    deadline = asyncio.get_running_loop().time() + timeout_s
+    while asyncio.get_running_loop().time() < deadline:
+        if index_ready():
+            return
+        await asyncio.sleep(0.05)
+    logger.warning(
+        "[public_search_index] startup rebuild still running after %ss; discovery stays degraded until ready",
+        timeout_s,
+    )
+
+
+def _warming_discovery_page(
+    *,
+    page: int,
+    size: int,
+    include_open_count: bool,
+    include_facets: bool,
+) -> dict[str, Any]:
+    """Fast empty page while the in-memory index is still building."""
+    page = max(1, page)
+    size = max(1, min(100, size))
+    result: dict[str, Any] = {
+        "items": [],
+        "total": 0,
+        "page": page,
+        "size": size,
+        "source": "warming",
+    }
+    if include_open_count:
+        result["open_count"] = 0
+    if include_facets:
+        result["facets"] = {}
+    return result
 
 
 def query_discovery(
@@ -1094,6 +1123,13 @@ def query_discovery(
     size: int = 20,
     view: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Synchronous discovery search over the cached index (cold-rebuild if empty)."""
+    """Synchronous discovery search; empty ``source=warming`` until the index is ready."""
     jobs = get_live_index()
+    if jobs is None:
+        return _warming_discovery_page(
+            page=page,
+            size=size,
+            include_open_count=filters.include_open_count,
+            include_facets=filters.include_facets,
+        )
     return search_index(jobs, filters, page=page, size=size, view=view)
