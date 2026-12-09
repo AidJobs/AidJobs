@@ -56,6 +56,9 @@ import { bootInitialPersistent, usePersistentState, useSiteBoot } from './SiteRo
 /** Heavy chrome: own chunks so first paint / SEO island is not blocked on their parse. */
 const Composer = dynamic(() => import('./Composer'), { ssr: true });
 const SideMenu = dynamic(() => import('./SideMenu'), { ssr: true });
+
+/** First interactive JobRows on hydrate; remaining rows after idle / near-end scroll (TBT). */
+const INTERACTIVE_LIST_FIRST = 25;
 import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
@@ -1034,6 +1037,8 @@ export default function PublicSite({
     bootInitialPersistent(SPLIT_KEY, (p) => p.split, SPLIT_DEFAULT),
   );
   const [dragging, setDragging] = useState(false);
+  /** False until idle/scroll expands the deferred first-page JobRows (TBT). */
+  const [revealAllRows, setRevealAllRows] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
@@ -1124,10 +1129,13 @@ export default function PublicSite({
     const el = e.currentTarget;
     const top = el.scrollTop;
     const atBottom = top + el.clientHeight >= el.scrollHeight - 4;
+    const nearEnd = top + el.clientHeight >= el.scrollHeight - 240;
     if (top < 40) setCompact(false);
     else if (top > lastScroll.current + 6) setCompact(true);
     else if (top < lastScroll.current - 6 && !atBottom) setCompact(false);
     lastScroll.current = top;
+    // Expand deferred first-page rows before paging the API for the next page.
+    if (nearEnd) setRevealAllRows(true);
     if (atBottom && hasMore && !loadingMore && view !== 'saved') loadMore();
   };
 
@@ -1258,6 +1266,26 @@ export default function PublicSite({
   const filtered =
     view === 'saved' ? savedJobs.filter((j) => matches(j)) : listJobs;
   const list = view === 'saved' ? recommendedOrder(filtered) : listJobs;
+
+  // Progressive list paint: cut Style/Layout TBT from hydrating ~100 rich rows at once.
+  useEffect(() => {
+    setRevealAllRows(false);
+  }, [discoveryQuery, view]);
+  useEffect(() => {
+    if (load !== 'ready' || revealAllRows || list.length <= INTERACTIVE_LIST_FIRST) return;
+    const expand = () => setRevealAllRows(true);
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(expand, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = window.setTimeout(expand, 250);
+    return () => window.clearTimeout(t);
+  }, [load, revealAllRows, list.length, discoveryQuery, view]);
+  const visibleList =
+    revealAllRows || list.length <= INTERACTIVE_LIST_FIRST
+      ? list
+      : list.slice(0, INTERACTIVE_LIST_FIRST);
+
   /** Header “N open roles” is the unfiltered open set; filtered totals stay on pills / Show N. */
   const openRoleCount =
     view === 'saved' ? filtered.length : openCount != null ? openCount : matchTotal > 0 ? matchTotal : null;
@@ -2092,20 +2120,16 @@ export default function PublicSite({
             </div>
             <div className="mt-3">{pills}</div>
           </div>
-          <div
-            className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4"
-            data-seo-parked={load === 'ready' ? 'true' : undefined}
-            onScroll={onListScroll}
-          >
+          <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
             {/*
-              Always keep the RSC SEO island mounted (~100 /jobs/… anchors) so crawlers and
-              LCP during boot see real links. Park it once the interactive list is ready
-              (CSS); never leave SEO Links as the clickable UI (that skipped the side panel).
+              SEO island only while loading: SSR / no-JS HTML still ships ~100 /jobs/… anchors.
+              Unmount when interactive list is ready (TBT: avoid double DOM of SEO + JobRows).
+              Never leave SEO Links as the clickable UI (that skipped the side panel).
             */}
-            {seoJobList}
+            {load !== 'ready' ? seoJobList : null}
             {list.length > 0 ? (
               <div className="aj-interactive-list">
-                {list.map((j) => (
+                {visibleList.map((j) => (
                   <JobRow
                     key={j.id}
                     job={j}
