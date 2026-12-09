@@ -18,8 +18,9 @@ export const maxDuration = 60;
 
 /**
  * UX-11 PR 3: ISR seed is the first unfiltered discovery page (≤100 cards), not the full dump.
- * SEO list = that same first page (landings already cap at 100); PublicSite keeps the island
- * mounted (parked after hydrate) for crawlable /jobs/… links + LCP during boot.
+ * SEO list = that same first page (landings already cap at 100); PublicSite shows the island
+ * until interactive load is ready (SSR/no-JS HTML keeps ~100 /jobs/… links; unmount after
+ * ready for TBT). First ~25 JobRows paint first; the rest after idle/scroll.
  * Closing-soon panel uses a separate soon-deadline page fetch when available.
  */
 export default async function SitePage() {

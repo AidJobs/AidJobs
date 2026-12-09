@@ -99,24 +99,10 @@ body:has(.aj-root[data-theme='dark']) {
 }
 
 /* SEO island: visible during boot (child may override ancestor visibility) so LCP / no-JS
-   crawlers get real /jobs/… titles before PublicSite hydrate. */
+   crawlers get real /jobs/… titles before PublicSite hydrate. Unmounted once load=ready
+   (TBT: avoid SEO + interactive double DOM). */
 .aj-root[data-boot='pending'] #aidjobs-initial-jobs-seo {
   visibility: visible;
-}
-
-/* Park SEO anchors once the interactive list owns the pane — keep nodes in the DOM for
-   crawlers; do not leave them clickable (side panel requires JobRow buttons). */
-.aj-scroll[data-seo-parked='true'] #aidjobs-initial-jobs-seo {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-  pointer-events: none;
 }
 
 @keyframes aj-boot-failopen {

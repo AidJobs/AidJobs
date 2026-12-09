@@ -1,4 +1,4 @@
-"""W-38: Workable, Greenhouse, Teamtailor, Lever and Personio public feed readers."""
+"""W-38: Workable, Greenhouse, Teamtailor, Lever, Personio and Ashby public feed readers."""
 from __future__ import annotations
 
 import asyncio
@@ -19,6 +19,7 @@ from contracts.reader import CANDIDATE_FIELDS, UNSAVED_FIELDS, Request, Response
 from crawler_v2 import ats_feeds
 from crawler_v2.readers import (
     GREENHOUSE_DETAIL_CAP,
+    AshbyFeedReader,
     BambooHRFeedReader,
     GreenhouseFeedReader,
     JsonApiReader,
@@ -56,6 +57,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "teamtailor-feed",
         "lever-feed",
         "personio-feed",
+        "ashby-feed",
         "workday",
         "bamboohr-feed",
         "json-api",
@@ -66,6 +68,7 @@ def test_api_readers_order_puts_ats_before_generic():
         TeamtailorFeedReader,
         LeverFeedReader,
         PersonioFeedReader,
+        AshbyFeedReader,
         WorkdayReader,
         BambooHRFeedReader,
         JsonApiReader,
@@ -292,6 +295,7 @@ def test_greenhouse_detail_cap_constant():
     assert HOST_GROUP_LIMITS["teamtailor"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["lever"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["personio"] == (12, 60.0)
+    assert HOST_GROUP_LIMITS["ashby"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["workday"] == (4, 120.0)
 
 
@@ -493,6 +497,55 @@ def test_personio_first_request_and_reader():
     assert rejected == []
 
 
+def test_ashby_board_recognition_and_spaced_name():
+    assert ats_feeds.ashby_board("https://jobs.ashbyhq.com/The%20Agency%20Fund") == (
+        "The%20Agency%20Fund"
+    )
+    assert ats_feeds.ashby_board("https://jobs.ashbyhq.com/The Agency Fund") == (
+        "The%20Agency%20Fund"
+    )
+    assert ats_feeds.ashby_board("https://jobs.ashbyhq.com/api") is None
+    assert ats_feeds.ashby_board("https://api.ashbyhq.com/posting-api/job-board/x") is None
+    reader = AshbyFeedReader()
+    req = reader.first_request(
+        {"careers_url": "https://jobs.ashbyhq.com/The%20Agency%20Fund"}
+    )
+    assert req == Request("https://jobs.ashbyhq.com/The%20Agency%20Fund")
+    assert "api.ashbyhq.com" not in req.url
+    assert reader.budget_group == "ashby"
+    assert HOST_GROUP_LIMITS["ashby"] == (
+        HOST_GROUP_BUDGET_REQUESTS,
+        HOST_GROUP_BUDGET_WINDOW_SECONDS,
+    )
+
+
+def test_ashby_reader_matches_agency_fund_fixture():
+    record = _record("ashby", "agency-fund")
+    body = (_FIXTURES / "ashby" / "agency-fund-board.html").read_text(encoding="utf-8")
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, body),
+            {"careers_url": record["url"]},
+        )
+    )
+    assert result.reader == "ashby-feed"
+    assert result.report() == record["report"]
+    assert result.jobs == record["jobs"]
+    assert len(result.jobs) == 6
+    assert result.report()["complete"] is True
+    for job in result.jobs:
+        assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
+        assert "/application" not in job["apply_url"]
+        assert job["apply_url"].startswith("https://jobs.ashbyhq.com/The%20Agency%20Fund/")
+    admitted, rejected = admit_batch([dict(job) for job in result.jobs], "api")
+    assert len(admitted) == 6
+    assert rejected == []
+    reader, req = resolve_feed_request(api_readers(), {"careers_url": record["url"]})
+    assert reader.name == "ashby-feed"
+    assert req.url == record["url"]
+
+
 def test_personio_numeric_family_admits_two_without_office():
     jobs = [
         {
@@ -547,6 +600,20 @@ def test_recognised_empty_feeds_do_not_fall_through():
     assert result.reader == "personio-feed"
     assert result.jobs == []
 
+    empty_ashby = (
+        "<html><script>window.__appData = "
+        '{"jobBoard":{"jobPostings":[]}};</script></html>'
+    )
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, empty_ashby),
+            {"careers_url": "https://jobs.ashbyhq.com/example-aid"},
+        )
+    )
+    assert result.reader == "ashby-feed"
+    assert result.jobs == []
+
 
 def test_recognised_non_feed_body_stays_on_ats_reader():
     result = asyncio.run(
@@ -557,6 +624,16 @@ def test_recognised_non_feed_body_stays_on_ats_reader():
         )
     )
     assert result.reader == "teamtailor-feed"
+    assert result.jobs == []
+
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, "<html>not a feed</html>"),
+            {"careers_url": "https://jobs.ashbyhq.com/example-aid"},
+        )
+    )
+    assert result.reader == "ashby-feed"
     assert result.jobs == []
 
 

@@ -24,6 +24,7 @@ import {
 } from './discoverySearch';
 import { readInitialJobsFromDom, type InitialJobsSeed } from './initialJobsSeed';
 import type { RawJob } from './jobs';
+import { scheduleIdle } from './scheduleIdle';
 
 export type DiscoveryListQuery = {
   sort: DiscoverySort;
@@ -245,9 +246,12 @@ export function useDiscoveryList(opts: {
     const first = keyRef.current === null;
     keyRef.current = key;
     // First paint after boot: soft-revalidate one page when we already have an ISR seed.
+    // Defer to idle so hydrate / first JobRows aren't competing with the network+merge (TBT).
     if (first && hasItemsRef.current) {
-      void runFetch(1, 'soft');
-      return;
+      return scheduleIdle(() => void runFetch(1, 'soft'), {
+        timeout: 2500,
+        fallbackMs: 400,
+      });
     }
     void runFetch(1, 'replace');
   }, [bootPending, query, runFetch]);

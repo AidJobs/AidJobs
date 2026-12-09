@@ -36,9 +36,16 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    // SEO island stays mounted; parked when load ready (not unmounted).
-    expect(site).toContain('data-seo-parked');
+    // SEO island only while load !== ready; progressive first JobRows (TBT).
+    expect(site).not.toContain('data-seo-parked');
+    expect(site).toContain("load !== 'ready' ? seoJobList");
     expect(site).toContain('aj-interactive-list');
+    expect(site).toContain('INTERACTIVE_LIST_FIRST');
+    expect(site).toContain('visibleList');
+    expect(site).toContain('expandedListKey');
+    expect(site).toContain('scheduleIdle');
+    // Idle deferral lives in scheduleIdle (typeof check — not `'…' in window`).
+    expect(site).not.toContain("'requestIdleCallback' in window");
     expect(site).not.toContain('seedingInitialJobs');
     expect(site).toContain("load === 'ready'");
     expect(site).toContain('No jobs match');
@@ -48,6 +55,12 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toMatch(/dynamic\(\(\)\s*=>\s*import\('\.\/SideMenu'\)/);
     const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
     expect(hook).toContain('readInitialJobsFromDom');
+    expect(hook).toContain('scheduleIdle');
+    expect(hook).not.toContain("'requestIdleCallback' in window");
+    const idle = fs.readFileSync(path.join(root, 'lib/site/scheduleIdle.ts'), 'utf8');
+    expect(idle).toContain("typeof window.requestIdleCallback === 'function'");
+    expect(idle).not.toContain("'requestIdleCallback' in window");
+    expect(idle).toContain('window.setTimeout');
     // SSR: ready only when seed jobs exist — not hasInitialJobs alone (would empty-state).
     expect(hook).toMatch(
       /useState<'ready' \| 'loading' \| 'failed'>\(\(\) =>\s*seed\?\.jobs\.length \? 'ready' : 'loading'/,
@@ -62,14 +75,12 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('setClosingSelectedDay');
   });
 
-  it('site.css keeps SEO island visible during boot and parks it when ready', () => {
+  it('site.css keeps SEO island visible during boot (unmounted when ready in PublicSite)', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
     expect(css).toMatch(
       /\.aj-root\[data-boot=['']pending['']\]\s+#aidjobs-initial-jobs-seo[\s\S]*visibility:\s*visible/,
     );
-    expect(css).toMatch(
-      /\.aj-scroll\[data-seo-parked=['']true['']\]\s+#aidjobs-initial-jobs-seo[\s\S]*pointer-events:\s*none/,
-    );
+    expect(css).not.toContain('data-seo-parked');
     expect(css).not.toMatch(
       /\.aj-root\[data-menu=['']collapsed['']\]:not\(\[data-ready\]\)\s+\.aj-menu\s*>\s*\*[\s\S]*visibility:\s*hidden/,
     );
