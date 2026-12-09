@@ -114,6 +114,7 @@ import {
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
+import { scheduleIdle } from '@/lib/site/scheduleIdle';
 import {
   useDiscoveryList,
   type DiscoveryListQuery,
@@ -1279,13 +1280,10 @@ export default function PublicSite({
   }, [listRevealKey]);
   useEffect(() => {
     if (load !== 'ready' || revealAllRows || list.length <= INTERACTIVE_LIST_FIRST) return;
-    const expand = () => setExpandedListKey(listRevealKey);
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(expand, { timeout: 1500 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const t = window.setTimeout(expand, 250);
-    return () => window.clearTimeout(t);
+    return scheduleIdle(() => setExpandedListKey(listRevealKey), {
+      timeout: 1500,
+      fallbackMs: 250,
+    });
   }, [load, revealAllRows, list.length, listRevealKey]);
   const visibleList =
     revealAllRows || list.length <= INTERACTIVE_LIST_FIRST
