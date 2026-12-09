@@ -273,6 +273,53 @@ def test_query_discovery_uses_cache(monkeypatch, sample_jobs):
     assert {i["id"] for i in result["items"]} == {"ke-1", "other-1"}
 
 
+def test_query_discovery_warming_does_not_wait(monkeypatch):
+    """Cold path must return immediately with source=warming (no 30s stack under load)."""
+    spawned = {"n": 0}
+
+    def fake_spawn(*, loop=None):
+        spawned["n"] += 1
+
+    with psi._cv:
+        psi._index = []
+        psi._built = False
+        psi._rebuilding = False
+        psi._rebuild_pending = False
+        psi._tombstones.clear()
+    monkeypatch.setattr(psi, "_spawn_rebuild_task", fake_spawn)
+    filters = psi.DiscoveryFilters(
+        today=TODAY.isoformat(),
+        include_open_count=True,
+        include_facets=True,
+    )
+    result = psi.query_discovery(filters, page=2, size=10, view="card")
+    assert result == {
+        "items": [],
+        "total": 0,
+        "page": 2,
+        "size": 10,
+        "source": "warming",
+        "open_count": 0,
+        "facets": {},
+    }
+    assert spawned["n"] == 1
+    # Second call while rebuild claimed must not stack another spawn.
+    with psi._cv:
+        psi._rebuilding = True
+    result2 = psi.query_discovery(filters, page=1, size=5)
+    assert result2["source"] == "warming"
+    assert spawned["n"] == 1
+
+
+def test_index_ready_flag():
+    with psi._cv:
+        psi._built = False
+    assert psi.index_ready() is False
+    with psi._cv:
+        psi._built = True
+    assert psi.index_ready() is True
+
+
 def test_past_deadline_not_soon_and_dropped_from_open_set():
     past = _job(
         id="past-1",

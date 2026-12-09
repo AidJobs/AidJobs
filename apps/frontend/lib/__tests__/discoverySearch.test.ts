@@ -125,7 +125,7 @@ describe('searchDiscoveryPage', () => {
     expect(result.facets.org.UNICEF).toBe(12);
   });
 
-  it('rejects source=none and non-ok status', async () => {
+  it('rejects source=none, source=warming, and non-ok status', async () => {
     await expect(
       searchDiscoveryPage({
         origin: '',
@@ -136,6 +136,18 @@ describe('searchDiscoveryPage', () => {
           }),
       }),
     ).rejects.toThrow(/no data source/);
+
+    await expect(
+      searchDiscoveryPage({
+        origin: '',
+        timeoutMs: 5000,
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({ status: 'ok', data: { items: [], total: 0, source: 'warming' } }),
+            { status: 200 },
+          ),
+      }),
+    ).rejects.toThrow(/warming/);
 
     await expect(
       searchDiscoveryPage({

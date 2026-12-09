@@ -237,7 +237,12 @@ export async function searchDiscoveryPage({
   if (!body || body.status !== 'ok' || !body.data || !Array.isArray(body.data.items)) {
     throw new Error('search returned no data');
   }
-  if (body.data.source === 'none') throw new Error('search has no data source');
+  // `warming`: backend index still building after boot — keep ISR / soft seed, do not cache empty.
+  if (body.data.source === 'none' || body.data.source === 'warming') {
+    throw new Error(
+      body.data.source === 'warming' ? 'search index warming' : 'search has no data source',
+    );
+  }
   const total = typeof body.data.total === 'number' ? body.data.total : 0;
   const items: RawJob[] = [];
   for (const raw of body.data.items as SearchItem[]) {
