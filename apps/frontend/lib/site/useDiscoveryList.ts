@@ -313,10 +313,13 @@ export function useDiscoveryList(opts: {
     // First paint after boot: soft-revalidate one page when we already have an ISR seed.
     // Defer to idle so hydrate / first JobRows aren't competing with the network+merge (TBT).
     if (first && hasItemsRef.current) {
-      return scheduleIdle(() => void runFetch(1, 'soft', key), {
+      const cancelIdle = scheduleIdle(() => void runFetch(1, 'soft', key), {
         timeout: 2500,
         fallbackMs: 400,
       });
+      return () => {
+        cancelIdle();
+      };
     }
     void runFetch(1, 'replace', key);
   }, [bootPending, query, runFetch]);

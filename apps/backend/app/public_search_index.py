@@ -411,11 +411,10 @@ def facet_value(job: dict[str, Any], dim: str) -> str:
 
 
 def matches_text(job: dict[str, Any], query: str) -> bool:
-    q = (query or "").strip().lower()
-    if not q:
-        return True
+    from .text_match import matches_text_query
+
     hay = job.get("search_haystack") or ""
-    return all(word in hay for word in q.split())
+    return matches_text_query(hay, query)
 
 
 def _match_mention(job: dict[str, Any], kind: str, key: str) -> bool:
