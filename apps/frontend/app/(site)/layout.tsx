@@ -6,7 +6,7 @@ import { loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 import '@/components/site/site.css';
 
-const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope', display: 'swap' });
+const manrope = Manrope({ subsets: ['latin', 'latin-ext'], weight: ['300', '400', '500', '600', '700'], variable: '--font-manrope', display: 'swap' });
 
 const TITLE = 'AI hiring platform for nonprofit jobs | AidJobs';
 const DESCRIPTION =
