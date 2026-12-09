@@ -2,6 +2,7 @@
 const nextConfig = {
   experimental: {
     agentUpgrade: 'security',
+    optimizePackageImports: ['lucide-react'],
   },
   async headers() {
     // When SITE_INDEXABLE is not true, block indexing on every host.

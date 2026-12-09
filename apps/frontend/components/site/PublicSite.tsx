@@ -2,7 +2,6 @@
 
 import {
   Award,
-  ArrowUpDown,
   Bookmark,
   Briefcase,
   BriefcaseBusiness,
@@ -129,12 +128,6 @@ import JobOverview from './job/JobOverview';
 type JobF = Job & { facts: Facts };
 type View = 'all' | 'saved';
 type PopoverKey = 'sector' | 'org' | 'country' | 'deadline';
-type Sort = 'recommended' | 'closing';
-const SORT_KEYS: Sort[] = ['recommended', 'closing'];
-const SORTS: Record<Sort, { label: string; hint: string }> = {
-  recommended: { label: 'Recommended', hint: 'Urgent deadlines first, mixing organisations so no employer fills the list' },
-  closing: { label: 'Soonest deadline', hint: 'Strictly by deadline, soonest first' },
-};
 
 /** Shared title-fact lead-in. Package D: facet-specific clear rows (not a renamed Not stated). */
 /** One-line section tips (expanded Info only; collapsed pop-outs omit body copy). */
@@ -1019,12 +1012,10 @@ export default function PublicSite({
   const [countries, setCountries] = useState<string[]>([]);
   const [deadlines, setDeadlines] = useState<DeadlineFilter[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [picks, setPicks] = useState<Record<Facet, string[]>>(NO_PICKS);
   const [day, setDay] = useState<string | null>(null);
   const [sectors, setSectors] = useState<string[]>([]);
-  const [sort, setSort] = usePersistentState<Sort>('aidjobs.sort', 'recommended');
   /** UX-32: compose in draft; list uses committed snapshot only (Enter/Search). */
   const [composerDraft, setComposerDraft] = useState<ComposerDraft>(() => emptyDraft());
   const [composerCommitted, setComposerCommitted] = useState<CommitSnapshot | null>(null);
@@ -1048,7 +1039,7 @@ export default function PublicSite({
 
   const discoveryQuery = useMemo<DiscoveryListQuery>(
     () => ({
-      sort,
+      sort: 'recommended',
       q: committedText,
       orgs,
       countries,
@@ -1063,7 +1054,7 @@ export default function PublicSite({
       mentions: (committedMentions ?? []).map((m) => ({ kind: m.kind, key: m.key })),
       savedOnly: view === 'saved',
     }),
-    [sort, committedText, orgs, countries, deadlines, sectors, picks, day, committedMentions, view],
+    [committedText, orgs, countries, deadlines, sectors, picks, day, committedMentions, view],
   );
 
   const discovery = useDiscoveryList({
@@ -1138,7 +1129,7 @@ export default function PublicSite({
    * Phones: an open drawer or sheet gets its own history entry, so the Back button or gesture closes it
    * instead of leaving the site. Closing it any other way removes that entry again.
    */
-  const overlayOpen = drawerOpen || filtersOpen || sortOpen || (phone && popover !== null);
+  const overlayOpen = drawerOpen || filtersOpen || (phone && popover !== null);
   const overlayEntry = useRef(false);
   useEffect(() => {
     if (overlayOpen && !overlayEntry.current) {
@@ -1157,7 +1148,6 @@ export default function PublicSite({
         overlayEntry.current = false;
         setDrawerOpen(false);
         setFiltersOpen(false);
-        setSortOpen(false);
         setPopover(null);
       }
     };
@@ -1251,12 +1241,7 @@ export default function PublicSite({
 
   const filtered =
     view === 'saved' ? savedJobs.filter((j) => matches(j)) : listJobs;
-  const list =
-    view === 'saved'
-      ? sort === 'recommended'
-        ? recommendedOrder(filtered)
-        : sortByDeadline(filtered)
-      : listJobs;
+  const list = view === 'saved' ? recommendedOrder(filtered) : listJobs;
   /** Header “N open roles” is the unfiltered open set; filtered totals stay on pills / Show N. */
   const openRoleCount =
     view === 'saved' ? filtered.length : openCount != null ? openCount : matchTotal > 0 ? matchTotal : null;
@@ -2045,31 +2030,6 @@ export default function PublicSite({
                   </button>
                 </span>
               )}
-              <span className="ml-auto lg:hidden">
-                <button
-                  type="button"
-                  className="aj-sort inline-flex items-center gap-1.5"
-                  style={{ color: 'var(--text-2)' }}
-                  onClick={() => {
-                    setPopover(null);
-                    setSortOpen(true);
-                  }}
-                  aria-haspopup="dialog"
-                  aria-label={`Sort: ${SORTS[sort].label}`}
-                >
-                  <ArrowUpDown size={13} strokeWidth={2} />
-                  {SORTS[sort].label}
-                </button>
-              </span>
-              <span className="ml-auto hidden items-center gap-1 lg:inline-flex" role="radiogroup" aria-label="Sort jobs">
-                {SORT_KEYS.map((k) => (
-                  <Tip key={k} label={SORTS[k].hint}>
-                    <button type="button" className="aj-sort" data-active={sort === k} onClick={() => setSort(k)} role="radio" aria-checked={sort === k}>
-                      {SORTS[k].label}
-                    </button>
-                  </Tip>
-                ))}
-              </span>
             </div>
             {view === 'all' && (
               <div className="mt-3 lg:hidden">
@@ -2265,34 +2225,6 @@ export default function PublicSite({
         </BottomSheet>
       )}
 
-      {sortOpen && (
-        <BottomSheet title="Sort jobs" onClose={() => setSortOpen(false)}>
-          <div className="flex flex-col gap-1 pb-[max(16px,env(safe-area-inset-bottom))]" role="radiogroup" aria-label="Sort jobs">
-            {SORT_KEYS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className="aj-option"
-                data-active={sort === k}
-                role="radio"
-                aria-checked={sort === k}
-                onClick={() => {
-                  setSort(k);
-                  setSortOpen(false);
-                }}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block" style={{ fontWeight: 600 }}>
-                    {SORTS[k].label}
-                  </span>
-                  <span className="aj-faint block">{SORTS[k].hint}</span>
-                </span>
-                <span className="flex w-[14px] shrink-0 justify-center">{sort === k && <Check size={14} strokeWidth={2.2} style={{ color: 'var(--sage-7)' }} />}</span>
-              </button>
-            ))}
-          </div>
-        </BottomSheet>
-      )}
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 lg:bottom-6" role="status">

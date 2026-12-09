@@ -9,7 +9,7 @@ import {
   searchDiscoveryPage,
   type DiscoveryPageResult,
 } from '@/lib/site/discoverySearch';
-import type { InitialJobsSeed } from '@/lib/site/initialJobsSeed';
+import { slimSeedFacetsForEmbed, type InitialJobsSeed } from '@/lib/site/initialJobsSeed';
 
 /** Rebuilt in the background at most every 10 minutes; a failed rebuild keeps the last good page. */
 export const revalidate = 600;
@@ -59,7 +59,7 @@ export default async function SitePage() {
       jobs: home.items,
       total: home.total,
       open_count: home.open_count ?? home.total,
-      facets: home.facets,
+      facets: slimSeedFacetsForEmbed(home.facets),
     };
     closingJobs = closing?.items ?? null;
   } catch (error) {

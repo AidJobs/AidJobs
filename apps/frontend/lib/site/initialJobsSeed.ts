@@ -27,6 +27,14 @@ export type InitialJobsSeed = {
   facets: DiscoveryFacets;
 };
 
+
+/** Omit bulky title facet from the ISR-embedded seed; soft-revalidate still gets full facets. */
+export function slimSeedFacetsForEmbed(facets: DiscoveryFacets): DiscoveryFacets {
+  if (!facets || typeof facets !== 'object') return {};
+  const { title: _omitTitle, ...rest } = facets;
+  return { ...rest };
+}
+
 /** Escape JSON embedded in a `<script type="application/json">` body. */
 export function jsonForScriptTag(value: unknown): string {
   return JSON.stringify(value)
