@@ -146,6 +146,18 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "1ed79b80-e3fe-4055-a9b7-acbfb1680a43",  # METR
         "037a592f-fd74-43f6-9a63-8e7f3a018508",  # The Agency Fund
         "bda3661b-434f-42ec-9a87-26a69ecbfe5c",  # Save the Redwoods League
+        # DC discovery wave 1 Pack 1
+        "7634e7f1-573f-4d49-959e-69a82b7de3e8",  # CSIS
+        "36f19210-7989-46ac-9581-014d8f7baa07",  # APHA
+        "94445d7b-ad91-4653-9152-e80519f7bf03",  # NPR
+        "f8d10492-ecdc-48f1-8b12-1a1f37b42238",  # Democracy Forward
+        "e32fc5c8-f822-407c-a959-9987c501504c",  # Aspira
+        "e8239e37-6748-4d9d-a84e-73c1ec1095d4",  # Partnership for Public Service
+        "2ca39c00-cdcb-4d59-a66a-e21adf9d5be4",  # ONE Campaign
+        "2df38c60-0a7f-400b-9c2c-95c953d504e2",  # American Flood Coalition
+        "0caa37aa-faef-4110-9fb9-75f1edc76add",  # Reproductive Freedom for All
+        "ae61f185-aebe-4c90-8a81-65aaaa51c2d1",  # Global Fishing Watch
+        "e2aa94f5-959e-4baa-998f-34d06771a6c5",  # Just Vision
     }
 )
 
