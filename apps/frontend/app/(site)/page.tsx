@@ -18,8 +18,9 @@ export const maxDuration = 60;
 
 /**
  * UX-11 PR 3: ISR seed is the first unfiltered discovery page (≤100 cards), not the full dump.
- * SEO list = that same first page (landings already cap at 100). Closing-soon panel uses a
- * separate soon-deadline page fetch when available.
+ * SEO list = that same first page (landings already cap at 100); PublicSite keeps the island
+ * mounted (parked after hydrate) for crawlable /jobs/… links + LCP during boot.
+ * Closing-soon panel uses a separate soon-deadline page fetch when available.
  */
 export default async function SitePage() {
   const building = process.env.NEXT_PHASE === 'phase-production-build';

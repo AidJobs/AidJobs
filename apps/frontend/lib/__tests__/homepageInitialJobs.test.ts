@@ -36,11 +36,16 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    // Ready + empty → empty state; SEO /jobs links while load !== ready (SSR / pre-seed).
+    // SEO island stays mounted; parked when load ready (not unmounted).
+    expect(site).toContain('data-seo-parked');
+    expect(site).toContain('aj-interactive-list');
     expect(site).not.toContain('seedingInitialJobs');
     expect(site).toContain("load === 'ready'");
     expect(site).toContain('No jobs match');
     expect(site).toContain('openRoleCount');
+    // Lighter hydrate: Composer / SideMenu are dynamic chunks.
+    expect(site).toMatch(/dynamic\(\(\)\s*=>\s*import\('\.\/Composer'\)/);
+    expect(site).toMatch(/dynamic\(\(\)\s*=>\s*import\('\.\/SideMenu'\)/);
     const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
     expect(hook).toContain('readInitialJobsFromDom');
     // SSR: ready only when seed jobs exist — not hasInitialJobs alone (would empty-state).
@@ -57,8 +62,14 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('setClosingSelectedDay');
   });
 
-  it('site.css does not hide collapsed menu children for width flash guard', () => {
+  it('site.css keeps SEO island visible during boot and parks it when ready', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
+    expect(css).toMatch(
+      /\.aj-root\[data-boot=['']pending['']\]\s+#aidjobs-initial-jobs-seo[\s\S]*visibility:\s*visible/,
+    );
+    expect(css).toMatch(
+      /\.aj-scroll\[data-seo-parked=['']true['']\]\s+#aidjobs-initial-jobs-seo[\s\S]*pointer-events:\s*none/,
+    );
     expect(css).not.toMatch(
       /\.aj-root\[data-menu=['']collapsed['']\]:not\(\[data-ready\]\)\s+\.aj-menu\s*>\s*\*[\s\S]*visibility:\s*hidden/,
     );
