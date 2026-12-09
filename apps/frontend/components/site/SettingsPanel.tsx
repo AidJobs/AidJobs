@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Info, Moon, PersonStanding, Sun } from 'lucide-react';
+import { BookOpen, Info, Moon, PersonStanding, Shield, Sun } from 'lucide-react';
+import { placeRailPanel } from './SideMenu';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Tip from './Tip';
@@ -68,10 +69,14 @@ function AccessibilityBody({
   );
 }
 
+type AboutPrivacyPos = { left: number; top: number; maxHeight: number };
+
+const ABOUT_PRIVACY_ESTIMATE = Math.min(typeof window !== 'undefined' ? window.innerHeight * 0.7 : 400, 56 + 2 * 38);
+
 /** About + Privacy — same footer strip as theme / accessibility (not a primary nav item). */
 export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<AboutPrivacyPos | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -81,25 +86,22 @@ export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       if (!b) return;
+      if (side === 'right') {
+        setPos(placeRailPanel(b, ABOUT_PRIVACY_ESTIMATE));
+        return;
+      }
       const root = document.querySelector('.aj-root')?.getBoundingClientRect();
       const pad = 8;
-      const width = 200;
-      const height = 120;
+      const width = 260;
       const leftBound = root?.left ?? 0;
       const topBound = root?.top ?? 0;
       const rightBound = root?.right ?? window.innerWidth;
       const bottomBound = root?.bottom ?? window.innerHeight;
-      if (side === 'right') {
-        let left = b.right + 10;
-        if (left + width > rightBound - pad) left = Math.max(leftBound + pad, b.left - width - 10);
-        let top = Math.min(Math.max(b.bottom - height, topBound + pad), bottomBound - pad - height);
-        setPos({ left, top });
-      } else {
-        let left = Math.min(Math.max(b.left, leftBound + pad), rightBound - pad - width);
-        let top = b.top - height - 8;
-        if (top < topBound + pad) top = Math.min(b.bottom + 8, bottomBound - pad - height);
-        setPos({ left, top });
-      }
+      const maxHeight = Math.max(120, Math.min(ABOUT_PRIVACY_ESTIMATE, bottomBound - topBound - pad * 2));
+      let left = Math.min(Math.max(b.left, leftBound + pad), rightBound - pad - width);
+      let top = b.top - maxHeight - 8;
+      if (top < topBound + pad) top = Math.min(b.bottom + 8, bottomBound - pad - maxHeight);
+      setPos({ left, top, maxHeight });
     };
     place();
     const close = (e: MouseEvent) => {
@@ -132,6 +134,7 @@ export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
           onClick={() => setOpen(!open)}
           aria-label="About and Privacy"
           aria-expanded={open}
+          aria-haspopup="menu"
         >
           <Info size={15} strokeWidth={1.7} />
         </button>
@@ -142,27 +145,28 @@ export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
         createPortal(
           <div
             ref={panel}
-            className="aj-popover aj-scroll fixed flex flex-col gap-1 p-2"
-            style={{ left: pos.left, top: pos.top, width: 200 }}
-            role="dialog"
+            className="aj-popover aj-scroll fixed"
+            style={{ left: pos.left, top: pos.top, width: 260, maxHeight: pos.maxHeight }}
+            role="menu"
             aria-label="About and Privacy"
           >
-            <Link
-              href="/about"
-              className="aj-nav"
-              style={{ textDecoration: 'none', height: 36, paddingInline: 10, justifyContent: 'center' }}
-              onClick={() => setOpen(false)}
-            >
-              About
-            </Link>
-            <Link
-              href="/privacy"
-              className="aj-nav"
-              style={{ textDecoration: 'none', height: 36, paddingInline: 10, justifyContent: 'center' }}
-              onClick={() => setOpen(false)}
-            >
-              Privacy
-            </Link>
+            <div className="aj-section-label" style={{ padding: '6px 8px 6px' }}>
+              About and Privacy
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <Link href="/about" className="aj-nav" role="menuitem" onClick={() => setOpen(false)}>
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  <BookOpen size={14} strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0 truncate">About</span>
+              </Link>
+              <Link href="/privacy" className="aj-nav" role="menuitem" onClick={() => setOpen(false)}>
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  <Shield size={14} strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0 truncate">Privacy</span>
+              </Link>
+            </div>
           </div>,
           layer,
         )}
