@@ -6,10 +6,11 @@ No network and no database.
 from __future__ import annotations
 
 import html
+import json
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import unquote, urlparse, urlunparse
+from urllib.parse import quote, unquote, urlparse, urlunparse
 from xml.etree import ElementTree
 
 from crawler_v2.feed_fields import iso_day
@@ -28,6 +29,15 @@ _LEVER_BOARD_HOSTS = {
 _PERSONIO_HOST = re.compile(
     r"^([a-z0-9][a-z0-9-]*)\.jobs\.personio\.(com|de)$", re.I
 )
+_ASHBY_BOARD_HOST = "jobs.ashbyhq.com"
+_ASHBY_BLOCKED_SEGMENTS = frozenset({"api", "meeting", "b", "jobs", "app", "www"})
+_ASHBY_EMPLOYMENT = {
+    "fulltime": "Full-time",
+    "parttime": "Part-time",
+    "intern": "Intern",
+    "contract": "Contract",
+    "temporary": "Temporary",
+}
 
 _WORKABLE_ACCOUNT = re.compile(
     r"^/(?:api/v1/widget/accounts/|api/accounts/)?([A-Za-z0-9][A-Za-z0-9_-]*)/?$",
@@ -431,6 +441,69 @@ def personio_feed_url(account: str, tld: str = "com") -> str:
     )
 
 
+def ashby_board(careers_url: str) -> Optional[str]:
+    """Board path segment from jobs.ashbyhq.com/{board} (may include %20 / spaces).
+
+    Returns the segment as it should appear in board/job URLs (percent-encoded when
+    needed). None when the host is not Ashby or the first path segment is empty/reserved.
+    """
+    if _host(careers_url) != _ASHBY_BOARD_HOST:
+        return None
+    try:
+        path = urlparse(careers_url).path or ""
+    except ValueError:
+        return None
+    parts = [part for part in path.split("/") if part]
+    if not parts:
+        return None
+    raw = parts[0]
+    decoded = unquote(raw).strip()
+    if not decoded or decoded.lower() in _ASHBY_BLOCKED_SEGMENTS:
+        return None
+    # Prefer the URL's own encoding when present; otherwise encode spaces/specials.
+    if "%" in raw:
+        return raw
+    return quote(decoded, safe="")
+
+
+def ashby_board_url(board: str) -> str:
+    return urlunparse(("https", _ASHBY_BOARD_HOST, f"/{board}", "", "", ""))
+
+
+def ashby_job_url(board: str, job_id: str) -> str:
+    return urlunparse(("https", _ASHBY_BOARD_HOST, f"/{board}/{job_id}", "", "", ""))
+
+
+def extract_ashby_app_data(html: str) -> Optional[Dict[str, Any]]:
+    """Parse window.__appData JSON embedded in an Ashby board HTML page."""
+    if not html:
+        return None
+    marker = "window.__appData = "
+    idx = html.find(marker)
+    if idx < 0:
+        idx = html.find("window.__appData=")
+        if idx < 0:
+            return None
+        start = idx + len("window.__appData=")
+    else:
+        start = idx + len(marker)
+    try:
+        data, _ = json.JSONDecoder().raw_decode(html[start:].lstrip())
+    except (TypeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def looks_like_ashby(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    job_board = data.get("jobBoard")
+    if not isinstance(job_board, dict):
+        return False
+    postings = job_board.get("jobPostings")
+    return isinstance(postings, list)
+
+
 def looks_like_teamtailor(data: Any) -> bool:
     """True when body is Teamtailor RSS (root rss with item children)."""
     if isinstance(data, ElementTree.Element):
@@ -556,6 +629,50 @@ def jobs_from_lever(data: List) -> List[Dict]:
         if place:
             job["location_raw"] = place
             job["locations"] = [place]
+        jobs.append(job)
+    return jobs
+
+
+def jobs_from_ashby(postings: List, board: str) -> List[Dict]:
+    """Candidates from Ashby board HTML __appData jobPostings (listing fields only)."""
+    jobs: List[Dict] = []
+    for item in postings:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        job_id = str(item.get("id") or "").strip()
+        if not title or not job_id:
+            continue
+        job: Dict[str, Any] = {
+            "title": title,
+            "apply_url": ashby_job_url(board, job_id),
+            "record_class": "api",
+            "reference": job_id,
+        }
+        places: List[str] = []
+        primary = str(item.get("locationName") or "").strip()
+        if primary:
+            places.append(primary)
+        secondary = item.get("secondaryLocations")
+        if isinstance(secondary, list):
+            for entry in secondary:
+                if not isinstance(entry, dict):
+                    continue
+                name = str(entry.get("locationName") or "").strip()
+                if name and name not in places:
+                    places.append(name)
+        workplace = str(item.get("workplaceType") or "").strip().lower()
+        if workplace == "remote":
+            job["is_remote"] = True
+            if not places:
+                places = ["Remote"]
+        if places:
+            job["location_raw"] = "; ".join(places)
+            job["locations"] = places
+        employment_raw = str(item.get("employmentType") or "").strip()
+        if employment_raw:
+            mapped = _ASHBY_EMPLOYMENT.get(employment_raw.lower().replace(" ", "").replace("-", ""))
+            job["employment_type"] = mapped or employment_raw
         jobs.append(job)
     return jobs
 
