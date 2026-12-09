@@ -10,6 +10,8 @@ export const HUBS: ReadonlyArray<{ slug: string; label: string }> = [
   { slug: 'ngo', label: 'NGO' },
   { slug: 'nonprofit', label: 'Nonprofit' },
   { slug: 'charity', label: 'Charity' },
+  { slug: 'foundation', label: 'Foundation' },
+  { slug: 'remote-nonprofit', label: 'Remote nonprofit' },
   { slug: 'humanitarian', label: 'Humanitarian' },
   { slug: 'international-development', label: 'International development' },
 ];

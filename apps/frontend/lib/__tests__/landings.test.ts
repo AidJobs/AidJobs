@@ -11,7 +11,10 @@ import {
 } from '../site/landingPaths';
 import {
   buildLandingJsonLd,
+  LANDING_BRAND_LINE,
+  landingDiscover,
   landingIntro,
+  landingStatsLine,
   landingTitle,
   loadLanding,
   loadLandingsCatalog,
@@ -51,6 +54,7 @@ describe('landings loaders', () => {
                 slug: 'unicef',
                 label: 'UNICEF',
                 count: 12,
+                org_count: 1,
                 indexable: true,
                 path: '/org/unicef',
                 last_seen_at: '2026-12-01T12:00:00+00:00',
@@ -60,6 +64,7 @@ describe('landings loaders', () => {
                 slug: 'ke',
                 label: 'KE',
                 count: 3,
+                org_count: 2,
                 indexable: false,
                 path: '/country/ke',
                 last_seen_at: null,
@@ -77,7 +82,9 @@ describe('landings loaders', () => {
     expect(indexOn).toBe(5);
     expect(items).toHaveLength(2);
     expect(items[0].path).toBe('/org/unicef');
+    expect(items[0].org_count).toBe(1);
     expect(items[1].indexable).toBe(false);
+    expect(items[1].org_count).toBe(2);
   });
 
   it('loads a landing detail and maps jobs', async () => {
@@ -90,6 +97,7 @@ describe('landings loaders', () => {
             slug: 'unicef',
             label: 'UNICEF',
             count: 1,
+            org_count: 1,
             indexable: true,
             path: '/org/unicef',
             last_seen_at: '2026-12-01T12:00:00+00:00',
@@ -123,10 +131,16 @@ describe('landings loaders', () => {
     expect(landingTitle('org', 'UNICEF')).toBe('UNICEF jobs | AidJobs');
     expect(landingTitle('hub', 'Nonprofit')).toBe('Nonprofit jobs | AidJobs');
     expect(landingTitle('hub', 'UN')).toBe('UN jobs | AidJobs');
+    expect(landingTitle('hub', 'Foundation')).toBe('Foundation jobs | AidJobs');
+    expect(landingTitle('hub', 'Remote nonprofit')).toBe('Remote nonprofit jobs | AidJobs');
     expect(landingTitle('state', 'California')).toBe('Nonprofit jobs in California | AidJobs');
     expect(landingTitle('country', 'US')).toBe('Nonprofit jobs in the United States | AidJobs');
-    expect(landingIntro('org', 'UNICEF', 1)).toContain('1 open role');
-    expect(landingIntro('hub', 'Nonprofit', 12)).toContain('AI-driven hiring');
+    expect(landingDiscover('hub', 'Nonprofit')).toContain('charities');
+    expect(landingDiscover('hub', 'Foundation')).toContain('philanthropy');
+    expect(landingIntro('hub', 'Nonprofit')).toContain('nonprofit jobs');
+    expect(LANDING_BRAND_LINE).toContain('AI hiring platform');
+    expect(landingStatsLine(12, 4)).toBe('12 open roles · 4 organisations');
+    expect(result.landing.org_count).toBe(1);
   });
 
   it('returns missing on 404', async () => {
@@ -147,6 +161,7 @@ describe('landing JSON-LD', () => {
       slug: 'health',
       label: 'Health',
       count: 1,
+      org_count: 1,
       indexable: true,
       path: '/sector/health',
       last_seen_at: null,
@@ -203,13 +218,24 @@ describe('landing load hardening', () => {
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
     const view = fs.readFileSync(path.join(root, 'components/site/LandingPageView.tsx'), 'utf8');
+    const shell = fs.readFileSync(path.join(root, 'components/site/LandingShell.tsx'), 'utf8');
     const share = fs.readFileSync(path.join(root, 'components/site/LandingShare.tsx'), 'utf8');
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
     const route = fs.readFileSync(path.join(root, 'lib/site/landingRoute.tsx'), 'utf8');
+    const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
     expect(view).toContain('AidJobsLogo');
     expect(view).toContain('LandingShare');
+    expect(view).toContain('LandingShell');
+    expect(view).toContain('LANDING_BRAND_LINE');
+    expect(view).toContain('landingStatsLine');
+    expect(view).toContain('Search with AI');
+    expect(view).toContain('Always confirm details with the employer');
+    expect(view).not.toContain("from employers’ own sites");
     expect(view).toContain('aj-landing');
     expect(view).toContain('most recently seen');
+    expect(shell).toContain('SideMenu');
+    expect(shell).toContain('?saved=1');
+    expect(site).toContain("params.get('saved') !== '1'");
     expect(share).toContain('navigator.share');
     expect(share).toContain('wa.me');
     expect(share).toContain('linkedin.com/sharing');
