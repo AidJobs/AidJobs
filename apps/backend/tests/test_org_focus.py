@@ -14,7 +14,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
 # BambooHR CA six + discovery waves 1–3 Tier A (+4/+7/+6) + Earthjustice (+1)
-# + wave 4 Tier A (+3) = 119.
+# + wave 4 Tier A (+3) + Agency Fund (+1) + Save the Redwoods (+1) = 121.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -145,6 +145,7 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "2fa4a4da-3bda-4bfc-b429-13142377bbf1",  # Esalen Institute
         "1ed79b80-e3fe-4055-a9b7-acbfb1680a43",  # METR
         "037a592f-fd74-43f6-9a63-8e7f3a018508",  # The Agency Fund
+        "bda3661b-434f-42ec-9a87-26a69ecbfe5c",  # Save the Redwoods League
     }
 )
 
