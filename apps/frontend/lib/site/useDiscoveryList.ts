@@ -209,8 +209,6 @@ export function useDiscoveryList(opts: {
   const hasItemsRef = useRef((seed?.jobs.length ?? 0) > 0);
   const closingDayRef = useRef<string | null>(null);
   const fetchGenRef = useRef(0);
-  const queryRef = useRef(query);
-  queryRef.current = query;
 
   // useLayoutEffect path: seed may appear after first paint (script after PublicSite).
   useEffect(() => {
@@ -447,9 +445,9 @@ export function useDiscoveryList(opts: {
       }
       const ac = new AbortController();
       closingDayAbort.current = ac;
-      void fetchClosingDayJobs(next, ac.signal, queryRef.current);
+      void fetchClosingDayJobs(next, ac.signal, query);
     },
-    [fetchClosingDayJobs],
+    [fetchClosingDayJobs, query],
   );
 
   const refresh = useCallback(() => {
