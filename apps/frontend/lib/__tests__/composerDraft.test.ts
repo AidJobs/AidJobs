@@ -34,11 +34,29 @@ describe('setTailText and insertPlainText', () => {
     expect(textForMatches(d)).toBe('hello');
   });
 
-  it('appends plain text for title-word picks', () => {
+  it('appends plain text when used as a low-level helper', () => {
     let d = setTailText(emptyDraft(), 'MEAL ');
     d = insertPlainText(d, 'Officer');
     expect(d.tailText).toBe('MEAL Officer');
     expect(plainText(d)).toBe('MEAL Officer');
+  });
+
+  it('free-text mention pick clears the typed needle before inserting', () => {
+    // Composer applyEntry passes empty tail outside @ mode so Enter does not AND leftover text.
+    let d = setTailText(emptyDraft(), 'unicef');
+    d = insertMention({ ...d, tailText: '' }, { kind: 'org', key: 'UNICEF', label: 'UNICEF' });
+    expect(d.tailText).toBe(' ');
+    expect(mentionsOf(d)).toEqual([
+      expect.objectContaining({ kind: 'org', key: 'UNICEF', label: 'UNICEF' }),
+    ]);
+    expect(textForMatches(d).trim()).toBe('');
+  });
+
+  it('title-word pick replaces the tail needle via setTailText', () => {
+    let d = setTailText(emptyDraft(), 'offic');
+    d = setTailText(d, 'Officer ');
+    expect(d.tailText).toBe('Officer ');
+    expect(plainText(d)).toBe('Officer ');
   });
 });
 
