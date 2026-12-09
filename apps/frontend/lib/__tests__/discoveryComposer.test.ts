@@ -20,7 +20,7 @@ describe('UX-32 discovery composer (Cursor model)', () => {
   it('keeps draft vs committed and does not mirror into pills', () => {
     expect(site).toContain('composerDraft');
     expect(site).toContain('composerCommitted');
-    expect(site).toContain('commitSnapshot');
+    expect(site).toContain('commitPromotedSnapshot');
     expect(site).not.toContain('mirrorTokenOn');
     expect(site).not.toContain('location.assign');
     expect(site).toContain('committedMentions');

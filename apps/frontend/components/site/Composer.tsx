@@ -19,6 +19,7 @@ import {
   groupSuggestions,
   matchingAtKinds,
   pickAction,
+  withFacetCounts,
   type AtKind,
   type CatalogEntry,
 } from '@/lib/site/composerSuggest';
@@ -32,6 +33,7 @@ const KIND_LABEL: Record<AtKind, string> = {
   function: 'Function',
   state: 'State',
   contract: 'Contract',
+  work: 'Work style',
 };
 
 /** A11: AI cue in the field — list/results stay the indexable body. */
@@ -39,6 +41,8 @@ const DEFAULT_PLACEHOLDER = 'Search with AI — or type @ for org, country…';
 
 type Props = {
   catalog: CatalogEntry[];
+  /** Active discovery facets (hard filters + committed) for honest suggestion counts. */
+  activeFacets?: Record<string, Record<string, number>> | null;
   draft: ComposerDraft;
   committed: CommitSnapshot | null;
   onDraftChange: (draft: ComposerDraft) => void;
@@ -50,6 +54,7 @@ type Props = {
 
 export default function Composer({
   catalog,
+  activeFacets = null,
   draft,
   committed,
   onDraftChange,
@@ -74,24 +79,34 @@ export default function Composer({
   /** Demos pause while focused; resume on blur if the field is still empty (no permanent cancel on click-away). */
   const showDemo = empty && !demoPaused && !focused;
 
+  const liveCatalog = useMemo(() => {
+    const committedOn = !!(committed && (committed.text.trim() || committed.mentions.length));
+    if (!committedOn) return catalog;
+    return withFacetCounts(catalog, activeFacets).filter((e) => e.kind === 'title' || e.count > 0);
+  }, [catalog, activeFacets, committed]);
+
   const at = useMemo(() => activeAtQuery(draft), [draft]);
   const groups = useMemo(
-    () => (at || draft.tailText.trim() === '' ? [] : groupSuggestions(catalog, draft.tailText)),
-    [at, catalog, draft.tailText],
+    () => (at || draft.tailText.trim() === '' ? [] : groupSuggestions(liveCatalog, draft.tailText)),
+    [at, liveCatalog, draft.tailText],
   );
   const atKinds = useMemo(() => (at && !at.kind ? matchingAtKinds(at.rawKind) : []), [at]);
   const atItems = useMemo(() => {
     if (!at?.kind) return [];
-    return filterEntries(catalog, at.filter, at.kind).slice(0, 12);
-  }, [at, catalog]);
+    return filterEntries(liveCatalog, at.filter, at.kind).slice(0, 12);
+  }, [at, liveCatalog]);
   const kindCounts = useMemo(() => {
     const counts = new Map<AtKind, number>();
-    for (const e of catalog) {
-      if (e.kind === 'title' || e.kind === 'work' || e.count <= 0) continue;
+    for (const e of liveCatalog) {
+      if (e.kind === 'title' || e.count <= 0) continue;
+      if (e.kind === 'work') {
+        counts.set('work', (counts.get('work') ?? 0) + 1);
+        continue;
+      }
       counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
     }
     return counts;
-  }, [catalog]);
+  }, [liveCatalog]);
 
   const showGroups = open && !at && draft.tailText.trim() !== '' && groups.length > 0;
   const showAtKinds = open && !!at && !at.kind && atKinds.length > 0;

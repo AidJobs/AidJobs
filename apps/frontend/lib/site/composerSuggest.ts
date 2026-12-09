@@ -37,10 +37,10 @@ export type ComposerJob = {
 /** Kinds that become removable composer chips. */
 export type ComposerTokenKind = LandingKind | 'contract' | 'work';
 
-/** `@` drill kinds (landing kinds + contract). */
-export type AtKind = LandingKind | 'contract';
+/** `@` drill kinds (landing kinds + contract + Remote work style). */
+export type AtKind = LandingKind | 'contract' | 'work';
 
-export type SuggestKind = AtKind | 'title' | 'work';
+export type SuggestKind = AtKind | 'title';
 
 export type CatalogEntry = {
   kind: SuggestKind;
@@ -73,7 +73,7 @@ export type ComposerPick =
   | { action: 'token'; token: ComposerToken }
   | { action: 'query'; text: string };
 
-const AT_KINDS: AtKind[] = ['org', 'country', 'role', 'hub', 'sector', 'function', 'contract'];
+const AT_KINDS: AtKind[] = ['org', 'country', 'role', 'hub', 'sector', 'function', 'contract', 'work'];
 
 const GROUP_ORDER: Array<{ id: SuggestKind; title: string }> = [
   { id: 'country', title: 'Countries' },
@@ -83,6 +83,7 @@ const GROUP_ORDER: Array<{ id: SuggestKind; title: string }> = [
   { id: 'sector', title: 'Sectors' },
   { id: 'hub', title: 'Hubs' },
   { id: 'contract', title: 'Contract' },
+  { id: 'work', title: 'Work style' },
   { id: 'title', title: 'Title words' },
 ];
 
@@ -376,6 +377,23 @@ export function parseAtQuery(query: string): AtParse | null {
     return { kind: rawKind, rawKind, filter, before };
   }
   return { kind: null, rawKind, filter: '', before };
+}
+
+/**
+ * Overlay live facet counts onto an open-set catalogue (committed + hard filters).
+ * Keys stay from the unfiltered catalogue; counts reflect the active discovery response.
+ */
+export function withFacetCounts(
+  catalog: CatalogEntry[],
+  facets: Record<string, Record<string, number>> | null | undefined,
+): CatalogEntry[] {
+  if (!facets || Object.keys(facets).length === 0) return catalog;
+  return catalog.map((e) => {
+    const dim = e.kind === 'title' ? 'title' : e.kind;
+    const bucket = facets[dim] ?? {};
+    const count = bucket[e.key] ?? 0;
+    return count === e.count ? e : { ...e, count };
+  });
 }
 
 export function filterEntries(entries: CatalogEntry[], needle: string, kind?: SuggestKind | null): CatalogEntry[] {

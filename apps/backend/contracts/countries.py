@@ -301,6 +301,7 @@ DISPLAY = {
 # Other spellings employers use, mostly the official UN names, matched after name_key.
 ALIASES = {
     'uk': 'GB',
+    'britain': 'GB',
     'great britain': 'GB',
     'united kingdom of great britain and northern ireland': 'GB',
     'england': 'GB',
