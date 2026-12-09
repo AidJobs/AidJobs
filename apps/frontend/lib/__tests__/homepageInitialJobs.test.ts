@@ -36,13 +36,18 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    // Ready + empty → empty state; SEO /jobs links only while load !== ready.
+    // Ready + empty → empty state; SEO /jobs links while load !== ready (SSR / pre-seed).
     expect(site).not.toContain('seedingInitialJobs');
     expect(site).toContain("load === 'ready'");
     expect(site).toContain('No jobs match');
     expect(site).toContain('openRoleCount');
     const hook = fs.readFileSync(path.join(root, 'lib/site/useDiscoveryList.ts'), 'utf8');
     expect(hook).toContain('readInitialJobsFromDom');
+    // SSR: ready only when seed jobs exist — not hasInitialJobs alone (would empty-state).
+    expect(hook).toMatch(
+      /useState<'ready' \| 'loading' \| 'failed'>\(\(\) =>\s*seed\?\.jobs\.length \? 'ready' : 'loading'/,
+    );
+    expect(hook).not.toMatch(/seed\?\.jobs\.length \|\| hasInitialJobs \? 'ready'/);
     // Closing panel: day histogram (facets.day) + per-day job fetch — not one page of all soon jobs.
     expect(hook).toContain('soonDayGroupsFromFacets');
     expect(hook).toContain('closingDayGroups');
