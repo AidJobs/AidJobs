@@ -1,0 +1,8 @@
+org,board_url,expected_system,detected_system,feed_url,robots_status,feed_status,board_status,jobs_seen,note
+People Assisting the Homeless,https://job-boards.greenhouse.io/epath,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/epath/jobs,200,200,200,77,
+Lucas Museum of Narrative Art,https://jobs.lever.co/lucasmuseum,Lever,Lever,https://api.lever.co/v0/postings/lucasmuseum?mode=json,200,200,200,10,
+Code for America Labs,https://job-boards.greenhouse.io/codeforamerica,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/codeforamerica/jobs,200,200,200,9,
+San Francisco Museum of Modern Art,https://jobs.lever.co/sfmoma,Lever,Lever,https://api.lever.co/v0/postings/sfmoma?mode=json,200,200,200,4,
+ACLU Foundation of Northern California,https://job-boards.greenhouse.io/aclunc,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/aclunc/jobs,200,200,200,3,
+California Association of Food Banks,https://job-boards.greenhouse.io/californiaassociationoffoodbanks,Greenhouse,Greenhouse,https://boards-api.greenhouse.io/v1/boards/californiaassociationoffoodbanks/jobs,200,200,200,1,
+Earthjustice,https://jobs.jobvite.com/earthjustice/jobs,Jobvite,Jobvite,,404,,200,14,alphanumeric job ids; robots often 404 on jobs.jobvite.com

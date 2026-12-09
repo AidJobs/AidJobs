@@ -1,0 +1,20 @@
+tier,ein,irs_name,dba_or_alias,system,board_url,jobs_seen,org_type,source_type,decision,note
+A,953950196,PEOPLE ASSISTING THE HOMELESS,PATH / epath.org,Greenhouse,https://job-boards.greenhouse.io/epath,77,ingo,api,propose_probe,AidJobsBot cool-down 200; GH API 77; existing greenhouse-feed; eligible CA queue; LA homelessness nonprofit
+A,455600818,LUCAS MUSEUM OF NARRATIVE ART,,Lever,https://jobs.lever.co/lucasmuseum,10,ingo,api,propose_probe,AidJobsBot cool-down 200; Lever API 10; existing lever-feed; eligible CA queue
+A,271067272,CODE FOR AMERICA LABS,Code for America,Greenhouse,https://job-boards.greenhouse.io/codeforamerica,9,ingo,api,propose_probe,AidJobsBot cool-down 200; GH API 9; existing greenhouse-feed; eligible CA queue
+A,941156300,SAN FRANCISCO MUSEUM OF MODERN ART,SFMOMA,Lever,https://jobs.lever.co/sfmoma,4,ingo,api,propose_probe,AidJobsBot cool-down 200; Lever API 4; existing lever-feed; eligible CA queue
+A,940279770,AMERICAN CIVIL LIBERTIES UNION FOUNDATION OF NORTHERN CALIFORNIA,ACLU of Northern California,Greenhouse,https://job-boards.greenhouse.io/aclunc,3,foundation,api,propose_probe,AidJobsBot cool-down 200; GH API 3; existing greenhouse-feed; intern/volunteer lean
+A,680392816,CALIFORNIA ASSOCIATION OF FOOD BANKS,,Greenhouse,https://job-boards.greenhouse.io/californiaassociationoffoodbanks,1,ingo,api,propose_probe,AidJobsBot cool-down 200; GH API 1; existing greenhouse-feed; eligible CA queue
+B,941730465,EARTHJUSTICE,,Jobvite,https://jobs.jobvite.com/earthjustice/jobs,14,ingo,html,propose_allowlist_pr,AidJobsBot board 200 ~14 jobs; robots 404; table.jv-job-list; allowlist expand
+C,871920284,ARC RESEARCH INSTITUTE,Arc Institute,Greenhouse,https://job-boards.greenhouse.io/arcinstitute,22,foundation,api,hold_p0_hospital_code,P0 hospital_foundation_12 hold
+C,942235908,ASIAN HEALTH SERVICES,,Lever,https://jobs.lever.co/ahschc,30,ingo,api,hold_healthcare_clinic,clinic hold
+D,946069890,SIERRA CLUB FOUNDATION,Sierra Club,Lever,https://jobs.lever.co/sierraclub,11,ingo,api,hold_entity_mismatch,Foundation EIN vs Club tenant
+C,942278431,DAVID AND LUCILE PACKARD FOUNDATION,,Cornerstone,https://packard.csod.com/ux/ats/careersite/1/home,7,foundation,html,hold_no_reader,no Cornerstone reader
+C,943192365,BAKER STREET FOUNDATION,,Recruitee,https://bakerstreet.recruitee.com/,2,foundation,html,hold_no_reader_low_roi,poor ROI
+C,770160469,LIFEMOVES,,Paycom,https://www.paycomonline.net/v4/ats/web.php/jobs?clientkey=7E727DF780BD14DC46D8F6654DA626DB,,ingo,html,hold_robots_and_no_reader,robots forbid
+C,,ENVIRONMENTAL DEFENSE FUND,,Workday,https://osv-edf.wd5.myworkdayjobs.com/EDF_External_Careers,,ingo,api,hold_robots,robots refused
+C,,MAISHA MEDS,,BambooHR,https://maishameds.bamboohr.com/careers,0,ingo,api,hold_zero_jobs,0 openings
+C,,THOUSAND CURRENTS,,BambooHR,https://thousandcurrents.bamboohr.com/careers,0,ingo,api,hold_zero_jobs,0 openings
+X,,RAFT (slug raft),,Greenhouse,https://job-boards.greenhouse.io/raft,27,company,api,reject_company,company board
+X,,SECOND HARVEST (slug secondharvest),,Greenhouse,https://job-boards.greenhouse.io/secondharvest,1,foreign,api,reject_wrong_entity,Etobicoke Canada
+X,,LISC (slug lisc),,Greenhouse,https://job-boards.greenhouse.io/lisc,5,ingo,api,reject_not_ca_queue,not on CA queue

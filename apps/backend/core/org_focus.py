@@ -1338,6 +1338,91 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="b6f7789f-4ce3-451b-81ee-5b3db708ba74",
         names=("AI Alignment Foundation", "AIAF"),
     ),
+    # CA discovery wave 3 Tier A (9 Dec 2026) — existing GH/Lever.
+    _p(
+        "Humanitarian",
+        "Economic opportunity",
+        "Protection",
+        sdgs=(1, 10, 11),
+        evidence=(
+            "epath.org / job-boards.greenhouse.io/epath: People Assisting the "
+            "Homeless (PATH) — LA housing navigation, shelter, and supportive "
+            "services for people experiencing homelessness"
+        ),
+        source_id="a408ce71-d138-4f51-b8ec-98cc1352adeb",
+        names=("People Assisting the Homeless", "PATH", "epath"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 11),
+        evidence=(
+            "lucasmuseum.org / jobs.lever.co/lucasmuseum: Lucas Museum of "
+            "Narrative Art — LA museum collecting and interpreting narrative art"
+        ),
+        source_id="8c3b3d13-bd80-477a-ab2d-347d104191ee",
+        names=("Lucas Museum of Narrative Art", "Lucas Museum"),
+    ),
+    _p(
+        "Peace & governance",
+        "Evidence & learning",
+        "Economic opportunity",
+        sdgs=(9, 10, 16),
+        evidence=(
+            "codeforamerica.org / job-boards.greenhouse.io/codeforamerica: Code "
+            "for America Labs — civic technology improving delivery of public services"
+        ),
+        source_id="6b001667-0510-4415-90b2-7bb516d6c542",
+        names=("Code for America Labs", "Code for America", "Code for America Lab"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 11),
+        evidence=(
+            "sfmoma.org / jobs.lever.co/sfmoma: San Francisco Museum of Modern "
+            "Art — modern and contemporary art museum"
+        ),
+        source_id="eeb7277f-96aa-48d4-a2a4-2314b5c5e4ba",
+        names=(
+            "San Francisco Museum of Modern Art",
+            "SFMOMA",
+            "SF Museum of Modern Art",
+        ),
+    ),
+    _p(
+        "Protection",
+        "Peace & governance",
+        sdgs=(10, 16),
+        evidence=(
+            "aclunc.org / job-boards.greenhouse.io/aclunc: ACLU Foundation of "
+            "Northern California — civil liberties litigation, advocacy, and education"
+        ),
+        source_id="c0acad0b-2cce-4941-9eb1-ed14ad15391c",
+        names=(
+            "ACLU Foundation of Northern California",
+            "ACLU of Northern California",
+            "ACLU NC",
+            "American Civil Liberties Union Foundation of Northern California",
+        ),
+    ),
+    _p(
+        "Food & agriculture",
+        "Humanitarian",
+        "Economic opportunity",
+        sdgs=(2, 1, 10),
+        evidence=(
+            "cafoodbanks.org / job-boards.greenhouse.io/californiaassociationoffoodbanks: "
+            "California Association of Food Banks — statewide food-bank network "
+            "and anti-hunger advocacy"
+        ),
+        source_id="28b2f7a7-1a70-4bb5-97f1-d3e2c8508c92",
+        names=(
+            "California Association of Food Banks",
+            "California Food Banks",
+            "CA Food Banks",
+        ),
+    ),
 )
 
 
