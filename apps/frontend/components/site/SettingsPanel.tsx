@@ -71,8 +71,6 @@ function AccessibilityBody({
 
 type AboutPrivacyPos = { left: number; top: number; maxHeight: number };
 
-const ABOUT_PRIVACY_ESTIMATE = Math.min(typeof window !== 'undefined' ? window.innerHeight * 0.7 : 400, 56 + 2 * 38);
-
 /** About + Privacy — same footer strip as theme / accessibility (not a primary nav item). */
 export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
   const [open, setOpen] = useState(false);
@@ -83,11 +81,12 @@ export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
 
   useEffect(() => {
     if (!open) return;
+    const estimate = Math.min(window.innerHeight * 0.7, 56 + 2 * 38);
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       if (!b) return;
       if (side === 'right') {
-        setPos(placeRailPanel(b, ABOUT_PRIVACY_ESTIMATE));
+        setPos(placeRailPanel(b, estimate));
         return;
       }
       const root = document.querySelector('.aj-root')?.getBoundingClientRect();
@@ -97,7 +96,7 @@ export function AboutPrivacyPanel({ side = 'top' }: { side?: Side }) {
       const topBound = root?.top ?? 0;
       const rightBound = root?.right ?? window.innerWidth;
       const bottomBound = root?.bottom ?? window.innerHeight;
-      const maxHeight = Math.max(120, Math.min(ABOUT_PRIVACY_ESTIMATE, bottomBound - topBound - pad * 2));
+      const maxHeight = Math.max(120, Math.min(estimate, bottomBound - topBound - pad * 2));
       let left = Math.min(Math.max(b.left, leftBound + pad), rightBound - pad - width);
       let top = b.top - maxHeight - 8;
       if (top < topBound + pad) top = Math.min(b.bottom + 8, bottomBound - pad - maxHeight);
