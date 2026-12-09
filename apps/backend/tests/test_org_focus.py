@@ -13,7 +13,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
-# BambooHR CA six (+6) + discovery wave 1 Tier A (+4) + wave 2 Tier A (+7) = 109.
+# BambooHR CA six (+6) + discovery wave 1 Tier A (+4) + wave 2 Tier A (+7) + wave 3 Tier A (+6) = 115.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -132,6 +132,13 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "1b97e2fb-9eca-4a7f-9218-0249b7e05779",  # Habitat for Humanity Greater SF
         "63bff0ec-bc04-40fb-ba81-a28caeb06dc1",  # Common Future
         "b6f7789f-4ce3-451b-81ee-5b3db708ba74",  # AI Alignment Foundation
+        # CA discovery wave 3 Tier A
+        "a408ce71-d138-4f51-b8ec-98cc1352adeb",  # People Assisting the Homeless
+        "8c3b3d13-bd80-477a-ab2d-347d104191ee",  # Lucas Museum of Narrative Art
+        "6b001667-0510-4415-90b2-7bb516d6c542",  # Code for America Labs
+        "eeb7277f-96aa-48d4-a2a4-2314b5c5e4ba",  # SFMOMA
+        "c0acad0b-2cce-4941-9eb1-ed14ad15391c",  # ACLU Foundation of Northern California
+        "28b2f7a7-1a70-4bb5-97f1-d3e2c8508c92",  # California Association of Food Banks
     }
 )
 

@@ -1,5 +1,5 @@
 {
-  "built_at_utc": "2026-12-08T20:53:51+00:00",
+  "built_at_utc": "2026-12-09T11:35:00+00:00",
   "state": "CA",
   "target": 100,
   "shortlist_count": 100,
@@ -26,5 +26,5 @@
     "p0b-verify": 60,
     "discover": 40
   },
-  "note": "Wave2 quality: removed NLACRC aggregator + Gross Family aggregator + Nora Hurley dsh.ca.gov; see discovery-wave2 pack"
+  "note": "Wave3 Tier A onboard Done (+6 GH/Lever); rejects raft/secondharvest/lisc not shortlisted; Jobvite Earthjustice still Track B PR #437; see discovery-wave3 pack"
 }
