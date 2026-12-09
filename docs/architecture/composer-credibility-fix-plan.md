@@ -1,6 +1,6 @@
 # Composer credibility fix plan
 
-**Status:** **Approved by the user, 10 December 2026. Building** on `fix/composer-credibility`. Approving covers building it, the independent review, and review fixes; merge still needs a named head commit after the www live check.
+**Status:** **Done** 10 December 2026 — merged [PR #463](https://github.com/AidJobs/AidJobs/pull/463) as `233c3653` at approved head `34034875`. Preview live-check passed; Render Live on that tip still confirms production BE match.
 
 **Evidence:** Full usage audit the same day — live API **270** cases across all composer usage classes + browser paths for draft/commit, `@` drill, Recent, Clear, and zero-match. Failures mapped to classes A1, A4, A7, B, B4/D2, C3 (and empty-list fidelity). Classes A2, A3, A5, C1, C2 passed clean on the API.
 
