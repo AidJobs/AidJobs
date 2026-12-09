@@ -1437,6 +1437,50 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="b822e608-f335-4085-864e-41a84f8df674",
         names=("Earthjustice",),
     ),
+    # CA discovery wave 4 Tier A (9 Dec 2026) — existing GH/Lever.
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Economic opportunity",
+        sdgs=(1, 3, 10),
+        evidence=(
+            "larkinstreet.org / job-boards.greenhouse.io/larkinstreetyouthservices: "
+            "Larkin Street Youth Services — San Francisco housing, health, and "
+            "education for young people experiencing homelessness"
+        ),
+        source_id="fed5fdb9-b4f9-4a71-9335-6beb27642c9a",
+        names=(
+            "Larkin Street Youth Services",
+            "Larkin Street",
+            "larkinstreetyouthservices",
+        ),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(3, 4),
+        evidence=(
+            "esalen.org / jobs.lever.co/esalen: Esalen Institute — Big Sur "
+            "nonprofit retreat and cultural center for personal and social "
+            "transformation"
+        ),
+        source_id="2fa4a4da-3bda-4bfc-b429-13142377bbf1",
+        names=("Esalen Institute", "Esalen"),
+    ),
+    _p(
+        "Evidence & learning",
+        "Peace & governance",
+        sdgs=(9, 16),
+        evidence=(
+            "metr.org / jobs.lever.co/metr: Model Evaluation and Threat Research "
+            "(METR) — nonprofit evaluating AI systems for catastrophic risk"
+        ),
+        source_id="1ed79b80-e3fe-4055-a9b7-acbfb1680a43",
+        names=(
+            "Model Evaluation and Threat Research",
+            "METR",
+        ),
+    ),
 )
 
 
