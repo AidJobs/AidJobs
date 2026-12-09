@@ -14,7 +14,8 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
 # BambooHR CA six + discovery waves 1–3 Tier A (+4/+7/+6) + Earthjustice (+1)
-# + wave 4 Tier A (+3) + Agency Fund (+1) + Save the Redwoods (+1) = 121.
+# + wave 4 Tier A (+3) + Agency Fund (+1) + Save the Redwoods (+1) = 121;
+# + DC Pack 1 Tier A (+11) = 132.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council

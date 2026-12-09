@@ -1542,9 +1542,9 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         ),
     ),
     _p(
-        "Education",
         "Evidence & learning",
-        sdgs=(4, 16),
+        "Peace & governance",
+        sdgs=(16,),
         evidence=(
             "npr.org / job-boards.greenhouse.io/nationalpublicradioinc: National "
             "Public Radio — nonprofit public media organisation"
