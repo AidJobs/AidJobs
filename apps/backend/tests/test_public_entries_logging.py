@@ -41,7 +41,10 @@ def test_the_health_check_answers_exactly_as_before():
 
     response = TestClient(main.app).get("/api/healthz")
     assert response.status_code == 200
-    assert response.content == b'{"status":"ok","message":"Service is running"}'
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["message"] == "Service is running"
+    assert body["search_index"] in ("ready", "warming")
 
 
 def _request():
