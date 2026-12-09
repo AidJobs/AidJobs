@@ -1038,6 +1038,18 @@ export default function PublicSite({
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
 
+  // Landing shell Saved deep link: /?saved=1 opens the Saved view once.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('saved') !== '1') return;
+    setView('saved');
+    params.delete('saved');
+    const next = params.toString();
+    const url = `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', url);
+  }, []);
+
   const committedMentions = composerCommitted?.mentions;
   const committedText = composerCommitted?.text ?? '';
 

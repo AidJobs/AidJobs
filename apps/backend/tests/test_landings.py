@@ -102,6 +102,20 @@ def test_hub_membership_un_and_humanitarian():
     )
     assert "nonprofit" in hubs_us
     assert "ngo" in hubs_us
+    assert "remote-nonprofit" not in hubs_us
+
+    hubs_foundation = hub_membership(
+        org_type="foundation",
+        org_name="Clinton Foundation",
+        title="Program Officer",
+        browse_sectors=["Education"],
+        country_iso="US",
+        is_remote=True,
+    )
+    assert "foundation" in hubs_foundation
+    assert "nonprofit" in hubs_foundation
+    assert "remote-nonprofit" in hubs_foundation
+    assert "ngo" not in hubs_foundation
 
 
 def test_us_state_slug_and_catalog():
@@ -146,11 +160,12 @@ def test_us_state_slug_and_catalog():
     assert all(j["org_name"] != "United Nations" for j in state["_jobs"])
     nonprofit = next(e for e in catalog if e["kind"] == "hub" and e["slug"] == "nonprofit")
     assert nonprofit["count"] == 5
-    # Four cohort jobs in a state stay below the index threshold.
-    thin = build_catalog_from_jobs(jobs[:4])
+    assert nonprofit["org_count"] == 1
+    # Two cohort jobs in a state stay below INDEX_ON (3).
+    thin = build_catalog_from_jobs(jobs[:2])
     thin_state = next(e for e in thin if e["kind"] == "state" and e["slug"] == "ca")
     assert thin_state["indexable"] is False
-    assert thin_state["count"] == 4
+    assert thin_state["count"] == 2
 
 
 def test_catalog_threshold_and_kinds():
@@ -188,9 +203,11 @@ def test_catalog_threshold_and_kinds():
     by = {(e["kind"], e["slug"]): e for e in entries}
     unicef = by[("org", "unicef")]
     assert unicef["count"] == 5
+    assert unicef["org_count"] == 1
     assert unicef["indexable"] is True
     tiny = by[("org", "tiny-ngo")]
     assert tiny["count"] == 1
+    assert tiny["org_count"] == 1
     assert tiny["indexable"] is False
 
     assert by[("country", "ke")]["count"] == 6

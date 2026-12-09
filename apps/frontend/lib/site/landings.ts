@@ -27,10 +27,16 @@ export type LandingCatalogItem = {
   slug: string;
   label: string;
   count: number;
+  /** Distinct organisations with open roles in this landing bucket. */
+  org_count: number;
   indexable: boolean;
   path: string;
   last_seen_at: string | null;
 };
+
+/** Global brand line on every landing (landing-page contract). */
+export const LANDING_BRAND_LINE =
+  'AidJobs — AI hiring platform for nonprofit and international development talent.';
 
 export type LandingJobCard = {
   id: string;
@@ -83,44 +89,79 @@ export function landingTitle(kind: LandingKind, label: string): string {
   if (kind === 'hub' && label === 'UN') {
     return `UN jobs | AidJobs`;
   }
+  if (kind === 'hub' && label === 'Foundation') {
+    return `Foundation jobs | AidJobs`;
+  }
+  if (kind === 'hub' && label === 'Remote nonprofit') {
+    return `Remote nonprofit jobs | AidJobs`;
+  }
   return `${label} jobs | AidJobs`;
 }
 
-export function landingIntro(kind: LandingKind, label: string, count: number): string {
-  const n = count === 1 ? '1 open role' : `${count} open roles`;
+/** Kind-aware discover sentence (stats live on their own line). */
+export function landingDiscover(kind: LandingKind, label: string): string {
   if (kind === 'org') {
-    return `${n} at ${label} on AidJobs.`;
+    return `Open roles at ${label}. Search with AI on AidJobs to refine by place, contract, and skills.`;
   }
   if (kind === 'country') {
     const name = countryName(label.toUpperCase()) ?? label.toUpperCase();
     if (label.toUpperCase() === 'US') {
-      return `${n} in the United States across nonprofit and related mission-driven employers.`;
+      return 'Discover nonprofit jobs in the United States across charities, foundations, community organisations, international development and UN-system listings where they are US-located.';
     }
-    return `${n} in ${name} across nonprofit and international development employers.`;
+    return `Discover nonprofit and international development roles in ${name}.`;
   }
   if (kind === 'state') {
-    return `${n} open nonprofit jobs with a ${label} location on the listing.`;
+    return `Discover nonprofit jobs with a ${label} location — charities, foundations, community organisations and related mission-driven employers.`;
   }
   if (kind === 'hub') {
     if (label === 'Nonprofit') {
-      return `${n} open nonprofit jobs. Discover roles and hire talent on AidJobs — the AI-driven hiring and talent platform for the nonprofit sector.`;
+      return 'Discover nonprofit jobs, jobs in charities, foundations, community organisations and international development.';
     }
     if (label === 'UN') {
-      return `${n} open roles from United Nations and UN-system career listings.`;
+      return 'Discover UN jobs and United Nations system career listings.';
     }
-    return `${n} open roles in the ${label} hub on AidJobs.`;
+    if (label === 'Foundation') {
+      return 'Discover foundation and philanthropy jobs at grant-making and endowed organisations.';
+    }
+    if (label === 'Remote nonprofit') {
+      return 'Discover remote nonprofit jobs at US-located charities, foundations and mission-driven employers.';
+    }
+    if (label === 'NGO') {
+      return 'Discover NGO jobs across national and international non-governmental organisations.';
+    }
+    if (label === 'Humanitarian') {
+      return 'Discover humanitarian jobs in crisis response, protection and emergency programmes.';
+    }
+    if (label === 'International development') {
+      return 'Discover international development jobs, including programme, policy and partnership roles — and related UN listings where they fit this hub.';
+    }
+    if (label === 'Charity') {
+      return 'Discover charity jobs at organisations whose names or types mark them as charities.';
+    }
+    return `Discover ${label.toLowerCase()} jobs on AidJobs.`;
   }
   if (kind === 'sector') {
-    return `${n} in ${label} on AidJobs.`;
+    return `Discover open roles in ${label} across nonprofit and international development employers.`;
   }
   if (kind === 'function') {
-    return `${n} tagged ${label} from job titles on AidJobs.`;
+    return `Discover roles tagged ${label} from employer job titles.`;
   }
-  return `${n} in the ${label} role family on AidJobs.`;
+  return `Discover jobs in the ${label} role family.`;
 }
 
-export function landingDescription(kind: LandingKind, label: string, count: number): string {
-  return landingIntro(kind, label, count);
+/** @deprecated Prefer landingDiscover + LANDING_BRAND_LINE; kept for callers expecting one block. */
+export function landingIntro(kind: LandingKind, label: string, _count?: number): string {
+  return landingDiscover(kind, label);
+}
+
+export function landingDescription(kind: LandingKind, label: string, _count?: number): string {
+  return `${LANDING_BRAND_LINE} ${landingDiscover(kind, label)}`;
+}
+
+export function landingStatsLine(count: number, orgCount: number): string {
+  const roles = count === 1 ? '1 open role' : `${count} open roles`;
+  const orgs = orgCount === 1 ? '1 organisation' : `${Math.max(0, orgCount)} organisations`;
+  return `${roles} · ${orgs}`;
 }
 
 function mapLandingJob(item: Record<string, unknown>): LandingJobCard | null {
@@ -151,11 +192,13 @@ function mapCatalogItem(raw: Record<string, unknown>): LandingCatalogItem | null
   if (!slug || !label) return null;
   const path = text(raw.path) ?? pathFor(kindRaw, slug);
   if (typeof raw.count !== 'number' || raw.count < 1) return null;
+  const orgCount = typeof raw.org_count === 'number' && raw.org_count >= 0 ? raw.org_count : 0;
   return {
     kind: kindRaw,
     slug,
     label,
     count: raw.count,
+    org_count: orgCount,
     indexable: raw.indexable === true,
     path,
     last_seen_at: text(raw.last_seen_at),
@@ -196,7 +239,7 @@ export async function loadLandingsCatalog(
     const mapped = mapCatalogItem(row as Record<string, unknown>);
     if (mapped) items.push(mapped);
   }
-  const indexOn = typeof body.data.index_on === 'number' ? body.data.index_on : 5;
+  const indexOn = typeof body.data.index_on === 'number' ? body.data.index_on : 3;
   return { items, indexOn };
 }
 

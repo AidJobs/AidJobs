@@ -31,7 +31,7 @@ from core.sector_classifier import _NON_PROGRAMMATIC_ROLES
 
 logger = logging.getLogger(__name__)
 
-INDEX_ON = 5
+INDEX_ON = 3
 # Cap cards on a landing response / in the cached catalog (count stays full).
 JOBS_ON_LANDING = 100
 STARTUP_REBUILD_TIMEOUT_S = 45.0
@@ -65,12 +65,14 @@ KINDS = (
     KIND_STATE,
 )
 
-# Fixed hub list (growth plan). Slug → display label.
+# Fixed hub list (growth plan + J2 mid-tails). Slug → display label.
 HUBS: tuple[tuple[str, str], ...] = (
     ("un", "UN"),
     ("ngo", "NGO"),
     ("nonprofit", "Nonprofit"),
     ("charity", "Charity"),
+    ("foundation", "Foundation"),
+    ("remote-nonprofit", "Remote nonprofit"),
     ("humanitarian", "Humanitarian"),
     ("international-development", "International development"),
 )
@@ -327,6 +329,7 @@ def hub_membership(
     title: str,
     browse_sectors: Iterable[str],
     country_iso: str | None = None,
+    is_remote: bool = False,
 ) -> set[str]:
     """Which hub slugs include this open job."""
     ot = _norm_org_type(org_type)
@@ -339,12 +342,17 @@ def hub_membership(
         hubs.add("un")
     if ot in {"ngo", "ingo"}:
         hubs.add("ngo")
-    if is_us_domestic_nonprofit(
+    if ot == "foundation":
+        hubs.add("foundation")
+    domestic = is_us_domestic_nonprofit(
         country_iso=country_iso,
         org_type=org_type,
         org_name=org,
-    ):
+    )
+    if domestic:
         hubs.add("nonprofit")
+        if is_remote:
+            hubs.add("remote-nonprofit")
     if ot == "charity" or _CHARITY_RE.search(org):
         hubs.add("charity")
     if "Humanitarian" in brows or _HUMANITARIAN_RE.search(text):
@@ -375,7 +383,13 @@ def _browse_sectors_of(facts: dict[str, Any]) -> list[str]:
 
 def _bucket_key_jobs() -> dict[str, dict[str, Any]]:
     return defaultdict(
-        lambda: {"count": 0, "last_seen_at": None, "label": "", "jobs": []}
+        lambda: {
+            "count": 0,
+            "orgs": set(),
+            "last_seen_at": None,
+            "label": "",
+            "jobs": [],
+        }
     )
 
 
@@ -410,23 +424,21 @@ def build_catalog_from_jobs(
         seen = _as_datetime(job.get("last_seen_at"))
         card = {k: job.get(k) for k in _LIST_FIELDS}
 
+        def _touch(bucket: dict[str, Any], *, label: str) -> None:
+            bucket["label"] = label
+            bucket["count"] += 1
+            bucket["orgs"].add(org_name)
+            bucket["last_seen_at"] = _max_seen(bucket["last_seen_at"], seen)
+            bucket["jobs"].append(card)
+
         # Organisation
         oslug = org_slugs[org_name]
-        ob = org_buckets[oslug]
-        ob["label"] = org_name
-        ob["count"] += 1
-        ob["last_seen_at"] = _max_seen(ob["last_seen_at"], seen)
-        ob["jobs"].append(card)
+        _touch(org_buckets[oslug], label=org_name)
 
         # Country
         iso = (job.get("country_iso") or "").strip().upper()
         if len(iso) == 2 and iso.isalpha():
-            cslug = country_slug(iso)
-            cb = country_buckets[cslug]
-            cb["label"] = iso
-            cb["count"] += 1
-            cb["last_seen_at"] = _max_seen(cb["last_seen_at"], seen)
-            cb["jobs"].append(card)
+            _touch(country_buckets[country_slug(iso)], label=iso)
 
         # US state pages = US-domestic nonprofit cohort with a parseable state
         # (same predicate as /hubs/nonprofit — titles say nonprofit jobs).
@@ -443,55 +455,34 @@ def build_catalog_from_jobs(
                 org_name=org_name,
             )
         ):
-            sbucket = state_buckets[state_slug]
-            sbucket["label"] = US_STATE_LABELS[state_slug]
-            sbucket["count"] += 1
-            sbucket["last_seen_at"] = _max_seen(sbucket["last_seen_at"], seen)
-            sbucket["jobs"].append(card)
+            _touch(state_buckets[state_slug], label=US_STATE_LABELS[state_slug])
 
         browse = _browse_sectors_of(facts)
+        remote = bool(job.get("is_remote"))
         for hub in hub_membership(
             org_type=str(job.get("org_type") or ""),
             org_name=org_name,
             title=str(job.get("title") or ""),
             browse_sectors=browse,
             country_iso=iso or None,
+            is_remote=remote,
         ):
-            hb = hub_buckets[hub]
-            hb["label"] = HUB_LABELS.get(hub, hub)
-            hb["count"] += 1
-            hb["last_seen_at"] = _max_seen(hb["last_seen_at"], seen)
-            hb["jobs"].append(card)
+            _touch(hub_buckets[hub], label=HUB_LABELS.get(hub, hub))
 
         for sector in browse:
             if sector not in BROWSE_SECTORS:
                 continue
-            sslug = slugify_label(sector)
-            sb = sector_buckets[sslug]
-            sb["label"] = sector
-            sb["count"] += 1
-            sb["last_seen_at"] = _max_seen(sb["last_seen_at"], seen)
-            sb["jobs"].append(card)
+            _touch(sector_buckets[slugify_label(sector)], label=sector)
 
         for fn in facts.get("functions") or []:
             if not isinstance(fn, str) or fn not in FUNCTIONS:
                 continue
-            fslug = slugify_label(fn)
-            fb = function_buckets[fslug]
-            fb["label"] = fn
-            fb["count"] += 1
-            fb["last_seen_at"] = _max_seen(fb["last_seen_at"], seen)
-            fb["jobs"].append(card)
+            _touch(function_buckets[slugify_label(fn)], label=fn)
 
         for role in facts.get("roles") or []:
             if not isinstance(role, str) or role not in ROLE_LABELS:
                 continue
-            rslug = slugify_label(role)
-            rb = role_buckets[rslug]
-            rb["label"] = role
-            rb["count"] += 1
-            rb["last_seen_at"] = _max_seen(rb["last_seen_at"], seen)
-            rb["jobs"].append(card)
+            _touch(role_buckets[slugify_label(role)], label=role)
 
     entries: list[dict[str, Any]] = []
 
@@ -501,12 +492,14 @@ def build_catalog_from_jobs(
             if count < 1:
                 continue
             last = data["last_seen_at"]
+            orgs = data.get("orgs") or set()
             entries.append(
                 {
                     "kind": kind,
                     "slug": slug,
                     "label": data["label"],
                     "count": count,
+                    "org_count": len(orgs),
                     "indexable": count >= index_on,
                     "path": path_for(kind, slug),
                     "last_seen_at": last.isoformat() if isinstance(last, datetime) else None,
@@ -534,6 +527,7 @@ def catalog_public_view(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "slug": e["slug"],
             "label": e["label"],
             "count": e["count"],
+            "org_count": int(e.get("org_count") or 0),
             "indexable": e["indexable"],
             "path": e["path"],
             "last_seen_at": e["last_seen_at"],
@@ -556,6 +550,7 @@ def find_landing(
                 "slug": e["slug"],
                 "label": e["label"],
                 "count": e["count"],
+                "org_count": int(e.get("org_count") or 0),
                 "indexable": e["indexable"],
                 "path": e["path"],
                 "last_seen_at": e["last_seen_at"],

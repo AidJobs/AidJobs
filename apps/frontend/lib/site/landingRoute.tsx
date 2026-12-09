@@ -81,7 +81,7 @@ export function LandingPage(kind: LandingKind) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-        <div className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <div className="absolute inset-0 overflow-hidden overscroll-contain">
           <LandingPageView landing={landing} />
         </div>
       </>
