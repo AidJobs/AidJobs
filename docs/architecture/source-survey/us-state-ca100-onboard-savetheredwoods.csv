@@ -1,0 +1,2 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_reader,probe_admit,crawl_found,crawl_inserted,listing_complete,counted,notes
+Save the Redwoods League,onboarded,https://savetheredwoods.bamboohr.com/careers,bamboohr,bda3661b-434f-42ec-9a87-26a69ecbfe5c,,bamboohr-feed,1/1,1,1,true,true,"First crawl 2026-12-09T18:24:56Z ok (Activate queued; Run crawl now); Found 1 jobs listing complete 1 page expected 1; org_type ingo; crawl UUID not captured from admin UI; Package 4 in records PR. Render Live confirmed on 9377de2 (includes #447 45f11fd)."

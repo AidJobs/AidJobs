@@ -1481,6 +1481,22 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "METR",
         ),
     ),
+    # CA discovery wave 4 Track B — Save the Redwoods League BambooHR (9 Dec 2026).
+    _p(
+        "Climate & nature",
+        sdgs=(15, 13),
+        evidence=(
+            "savetheredwoods.org / savetheredwoods.bamboohr.com/careers: Save the "
+            "Redwoods League — nonprofit protecting and restoring California "
+            "redwood forests and connecting people to them"
+        ),
+        source_id="bda3661b-434f-42ec-9a87-26a69ecbfe5c",
+        names=(
+            "Save the Redwoods League",
+            "Save the Redwoods",
+            "savetheredwoods",
+        ),
+    ),
 )
 
 
