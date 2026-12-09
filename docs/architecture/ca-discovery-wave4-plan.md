@@ -1,6 +1,6 @@
 # CA discovery wave 4 — existing-reader Tier A + BambooHR Redwoods
 
-**Status:** plan approved + merged 9 December 2026 ([PR #445](https://github.com/AidJobs/AidJobs/pull/445) `f2c4db58`). Track B BambooHR `savetheredwoods` building. Tier A onboard pending separate approve.  
+**Status:** plan approved + merged 9 December 2026 ([PR #445](https://github.com/AidJobs/AidJobs/pull/445) `f2c4db58`). **Tier A onboard Done** 9 December 2026 (W-40 + Package 4 records). Track B BambooHR `savetheredwoods` allowlist merged ([PR #447](https://github.com/AidJobs/AidJobs/pull/447)); Redwoods W-40 pending separate approve after Render Live.  
 **Why:** CA Live from this stream ~**47** after wave 3 (gap to 100 ≈ **53**). Shortlist quality leftovers are company-tenant / already-live. Fresh boards found by targeted CA EO name → careers/ATS cool-down. Ashby / JazzHR readers continue in a **separate chat** — this wave does not wait on them.
 
 **Hard rules:** honest crawler identity only; robots/refusals fail closed; no UA spoof / challenge solve / IP rotate; company/gov/aggregator/name↔slug gates; Package 4 `org_focus` on every new source; **no production probe / Activate / crawl / jobs DB write** until a separate onboard approve that names the boards.

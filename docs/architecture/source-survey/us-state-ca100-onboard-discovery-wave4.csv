@@ -1,0 +1,4 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_reader,probe_admit,crawl_found,crawl_inserted,listing_complete,counted,notes
+Larkin Street Youth Services,onboarded,https://job-boards.greenhouse.io/larkinstreetyouthservices,greenhouse,fed5fdb9-b4f9-4a71-9335-6beb27642c9a,,greenhouse-feed,13/13,13,13,true,true,"First crawl 2026-12-09 ok (Activate + Run crawl now); crawl UUID not captured from admin UI; Package 4 in records PR."
+Esalen Institute,onboarded,https://jobs.lever.co/esalen,lever,2fa4a4da-3bda-4bfc-b429-13142377bbf1,,lever-feed,11/11,11,11,true,true,"First crawl 2026-12-09 ok; crawl UUID not captured from admin UI; Package 4 in records PR."
+Model Evaluation and Threat Research (METR),onboarded,https://jobs.lever.co/metr,lever,1ed79b80-e3fe-4055-a9b7-acbfb1680a43,,lever-feed,7/7,7,7,true,true,"First crawl 2026-12-09 ok; crawl UUID not captured from admin UI; Package 4 in records PR."
