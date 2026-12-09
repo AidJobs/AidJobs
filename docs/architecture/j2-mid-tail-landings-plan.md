@@ -1,6 +1,6 @@
 # J2 — Mid-tail landings plan
 
-**Status:** Building (landing shell + foundation + remote-nonprofit in one PR; contract `landing-page-contract.md`). Investigate Done 9 December 2026.  
+**Status:** Steps A+B Done 9 December 2026 ([PR #448](https://github.com/AidJobs/AidJobs/pull/448) `962f4921` at approved head `762f63b8`; contract `landing-page-contract.md`). Investigate Done same day. Step C (charity) still open.  
 **Depends on:** J5 measure Done; J1 Step B org_type hygiene Done (cohort ~544 on live landings / **459+** at apply-day SQL).  
 **Out of scope until separately asked:** production crawl, jobs-table rewrites, search reindex, renaming AidJobs.
 
