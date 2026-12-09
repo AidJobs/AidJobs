@@ -1,0 +1,68 @@
+ein,irs_name,board_url,system,reason,robots,status,bot_protection,jobs_seen,source
+842108762,MERIT AMERICA,https://job-boards.greenhouse.io/meritamerica,Greenhouse,zero_jobs,allowed,200,,0,p0b-verify
+061597668,JUST ASSOCIATES INC,https://jass35.jobs.personio.de/,Personio,zero_jobs,allowed,200,,0,p0b-verify
+522151557,VITAL VOICES GLOBAL PARTNERSHIP INC,https://job-boards.greenhouse.io/vitalvoicesglobalpartnership,Greenhouse,zero_jobs,allowed,200,,0,p0b-verify
+521257425,SEARCH FOR COMMON GROUND,https://sfcg.bamboohr.com/,BambooHR,vendor_closed,allowed,200,,0,p0b-verify
+270566795,VERRA,https://verra.bamboohr.com/,BambooHR,vendor_closed,allowed,200,,0,p0b-verify
+203074517,TRUSTAFRICA,https://trustafrica.bamboohr.com/,BambooHR,zero_jobs,allowed,200,,0,p0b-verify
+522277575,ACTIONAID USA,https://actionaid.org/jobs,BambooHR,zero_jobs,allowed,200,,0,p0b-verify
+840432950,AMERICAN HUMANE ASSOCIATION,https://americanhumane.applytojob.com/apply/,JazzHR,http_404,allowed,404,,0,p0b-verify
+366042871,DANAHER FOUNDATION,https://danaher.wd1.myworkdayjobs.com/DanaherJobs,Workday,robots_refused,refused,,,0,p0b-verify
+814961335,ARROW,https://arrow.wd1.myworkdayjobs.com/AC,Workday,robots_refused,refused,,,0,p0b-verify
+521257057,WORLD RESOURCES INSTITUTE,https://wri.wd501.myworkdayjobs.com/WRI,Workday,zero_jobs,allowed,200,,0,p0b-verify
+521693387,WORLD WILDLIFE FUND INC,https://jobs.smartrecruiters.com/worldwildlifefundinc1,SmartRecruiters,robots_forbidden,forbidden,,,0,p0b-verify
+954191698,ELIZABETH GLASER PEDIATRIC AIDS FOUNDATION,https://jobs.smartrecruiters.com/elizabethglaserpediatricaidsfoundation3,SmartRecruiters,robots_forbidden,forbidden,,,0,p0b-verify
+521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,https://www.csis.org/about/careers-culture,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+237811366,BRIMSTONE FUND,https://jobs.ashbyhq.com/brimstone,Ashby,robots_refused,refused,,,0,p0b-verify
+980593375,GAVI ALLIANCE,https://fs-2662.my.salesforce-sites.com/recruit/fRecruit__ApplyJobList,Unknown,robots_unreachable,unreachable,,,0,p0b-verify
+581593137,DKT INTERNATIONAL INC,https://recruiting.paylocity.com/recruiting/jobs/All/1d91a973-2d48-471d-859c-1c61eabd1065/DKT-International-Inc,Paylocity,zero_jobs,allowed,200,,0,p0b-verify
+520882226,AMERICAN NEAR EAST REFUGEE AID INC,https://anera.betterteam.com/,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+520811461,ACDI VOCA,https://acdivoca.org/careers/,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+530242962,PROJECT HOPE - THE PEOPLE-TO-PEOPLE HEALTH FOUNDATION INC,https://projecthope.csod.com/ux/ats/careersite/2/home,Cornerstone,zero_jobs,allowed,200,,0,p0b-verify
+954300662,RELIEF INTERNATIONAL INC,https://www.ri.org/work-with-us,Unknown,refused,allowed,403,Cloudflare challenge,0,p0b-verify
+237245152,OCEAN CONSERVANCY INC,https://oceanconservancy.org/our-people/career-opportunities/,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+520954751,GERMAN MARSHALL FUND OF THE US,https://recruiting.paylocity.com/recruiting/jobs/All/43d988e3-6446-4a25-8e28-28602ea60858/German-Marshall-Fund-Of-The-US,Paylocity,zero_jobs,allowed,200,,0,p0b-verify
+521398742,CENTER FOR INTERNATIONAL PRIVATE ENTERPRISE INC,https://www.cipe.org/who-we-are/jobs/,Unknown,http_404,allowed,404,,0,p0b-verify
+843344516,ACELI AFRICA INC,https://jobs.smartrecruiters.com/AceliAfrica/744000117912057-associate-software-engineer-salesforce-platform,SmartRecruiters,robots_forbidden,forbidden,,,0,p0b-verify
+474464400,WASHINGTON CENTER FOR EQUITABLE GROWTH INC,https://ats.rippling.com/washington-center-for-equitable-growth,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+475342860,NORWEGIAN REFUGEE COUNCIL USA,https://www.nrc.no/careers,Oracle Recruiting Cloud,zero_jobs,allowed,200,,0,p0b-verify
+473058382,FINN CHURCH AID USA INC,https://fca.rekrytointi.com/paikat/,own site (system not seen),zero_jobs,allowed,200,,0,p0b-verify
+521344831,NATIONAL ENDOWMENT FOR DEMOCRACY,https://ned.org,,robots_refused,,,,0,discover
+450931286,PAYPAL CHARITABLE GIVING FUND,,,ats_zero_jobs,,,,0,discover
+461828839,FIAT LUX RISK AND INSURANCE COMPANY,,,zero_jobs,,,,0,discover
+521384139,NATIONAL FISH AND WILDLIFE FOUNDATION,,,robots_forbidden,,,,0,discover
+521039060,LEGAL SERVICES CORPORATION,,,zero_jobs,,,,0,discover
+821517696,ASSETS UNDER MOVEMENT,,,robots_refused,,,,0,discover
+530196605,AMERICAN NATIONAL RED CROSS,https://www.redcross.org/,,robots_refused,,,,0,discover
+900868299,COALITION FOR GREEN CAPITAL,https://coalitionforgreencapital.com/,,ats_zero_jobs,,,,0,discover
+530206027,SMITHSONIAN INSTITUTE,https://www.si.edu/,,robots_refused,,,,0,discover
+530196572,AMERICAN CHEMICAL SOCIETY,https://www.acs.org/,,ats_zero_jobs,,,,0,discover
+205806345,NEW VENTURE FUND,https://newventurefund.org/,,robots_refused,,,,0,discover
+530245017,JOHN F KENNEDY CENTER FOR THE PERFORMING ARTS,https://www.kennedy-center.org/,,zero_jobs,,,,0,discover
+530196932,NATIONAL ACADEMY OF SCIENCES,https://www.nasonline.org/,,ats_zero_jobs,,,,0,discover
+300080738,TRUST FOR THE NATIONAL MALL,https://nationalmall.org/,,http_404,,,,0,discover
+874099467,ACACIA CENTER FOR JUSTICE,,,http_404,,,,0,discover
+473522162,WINDWARD FUND,,,zero_jobs,,,,0,discover
+113659133,SKOLL FOUNDATION,,,robots_refused,,,,0,discover
+840399006,THE ASPEN INSTITUTE INC,,,robots_refused,,,,0,discover
+541156453,SOUTHEASTERN UNIVERSITIES RESEARCH ASSOCIATION INC,,,zero_jobs,,,,0,discover
+201184743,PATIENT ACCESS NETWORK FOUNDATION,,,ats_zero_jobs,,,,0,discover
+530225390,HUMANE WORLD FOR ANIMALS INC,,,robots_refused,,,,0,discover
+530205890,AMERICAN PSYCHOLOGICAL ASSOCIATION,,,zero_jobs,,,,0,discover
+522220700,MEDICAL FACULTY ASSOCIATES INC,,,no_website,,,,0,discover
+237268394,INTERNATIONAL CITY MANAGEMENT ASSOCIATION RETIREMENT CORPORATION,,,zero_jobs,,,,0,discover
+521273585,GLOBAL IMPACT,,,no_website,,,,0,discover
+560942853,POPULATION SERVICES INTERNATIONAL,,,no_website,,,,0,discover
+680480736,FORGOOD INC,,,no_website,,,,0,discover
+526036989,MORRIS AND GWENDOLYN CAFRITZ FOUNDATION,,,no_website,,,,0,discover
+521309391,UNITED STATES HOLOCAUST MEMORIAL COUNCIL,,,no_website,,,,0,discover
+520889518,SPECIAL OLYMPICS INC,,,no_website,,,,0,discover
+521572431,UNITY HEALTH CARE INC,,,zero_jobs,,,,0,discover
+521148078,NEIGHBORHOOD REINVESTMENT CORP,,,zero_jobs,,,,0,discover
+520794300,AARP FOUNDATION,,,zero_jobs,,,,0,discover
+521086761,NATIONAL PARK FOUNDATION,,,robots_refused,,,,0,discover
+923197259,CIRCULAR ACTION ALLIANCE,,,ats_zero_jobs,,,,0,discover
+262588270,US JUSTICE CHARITABLE FOUNDATIN INC,,,no_website,,,,0,discover
+530208981,GREATER WASHINGTON URBAN LEAGUE INC,,,no_website,,,,0,discover
+541604427,FREEDOM FORUM INC,,,no_website,,,,0,discover
+223087809,INTERNATIONAL RESEARCH AND EXCHANGES BOARD INC,,,no_website,,,,0,discover

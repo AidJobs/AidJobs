@@ -1,0 +1,75 @@
+name,alias,hint_careers_or_ats,notes
+World Central Kitchen,WCK,https://apply.workable.com/world-central-kitchen/,P0b + high profile
+World Wildlife Fund,WWF,https://jobs.smartrecruiters.com/worldwildlifefundinc1,P0b
+National Public Radio,NPR,https://job-boards.greenhouse.io/nationalpublicradioinc,P0b ready_now
+World Resources Institute,WRI,https://wri.wd501.myworkdayjobs.com/WRI,P0b Workday
+Brookings Institution,Brookings,https://careers-brookings.icims.com/jobs,P0b iCIMS
+Evidence Action,,https://apply.workable.com/evidence-action,P0b ready_now
+Gavi Alliance,Gavi,https://fs-2662.my.salesforce-sites.com/recruit/fRecruit__ApplyJobList,P0b other
+Search for Common Ground,SFCG,https://sfcg.bamboohr.com/,P0b BambooHR
+Verra,,https://verra.bamboohr.com/,P0b BambooHR
+International Council on Clean Transportation,ICCT,https://icct.bamboohr.com/,P0b BambooHR
+350.org,350,https://350.bamboohr.com/,P0b BambooHR
+Refugees International,,https://refugeesinternational.bamboohr.com/,P0b BambooHR
+Center for Civilians in Conflict,CIVIC,https://civilians.bamboohr.com/careers,P0b BambooHR
+Just Vision,,https://apply.workable.com/justvision,P0b ready_now
+Merit America,,https://job-boards.greenhouse.io/meritamerica,P0b ready_now
+Reproductive Freedom for All,,https://job-boards.greenhouse.io/reproductivefreedomforall,P0b ready_now
+American Flood Coalition,,https://job-boards.greenhouse.io/americanfloodcoalition,P0b ready_now
+American Public Health Association,APHA,https://job-boards.greenhouse.io/americanpublichealthassociation,P0b
+Global Fishing Watch,,https://job-boards.greenhouse.io/globalfishingwatch,P0b
+Vital Voices Global Partnership,,https://job-boards.greenhouse.io/vitalvoicesglobalpartnership,P0b
+C4ADS,Center for Advanced Defense Studies,https://job-boards.greenhouse.io/c4ads,P0b
+Aspira Association,,https://job-boards.greenhouse.io/aspira,P0b
+ONE Campaign,ONE,https://job-boards.greenhouse.io/onecampaign,curated Greenhouse
+Democracy Forward,,https://job-boards.greenhouse.io/democracyforward,curated Greenhouse
+Urban Institute,,https://urban.wd1.myworkdayjobs.com/UrbanInstitute,curated Workday guess — verify
+Aspen Institute,,https://aspen.wd1.myworkdayjobs.com/AspenInstitute,curated Workday guess — verify
+Carnegie Endowment for International Peace,,https://carnegieendowment.wd1.myworkdayjobs.com/CEIP,curated — verify
+Center for Strategic and International Studies,CSIS,https://www.csis.org/about/careers-culture,P0b own-site
+Elizabeth Glaser Pediatric AIDS Foundation,EGPAF,https://jobs.smartrecruiters.com/elizabethglaserpediatricaidsfoundation3,P0b
+DKT International,,https://recruiting.paylocity.com/recruiting/jobs/All/1d91a973-2d48-471d-859c-1c61eabd1065/DKT-International-Inc,P0b Paylocity
+ANERA,American Near East Refugee Aid,https://anera.betterteam.com/,P0b
+Project HOPE,,https://projecthope.csod.com/ux/ats/careersite/2/home,P0b Cornerstone
+ACDI/VOCA,,https://acdivoca.org/careers/,P0b
+Ocean Conservancy,,https://oceanconservancy.org/our-people/career-opportunities/,P0b
+German Marshall Fund of the United States,GMF,https://recruiting.paylocity.com/recruiting/jobs/All/43d988e3-6446-4a25-8e28-28602ea60858/German-Marshall-Fund-Of-The-US,P0b
+United Nations Foundation,,https://unfoundation.org/careers/,curated — verify ATS
+Aga Khan Foundation USA,,https://www.akdn.org/careers,curated — verify
+Global Impact,,https://charity.org/careers/,curated — verify
+FINCA International,,https://finca.org/careers/,curated — verify
+Atlantic Council,,https://www.atlanticcouncil.org/careers/,curated
+Bread for the World,,https://www.bread.org/careers/,curated
+Campaign for Tobacco-Free Kids,,https://www.tobaccofreekids.org/about/careers,curated
+Pew Research Center,,https://www.pewresearch.org/about/careers/,curated
+American Enterprise Institute,AEI,https://www.aei.org/about/careers/,curated
+Economic Policy Institute,EPI,https://www.epi.org/about/jobs/,curated
+Population Connection,,https://populationconnection.org/careers/,curated
+Bank Information Center,BIC,https://bankinformationcenter.org/careers/,curated
+ActionAid USA,,https://actionaid.org/jobs,P0b BambooHR path
+InterAction,,https://www.interaction.org/careers/,curated association
+CARE USA,,https://careers.care.org/,curated — may be Atlanta HQ; DC presence — bind only if DC EIN
+Save the Children US,,https://www.savethechildren.org/us/about-us/careers,curated — bind only if DC EIN
+Human Rights Watch,,https://careers.hrw.org/,curated — bind only if DC EIN
+Amnesty International USA,,https://www.amnestyusa.org/careers/,curated — bind only if DC EIN
+National Geographic Society,,https://www.nationalgeographic.org/society/careers/,curated DC HQ
+Smithsonian Institution,,https://www.si.edu/ohr/jobs,curated — may be gov/trust; quality gate
+The Nature Conservancy,,https://careers.nature.org/,curated — VA HQ often; bind only if DC EIN
+Environmental Defense Fund,EDF,https://www.edf.org/jobs,curated Workday elsewhere — bind only if DC EIN
+Natural Resources Defense Council,NRDC,https://careers-nrdc.icims.com/,already Live CA stream — bind only if DC EIN
+Results for America,,https://results4america.org/careers/,curated
+New America,,https://www.newamerica.org/careers/,curated
+Center for American Progress,,https://www.americanprogress.org/careers/,curated
+Democracy International,,https://democracyinternational.com/careers/,curated
+Freedom House,,https://freedomhouse.org/about-us/careers,curated
+National Democratic Institute,NDI,https://www.ndi.org/careers,curated
+International Republican Institute,IRI,https://www.iri.org/careers/,curated
+Open Society Foundations,,https://www.opensocietyfoundations.org/careers,curated — HQ may not be DC
+Lumina Foundation,,https://www.luminafoundation.org/careers/,curated — bind only if DC EIN
+Luminate Foundation,,https://luminate.bamboohr.com/,P0b BambooHR
+ClearPath,,https://ats.rippling.com/clearpath,P0b Rippling
+Washington Center for Equitable Growth,,https://ats.rippling.com/washington-center-for-equitable-growth,P0b
+Together for Girls,,https://togetherforgirls.bamboohr.com/,P0b
+TrustAfrica,,https://trustafrica.bamboohr.com/,P0b
+Brimstone Fund,,https://jobs.ashbyhq.com/brimstone,P0b Ashby
+Presidents' Alliance on Higher Education and Immigration,,https://presidentsalliance.bamboohr.com/careers,curated BambooHR

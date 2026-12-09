@@ -1,0 +1,16 @@
+seed_name,board_url,ein,irs_name,bound,system,jobs_seen,ok,reason,status,quality_bucket,quality_note
+Partnership for Public Service,https://job-boards.greenhouse.io/partnershipforpublicservice,061540513,PARTNERSHIP FOR PUBLIC SERVICE INC,yes,Greenhouse,6,yes,jobs_live,200,ready_candidate,slug_in_name
+Center for Strategic and International Studies,https://job-boards.greenhouse.io/centerforstrategicandinternationalstudiesinc,521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,yes,Greenhouse,26,yes,jobs_live,200,ready_candidate,slug_in_name
+ONE Campaign,https://job-boards.greenhouse.io/onecampaign,010593565,THE ONE CAMPAIGN,yes,Greenhouse,4,yes,jobs_live,200,ready_candidate,slug_in_name
+Democracy Forward,https://job-boards.greenhouse.io/democracyforward,821007988,DEMOCRACY FORWARD FOUNDATION,yes,Greenhouse,9,yes,jobs_live,200,ready_candidate,slug_in_name
+Urban Institute,https://job-boards.greenhouse.io/urbaninstitute,520880375,URBAN INSTITUTE,yes,Greenhouse,0,no,http_404,404,,
+New America,https://newamerica.applytojob.com/apply,522096845,NEW AMERICA FOUNDATION,yes,JazzHR,0,no,http_404,404,,
+Results for America,https://job-boards.greenhouse.io/resultsforamerica,,,no,Greenhouse,2,yes,jobs_live,200,,
+Freedom House,https://job-boards.greenhouse.io/freedomhouse,131656647,FREEDOM HOUSE INC,yes,Greenhouse,0,no,http_404,404,,
+Atlantic Council,https://job-boards.greenhouse.io/atlanticcouncil,520742294,ATLANTIC COUNCIL OF THE U S INC,yes,Greenhouse,0,no,http_404,404,,
+Carnegie Endowment,https://job-boards.greenhouse.io/carnegieendowment,130552040,CARNEGIE ENDOWMENT FOR INTERNATIONAL PEACE,yes,Greenhouse,0,no,http_404,404,,
+Aspen Institute,https://job-boards.greenhouse.io/aspeninstitute,840399006,THE ASPEN INSTITUTE INC,yes,Greenhouse,0,no,http_404,404,,
+Human Rights First,https://job-boards.greenhouse.io/humanrightsfirst,,,no,Greenhouse,0,no,http_404,404,,
+National Geographic Society,https://job-boards.greenhouse.io/nationalgeographicsociety,,,no,Greenhouse,0,no,http_404,404,,
+Pew Charitable Trusts,https://job-boards.greenhouse.io/pewtrusts,,,no,Greenhouse,0,no,http_404,404,,
+Center for American Progress,https://job-boards.greenhouse.io/americanprogress,300126510,CENTER FOR AMERICAN PROGRESS,yes,Greenhouse,0,no,http_404,404,,

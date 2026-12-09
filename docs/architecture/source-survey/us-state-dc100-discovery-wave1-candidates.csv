@@ -1,0 +1,34 @@
+tier,ein,irs_name,dba_or_alias,system,board_url,jobs_seen,org_type,source_type,decision,note
+A,900874591,EVIDENCE ACTION INC,,Workable,https://apply.workable.com/evidence-action,63,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,,Greenhouse,https://job-boards.greenhouse.io/centerforstrategicandinternationalstudiesinc,26,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,131628688,AMERICAN PUBLIC HEALTH ASSOCIATION INC,,Greenhouse,https://job-boards.greenhouse.io/americanpublichealthassociation,13,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,530196577,BROOKINGS INSTITUTION,,iCIMS,https://careers-brookings.icims.com/jobs,11,ingo,html,propose_probe,quality ready; iCIMS reader Live (NRDC path); AidJobsBot cool-down in investigate
+A,520907625,NATIONAL PUBLIC RADIO INC,,Greenhouse,https://job-boards.greenhouse.io/nationalpublicradioinc,10,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,821007988,DEMOCRACY FORWARD FOUNDATION,,Greenhouse,https://job-boards.greenhouse.io/democracyforward,9,foundation,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,132627568,ASPIRA ASSOCIATION INC,,Greenhouse,https://job-boards.greenhouse.io/aspira,6,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,061540513,PARTNERSHIP FOR PUBLIC SERVICE INC,,Greenhouse,https://job-boards.greenhouse.io/partnershipforpublicservice,6,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,010593565,THE ONE CAMPAIGN,,Greenhouse,https://job-boards.greenhouse.io/onecampaign,4,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,831940124,AMERICAN FLOOD COALITION INC,,Greenhouse,https://job-boards.greenhouse.io/americanfloodcoalition,3,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,273521132,WORLD CENTRAL KITCHEN INCORPORATED,,Workable,https://apply.workable.com/world-central-kitchen/,2,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,521100361,REPRODUCTIVE FREEDOM FOR ALL FOUNDATION,,Greenhouse,https://job-boards.greenhouse.io/reproductivefreedomforall,2,foundation,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,815461345,GLOBAL FISHING WATCH INC,,Greenhouse,https://job-boards.greenhouse.io/globalfishingwatch,2,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+A,731681366,THE CENTER FOR ADVANCED DEFENSE STUDIES INC,,Greenhouse,https://job-boards.greenhouse.io/c4ads,1,ingo,api,propose_probe,quality ready; alias:c4ads; AidJobsBot cool-down in investigate
+A,204898729,JUST VISION INC,,Workable,https://apply.workable.com/justvision,1,ingo,api,propose_probe,quality ready; slug_in_name; AidJobsBot cool-down in investigate
+X,823475407,ENGINE FOUNDATION INC,,Greenhouse,https://job-boards.greenhouse.io/engine,73,foundation,api,reject_company,blocked tenant engine
+X,822617791,CELSIUS,,Workable,https://apply.workable.com/celsius,50,ingo,api,reject_company,blocked tenant celsius
+X,834414507,BLOCKCHAIN CHARITY FOUNDATION USA,,Greenhouse,https://job-boards.greenhouse.io/blockchain,41,foundation,api,reject_company,blocked tenant blockchain
+X,541928658,FERNANDEZ FOUNDATION INC,,Workable,https://apply.workable.com/fernandez,10,foundation,api,reject_company,blocked tenant fernandez
+B,203076690,INTERNATIONAL COUNCIL ON CLEAN TRANSPORTATION,,BambooHR,https://icct.bamboohr.com/,6,ingo,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+B,521224516,REFUGEES INTERNATIONAL,,BambooHR,https://refugeesinternational.bamboohr.com/,1,ingo,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+B,261150699,350 ORG,,BambooHR,https://350.bamboohr.com/,1,ingo,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+B,753130860,CENTER FOR CIVILIANS IN CONFLICT,,BambooHR,https://civilians.bamboohr.com/careers,8,ingo,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+B,454664343,TOGETHER FOR GIRLS INC,,BambooHR,https://togetherforgirls.bamboohr.com/,1,ingo,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+B,823941326,LUMINATE FOUNDATION INC,,BambooHR,https://luminate.bamboohr.com/,1,foundation,api,hold_allowlist,BambooHR/JazzHR gated — allowlist or JazzHR reader pack later
+C,825026325,CLEARPATH INC,,own site (system not seen),https://ats.rippling.com/clearpath,11,ingo,html,hold_no_reader,own site (system not seen)
+X,472569247,HELVETAS USA,,own site (system not seen),https://www.helvetas.org/en/switzerland/who-we-are/jobs,4,ingo,html,reject_entity,Swiss Helvetas careers URL for HELVETAS USA EIN
+C,934415070,ALL ABOVE ALL,,own site (system not seen),https://ats.rippling.com/allaboveall,1,ingo,html,hold_no_reader,own site (system not seen)
+X,521312603,INTERNATIONAL DEVELOPMENT LAW ORGANIZATION USA,,iCIMS,https://careers-idlo.icims.com/jobs,1,ingo,html,reject_name_mismatch,no_overlap
+X,061389829,THE ALBERT B SABIN VACCINE INSTITUTE INC,,Paylocity,https://recruiting.paylocity.com/recruiting/jobs/Details/4712114/Albert-B-Sabin-Vaccine-Institute-Inc/Senior-Associate-Grants-Contracts,1,ingo,html,reject_name_mismatch,no_overlap
+C,522096845,NEW AMERICA FOUNDATION,New America,JazzHR,https://www.newamerica.org/careers/,1,ingo,html,hold_jazzhr,Curated cool-down saw JazzHR listing; wait for JazzHR reader (CA leftovers also deferred)
+C,521257057,WORLD RESOURCES INSTITUTE,WRI,Workday,https://wri.wd501.myworkdayjobs.com/WRI,0,ingo,html,hold_workday_robots,P0b Workday; verify saw zero_jobs / robots risk
+C,,PRESIDENTS ALLIANCE ON HIGHER EDUCATION AND IMMIGRATION,Presidents Alliance,BambooHR,https://presidentsalliance.bamboohr.com/careers,1,ingo,api,hold_allowlist,BambooHR 1 job; not bound to DC queue EIN yet — bind before onboard
