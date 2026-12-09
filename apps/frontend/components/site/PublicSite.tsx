@@ -1037,8 +1037,12 @@ export default function PublicSite({
     bootInitialPersistent(SPLIT_KEY, (p) => p.split, SPLIT_DEFAULT),
   );
   const [dragging, setDragging] = useState(false);
-  /** False until idle/scroll expands the deferred first-page JobRows (TBT). */
-  const [revealAllRows, setRevealAllRows] = useState(false);
+  /**
+   * Progressive list: when `expandedListKey` matches the current query/view key, all first-page
+   * rows are painted; otherwise only INTERACTIVE_LIST_FIRST (TBT). Key change resets without an effect.
+   */
+  const [expandedListKey, setExpandedListKey] = useState<string | null>(null);
+  const listRevealKeyRef = useRef('');
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef(0);
@@ -1135,7 +1139,7 @@ export default function PublicSite({
     else if (top < lastScroll.current - 6 && !atBottom) setCompact(false);
     lastScroll.current = top;
     // Expand deferred first-page rows before paging the API for the next page.
-    if (nearEnd) setRevealAllRows(true);
+    if (nearEnd) setExpandedListKey(listRevealKeyRef.current);
     if (atBottom && hasMore && !loadingMore && view !== 'saved') loadMore();
   };
 
@@ -1268,19 +1272,19 @@ export default function PublicSite({
   const list = view === 'saved' ? recommendedOrder(filtered) : listJobs;
 
   // Progressive list paint: cut Style/Layout TBT from hydrating ~100 rich rows at once.
-  useEffect(() => {
-    setRevealAllRows(false);
-  }, [discoveryQuery, view]);
+  const listRevealKey = `${view}:${JSON.stringify(discoveryQuery)}`;
+  listRevealKeyRef.current = listRevealKey;
+  const revealAllRows = expandedListKey === listRevealKey;
   useEffect(() => {
     if (load !== 'ready' || revealAllRows || list.length <= INTERACTIVE_LIST_FIRST) return;
-    const expand = () => setRevealAllRows(true);
+    const expand = () => setExpandedListKey(listRevealKey);
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       const id = window.requestIdleCallback(expand, { timeout: 1500 });
       return () => window.cancelIdleCallback(id);
     }
     const t = window.setTimeout(expand, 250);
     return () => window.clearTimeout(t);
-  }, [load, revealAllRows, list.length, discoveryQuery, view]);
+  }, [load, revealAllRows, list.length, listRevealKey]);
   const visibleList =
     revealAllRows || list.length <= INTERACTIVE_LIST_FIRST
       ? list

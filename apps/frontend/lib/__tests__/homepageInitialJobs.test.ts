@@ -42,6 +42,7 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('aj-interactive-list');
     expect(site).toContain('INTERACTIVE_LIST_FIRST');
     expect(site).toContain('visibleList');
+    expect(site).toContain('expandedListKey');
     expect(site).toContain('requestIdleCallback');
     expect(site).not.toContain('seedingInitialJobs');
     expect(site).toContain("load === 'ready'");
