@@ -385,11 +385,10 @@ export function useDiscoveryList(opts: {
   useEffect(() => {
     if (bootPending) return;
     if (query.savedOnly) {
+      // Abort in-flight Closing fetches; expose empty Closing via the return below
+      // (avoid sync setState here — keeps the react-hooks/set-state-in-effect budget).
       closingMetaAbort.current?.abort();
       closingDayAbort.current?.abort();
-      setClosingDayGroups([]);
-      setClosingTotal(0);
-      setClosingJobs([]);
       return;
     }
     closingMetaAbort.current?.abort();
@@ -476,11 +475,11 @@ export function useDiscoveryList(opts: {
     orgCatalogCount,
     facets,
     catalog,
-    closingJobs,
-    closingDayGroups,
-    closingSelectedDay,
-    closingTotal,
-    closingDayLoading,
+    closingJobs: query.savedOnly ? [] : closingJobs,
+    closingDayGroups: query.savedOnly ? [] : closingDayGroups,
+    closingSelectedDay: query.savedOnly ? null : closingSelectedDay,
+    closingTotal: query.savedOnly ? 0 : closingTotal,
+    closingDayLoading: query.savedOnly ? false : closingDayLoading,
     setClosingSelectedDay,
     load,
     showSeoIsland,
