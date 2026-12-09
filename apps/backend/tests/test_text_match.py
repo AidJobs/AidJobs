@@ -42,3 +42,12 @@ def test_home_based_hyphen():
 def test_fold_token():
     assert fold_token("organization") == "organisation"
     assert fold_token("programme") == "program"
+    assert fold_token("civilization") == "civilization"
+
+
+def test_ignores_ampersand_in_query():
+    assert matches_text_query("Climate Resilience Specialist Brazil", "Climate & Resilience") is True
+
+
+def test_stems_monitoring():
+    assert matches_text_query("Monitoring Officer UNICEF", "monitor") is True

@@ -29,24 +29,19 @@ export const COMMIT_STOP = new Set([
   'of',
   'on',
   'or',
-  'role',
-  'roles',
   'the',
   'to',
   'with',
   'within',
-  // "work" alone is often a connector ("work in Kenya"); keep if other meaning needed via @Remote
-  'work',
 ]);
+
+/** Connector-only when next to a promoted place (work in Kenya) — not "social work". */
+const PLACE_CONNECTORS = new Set(['work', 'job', 'jobs', 'role', 'roles']);
 
 export type PromoteCatalogue = {
   /** Exact org labels/keys (case-sensitive key preferred; label match via nameKey). */
   orgs?: Array<{ key: string; label: string }>;
 };
-
-function kindKey(m: Pick<DraftMention, 'kind' | 'key'>): string {
-  return `${m.kind}:${m.key}`;
-}
 
 function addMention(
   mentions: DraftMention[],
@@ -116,12 +111,21 @@ function promoteOrgsFromText(
   return { rest: rest.replace(/\s+/g, ' ').trim(), mentions: next };
 }
 
-function stripStopTokens(text: string): string {
-  return text
-    .split(/\s+/)
-    .filter((t) => t && !COMMIT_STOP.has(t.toLowerCase()))
-    .join(' ')
-    .trim();
+function stripStopTokens(text: string, promotedPlace: boolean): string {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    const lower = t.toLowerCase();
+    if (COMMIT_STOP.has(lower)) continue;
+    // Drop "work/jobs/role" only as a connector beside a place we promoted (or next token "in"/"at").
+    if (PLACE_CONNECTORS.has(lower)) {
+      const next = tokens[i + 1]?.toLowerCase();
+      if (promotedPlace || next === 'in' || next === 'at' || next === 'based') continue;
+    }
+    out.push(t);
+  }
+  return out.join(' ').trim();
 }
 
 /**
@@ -133,6 +137,7 @@ export function promoteCommitSnapshot(
 ): CommitSnapshot {
   let mentions = [...snap.mentions];
   let text = (snap.text || '').replace(/\s+/g, ' ').trim();
+  const countriesBefore = mentions.filter((m) => m.kind === 'country').length;
 
   const orgStep = promoteOrgsFromText(text, mentions, catalogue);
   text = orgStep.rest;
@@ -142,7 +147,11 @@ export function promoteCommitSnapshot(
   text = countryStep.rest;
   mentions = countryStep.mentions;
 
-  text = stripStopTokens(text);
+  const countriesAfter = mentions.filter((m) => m.kind === 'country').length;
+  const placePromoted =
+    countriesAfter > countriesBefore ||
+    /\b(work|jobs?|roles?)\s+(in|at|based)\b/i.test(snap.text || '');
+  text = stripStopTokens(text, placePromoted);
 
   return { text, mentions };
 }

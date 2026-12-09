@@ -41,4 +41,17 @@ describe('textMatch', () => {
     expect(foldToken('organization')).toBe('organisation');
     expect(foldToken('programme')).toBe('program');
   });
+
+  it('ignores punctuation-only query tokens (Climate & Resilience)', () => {
+    expect(matchesTextQuery('Climate Resilience Specialist Brazil', 'Climate & Resilience')).toBe(true);
+  });
+
+  it('does not map civilization to organisation', () => {
+    expect(foldToken('civilization')).toBe('civilization');
+    expect(matchesTextQuery('organisation UNICEF', 'civilization')).toBe(false);
+  });
+
+  it('stems Monitoring to monitor', () => {
+    expect(matchesTextQuery('Monitoring Officer UNICEF', 'monitor')).toBe(true);
+  });
 });

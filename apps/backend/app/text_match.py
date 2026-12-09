@@ -21,15 +21,15 @@ def fold_token(raw: str) -> str:
         return t
     if t in _SPELLING_CANON:
         return _SPELLING_CANON[t]
-    if t.endswith("zation") and len(t) > 8:
-        return "organisation"
-    if t.endswith("zations") and len(t) > 9:
+    if t in ("organization", "organizations"):
         return "organisation"
     return t
 
 
 def light_stem(token: str) -> str:
     t = fold_token(token)
+    if len(t) >= 6 and t.endswith("ing"):
+        return t[:-3]
     if len(t) >= 5 and t.endswith("s") and not t.endswith("ss"):
         return t[:-1]
     return t
@@ -44,6 +44,10 @@ def _token_variants(token: str) -> set[str]:
     return out
 
 
+def _ignorable_query_token(raw: str) -> bool:
+    return re.search(r"[0-9A-Za-z\u00C0-\u024F]", raw) is None
+
+
 def matches_text_query(haystack: str, query: str) -> bool:
     q = (query or "").strip().lower()
     if not q:
@@ -56,7 +60,7 @@ def matches_text_query(haystack: str, query: str) -> bool:
         hay_folded.add(f)
         hay_folded.add(light_stem(f))
     for raw in q.split():
-        if not raw:
+        if not raw or _ignorable_query_token(raw):
             continue
         variants = _token_variants(raw)
         ok = any(v in hay_folded or light_stem(v) in hay_folded for v in variants)

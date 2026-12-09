@@ -20,20 +20,17 @@ export function foldToken(raw: string): string {
   if (!t) return t;
   t = t.replace(/’/g, "'");
   if (SPELLING_CANON[t]) return SPELLING_CANON[t];
-  // organisation / organization already handled; programme handled
-  if (t.endsWith('zation') && t.length > 8) {
-    const brit = `${t.slice(0, -5)}sation`;
-    if (SPELLING_CANON[brit] || brit === 'organisation') return 'organisation';
-  }
-  if (t.endsWith('zations') && t.length > 9) {
-    return 'organisation';
-  }
+  // Only the organisation/organization pair — never every *zation (civilization).
+  if (t === 'organization' || t === 'organizations') return 'organisation';
   return t;
 }
 
-/** Strip one trailing s when stem length ≥ 4 (Partnerships → partnership). */
+/** Strip one trailing s / ing when stem length ≥ 4 (Partnerships → partnership; Monitoring → monitor). */
 export function lightStem(token: string): string {
   const t = foldToken(token);
+  if (t.length >= 6 && t.endsWith('ing')) {
+    return t.slice(0, -3);
+  }
   if (t.length >= 5 && t.endsWith('s') && !t.endsWith('ss')) {
     return t.slice(0, -1);
   }
@@ -46,6 +43,11 @@ function tokenVariants(token: string): Set<string> {
   const out = new Set<string>([folded, stemmed]);
   if (!folded.endsWith('s') && folded.length >= 4) out.add(`${folded}s`);
   return out;
+}
+
+/** Punctuation-only / connector glyphs between words — ignore in queries (Climate & Resilience). */
+function isIgnorableQueryToken(raw: string): boolean {
+  return !/[0-9A-Za-z\u00C0-\u024F]/.test(raw);
 }
 
 /** True if every whitespace-separated query token matches as a whole word (with light fold). */
@@ -64,7 +66,7 @@ export function matchesTextQuery(haystack: string, query: string): boolean {
     hayFolded.add(lightStem(f));
   }
   for (const raw of q.split(/\s+/)) {
-    if (!raw) continue;
+    if (!raw || isIgnorableQueryToken(raw)) continue;
     const variants = tokenVariants(raw);
     let ok = false;
     for (const v of variants) {

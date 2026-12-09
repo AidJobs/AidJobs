@@ -46,4 +46,9 @@ describe('composerPromote', () => {
     expect(snap.mentions.some((m) => m.kind === 'org' && m.key === 'Nature Conservancy')).toBe(true);
     expect(snap.text).toBe('climate');
   });
+
+  it('keeps social work (work is not always a stop)', () => {
+    const snap = promoteCommitSnapshot({ text: 'social work', mentions: [] });
+    expect(snap.text).toBe('social work');
+  });
 });
