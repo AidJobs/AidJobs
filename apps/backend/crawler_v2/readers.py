@@ -55,9 +55,13 @@ from crawler.plugins.bamboohr import (
 from crawler.plugins.un_careers_feed import is_un_careers_feed, un_feed_jobs
 from crawler_v2 import job_pages
 from crawler_v2.ats_feeds import (
+    ashby_board,
+    ashby_board_url,
+    extract_ashby_app_data,
     greenhouse_job_url,
     greenhouse_list_url,
     greenhouse_token,
+    jobs_from_ashby,
     jobs_from_greenhouse,
     jobs_from_lever,
     jobs_from_personio,
@@ -65,6 +69,7 @@ from crawler_v2.ats_feeds import (
     jobs_from_workable,
     lever_feed_url,
     lever_site,
+    looks_like_ashby,
     looks_like_greenhouse,
     looks_like_lever,
     looks_like_personio,
@@ -208,6 +213,20 @@ def _personio_feed_jobs(body: str, account: str, tld: str):
 
     raw = sum(1 for el in root.iter() if _tag(el.tag).lower() == "position")
     return jobs, closed_catalogue_report(jobs, raw_item_count=raw)
+
+
+def _ashby_board_jobs(body: str, board: str):
+    from crawler_v2.listing_completeness import incomplete
+
+    data = extract_ashby_app_data(body)
+    if data is None or not looks_like_ashby(data):
+        return [], incomplete("not an ashby board embed")
+    postings = (data.get("jobBoard") or {}).get("jobPostings") or []
+    if not isinstance(postings, list):
+        return [], incomplete("not an ashby board embed")
+    jobs = jobs_from_ashby(postings, board)
+    raw_items = [item for item in postings if isinstance(item, dict)]
+    return jobs, closed_catalogue_report(jobs, raw_item_count=len(raw_items))
 
 
 # The reader and the general reader's strategy for the current crawl, recorded on its extraction
@@ -731,6 +750,51 @@ class PersonioFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class AshbyFeedReader(Reader):
+    """Ashby public board HTML (__appData jobPostings). Recognised from jobs.ashbyhq.com/{board}.
+
+    Live first_request stays on the board host. Do not fetch api.ashbyhq.com while its
+    robots.txt returns 401/403/429 (AidJobs refuse policy, 7 November 2026).
+    """
+
+    name = "ashby-feed"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "ashby"
+    label = "Ashby board reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        board = ashby_board(source.get("careers_url") or "")
+        if not board:
+            return None
+        # Board HTML GET (not api.ashbyhq.com). Accept left default for HTML.
+        return Request(ashby_board_url(board))
+
+    def marks(self, page: str) -> bool:
+        if not page:
+            return False
+        lower = page.lower()
+        return (
+            "window.__appdata" in lower
+            or "jobs.ashbyhq.com" in lower
+            or "jobpostings" in lower
+        )
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        board = ashby_board(source.get("careers_url") or "")
+        if not board:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        try:
+            jobs, report = await asyncio.to_thread(_ashby_board_jobs, first.body, board)
+        except (TypeError, ValueError):
+            return ListingResult(self.name)
+        logger.info("Ashby board reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -965,6 +1029,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         TeamtailorFeedReader(),
         LeverFeedReader(),
         PersonioFeedReader(),
+        AshbyFeedReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),
