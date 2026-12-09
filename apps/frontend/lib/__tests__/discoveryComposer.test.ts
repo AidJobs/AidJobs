@@ -11,7 +11,8 @@ const draft = fs.readFileSync(path.join(root, 'lib/site/composerDraft.ts'), 'utf
 
 describe('UX-32 discovery composer (Cursor model)', () => {
   it('wires Composer in both slots', () => {
-    expect(site).toContain("import Composer from './Composer'");
+    // LCP island: Composer is a dynamic chunk (still used in both search slots).
+    expect(site).toMatch(/dynamic\(\(\)\s*=>\s*import\('\.\/Composer'\)/);
     expect(site).toContain("searchBox('down')");
     expect(site).toContain("searchBox('up')");
   });
