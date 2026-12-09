@@ -1,6 +1,6 @@
 # CA discovery wave 3 — dual pack (existing-reader Tier A + ranked unlocks)
 
-**Status:** Tier A onboard **Done** 9 December 2026 (+104 jobs; six boards). Track B Jobvite Earthjustice allowlist **Building** in [PR #437](https://github.com/AidJobs/AidJobs/pull/437) (merge → Render Live → separate W-40).
+**Status:** Tier A onboard **Done** 9 December 2026 (+104 jobs; six boards). Track B Jobvite Earthjustice allowlist **Building** in [PR #440](https://github.com/AidJobs/AidJobs/pull/440) (merge → Render Live → separate W-40).
 **Why:** CA Live scoreboard was **40 orgs / 398 open jobs** at investigate (gap to 100 = **60**). User approved investigate as a dual pack, then approved this plan.
 
 **Hard rules:** honest crawler identity only; robots/refusals fail closed; no UA spoof / challenge solve / IP rotate; company/gov/aggregator/name↔slug gates; Package 4 `org_focus` on every new source; **no production probe / Activate / crawl / jobs DB write** until a separate onboard approve that names the boards.
