@@ -13,7 +13,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 
 # Live source IDs: prior 66 through plain14, plus CA-100 Batch 1 (+18),
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
-# BambooHR CA six + discovery waves 1–3 Tier A (+4/+7/+6) = 115.
+# BambooHR CA six + discovery waves 1–3 Tier A (+4/+7/+6) + Earthjustice (+1) = 116.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -139,6 +139,7 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "eeb7277f-96aa-48d4-a2a4-2314b5c5e4ba",  # SFMOMA
         "c0acad0b-2cce-4941-9eb1-ed14ad15391c",  # ACLU Foundation of Northern California
         "28b2f7a7-1a70-4bb5-97f1-d3e2c8508c92",  # California Association of Food Banks
+        "b822e608-f335-4085-864e-41a84f8df674",  # Earthjustice
     }
 )
 

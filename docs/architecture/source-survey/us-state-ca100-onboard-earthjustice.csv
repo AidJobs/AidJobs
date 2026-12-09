@@ -1,0 +1,2 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_reader,probe_admit,crawl_found,crawl_inserted,listing_complete,counted,notes
+Earthjustice,onboarded,https://jobs.jobvite.com/earthjustice/jobs,jobvite,b822e608-f335-4085-864e-41a84f8df674,4849f2f5-445e-4997-9583-e4667d45506f,jobvite,7/14,14,14,true,true,"First crawl 2026-12-09T14:03:20Z ok ~78s; probe 7 admit/7 needs_job_page; fill description/posted_on/locations/contract_type/salary_range_text/advert_language/location_raw/country 100%, deadline 28.6%, city 21.4%; Package 4 in records PR."

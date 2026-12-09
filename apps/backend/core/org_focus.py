@@ -1423,6 +1423,20 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "CA Food Banks",
         ),
     ),
+    # CA discovery wave 3 Track B — Earthjustice Jobvite (9 Dec 2026).
+    _p(
+        "Climate & nature",
+        "Peace & governance",
+        "Protection",
+        sdgs=(13, 16, 15),
+        evidence=(
+            "earthjustice.org / jobs.jobvite.com/earthjustice: Earthjustice — "
+            "nonprofit environmental law firm litigating for climate, lands, "
+            "and communities"
+        ),
+        source_id="b822e608-f335-4085-864e-41a84f8df674",
+        names=("Earthjustice",),
+    ),
 )
 
 
