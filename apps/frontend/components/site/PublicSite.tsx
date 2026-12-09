@@ -46,12 +46,16 @@ import {
   type SetStateAction,
   type UIEvent,
 } from 'react';
+import dynamic from 'next/dynamic';
 import BottomSheet, { useIsPhone } from './BottomSheet';
-import Composer from './Composer';
 import DayStrip, { type DayGroup } from './DayStrip';
 import Flag from './Flag';
-import SideMenu, { type MenuEntry, type MenuSection } from './SideMenu';
+import type { MenuEntry, MenuSection } from './SideMenu';
 import { bootInitialPersistent, usePersistentState, useSiteBoot } from './SiteRoot';
+
+/** Heavy chrome: own chunks so first paint / SEO island is not blocked on their parse. */
+const Composer = dynamic(() => import('./Composer'), { ssr: true });
+const SideMenu = dynamic(() => import('./SideMenu'), { ssr: true });
 import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
@@ -2076,9 +2080,19 @@ export default function PublicSite({
             </div>
             <div className="mt-3">{pills}</div>
           </div>
-          <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
+          <div
+            className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4"
+            data-seo-parked={load === 'ready' ? 'true' : undefined}
+            onScroll={onListScroll}
+          >
+            {/*
+              Always keep the RSC SEO island mounted (~100 /jobs/… anchors) so crawlers and
+              LCP during boot see real links. Park it once the interactive list is ready
+              (CSS); never leave SEO Links as the clickable UI (that skipped the side panel).
+            */}
+            {seoJobList}
             {list.length > 0 ? (
-              <>
+              <div className="aj-interactive-list">
                 {list.map((j) => (
                   <JobRow
                     key={j.id}
@@ -2101,7 +2115,7 @@ export default function PublicSite({
                     </button>
                   </div>
                 )}
-              </>
+              </div>
             ) : load === 'ready' ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs match</span>
@@ -2112,11 +2126,7 @@ export default function PublicSite({
                   </button>
                 )}
               </div>
-            ) : (
-              // Crawler HTML only while the client list is still loading — never leave
-              // /jobs/… SEO links as the clickable UI (that skipped the side panel).
-              seoJobList
-            )}
+            ) : null}
             {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
           </div>
         </section>
