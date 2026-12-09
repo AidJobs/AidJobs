@@ -17,6 +17,16 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(page).toContain('InitialJobsClosingSoon');
     expect(page).toContain('closingFallback');
     expect(page).toContain('searchDiscoveryPage');
+    expect(page).toContain('slimSeedFacetsForEmbed');
+    expect(page).not.toContain('facet_skip');
+  });
+
+  it('ISR seed embedding omits the title facet via slimSeedFacetsForEmbed', () => {
+    const seedLib = fs.readFileSync(path.join(root, 'lib/site/initialJobsSeed.ts'), 'utf8');
+    expect(seedLib).toContain('slimSeedFacetsForEmbed');
+    expect(seedLib).toMatch(/_omitTitle|title:\s*_omit/);
+    const page = fs.readFileSync(path.join(root, 'app/(site)/page.tsx'), 'utf8');
+    expect(page).toContain('facets: slimSeedFacetsForEmbed(home.facets)');
   });
 
   it('PublicSite uses discovery list (seed via hook) and guards first paint', () => {

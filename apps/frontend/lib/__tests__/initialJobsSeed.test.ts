@@ -5,6 +5,7 @@ import {
   INITIAL_JOBS_WINDOW_KEY,
   jsonForScriptTag,
   readInitialJobsFromDom,
+  slimSeedFacetsForEmbed,
   type InitialJobsSeed,
 } from '../site/initialJobsSeed';
 
@@ -73,5 +74,37 @@ describe('readInitialJobsFromDom', () => {
     window[INITIAL_JOBS_WINDOW_KEY] = seed;
     expect(readInitialJobsFromDom()).toEqual(seed);
     delete window[INITIAL_JOBS_WINDOW_KEY];
+  });
+});
+
+describe('slimSeedFacetsForEmbed', () => {
+  it('omits the title facet and keeps other facet maps', () => {
+    const facets = {
+      title: { Officer: 3 },
+      org: { UNICEF: 12 },
+      country: { Kenya: 4 },
+      sector: { Health: 2 },
+      role: { Officer: 1 },
+      function: { Programme: 1 },
+      hub: { Nairobi: 1 },
+      contract: { Fixed: 1 },
+      work: { Remote: 1 },
+      deadline: { soon: 5 },
+      day: { '2026-12-09': 2 },
+    };
+    const slim = slimSeedFacetsForEmbed(facets);
+    expect(slim.title).toBeUndefined();
+    expect(slim.org).toEqual({ UNICEF: 12 });
+    expect(slim.country).toEqual({ Kenya: 4 });
+    expect(slim.sector).toEqual({ Health: 2 });
+    expect(slim.role).toEqual({ Officer: 1 });
+    expect(slim.function).toEqual({ Programme: 1 });
+    expect(slim.hub).toEqual({ Nairobi: 1 });
+    expect(slim.contract).toEqual({ Fixed: 1 });
+    expect(slim.work).toEqual({ Remote: 1 });
+    expect(slim.deadline).toEqual({ soon: 5 });
+    expect(slim.day).toEqual({ '2026-12-09': 2 });
+    // Original unchanged
+    expect(facets.title).toEqual({ Officer: 3 });
   });
 });
