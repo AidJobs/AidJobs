@@ -1,0 +1,17 @@
+checked_at_utc,label,url,http_status,jobs_or_note,ua
+2026-12-09T15:16Z,robots-lever,https://jobs.lever.co/robots.txt,200,allowed,AidJobsBot
+2026-12-09T15:16Z,robots-gh-api,https://boards-api.greenhouse.io/robots.txt,200,allowed,AidJobsBot
+2026-12-09T15:16Z,robots-maisha,https://maishameds.bamboohr.com/robots.txt,200,allowed,AidJobsBot
+2026-12-09T15:28Z,robots-redwoods,https://savetheredwoods.bamboohr.com/robots.txt,200,Allow-ish body 26 bytes,AidJobsBot
+2026-12-09T15:29Z,larkin-gh-api,https://boards-api.greenhouse.io/v1/boards/larkinstreetyouthservices/jobs,200,13,AidJobsBot
+2026-12-09T15:29Z,metr-lever-api,https://api.lever.co/v0/postings/metr?mode=json,200,7,AidJobsBot
+2026-12-09T15:29Z,esalen-lever-api,https://api.lever.co/v0/postings/esalen?mode=json,200,11,AidJobsBot
+2026-12-09T15:28Z,redwoods-list,https://savetheredwoods.bamboohr.com/careers/list,200,totalCount 1,AidJobsBot
+2026-12-09T15:24Z,livinggoods-apply,https://livinggoods.applytojob.com/apply,200,~12 job path links; xml 404,AidJobsBot
+2026-12-09T15:24Z,techsoup-apply,https://techsoup.applytojob.com/apply,200,~6 job path links; xml 404,AidJobsBot
+2026-12-09T15:19Z,maisha-list,https://maishameds.bamboohr.com/careers/list,200,totalCount 0,AidJobsBot
+2026-12-09T15:19Z,thousand-list,https://thousandcurrents.bamboohr.com/careers/list,200,totalCount 0,AidJobsBot
+2026-12-09T15:19Z,idinsight-list,https://idinsight.bamboohr.com/careers/list,200,totalCount 0,AidJobsBot
+2026-12-09T15:19Z,primed-xml,https://primedus.jobs.personio.de/xml,200,22 DE diabetes roles — reject,AidJobsBot
+2026-12-09T15:22Z,larkin-careers-hub,https://larkinstreetyouth.org/careers/,200,links greenhouse.io,AidJobsBot
+2026-12-09T15:22Z,metr-careers-hub,https://metr.org/careers,200,links lever.co,AidJobsBot
