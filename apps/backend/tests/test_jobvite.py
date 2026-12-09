@@ -1,6 +1,8 @@
 """The Jobvite board reader (growth step 6; prosperglobal + earthjustice).
 
-Verbatim fixtures: Prosper Global cool-down (3 December 2026) and Earthjustice cool-down (9 December 2026). Synthetic cases cover allowlist bounds, completeness, and marks. No network and no database.
+Verbatim fixtures: Prosper Global cool-down (3 December 2026) and
+Earthjustice cool-down (9 December 2026). Synthetic cases cover allowlist
+bounds, completeness, and marks. No network and no database.
 """
 from __future__ import annotations
 
