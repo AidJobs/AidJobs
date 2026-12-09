@@ -1,14 +1,14 @@
 # JazzHR listing reader plan (build-ahead)
 
-**Status:** plan **approved** and merged 9 December 2026 ([PR #453](https://github.com/AidJobs/AidJobs/pull/453) `9982e298` at `daaaf985`). **Next:** P1 cool-down capture.  
+**Status:** plan **approved** ([PR #453](https://github.com/AidJobs/AidJobs/pull/453) `9982e298`); **P1 cool-down Done** 10 December 2026. **Next:** P2 reader build.  
+**Capture (P1, Verified):** AidJobsBot via shared `fetch_url`. `applytojob.com/robots.txt` **200** (final `www.jazzhr.com/robots.txt`; `Allow: /`; Disallow `/studio/`, `/api/`). Tenant `lastmilehealth.applytojob.com/robots.txt` **200**; `/apply` **allowed**. Board `https://lastmilehealth.applytojob.com/apply` **200**, title “Last Mile Health - Career Page”, **11** job-detail links (`/apply/{id}/{slug}`); `li.list-group-item` + location; no challenge. Raw `raw-html/jazzhr-cooldown-2026-12-10/`. No XML/BURN in this approve.  
 **Growth §7 / build-ahead order (user, 9 Dec 2026):** Ashby → **JazzHR** → Breezy. Do not front-load Paycom / Recruitee / Packard Cornerstone / EDF robots / SmartRecruiters.  
 **Base tip when written:** `origin/main` = `9377de20` (PR #451 CA wave 4 Package 4). Ashby reader Live confirmed on `60b75425` (PR #449); Agency Fund W-40 Done the same day.  
 **Hard rules:** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no UA spoof, challenge solve, or IP rotate; GET-only; no production probe / Activate / crawl / jobs DB write without a separate named approval.
 
 **User decisions this plan still needs (only these):**
-1. **Cool-down capture** (robots + Wave A Last Mile Health board GET; fail closed).
-2. **Merge approval naming the head** of the reader code PR (after build + independent review).
-3. **Separate approvals later:** Render Live on the reader tip; W-40 Wave A onboard; any Wave B (Living Goods / TechSoup / BURN) onboard.
+1. **Merge approval naming the head** of the reader code PR (after build + independent review).
+2. **Separate approvals later:** Render Live on the reader tip; W-40 Wave A onboard; any Wave B (Living Goods / TechSoup / BURN) onboard.
 
 ---
 
