@@ -134,8 +134,12 @@ export function useDiscoveryList(opts: {
   const [closingSelectedDay, setClosingSelectedDayState] = useState<string | null>(null);
   const [closingTotal, setClosingTotal] = useState(0);
   const [closingDayLoading, setClosingDayLoading] = useState(false);
+  // SSR cannot read the DOM seed (`window` missing). Treat "hasInitialJobs but no
+  // seed jobs yet" as loading so PublicSite keeps InitialJobsSeoList in HTML
+  // (real /jobs/… links). Never mark ready on hasInitialJobs alone — that shipped
+  // "No jobs match" with an empty list and hid the SEO rows in the RSC flight only.
   const [load, setLoad] = useState<'ready' | 'loading' | 'failed'>(() =>
-    seed?.jobs.length || hasInitialJobs ? 'ready' : 'loading',
+    seed?.jobs.length ? 'ready' : 'loading',
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
