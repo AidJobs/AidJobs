@@ -1,7 +1,8 @@
-"""The Jobvite board reader (growth step 6, prosperglobal allowlist first).
+"""The Jobvite board reader (growth step 6; prosperglobal + earthjustice).
 
-Verbatim fixture is the Prosper Global cool-down capture of 3 December 2026.
-Synthetic cases cover allowlist bounds, completeness, and marks. No network and no database.
+Verbatim fixtures: Prosper Global cool-down (3 December 2026) and
+Earthjustice cool-down (9 December 2026). Synthetic cases cover allowlist
+bounds, completeness, and marks. No network and no database.
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ _PROSPER = "https://jobs.jobvite.com/prosperglobal/job/"
 _PROSPER_JOBS = "https://jobs.jobvite.com/prosperglobal/jobs"
 _PROSPER_SEARCH = "https://jobs.jobvite.com/prosperglobal/search"
 _PROSPER_ROOT = "https://jobs.jobvite.com/prosperglobal/"
+_EARTH = "https://jobs.jobvite.com/earthjustice/job/"
+_EARTH_JOBS = "https://jobs.jobvite.com/earthjustice/jobs"
 _MERCY = "https://jobs.jobvite.com/mercycorps/job/"
 _HEIFER = "https://jobs.jobvite.com/heifer/job/"
 _OTHER_HOST = "https://careers.example.org/prosperglobal/job/"
@@ -110,6 +113,39 @@ _PROSPER_ROWS = [
 ]
 
 
+_EARTH_ROWS = [
+    ("Associate Attorney, Clean Energy", None,
+     "https://jobs.jobvite.com/earthjustice/job/olz8Afwm"),
+    ("Associate Attorney, Community Partnerships Program", "Los Angeles, California",
+     "https://jobs.jobvite.com/earthjustice/job/oi6RAfwz"),
+    ("Audience Editor", None,
+     "https://jobs.jobvite.com/earthjustice/job/o8nOAfwD"),
+    ("Earthjustice Action Candidate Engagement & Endorsements Manager",
+     "Remote (Contiguous U.S.), United States",
+     "https://jobs.jobvite.com/earthjustice/job/oqP7AfwG"),
+    ("Earthjustice Action Political Research Manager", "Remote (U.S.), United States",
+     "https://jobs.jobvite.com/earthjustice/job/oSB7AfwU"),
+    ("Senior Attorney, Fossil Fuels", "New Orleans, Louisiana",
+     "https://jobs.jobvite.com/earthjustice/job/orzwAfwQ"),
+    ("Associate General Counsel, International", None,
+     "https://jobs.jobvite.com/earthjustice/job/ooQ9BfwI"),
+    ("Sr. Compliance Analyst", None,
+     "https://jobs.jobvite.com/earthjustice/job/ogeWAfwK"),
+    ("Director, Service Desk", None,
+     "https://jobs.jobvite.com/earthjustice/job/oma8AfwY"),
+    ("Associate Attorney, Midwest", "Chicago, Illinois",
+     "https://jobs.jobvite.com/earthjustice/job/oOB8AfwR"),
+    ("Public Affairs and Communications Strategist, Clean Energy", None,
+     "https://jobs.jobvite.com/earthjustice/job/olj6Afw4"),
+    ("Counsel, Strategic Legal Advocacy", "United States",
+     "https://jobs.jobvite.com/earthjustice/job/ogG5Afwl"),
+    ("Two-Year Senior Counsel, Appellate Enforcement", "United States",
+     "https://jobs.jobvite.com/earthjustice/job/ob91AfwF"),
+    ("Director, Internal Events", None,
+     "https://jobs.jobvite.com/earthjustice/job/oLOaBfw4"),
+]
+
+
 def _crawler():
     return SimpleCrawler("postgresql://unused")
 
@@ -159,20 +195,24 @@ def _card_html(
 # ---------------------------------------------------------------------------------------------
 
 
-def test_eligible_accounts_are_only_prosperglobal():
+def test_eligible_accounts_are_prosperglobal_and_earthjustice():
     assert JOBVITE_HOST == "jobs.jobvite.com"
-    assert ELIGIBLE_ACCOUNTS == {"prosperglobal"}
+    assert ELIGIBLE_ACCOUNTS == {"prosperglobal", "earthjustice"}
     assert eligible_listing_url(_PROSPER)
     assert eligible_listing_url(_PROSPER_JOBS)
     assert eligible_listing_url(_PROSPER_SEARCH)
     assert eligible_listing_url("https://jobs.jobvite.com/prosperglobal/search?p=0")
     assert eligible_listing_url(_PROSPER_ROOT)
+    assert eligible_listing_url(_EARTH)
+    assert eligible_listing_url(_EARTH_JOBS)
+    assert eligible_listing_url("https://jobs.jobvite.com/earthjustice/search?p=0")
     assert not eligible_listing_url(_MERCY)
     assert not eligible_listing_url(_HEIFER)
     assert not eligible_listing_url(_OTHER_HOST)
     assert not eligible_listing_url(_DETAIL)
     assert not eligible_listing_url(_INTERNAL)
     assert not eligible_listing_url("https://jobs.jobvite.com/prosperglobal/job/oao3AfwV/apply")
+    assert not eligible_listing_url("https://jobs.jobvite.com/earthjustice/job/olz8Afwm")
 
 
 def test_host_group_budget_matches_shared_feed_hosts():
@@ -190,6 +230,41 @@ def test_the_saved_prosper_page_gives_its_thirty_jobs():
     ]
     assert got == list(_PROSPER_ROWS)
     assert sum(1 for job in page.jobs if "location_raw" not in job) == 6
+
+
+
+def test_the_saved_earthjustice_page_gives_its_fourteen_jobs():
+    page = JobviteListingReader().read_page(_html("earthjustice-jobs.html"), _EARTH_JOBS)
+    assert page.is_board and page.link_count == 14 and not page.skipped
+    assert page.stated_total is None and not page.has_next
+    assert page.account == "earthjustice"
+    got = [
+        (job["title"], job.get("location_raw"), job["apply_url"]) for job in page.jobs
+    ]
+    assert got == list(_EARTH_ROWS)
+    assert sum(1 for job in page.jobs if "location_raw" not in job) == 7
+
+
+def test_earthjustice_table_layout_walk_is_complete_and_never_fetches():
+    calls = []
+
+    async def spy(_url):
+        calls.append(_url)
+        return 200, "", ""
+
+    jobs, report = asyncio.run(
+        _crawler()._jobvite_listing_jobs(
+            _html("earthjustice-jobs.html"), _EARTH_JOBS, fetch=spy
+        )
+    )
+    assert calls == []
+    assert len(jobs) == 14
+    assert report == {
+        "pages": 1,
+        "expected": 14,
+        "complete": True,
+        "stop": "all jobs read",
+    }
 
 
 def test_walk_on_verbatim_capture_is_complete_and_never_fetches():

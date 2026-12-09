@@ -1,8 +1,12 @@
 """Jobvite public board listing reader (growth step 6, GET-only).
 
-Bound to `jobs.jobvite.com` and the first allowlisted account (`prosperglobal`) only.
-Chosen by same-account `/{account}/job/{id}` vacancy links with a title, never by
-organisation name. Expanding the allowlist needs its own confirmed cool-down.
+Bound to `jobs.jobvite.com` and allowlisted accounts only (`prosperglobal`,
+`earthjustice`). Chosen by same-account `/{account}/job/{id}` vacancy links with a
+title, never by organisation name. Expanding the allowlist needs its own confirmed
+cool-down.
+
+Supports both Jobvite listing DOM shapes: Prosper-style `div.jv-job-list` cards and
+Earthjustice-style `table.jv-job-list` rows.
 
 Fields: card title, absolute job URL, and location text when the card shows a place
 (not a "N Locations" meta count). Deadline / description left unset on the listing.
@@ -20,8 +24,8 @@ from bs4 import BeautifulSoup
 from core.extraction_heuristics import normalize_url
 
 JOBVITE_HOST = "jobs.jobvite.com"
-# First reader PR: Prosper Global only (jobvite-reader-plan.md §1.1 / §8).
-ELIGIBLE_ACCOUNTS = frozenset({"prosperglobal"})
+# Prosper Global + Earthjustice (CA wave 3; jobvite-reader-plan.md §1.1 / §8).
+ELIGIBLE_ACCOUNTS = frozenset({"prosperglobal", "earthjustice"})
 
 _ACCOUNT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$", re.IGNORECASE)
 _JOB_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -125,6 +129,11 @@ def _canonical_job_url(href: Optional[str], page_url: str, account: str) -> Opti
 def _location_raw(anchor) -> Optional[str]:
     node = anchor.select_one(".jv-job-list-location")
     if node is None:
+        # Table layout: location is a sibling td on the same row.
+        row = anchor.find_parent("tr")
+        if row is not None:
+            node = row.select_one("td.jv-job-list-location")
+    if node is None:
         return None
     # Drop "N Locations" meta chrome; keep only place text (do not mutate the tree).
     if node.select_one(".jv-meta") is not None:
@@ -210,7 +219,8 @@ class JobviteListingReader:
             return JobvitePage()
         account = _account_from_url(page_url) or ""
         soup = self.get_soup(html or "")
-        lists = soup.select("div.jv-job-list")
+        # Prosper uses div.jv-job-list; Earthjustice uses table.jv-job-list.
+        lists = soup.select(".jv-job-list")
         if not lists:
             return JobvitePage()
 
