@@ -61,8 +61,11 @@ from crawler_v2.ats_feeds import (
     greenhouse_job_url,
     greenhouse_list_url,
     greenhouse_token,
+    jazzhr_board_url,
+    jazzhr_tenant,
     jobs_from_ashby,
     jobs_from_greenhouse,
+    jobs_from_jazzhr,
     jobs_from_lever,
     jobs_from_personio,
     jobs_from_teamtailor,
@@ -227,6 +230,17 @@ def _ashby_board_jobs(body: str, board: str):
     jobs = jobs_from_ashby(postings, board)
     raw_items = [item for item in postings if isinstance(item, dict)]
     return jobs, closed_catalogue_report(jobs, raw_item_count=len(raw_items))
+
+
+def _jazzhr_board_jobs(body: str, tenant: str):
+    from crawler_v2.listing_completeness import incomplete
+
+    jobs, raw_count, has_paging = jobs_from_jazzhr(body, tenant)
+    if has_paging:
+        return jobs, incomplete(
+            "paging not followed", expected=len(jobs) if jobs else None
+        )
+    return jobs, closed_catalogue_report(jobs, raw_item_count=raw_count)
 
 
 # The reader and the general reader's strategy for the current crawl, recorded on its extraction
@@ -795,6 +809,48 @@ class AshbyFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class JazzHRFeedReader(Reader):
+    """JazzHR public /apply HTML listing. Recognised from {tenant}.applytojob.com/apply.
+
+    Live first_request is the board HTML GET. Survey apply.xml / portal XML paths are not
+    used (cool-down: 404 or marketing redirect; jazzhr-reader-plan.md).
+    """
+
+    name = "jazzhr-feed"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "jazzhr"
+    label = "JazzHR board reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        tenant = jazzhr_tenant(source.get("careers_url") or "")
+        if not tenant:
+            return None
+        return Request(jazzhr_board_url(tenant))
+
+    def marks(self, page: str) -> bool:
+        if not page:
+            return False
+        lower = page.lower()
+        return "applytojob.com" in lower or (
+            "list-group-item-heading" in lower and "/apply/" in lower
+        )
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        tenant = jazzhr_tenant(source.get("careers_url") or "")
+        if not tenant:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        try:
+            jobs, report = await asyncio.to_thread(_jazzhr_board_jobs, first.body, tenant)
+        except (TypeError, ValueError):
+            return ListingResult(self.name)
+        logger.info("JazzHR board reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -1030,6 +1086,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         LeverFeedReader(),
         PersonioFeedReader(),
         AshbyFeedReader(),
+        JazzHRFeedReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),

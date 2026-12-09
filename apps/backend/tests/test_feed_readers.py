@@ -108,6 +108,7 @@ def test_rss_and_api_reader_source_types():
         "lever-feed",
         "personio-feed",
         "ashby-feed",
+        "jazzhr-feed",
         "workday",
         "bamboohr-feed",
         "json-api",

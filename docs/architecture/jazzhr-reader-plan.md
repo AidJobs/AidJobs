@@ -1,6 +1,6 @@
 # JazzHR listing reader plan (build-ahead)
 
-**Status:** plan **approved** ([PR #453](https://github.com/AidJobs/AidJobs/pull/453) `9982e298`); **P1 cool-down Done** 10 December 2026. **Next:** P2 reader build.  
+**Status:** plan **approved** ([PR #453](https://github.com/AidJobs/AidJobs/pull/453) `9982e298`); **P1 cool-down Done** 10 December 2026 ([PR #457](https://github.com/AidJobs/AidJobs/pull/457) `f80593f7` at approved head `256965bb`). **P2 reader:** built on this branch (`JazzHRFeedReader`; Last Mile fixture; `HOST_GROUP_LIMITS["jazzhr"]=(12,60)`); awaiting independent review + merge naming head. **Not in P2:** Render Live, W-40, production crawl.  
 **Capture (P1, Verified):** AidJobsBot via shared `fetch_url`. `applytojob.com/robots.txt` **200** (final `www.jazzhr.com/robots.txt`; `Allow: /`; Disallow `/studio/`, `/api/`). Tenant `lastmilehealth.applytojob.com/robots.txt` **200**; `/apply` **allowed**. Board `https://lastmilehealth.applytojob.com/apply` **200**, title “Last Mile Health - Career Page”, **11** job-detail links (`/apply/{id}/{slug}`); `li.list-group-item` + location; no challenge. Raw `raw-html/jazzhr-cooldown-2026-12-10/`. No XML/BURN in this approve.  
 **Growth §7 / build-ahead order (user, 9 Dec 2026):** Ashby → **JazzHR** → Breezy. Do not front-load Paycom / Recruitee / Packard Cornerstone / EDF robots / SmartRecruiters.  
 **Base tip when written:** `origin/main` = `9377de20` (PR #451 CA wave 4 Package 4). Ashby reader Live confirmed on `60b75425` (PR #449); Agency Fund W-40 Done the same day.  

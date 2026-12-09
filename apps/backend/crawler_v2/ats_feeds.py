@@ -10,8 +10,10 @@ import json
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, unquote, urlparse, urlunparse
+from urllib.parse import quote, unquote, urljoin, urlparse, urlunparse
 from xml.etree import ElementTree
+
+from bs4 import BeautifulSoup
 
 from crawler_v2.feed_fields import iso_day
 
@@ -38,6 +40,32 @@ _ASHBY_EMPLOYMENT = {
     "contract": "Contract",
     "temporary": "Temporary",
 }
+_JAZZHR_SUFFIX = ".applytojob.com"
+_JAZZHR_BLOCKED_TENANTS = frozenset(
+    {
+        "www",
+        "api",
+        "app",
+        "apps",
+        "cdn",
+        "mail",
+        "support",
+        "help",
+        "blog",
+        "status",
+        "studio",
+        "jazzhr",
+        "apply",
+        "portal",
+    }
+)
+# JazzHR public job ids are short opaque tokens (e.g. AcPZuAA22X).
+_JAZZHR_JOB_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+_JAZZHR_PAGING = re.compile(
+    r"""rel=["']next["']|class=["'][^"']*\bpagination\b|class=["'][^"']*\bpage-item\b"""
+    r"""|\bdata-page=|[?&]page=\d+""",
+    re.I,
+)
 
 _WORKABLE_ACCOUNT = re.compile(
     r"^/(?:api/v1/widget/accounts/|api/accounts/)?([A-Za-z0-9][A-Za-z0-9_-]*)/?$",
@@ -474,6 +502,35 @@ def ashby_job_url(board: str, job_id: str) -> str:
     return urlunparse(("https", _ASHBY_BOARD_HOST, f"/{board}/{job_id}", "", "", ""))
 
 
+def jazzhr_tenant(careers_url: str) -> Optional[str]:
+    """Tenant slug from `{tenant}.applytojob.com/apply` (listing only).
+
+    None when the host is not a JazzHR apply board, the tenant is reserved, or the path
+    is a job-detail URL rather than the listing.
+    """
+    host = _host(careers_url)
+    if not host.endswith(_JAZZHR_SUFFIX):
+        return None
+    tenant = host[: -len(_JAZZHR_SUFFIX)]
+    if not tenant or "." in tenant:
+        return None
+    if tenant.lower() in _JAZZHR_BLOCKED_TENANTS:
+        return None
+    parts = [part for part in _path(careers_url).split("/") if part]
+    if len(parts) != 1 or parts[0].lower() != "apply":
+        return None
+    return tenant.lower()
+
+
+def jazzhr_board_url(tenant: str) -> str:
+    return urlunparse(("https", f"{tenant}.applytojob.com", "/apply", "", "", ""))
+
+
+def jazzhr_job_url(tenant: str, job_id: str, slug: str) -> str:
+    path = f"/apply/{job_id}/{slug}".rstrip("/")
+    return urlunparse(("https", f"{tenant}.applytojob.com", path, "", "", ""))
+
+
 def extract_ashby_app_data(html: str) -> Optional[Dict[str, Any]]:
     """Parse window.__appData JSON embedded in an Ashby board HTML page."""
     if not html:
@@ -675,6 +732,97 @@ def jobs_from_ashby(postings: List, board: str) -> List[Dict]:
             job["employment_type"] = mapped or employment_raw
         jobs.append(job)
     return jobs
+
+
+def _jazzhr_clean(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "")).strip()
+
+
+def _jazzhr_slug_title(slug: str) -> str:
+    return _jazzhr_clean(unquote(slug or "").replace("-", " "))
+
+
+def _jazzhr_parse_job_href(
+    href: Optional[str], page_url: str, tenant: str
+) -> Optional[Tuple[str, str, str]]:
+    """Return (apply_url, job_id, slug) for a same-tenant JazzHR job-detail link."""
+    raw = (href or "").strip()
+    if not raw or raw.startswith("#"):
+        return None
+    if raw.lower().startswith(("javascript:", "mailto:", "tel:")):
+        return None
+    absolute = urljoin(page_url, raw)
+    parsed = urlparse(absolute)
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if host != f"{tenant}.applytojob.com":
+        return None
+    parts = [part for part in unquote(parsed.path or "").split("/") if part]
+    if len(parts) != 3 or parts[0].lower() != "apply":
+        return None
+    job_id, slug = parts[1], parts[2]
+    if not _JAZZHR_JOB_ID.fullmatch(job_id):
+        return None
+    if not slug or slug.lower() in {"apply", "new", "edit"}:
+        return None
+    return jazzhr_job_url(tenant, job_id, slug), job_id, slug
+
+
+def _jazzhr_card_location(card) -> Optional[str]:
+    """Location text from the map-marker row; ignore department (fa-sitemap)."""
+    for entry in card.select("ul.list-inline li"):
+        if entry.select_one("i.fa-map-marker") is None:
+            continue
+        clone = BeautifulSoup(str(entry), "lxml")
+        for icon in clone.select("i"):
+            icon.decompose()
+        text = _jazzhr_clean(clone.get_text(" "))
+        return text or None
+    return None
+
+
+def _jazzhr_has_paging(html: str) -> bool:
+    return bool(html and _JAZZHR_PAGING.search(html))
+
+
+def jobs_from_jazzhr(body: str, tenant: str) -> Tuple[List[Dict], int, bool]:
+    """Candidates from a JazzHR /apply listing page.
+
+    Returns (jobs, raw_job_link_count, has_paging). Location uses the map-marker row only.
+    """
+    page_url = jazzhr_board_url(tenant)
+    soup = BeautifulSoup(body or "", "lxml")
+    jobs: List[Dict] = []
+    seen: set[str] = set()
+    raw_count = 0
+    for card in soup.select("li.list-group-item"):
+        anchor = card.select_one("h3.list-group-item-heading a[href]")
+        if anchor is None:
+            anchor = card.select_one("a[href*='/apply/']")
+        if anchor is None:
+            continue
+        parsed = _jazzhr_parse_job_href(anchor.get("href"), page_url, tenant)
+        if parsed is None:
+            continue
+        apply_url, job_id, slug = parsed
+        if job_id in seen:
+            continue
+        seen.add(job_id)
+        raw_count += 1
+        title = _jazzhr_clean(anchor.get_text(" ")) or _jazzhr_slug_title(slug)
+        if not title:
+            continue
+        job: Dict[str, Any] = {
+            "title": title,
+            "apply_url": apply_url,
+            "record_class": "api",
+            "reference": job_id,
+        }
+        place = _jazzhr_card_location(card)
+        if place:
+            job["location_raw"] = place
+            job["locations"] = [place]
+        jobs.append(job)
+    return jobs, raw_count, _jazzhr_has_paging(body or "")
 
 
 def jobs_from_personio(body: str, account: str, tld: str = "com") -> List[Dict]:

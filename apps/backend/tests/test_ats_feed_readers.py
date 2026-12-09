@@ -1,4 +1,4 @@
-"""W-38: Workable, Greenhouse, Teamtailor, Lever, Personio and Ashby public feed readers."""
+"""W-38: Workable, Greenhouse, Teamtailor, Lever, Personio, Ashby and JazzHR public feed readers."""
 from __future__ import annotations
 
 import asyncio
@@ -22,6 +22,7 @@ from crawler_v2.readers import (
     AshbyFeedReader,
     BambooHRFeedReader,
     GreenhouseFeedReader,
+    JazzHRFeedReader,
     JsonApiReader,
     LeverFeedReader,
     PersonioFeedReader,
@@ -58,6 +59,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "lever-feed",
         "personio-feed",
         "ashby-feed",
+        "jazzhr-feed",
         "workday",
         "bamboohr-feed",
         "json-api",
@@ -69,6 +71,7 @@ def test_api_readers_order_puts_ats_before_generic():
         LeverFeedReader,
         PersonioFeedReader,
         AshbyFeedReader,
+        JazzHRFeedReader,
         WorkdayReader,
         BambooHRFeedReader,
         JsonApiReader,
@@ -296,6 +299,7 @@ def test_greenhouse_detail_cap_constant():
     assert HOST_GROUP_LIMITS["lever"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["personio"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["ashby"] == (12, 60.0)
+    assert HOST_GROUP_LIMITS["jazzhr"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["workday"] == (4, 120.0)
 
 
@@ -546,6 +550,86 @@ def test_ashby_reader_matches_agency_fund_fixture():
     assert req.url == record["url"]
 
 
+def test_jazzhr_board_recognition_and_budget():
+    assert ats_feeds.jazzhr_tenant(
+        "https://lastmilehealth.applytojob.com/apply"
+    ) == "lastmilehealth"
+    assert ats_feeds.jazzhr_tenant(
+        "https://lastmilehealth.applytojob.com/apply/"
+    ) == "lastmilehealth"
+    assert ats_feeds.jazzhr_tenant(
+        "https://lastmilehealth.applytojob.com/apply/AcPZuAA22X/Clinician-Consultant-Ethiopia"
+    ) is None
+    assert ats_feeds.jazzhr_tenant("https://www.applytojob.com/apply") is None
+    assert ats_feeds.jazzhr_tenant("https://applytojob.com/apply") is None
+    assert ats_feeds.jazzhr_tenant("https://lastmilehealth.example.org/apply") is None
+    reader = JazzHRFeedReader()
+    req = reader.first_request(
+        {"careers_url": "https://lastmilehealth.applytojob.com/apply/"}
+    )
+    assert req == Request("https://lastmilehealth.applytojob.com/apply")
+    assert reader.budget_group == "jazzhr"
+    assert HOST_GROUP_LIMITS["jazzhr"] == (
+        HOST_GROUP_BUDGET_REQUESTS,
+        HOST_GROUP_BUDGET_WINDOW_SECONDS,
+    )
+
+
+def test_jazzhr_reader_matches_lastmile_fixture():
+    record = _record("jazzhr", "lastmile")
+    body = (_FIXTURES / "jazzhr" / "lastmile-apply.html").read_text(encoding="utf-8")
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, body),
+            {"careers_url": record["url"]},
+        )
+    )
+    assert result.reader == "jazzhr-feed"
+    assert result.report() == record["report"]
+    assert result.jobs == record["jobs"]
+    assert len(result.jobs) == 11
+    assert result.report()["complete"] is True
+    for job in result.jobs:
+        assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
+        assert job["apply_url"].startswith(
+            "https://lastmilehealth.applytojob.com/apply/"
+        )
+        assert job["reference"]
+        assert "location_raw" in job
+    admitted, rejected = admit_batch([dict(job) for job in result.jobs], "api")
+    assert len(admitted) == 11
+    assert rejected == []
+    reader, req = resolve_feed_request(api_readers(), {"careers_url": record["url"]})
+    assert reader.name == "jazzhr-feed"
+    assert req.url == record["url"]
+
+
+def test_jazzhr_paging_marks_incomplete():
+    body = (
+        '<html><ul class="list-group">'
+        '<li class="list-group-item">'
+        '<h3 class="list-group-item-heading">'
+        '<a href="https://example.applytojob.com/apply/AbCdEfGh12/Sample-Role">'
+        "Sample Role</a></h3>"
+        '<ul class="list-inline list-group-item-text">'
+        '<li><i class="fa fa-map-marker"></i>Remote</li></ul></li></ul>'
+        '<nav class="pagination"><a rel="next" href="/apply?page=2">Next</a></nav>'
+        "</html>"
+    )
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, body),
+            {"careers_url": "https://example.applytojob.com/apply"},
+        )
+    )
+    assert result.reader == "jazzhr-feed"
+    assert len(result.jobs) == 1
+    assert result.report()["complete"] is False
+    assert result.report()["stop"] == "paging not followed"
+
+
 def test_personio_numeric_family_admits_two_without_office():
     jobs = [
         {
@@ -614,6 +698,21 @@ def test_recognised_empty_feeds_do_not_fall_through():
     assert result.reader == "ashby-feed"
     assert result.jobs == []
 
+    empty_jazzhr = (
+        '<html><ul class="list-group">'
+        '<li class="list-group-item">No open positions.</li></ul></html>'
+    )
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, empty_jazzhr),
+            {"careers_url": "https://example.applytojob.com/apply"},
+        )
+    )
+    assert result.reader == "jazzhr-feed"
+    assert result.jobs == []
+    assert result.report()["complete"] is True
+
 
 def test_recognised_non_feed_body_stays_on_ats_reader():
     result = asyncio.run(
@@ -634,6 +733,16 @@ def test_recognised_non_feed_body_stays_on_ats_reader():
         )
     )
     assert result.reader == "ashby-feed"
+    assert result.jobs == []
+
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, "<html>not a feed</html>"),
+            {"careers_url": "https://example.applytojob.com/apply"},
+        )
+    )
+    assert result.reader == "jazzhr-feed"
     assert result.jobs == []
 
 

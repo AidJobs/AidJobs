@@ -90,6 +90,8 @@ HOST_GROUP_LIMITS: dict[str, tuple[int, float]] = {
     "personio": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     # Ashby employers share jobs.ashbyhq.com (ashby-reader-plan.md).
     "ashby": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
+    # JazzHR employers share *.applytojob.com (jazzhr-reader-plan.md).
+    "jazzhr": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     # Workday tenants share CDN infrastructure and 429 often; slower than documented feed ATS
     # groups (growth plan §4.2; ledger Workday note, 28–30 November 2026).
     "workday": (4, 120.0),
