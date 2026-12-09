@@ -27,8 +27,9 @@ describe('UX-32 discovery composer (Cursor model)', () => {
   });
 
   it('does not remount the SEO catalogue when a ready filter yields zero matches', () => {
-    // After client load is ready, never leave crawler /jobs/… links as the clickable list.
+    // After client load is ready, SEO island is unmounted; empty state is interactive only.
     expect(site).toContain("load === 'ready'");
+    expect(site).toContain("load !== 'ready' ? seoJobList");
     expect(site).toContain('No jobs match');
     expect(site).not.toContain('seedingInitialJobs');
   });
