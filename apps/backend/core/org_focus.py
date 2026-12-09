@@ -1481,6 +1481,20 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "METR",
         ),
     ),
+    # Ashby W-40 Wave A — The Agency Fund (9 Dec 2026).
+    _p(
+        "Health",
+        "Education",
+        "Economic opportunity",
+        sdgs=(3, 4, 8),
+        evidence=(
+            "agency.fund / jobs.ashbyhq.com/The%20Agency%20Fund: The Agency Fund — "
+            "foundation investing in tech-enabled nonprofits in health, education, "
+            "livelihoods and citizen services"
+        ),
+        source_id="037a592f-fd74-43f6-9a63-8e7f3a018508",
+        names=("The Agency Fund", "Agency Fund"),
+    ),
 )
 
 
