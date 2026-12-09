@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3.  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3. **DC maximize investigate Verified** 10 December 2026 — see §14 (next state = DC; floor 100 keep going).  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery wave 1 Done** (records). **CA discovery wave 2 onboard Done** 9 Dec 2026 (`ca-discovery-wave2-plan.md`; seven Tier A Live, +54 jobs). **CA discovery wave 3 Done** 9 Dec 2026 (`ca-discovery-wave3-plan.md`; Tier A six + Earthjustice Jobvite; +118 jobs). CA Live from this stream ~**47**; gap to 100 ≈ **53**. Next: next state (recommend TX or NY). Survey-onboard waves may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **Next USA state unit (user, 10 Dec 2026):** **Washington DC maximize** — floor 100, continue past 100; tooling `us_state_dc100.py`; plan packs via `dc-discovery-wave1-plan.md`. JazzHR CA leftovers deferred. Survey-onboard / JazzHR P2 may run in parallel.
 
 ---
 
@@ -369,7 +369,7 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery. **Wave 1 onboard Done** 8 Dec 2026 (`ca-discovery-wave1-plan.md`; +19 jobs; four Tier A Live). **Wave 2 onboard Done** 9 Dec 2026 (`ca-discovery-wave2-plan.md`; +54 jobs; seven Tier A Live). **Wave 3 Done** 9 Dec 2026 (`ca-discovery-wave3-plan.md`; Tier A +104 then Earthjustice Jobvite +14): PATH / Lucas Museum / Code for America / SFMOMA / ACLU NC / California Association of Food Banks / Earthjustice; holds Arc Institute / Asian Health Services / Sierra Club entity / Cornerstone Packard / Paycom LifeMoves / Recruitee Baker Street / EDF robots / BambooHR zero-job.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** next state (recommend TX or NY). BambooHR six Done; wave 1–3 Done (incl. Earthjustice); HTML wave Done; Lever/Sandberg Done; six HTML holds remain Cloudflare/robots.
+**Next (USA state stream):** **Washington DC maximize** (user decision 10 December 2026 — not TX/NY). Floor 100 Live orgs; keep discovering past 100 (overflow / beyond-100 shortlist). CA JazzHR leftovers (Living Goods, TechSoup, …) deferred until JazzHR reader. BambooHR six Done; CA discovery waves 1–4 Done (incl. Earthjustice + Redwoods); HTML wave Done; Lever/Sandberg Done; six HTML holds remain Cloudflare/robots.
 
 ### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
 
@@ -396,4 +396,26 @@ User approved probe/onboard of Kiva (Greenhouse) + NRDC (iCIMS) on 7 December 20
 Live sources after NRDC: **88** (87 active, Oxfam GB paused). CA Live from this stream ~**23** (prior ~22 + NRDC). Gap to 100 ≈ **77**.
 
 Package 4 `org_focus` for NRDC in the Step 1 records PR (Kiva already in #405). Artefact: `us-state-ca100-onboard-kiva-nrdc-step1.csv`.
+
+
+---
+
+## 14. DC maximize investigate � Verified 10 December 2026
+
+**User decision (10 Dec 2026):** next USA state unit = **Washington DC** (not TX/NY). Ambition = thorough clean sweep / maximize (floor **100** Live orgs, keep going). JazzHR CA leftovers deferred.
+
+**Tooling:** `tools/survey/us_state_dc100.py` (+ quality / curated bind / cool-down helpers). Artefacts `us-state-dc100-*`. Queue local-only (**4,409** eligible-with-finance).
+
+**Results (investigate):**
+
+| Measure | Count |
+| --- | --- |
+| P0b DC matches verified with jobs | 26 |
+| Shortlist after curated + targeted merge | **30** |
+| Overflow (beyond 100) | **0** (still under floor) |
+| Quality Tier A ready (existing readers) | **15** (~159 jobs on boards) |
+| BambooHR gated holds | **6** |
+| Company rejects (Engine/Celsius/Blockchain/Fernandez) | **4** |
+
+Plan: `dc-discovery-wave1-plan.md` � Pack 1 Tier A; Pack 2 BambooHR; later JazzHR/Workday/Rippling. **No W-40 until named onboard approve.**
 
