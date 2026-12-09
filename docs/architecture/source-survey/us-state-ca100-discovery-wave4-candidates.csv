@@ -1,0 +1,20 @@
+tier,ein,irs_name,dba_or_alias,system,board_url,jobs_seen,org_type,source_type,decision,note
+A,942917999,LARKIN STREET YOUTH SERVICES,,Greenhouse,https://job-boards.greenhouse.io/larkinstreetyouthservices,13,ingo,api,propose_onboard,AidJobsBot cool-down GH API 13; careers hub links greenhouse.io; eligible CA EO; SF youth homelessness; existing greenhouse-feed
+A,991219864,MODEL EVALUATION AND THREAT RESEARCH,METR,Lever,https://jobs.lever.co/metr,7,ingo,api,propose_onboard,AidJobsBot cool-down Lever API 7; metr.org/careers links lever.co; CA EO Covina; AI risk research NP; existing lever-feed
+A,946114235,ESALEN INSTITUTE,,Lever,https://jobs.lever.co/esalen,11,ingo,api,propose_onboard,AidJobsBot cool-down Lever API 11; Big Sur CA EO; retreat/cultural NP not P0 school; existing lever-feed
+B,940843915,SAVE THE REDWOODS LEAGUE,,BambooHR,https://savetheredwoods.bamboohr.com/careers,1,ingo,api,propose_allowlist,AidJobsBot /careers/list totalCount 1 (Controller); robots Allow; needs BambooHR ELIGIBLE_TENANTS expand + fixture
+C,205010527,LIVING GOODS,,JazzHR,https://livinggoods.applytojob.com/apply/,12,ingo,api,hold_jazzhr,Apply page 200 with ~12 job links; XML 404; wait JazzHR reader (other chat)
+C,943070617,TECHSOUP GLOBAL,,JazzHR,https://techsoup.applytojob.com/apply,6,ingo,api,hold_jazzhr,Apply page 200 with ~6 job links; XML 404; wait JazzHR reader
+C,814618222,MAISHA MEDS INC,,BambooHR,https://maishameds.bamboohr.com/careers,0,ingo,api,hold_zero_job,list totalCount 0 (recheck 9 Dec)
+C,770071852,THOUSAND CURRENTS,,BambooHR,https://thousandcurrents.bamboohr.com/careers,0,ingo,api,hold_zero_job,list totalCount 0 (recheck 9 Dec)
+X,852210545,PRIMED,,Personio,https://primedus.jobs.personio.de/,22,ingo,api,reject_identity,Personio DE board; German diabetes clinic titles — not CA NP PRIMED
+X,204040597,ROCKETSHIP EDUCATION,,Lever,https://jobs.lever.co/rocketship,1,ingo,api,reject_p0_education,Charter school network; P0 education exclusion
+X,,,NONPROFIT FINANCE FUND,,Greenhouse,https://job-boards.greenhouse.io/nonprofitfinancefund,2,ingo,api,reject_ein,No matching CA EO EIN (NFF is national/NY-class); do not bind to unrelated CA name collision
+C,812339233,ARC RESEARCH INSTITUTE,,Greenhouse,https://job-boards.greenhouse.io/arcinstitute,,ingo,api,hold_p0,Wave3 hold hospital_foundation_12 unchanged
+C,,,ASIAN HEALTH SERVICES,,Lever,https://jobs.lever.co/ahschc,,ingo,api,hold_clinic,Wave3 clinic hold unchanged
+D,941157107,SIERRA CLUB FOUNDATION,,Lever,https://jobs.lever.co/sierraclub,,foundation,api,hold_entity,Foundation EIN vs Club tenant unchanged
+C,,,DAVID AND LUCILE PACKARD FOUNDATION,,Cornerstone,https://packard.csod.com/ux/ats/careersite/1/home,,foundation,api,hold_no_reader,No Cornerstone reader
+C,,,LIFEMOVES,,Paycom,https://www.paycomonline.net/v4/ats/web.php/jobs?clientkey=7E727DF780BD14DC46D8F6654DA626DB,,ingo,api,hold_robots,Paycom robots forbid
+C,,,BAKER STREET FOUNDATION,,Recruitee,https://bakerstreet.recruitee.com/,,foundation,api,hold_low_roi,No Recruitee reader
+C,,,ENVIRONMENTAL DEFENSE FUND,,Workday,https://osv-edf.wd5.myworkdayjobs.com/EDF_External_Careers,,ingo,api,hold_robots,Workday robots refused
+C,932219314,AGENCY FUND,,Ashby,https://jobs.ashbyhq.com/The%20Agency%20Fund,6,foundation,api,hold_ashby_reader,Ashby reader in other chat; onboard after Live
