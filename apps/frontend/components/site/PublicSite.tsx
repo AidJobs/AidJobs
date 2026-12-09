@@ -1273,8 +1273,10 @@ export default function PublicSite({
 
   // Progressive list paint: cut Style/Layout TBT from hydrating ~100 rich rows at once.
   const listRevealKey = `${view}:${JSON.stringify(discoveryQuery)}`;
-  listRevealKeyRef.current = listRevealKey;
   const revealAllRows = expandedListKey === listRevealKey;
+  useEffect(() => {
+    listRevealKeyRef.current = listRevealKey;
+  }, [listRevealKey]);
   useEffect(() => {
     if (load !== 'ready' || revealAllRows || list.length <= INTERACTIVE_LIST_FIRST) return;
     const expand = () => setExpandedListKey(listRevealKey);
