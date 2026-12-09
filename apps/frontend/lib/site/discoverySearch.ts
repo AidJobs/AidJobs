@@ -101,12 +101,28 @@ function toRawJob(item: SearchItem): RawJob | null {
   };
 }
 
-/** `AbortSignal.timeout` is missing before Safari 16 (iOS 15). */
+/** Combine caller abort with a wall-clock timeout (Safari 16+ has AbortSignal.timeout). */
 function timeoutSignal(ms: number, external?: AbortSignal): AbortSignal {
-  if (external) return external;
-  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
   const controller = new AbortController();
-  setTimeout(() => controller.abort(new Error('timed out')), ms);
+  const timer = setTimeout(() => controller.abort(new Error('timed out')), ms);
+  const onAbort = () => {
+    clearTimeout(timer);
+    if (!controller.signal.aborted) {
+      controller.abort(external?.reason instanceof Error ? external.reason : new Error('aborted'));
+    }
+  };
+  if (external) {
+    if (external.aborted) onAbort();
+    else external.addEventListener('abort', onAbort, { once: true });
+  }
+  controller.signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(timer);
+      if (external) external.removeEventListener('abort', onAbort);
+    },
+    { once: true },
+  );
   return controller.signal;
 }
 

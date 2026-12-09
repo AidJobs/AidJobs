@@ -2,6 +2,7 @@
  * UX-11 PR 3: fetch + merge discovery pages for PublicSite.
  * Keeps a known-by-id map for Saved / job detail without a full catalog dump.
  * Closing panel: day histogram via facets.day; jobs loaded for the selected day only.
+ * Closing meta/day requests inherit the active discovery filters (composer + pills).
  */
 
 'use client';
@@ -48,6 +49,23 @@ function queryKey(q: DiscoveryListQuery): string {
   return JSON.stringify(q);
 }
 
+function isUnfiltered(q: DiscoveryListQuery): boolean {
+  return (
+    !q.q &&
+    q.orgs.length === 0 &&
+    q.countries.length === 0 &&
+    q.deadlines.length === 0 &&
+    q.sectors.length === 0 &&
+    q.contract.length === 0 &&
+    q.level.length === 0 &&
+    q.openTo.length === 0 &&
+    q.work.length === 0 &&
+    q.language.length === 0 &&
+    !q.day &&
+    q.mentions.length === 0
+  );
+}
+
 function toFilters(q: DiscoveryListQuery, today: string): DiscoveryFilters {
   return {
     discovery: true,
@@ -70,6 +88,34 @@ function toFilters(q: DiscoveryListQuery, today: string): DiscoveryFilters {
   };
 }
 
+/** Closing soon within the current composer/pill filter context. */
+function toClosingFilters(
+  q: DiscoveryListQuery,
+  today: string,
+  day: string | null,
+  withFacets: boolean,
+): DiscoveryFilters {
+  return {
+    discovery: true,
+    sort: 'closing',
+    q: q.q || undefined,
+    orgs: q.orgs,
+    countries: q.countries,
+    deadlines: ['soon'],
+    sectors: q.sectors,
+    contract: q.contract,
+    level: q.level,
+    openTo: q.openTo,
+    work: q.work,
+    language: q.language,
+    day: day || undefined,
+    mentions: mentionsToQueryParams(q.mentions),
+    today,
+    facets: withFacets,
+    includeOpenCount: false,
+  };
+}
+
 function mergeKnown(prev: Map<string, RawJob>, items: RawJob[]): Map<string, RawJob> {
   if (items.length === 0) return prev;
   const next = new Map(prev);
@@ -82,11 +128,18 @@ function readSeed(hasInitialJobs: boolean): InitialJobsSeed | null {
   return readInitialJobsFromDom();
 }
 
+function orgCountFromFacets(facets: DiscoveryFacets | undefined | null): number {
+  if (!facets?.org) return 0;
+  return Object.keys(facets.org).length;
+}
+
 export type DiscoveryListState = {
   listJobs: RawJob[];
   knownById: Map<string, RawJob>;
   matchTotal: number;
   openCount: number | null;
+  /** Unfiltered organisation count for the header (not skip-aware facets). */
+  orgCatalogCount: number;
   facets: DiscoveryFacets;
   catalog: CatalogEntry[];
   /** Jobs for the selected Closing day (not the full soon set). */
@@ -97,6 +150,8 @@ export type DiscoveryListState = {
   closingDayLoading: boolean;
   setClosingSelectedDay: (date: string | null) => void;
   load: 'ready' | 'loading' | 'failed';
+  /** True until the first interactive ready — SEO island only then. */
+  showSeoIsland: boolean;
   loadingMore: boolean;
   hasMore: boolean;
   refresh: () => void;
@@ -126,6 +181,7 @@ export function useDiscoveryList(opts: {
   const [openCount, setOpenCount] = useState<number | null>(
     () => seed?.open_count ?? initialOpenCount,
   );
+  const [orgCatalogCount, setOrgCatalogCount] = useState(() => orgCountFromFacets(seed?.facets));
   const [facets, setFacets] = useState<DiscoveryFacets>(() => seed?.facets ?? {});
   const [catalog, setCatalog] = useState<CatalogEntry[]>(() =>
     seed?.facets ? catalogFromFacets(seed.facets) : [],
@@ -142,14 +198,19 @@ export function useDiscoveryList(opts: {
   const [load, setLoad] = useState<'ready' | 'loading' | 'failed'>(() =>
     seed?.jobs.length ? 'ready' : 'loading',
   );
+  const [showSeoIsland, setShowSeoIsland] = useState(() => !(seed?.jobs.length));
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const keyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const closingMetaAbort = useRef<AbortController | null>(null);
   const closingDayAbort = useRef<AbortController | null>(null);
+  const catalogAbort = useRef<AbortController | null>(null);
   const hasItemsRef = useRef((seed?.jobs.length ?? 0) > 0);
   const closingDayRef = useRef<string | null>(null);
+  const fetchGenRef = useRef(0);
+  const queryRef = useRef(query);
+  queryRef.current = query;
 
   // useLayoutEffect path: seed may appear after first paint (script after PublicSite).
   useEffect(() => {
@@ -163,20 +224,29 @@ export function useDiscoveryList(opts: {
     if (late.facets && Object.keys(late.facets).length) {
       setFacets(late.facets);
       setCatalog(catalogFromFacets(late.facets));
+      const n = orgCountFromFacets(late.facets);
+      if (n > 0) setOrgCatalogCount(n);
     }
     hasItemsRef.current = true;
     setLoad('ready');
+    setShowSeoIsland(false);
   }, [hasInitialJobs, listJobs.length]);
 
   const today = localTodayIso(todayMs);
 
   const runFetch = useCallback(
-    async (pageNum: number, mode: 'replace' | 'append' | 'soft') => {
+    async (pageNum: number, mode: 'replace' | 'append' | 'soft', forKey: string) => {
       if (query.savedOnly) return;
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
-      if (mode === 'replace' && !hasItemsRef.current) setLoad('loading');
+      const gen = ++fetchGenRef.current;
+      if (mode === 'replace') {
+        setLoad('loading');
+        setListJobs([]);
+        setMatchTotal(0);
+        hasItemsRef.current = false;
+      }
       if (mode === 'append') setLoadingMore(true);
       try {
         const result = await searchDiscoveryPage({
@@ -187,27 +257,16 @@ export function useDiscoveryList(opts: {
           filters: toFilters(query, today),
           signal: ac.signal,
         });
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || gen !== fetchGenRef.current || keyRef.current !== forKey) return;
         setMatchTotal(result.total);
         if (result.open_count != null) setOpenCount(result.open_count);
         if (Object.keys(result.facets).length) {
           setFacets(result.facets);
           // Composer @ catalog stays the unfiltered open-set catalogue (UX-32 behaviour).
-          const unfiltered =
-            !query.q &&
-            query.orgs.length === 0 &&
-            query.countries.length === 0 &&
-            query.deadlines.length === 0 &&
-            query.sectors.length === 0 &&
-            query.contract.length === 0 &&
-            query.level.length === 0 &&
-            query.openTo.length === 0 &&
-            query.work.length === 0 &&
-            query.language.length === 0 &&
-            !query.day &&
-            query.mentions.length === 0;
-          if (unfiltered && (result.facets.org || result.facets.role || result.facets.hub)) {
+          if (isUnfiltered(query) && (result.facets.org || result.facets.role || result.facets.hub)) {
             setCatalog(catalogFromFacets(result.facets));
+            const n = orgCountFromFacets(result.facets);
+            if (n > 0) setOrgCatalogCount(n);
           }
         }
         setKnownById((prev) => mergeKnown(prev, result.items));
@@ -224,12 +283,18 @@ export function useDiscoveryList(opts: {
         }
         setPage(pageNum);
         setLoad('ready');
+        setShowSeoIsland(false);
       } catch {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || gen !== fetchGenRef.current) return;
         if (mode === 'soft') return;
-        setLoad(hasItemsRef.current ? 'ready' : 'failed');
+        // New-query failures must not keep a prior list as if it matched.
+        setListJobs([]);
+        setMatchTotal(0);
+        hasItemsRef.current = false;
+        setLoad('failed');
+        setShowSeoIsland(false);
       } finally {
-        if (!ac.signal.aborted) setLoadingMore(false);
+        if (!ac.signal.aborted && gen === fetchGenRef.current) setLoadingMore(false);
       }
     },
     [query, today],
@@ -238,7 +303,9 @@ export function useDiscoveryList(opts: {
   useEffect(() => {
     if (bootPending) return;
     if (query.savedOnly) {
+      abortRef.current?.abort();
       setLoad('ready');
+      setShowSeoIsland(false);
       return;
     }
     const key = queryKey(query);
@@ -248,16 +315,51 @@ export function useDiscoveryList(opts: {
     // First paint after boot: soft-revalidate one page when we already have an ISR seed.
     // Defer to idle so hydrate / first JobRows aren't competing with the network+merge (TBT).
     if (first && hasItemsRef.current) {
-      return scheduleIdle(() => void runFetch(1, 'soft'), {
+      return scheduleIdle(() => void runFetch(1, 'soft', key), {
         timeout: 2500,
         fallbackMs: 400,
       });
     }
-    void runFetch(1, 'replace');
+    void runFetch(1, 'replace', key);
   }, [bootPending, query, runFetch]);
 
+  // Keep an unfiltered @ catalogue even if the user filters during boot (own abort).
+  useEffect(() => {
+    if (bootPending || query.savedOnly) return;
+    if (isUnfiltered(query)) return;
+    if (catalog.length > 0 && orgCatalogCount > 0) return;
+    catalogAbort.current?.abort();
+    const ac = new AbortController();
+    catalogAbort.current = ac;
+    searchDiscoveryPage({
+      origin: '',
+      timeoutMs: 60_000,
+      page: 1,
+      size: 1,
+      filters: {
+        discovery: true,
+        sort: 'recommended',
+        today,
+        facets: true,
+        includeOpenCount: true,
+      },
+      signal: ac.signal,
+    })
+      .then((result) => {
+        if (ac.signal.aborted) return;
+        if (Object.keys(result.facets).length) {
+          setCatalog(catalogFromFacets(result.facets));
+          const n = orgCountFromFacets(result.facets);
+          if (n > 0) setOrgCatalogCount(n);
+        }
+        if (result.open_count != null) setOpenCount(result.open_count);
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [bootPending, query, today, catalog.length, orgCatalogCount]);
+
   const fetchClosingDayJobs = useCallback(
-    async (date: string, signal: AbortSignal) => {
+    async (date: string, signal: AbortSignal, q: DiscoveryListQuery) => {
       setClosingDayLoading(true);
       try {
         const result = await searchDiscoveryPage({
@@ -265,14 +367,7 @@ export function useDiscoveryList(opts: {
           timeoutMs: 60_000,
           page: 1,
           size: DISCOVERY_PAGE_SIZE,
-          filters: {
-            discovery: true,
-            sort: 'closing',
-            deadlines: ['soon'],
-            day: date,
-            today,
-            facets: false,
-          },
+          filters: toClosingFilters(q, today, date, false),
           signal,
         });
         if (signal.aborted) return;
@@ -288,9 +383,17 @@ export function useDiscoveryList(opts: {
     [today],
   );
 
-  // Closing meta: one light request (size=1) for facets.day histogram across all soon jobs.
+  // Closing meta: soon histogram within the active discovery filters.
   useEffect(() => {
     if (bootPending) return;
+    if (query.savedOnly) {
+      closingMetaAbort.current?.abort();
+      closingDayAbort.current?.abort();
+      setClosingDayGroups([]);
+      setClosingTotal(0);
+      setClosingJobs([]);
+      return;
+    }
     closingMetaAbort.current?.abort();
     const ac = new AbortController();
     closingMetaAbort.current = ac;
@@ -300,14 +403,7 @@ export function useDiscoveryList(opts: {
       timeoutMs: 60_000,
       page: 1,
       size: 1,
-      filters: {
-        discovery: true,
-        sort: 'closing',
-        deadlines: ['soon'],
-        today,
-        facets: true,
-        includeOpenCount: false,
-      },
+      filters: toClosingFilters(query, today, null, true),
       signal: ac.signal,
     })
       .then((result) => {
@@ -326,7 +422,7 @@ export function useDiscoveryList(opts: {
           closingDayAbort.current?.abort();
           const dayAc = new AbortController();
           closingDayAbort.current = dayAc;
-          void fetchClosingDayJobs(nextDay, dayAc.signal);
+          void fetchClosingDayJobs(nextDay, dayAc.signal, query);
         } else {
           setClosingJobs([]);
         }
@@ -336,7 +432,7 @@ export function useDiscoveryList(opts: {
       cancelled = true;
       ac.abort();
     };
-  }, [bootPending, today, fetchClosingDayJobs]);
+  }, [bootPending, today, fetchClosingDayJobs, query]);
 
   const setClosingSelectedDay = useCallback(
     (date: string | null) => {
@@ -351,20 +447,22 @@ export function useDiscoveryList(opts: {
       }
       const ac = new AbortController();
       closingDayAbort.current = ac;
-      void fetchClosingDayJobs(next, ac.signal);
+      void fetchClosingDayJobs(next, ac.signal, queryRef.current);
     },
     [fetchClosingDayJobs],
   );
 
   const refresh = useCallback(() => {
-    void runFetch(1, 'replace');
-  }, [runFetch]);
+    const key = keyRef.current ?? queryKey(query);
+    void runFetch(1, 'replace', key);
+  }, [runFetch, query]);
 
   const loadMore = useCallback(() => {
     if (loadingMore || query.savedOnly) return;
     if (listJobs.length >= matchTotal) return;
-    void runFetch(page + 1, 'append');
-  }, [loadingMore, query.savedOnly, listJobs.length, matchTotal, page, runFetch]);
+    const key = keyRef.current ?? queryKey(query);
+    void runFetch(page + 1, 'append', key);
+  }, [loadingMore, query, listJobs.length, matchTotal, page, runFetch]);
 
   const rememberJob = useCallback((job: RawJob) => {
     setKnownById((prev) => mergeKnown(prev, [job]));
@@ -377,6 +475,7 @@ export function useDiscoveryList(opts: {
     knownById,
     matchTotal,
     openCount,
+    orgCatalogCount,
     facets,
     catalog,
     closingJobs,
@@ -386,6 +485,7 @@ export function useDiscoveryList(opts: {
     closingDayLoading,
     setClosingSelectedDay,
     load,
+    showSeoIsland,
     loadingMore,
     hasMore,
     refresh,

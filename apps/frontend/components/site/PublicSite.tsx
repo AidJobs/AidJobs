@@ -414,7 +414,11 @@ export function FilterPill({
       }
       footer={
         <button type="button" className="aj-ink-btn w-full justify-center" style={{ height: 44 }} onClick={onOpen}>
-          {resultCount === undefined ? 'Done' : resultCount === 0 ? 'No jobs match' : `Show ${resultCount} ${resultCount === 1 ? 'job' : 'jobs'}`}
+          {resultCount === undefined
+            ? 'Updating…'
+            : resultCount === 0
+              ? 'No jobs match'
+              : `Show ${resultCount} ${resultCount === 1 ? 'job' : 'jobs'}`}
         </button>
       }
     >
@@ -1095,6 +1099,7 @@ export default function PublicSite({
     knownById,
     matchTotal,
     openCount,
+    orgCatalogCount,
     facets: serverFacets,
     catalog: composerCatalog,
     closingJobs: rawClosingJobs,
@@ -1104,6 +1109,7 @@ export default function PublicSite({
     closingDayLoading,
     setClosingSelectedDay,
     load,
+    showSeoIsland,
     loadingMore,
     hasMore,
     refresh: fetchJobs,
@@ -1569,12 +1575,15 @@ export default function PublicSite({
       if (omitNone && v === NONE) continue;
       if (!counts.has(v)) counts.set(v, 0);
     }
+    // Clear row = total with this facet skipped (backend skip-self sums), not matchTotal
+    // which still applies the facet's own picks.
     const matchingCount =
       view === 'saved'
         ? savedJobs.filter((x) => matches(x, f)).length
-        : matchTotal > 0
-          ? matchTotal
-          : [...counts.values()].reduce((a, b) => a + b, 0);
+        : Object.values(serverFacets[apiKey] ?? {}).reduce(
+            (a, n) => a + (typeof n === 'number' ? n : 0),
+            0,
+          );
     const rank = (v: string) => (order ? order.indexOf(v) : -(counts.get(v) ?? 0));
     const keys = [...counts.keys()].sort((a, b) => Number(a === NONE) - Number(b === NONE) || rank(a) - rank(b));
     const typeEntries = keys.map((v) => ({
@@ -1744,7 +1753,7 @@ export default function PublicSite({
   const pillProps = (key: PopoverKey) => ({
     open: popover === key,
     onOpen: () => setPopover(popover === key ? null : key),
-    resultCount: view === 'saved' ? filtered.length : matchTotal,
+    resultCount: view === 'saved' ? filtered.length : load === 'loading' ? undefined : matchTotal,
   });
 
   const pills = (
@@ -1994,7 +2003,8 @@ export default function PublicSite({
   const emptyHint =
     view === 'saved'
       ? 'Save a job with the bookmark and it appears here.'
-      : composerActive && (sectors.length || orgs.length || countries.length || pickCount)
+      : composerActive &&
+          (sectors.length || orgs.length || countries.length || deadlines.length || day || pickCount)
         ? 'Your search and filters do not overlap. Clear the search or a filter and try again.'
         : 'Try fewer filters, or clear the search.';
 
@@ -2053,15 +2063,21 @@ export default function PublicSite({
               </div>
             </div>
             <div className="aj-muted mt-1 flex items-center gap-x-2">
-              {openRoleCount !== null && (load === 'ready' || openCount !== null) && (
+              {openRoleCount !== null && (load === 'ready' || openCount !== null || view === 'saved') && (
                 <span className="shrink-0">
                   <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{openRoleCount}</strong>{' '}
-                  {openRoleCount === 1 ? 'open role' : 'open roles'}
-                  {Object.keys(facetOrg).length > 0 ? (
+                  {view === 'saved'
+                    ? openRoleCount === 1
+                      ? 'saved job'
+                      : 'saved jobs'
+                    : openRoleCount === 1
+                      ? 'open role'
+                      : 'open roles'}
+                  {view !== 'saved' && orgCatalogCount > 0 ? (
                     <>
                       <span className="aj-faint"> · </span>
-                      <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{Object.keys(facetOrg).length}</strong>{' '}
-                      {Object.keys(facetOrg).length === 1 ? 'organisation' : 'organisations'}
+                      <strong style={{ color: 'var(--text)', fontWeight: 650 }}>{orgCatalogCount}</strong>{' '}
+                      {orgCatalogCount === 1 ? 'organisation' : 'organisations'}
                     </>
                   ) : null}
                 </span>
@@ -2130,7 +2146,7 @@ export default function PublicSite({
               Unmount when interactive list is ready (TBT: avoid double DOM of SEO + JobRows).
               Never leave SEO Links as the clickable UI (that skipped the side panel).
             */}
-            {load !== 'ready' ? seoJobList : null}
+            {showSeoIsland && load !== 'ready' ? seoJobList : null}
             {list.length > 0 ? (
               <div className="aj-interactive-list">
                 {visibleList.map((j) => (

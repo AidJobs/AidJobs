@@ -36,9 +36,11 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    // SEO island only while load !== ready; progressive first JobRows (TBT).
+    // SEO island only before first interactive ready; progressive first JobRows (TBT).
     expect(site).not.toContain('data-seo-parked');
-    expect(site).toContain("load !== 'ready' ? seoJobList");
+    expect(site).toContain('showSeoIsland');
+    expect(site).toContain('seoJobList');
+    expect(site).toContain('orgCatalogCount');
     expect(site).toContain('aj-interactive-list');
     expect(site).toContain('INTERACTIVE_LIST_FIRST');
     expect(site).toContain('visibleList');
@@ -70,7 +72,8 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(hook).toContain('soonDayGroupsFromFacets');
     expect(hook).toContain('closingDayGroups');
     expect(hook).toContain("deadlines: ['soon']");
-    expect(hook).toContain('day: date');
+    expect(hook).toContain('toClosingFilters');
+    expect(hook).toContain('orgCatalogCount');
     expect(site).toContain('closingDayGroups');
     expect(site).toContain('setClosingSelectedDay');
   });

@@ -8,7 +8,6 @@ import {
   DEMO_SCRIPTS,
   emptyDraft,
   insertMention,
-  insertPlainText,
   isDirty,
   setTailText,
   type CommitSnapshot,
@@ -128,9 +127,14 @@ export default function Composer({
     pauseDemoForEdit();
     const pick = pickAction(entry);
     if (pick.action === 'token') {
-      onDraftChange(insertMention(draft, pick.token));
+      // Free-text panel: drop the typed needle so Enter does not AND leftover text with the mention.
+      // @ drill: insertMention already keeps only the text before `@`.
+      onDraftChange(insertMention(at ? draft : { ...draft, tailText: '' }, pick.token));
     } else {
-      onDraftChange(insertPlainText(at ? { ...draft, tailText: at.before } : draft, pick.text));
+      // Title-word pick replaces the whole tail (needle), never appends (`offic` + Officer).
+      const label = pick.text.trim();
+      const next = label ? `${label} ` : '';
+      onDraftChange(setTailText(at ? { ...draft, tailText: at.before } : draft, at ? `${at.before}${next}` : next));
     }
     setOpen(true);
     setForwardKind(null);
@@ -283,7 +287,8 @@ export default function Composer({
       commitNow();
       return;
     }
-    if (!panelOpen || flat.length === 0) return;
+    // Arrow selection only for @ drill — free-text rows are click/tap only.
+    if (!(showAtKinds || showAtItems) || flat.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((i) => (i + 1) % flat.length);
@@ -359,18 +364,15 @@ export default function Composer({
         groups.map((g) => (
           <div key={g.id}>
             <div className="aj-option-label">{g.title}</div>
-            {g.items.map((item) => {
-              const idx = flat.findIndex((f) => f.key === `g-${g.id}-${item.key}`);
-              return (
-                <SuggestRow
-                  key={`${g.id}-${item.key}`}
-                  entry={item}
-                  active={active === idx}
-                  onHover={() => setActive(idx)}
-                  onPick={() => applyEntry(item)}
-                />
-              );
-            })}
+            {g.items.map((item) => (
+              <SuggestRow
+                key={`${g.id}-${item.key}`}
+                entry={item}
+                active={false}
+                onHover={() => undefined}
+                onPick={() => applyEntry(item)}
+              />
+            ))}
           </div>
         ))}
     </div>
@@ -485,7 +487,11 @@ export default function Composer({
             </button>
           </div>
         </div>
-        {dirty && <div className="aj-composer-dirty">Enter to search</div>}
+        {dirty && (
+          <div className="aj-composer-dirty">
+            {showAtKinds || showAtItems ? 'Enter to add · Search when ready' : 'Enter to search'}
+          </div>
+        )}
       </div>
       {grow === 'down' && panel}
     </div>
