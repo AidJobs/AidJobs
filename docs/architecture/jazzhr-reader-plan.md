@@ -1,14 +1,14 @@
 # JazzHR listing reader plan (build-ahead)
 
-**Status:** investigated 9 December 2026; **awaiting plan approve**.  
+**Status:** plan **approved** and merged 9 December 2026 ([PR #453](https://github.com/AidJobs/AidJobs/pull/453) `9982e298` at `daaaf985`). **Next:** P1 cool-down capture.  
 **Growth §7 / build-ahead order (user, 9 Dec 2026):** Ashby → **JazzHR** → Breezy. Do not front-load Paycom / Recruitee / Packard Cornerstone / EDF robots / SmartRecruiters.  
-**Base tip when written:** `origin/main` = `9377de20` (PR #451 CA wave 4 Package 4). Ashby reader Live confirmed on `60b75425` (PR #449).  
+**Base tip when written:** `origin/main` = `9377de20` (PR #451 CA wave 4 Package 4). Ashby reader Live confirmed on `60b75425` (PR #449); Agency Fund W-40 Done the same day.  
 **Hard rules:** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no UA spoof, challenge solve, or IP rotate; GET-only; no production probe / Activate / crawl / jobs DB write without a separate named approval.
 
 **User decisions this plan still needs (only these):**
-1. **Approve this plan** (covers cool-down capture sequencing + building the reader + independent review + review fixes; not Render Live beyond naming it, not W-40 onboard, not production crawl).
-2. **Merge approval naming the head** of this docs PR (and later of the reader code PR).
-3. **Separate approvals later:** cool-down capture (robots + Wave A board GET); Render Live on the reader tip; W-40 Wave A onboard; any Wave B (Living Goods / TechSoup / BURN) onboard.
+1. **Cool-down capture** (robots + Wave A Last Mile Health board GET; fail closed).
+2. **Merge approval naming the head** of the reader code PR (after build + independent review).
+3. **Separate approvals later:** Render Live on the reader tip; W-40 Wave A onboard; any Wave B (Living Goods / TechSoup / BURN) onboard.
 
 ---
 

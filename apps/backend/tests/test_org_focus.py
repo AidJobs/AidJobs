@@ -144,6 +144,7 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "fed5fdb9-b4f9-4a71-9335-6beb27642c9a",  # Larkin Street Youth Services
         "2fa4a4da-3bda-4bfc-b429-13142377bbf1",  # Esalen Institute
         "1ed79b80-e3fe-4055-a9b7-acbfb1680a43",  # METR
+        "037a592f-fd74-43f6-9a63-8e7f3a018508",  # The Agency Fund
     }
 )
 

@@ -1,0 +1,2 @@
+org_name,bucket,careers_url,system,source_id,crawl_id,probe_reader,probe_admit,crawl_found,crawl_inserted,listing_complete,counted,notes
+The Agency Fund,onboarded,https://jobs.ashbyhq.com/The%20Agency%20Fund,ashby,037a592f-fd74-43f6-9a63-8e7f3a018508,,ashby-feed,6/6,6,6,true,true,"First crawl 2026-12-09 ok (Activate and queue the first crawl); listing complete 1 page expected 6; canary note workday marks present but ashby-feed read the listing; crawl UUID not captured from admin UI; org_type foundation; Package 4 in records PR."

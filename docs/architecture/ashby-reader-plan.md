@@ -1,14 +1,13 @@
 # Ashby listing reader plan (W-38 remainder)
 
-**Status:** P1 cool-down capture **Done** 9 December 2026; **Building** reader (P2) on `feat/ashby-feed-reader`. Plan approved; docs PR #443 merged as `a543a964`.  
-**Capture (P1, Verified):** AidJobsBot via shared `fetch_url`. `jobs.ashbyhq.com/robots.txt` **200** allows board paths (`Disallow: /meeting/`, `/b/`, `/api/`); Agency Fund board **200**, title “The Agency Fund Jobs”, `window.__appData.jobBoard.jobPostings` **6**; no challenge. `api.ashbyhq.com/robots.txt` **401** → optional API board GET refused under shared policy (Live stays on board host; field notes from investigate). Raw under gitignored `raw-html/ashby-cooldown-2026-12-09/`; redacted fixture in this PR.  
-**Growth §7:** W-38 public feeds — Ashby was deferred until a confirmed employer; Agency Fund now confirms one.  
-**Base tip when written:** `origin/main` = `fadee59d` (PR #441). Plan PR rebased onto `1f1e3a31` (#444); reader branch from later `main` including #443.  
+**Status:** P1–P3 **Done** 9 December 2026 (cool-down; reader [PR #449](https://github.com/AidJobs/AidJobs/pull/449) `60b75425` Live; Agency Fund W-40 + Package 4). Plan docs PR #443 merged as `a543a964`.  
+**Capture (P1, Verified):** AidJobsBot via shared `fetch_url`. `jobs.ashbyhq.com/robots.txt` **200** allows board paths (`Disallow: /meeting/`, `/b/`, `/api/`); Agency Fund board **200**, title “The Agency Fund Jobs”, `window.__appData.jobBoard.jobPostings` **6**; no challenge. `api.ashbyhq.com/robots.txt` **401** → optional API board GET refused under shared policy (Live stays on board host; field notes from investigate). Raw under gitignored `raw-html/ashby-cooldown-2026-12-09/`; redacted fixture in reader PR.  
+**Growth §7:** W-38 public feeds — Ashby was deferred until a confirmed employer; Agency Fund now confirms one (Live Wave A Done).  
+**Base tip when written:** `origin/main` = `fadee59d` (PR #441). Plan PR rebased onto `1f1e3a31` (#444); reader merged as `60b75425`.  
 **Hard rules:** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no UA spoof, challenge solve, or IP rotate; GET-only; no production probe / Activate / crawl / jobs DB write without a separate named approval.
 
 **User decisions remaining:**
-1. **Merge approval naming the head** of this reader code PR.
-2. **Separate approvals later:** Render Live on the reader tip; W-40 Agency Fund onboard; any Wave B allowlist expand / onboard.
+1. **Separate approvals later:** any Wave B Ashby employer onboard; optional P4 if `api.ashbyhq.com/robots.txt` becomes 200 allowed.
 
 ---
 
