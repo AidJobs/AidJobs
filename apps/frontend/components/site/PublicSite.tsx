@@ -62,14 +62,15 @@ const INTERACTIVE_LIST_FIRST = 25;
 import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
-  commitSnapshot,
   draftFromSnapshot,
   emptyDraft,
   type CommitSnapshot,
   type ComposerDraft,
 } from '@/lib/site/composerDraft';
+import { commitPromotedSnapshot, promoteCommitSnapshot } from '@/lib/site/composerPromote';
 import { jobMatchesTokens } from '@/lib/site/composerSuggest';
 import { countryName } from '@/lib/site/countries';
+import { matchesTextQuery } from '@/lib/site/textMatch';
 import {
   commitFromRecentSearch,
   parseRecent,
@@ -307,8 +308,6 @@ function similarJobs(job: JobF, all: JobF[]): Similar[] {
 }
 
 function matchesText(job: Job, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
   const scopeText =
     job.locationScope === 'global_roster'
       ? 'global roster'
@@ -318,8 +317,8 @@ function matchesText(job: Job, query: string): boolean {
           ? 'country not listed'
           : '';
   const modality = workModalityLabel(job)?.toLowerCase() ?? '';
-  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText} ${modality}`.toLowerCase();
-  return q.split(/\s+/).every((w) => hay.includes(w));
+  const hay = `${job.title} ${job.org} ${job.place ?? ''} ${job.country ?? ''} ${scopeText} ${modality}`;
+  return matchesTextQuery(hay, query);
 }
 
 function scopeFallbackLabel(scope: Job['locationScope']): string {
@@ -1904,8 +1903,17 @@ export default function PublicSite({
     </div>
   );
 
+  const promoteCatalogue = () => {
+    const orgFacet = serverFacets.org ?? {};
+    return {
+      orgs: Object.keys(orgFacet)
+        .filter((k) => k && !k.startsWith('__'))
+        .map((key) => ({ key, label: key })),
+    };
+  };
   const onComposerCommit = () => {
-    const snap = commitSnapshot(composerDraft);
+    const snap = commitPromotedSnapshot(composerDraft, promoteCatalogue());
+    setComposerDraft(draftFromSnapshot(snap));
     setComposerCommitted(snap);
     const searchRow = recentFromCommit(snap);
     if (searchRow) setRecent(pushRecent(readRecent(), searchRow));
@@ -1924,11 +1932,20 @@ export default function PublicSite({
       openJob(item.id);
       return;
     }
-    const snap = commitFromRecentSearch(item);
+    // Recent search = that snapshot alone (not leftover pills).
+    setOrgs([]);
+    setCountries([]);
+    setDeadlines([]);
+    setPicks(NO_PICKS);
+    setSectors([]);
+    setDay(null);
+    const raw = commitFromRecentSearch(item);
+    const snap = promoteCommitSnapshot(raw, promoteCatalogue());
     setComposerDraft(draftFromSnapshot(snap));
     setComposerCommitted(snap);
     setView('all');
-    setRecent(pushRecent(readRecent(), { ...item, at: Date.now() }));
+    const cleanedRow = recentFromCommit(snap);
+    setRecent(pushRecent(readRecent(), cleanedRow ?? { ...item, at: Date.now() }));
   };
   const onRecentRemove = (item: RecentItem) => {
     setRecent(removeRecent(readRecent(), item));
@@ -1947,6 +1964,7 @@ export default function PublicSite({
       ) : null}
       <Composer
         catalog={composerCatalog}
+        activeFacets={serverFacets}
         draft={composerDraft}
         committed={composerCommitted}
         onDraftChange={setComposerDraft}

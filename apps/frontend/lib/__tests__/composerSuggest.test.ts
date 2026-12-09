@@ -216,9 +216,11 @@ describe('pickAction + matchingAtKinds + titleWords', () => {
   it('matches partial @ kinds including contract', () => {
     expect(matchingAtKinds('')).toContain('org');
     expect(matchingAtKinds('')).toContain('contract');
+    expect(matchingAtKinds('')).toContain('work');
     expect(matchingAtKinds('or')).toEqual(['org']);
     expect(matchingAtKinds('sec')).toEqual(['sector']);
     expect(matchingAtKinds('con')).toEqual(['contract']);
+    expect(matchingAtKinds('wo')).toEqual(['work']);
   });
 
   it('drops stopwords from titles', () => {

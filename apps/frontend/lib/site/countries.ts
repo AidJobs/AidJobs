@@ -275,6 +275,7 @@ const DISPLAY: Record<string, string> = {
  */
 const ALIASES: Record<string, string> = {
   uk: 'GB',
+  britain: 'GB',
   'great britain': 'GB',
   'united kingdom of great britain and northern ireland': 'GB',
   england: 'GB',
