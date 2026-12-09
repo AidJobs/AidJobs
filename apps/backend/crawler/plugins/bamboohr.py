@@ -2,9 +2,10 @@
 
 Bound to `{tenant}.bamboohr.com` and the Wave A + CA expand allowlist
 (eastwestcenter / civilians / icct plus humanappeal / globalfundforwomen /
-edifyorg / ylabs / textileexchange / globalenergymonitor). Chosen by host +
-`/careers` path, never by organisation name. Still not all BambooHR; further
-tenants need their own confirmed cool-down (bamboohr-ca-allowlist-plan.md).
+edifyorg / ylabs / textileexchange / globalenergymonitor / savetheredwoods).
+Chosen by host + `/careers` path, never by organisation name. Still not all
+BambooHR; further tenants need their own confirmed cool-down
+(bamboohr-ca-allowlist-plan.md / ca-discovery-wave4-plan.md).
 
 Stored careers_url stays `https://{tenant}.bamboohr.com/careers`; `first_request`
 maps it to `GET …/careers/list` with JSON Accept. Listing fields only — no remote
@@ -18,7 +19,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
-# Wave A (PR #334) + CA expand cool-down 8 December 2026 (bamboohr-ca-allowlist-plan.md).
+# Wave A (PR #334) + CA expand (8 Dec) + Save the Redwoods (wave 4, 9 Dec 2026).
 ELIGIBLE_TENANTS = frozenset(
     {
         "eastwestcenter",
@@ -30,6 +31,7 @@ ELIGIBLE_TENANTS = frozenset(
         "ylabs",
         "textileexchange",
         "globalenergymonitor",
+        "savetheredwoods",
     }
 )
 

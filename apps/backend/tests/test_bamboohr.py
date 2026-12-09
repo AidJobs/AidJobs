@@ -2,6 +2,7 @@
 
 Wave A fixtures: cool-down of 4 December 2026 under AidJobsBot.
 CA expand fixtures: cool-down of 8 December 2026 under AidJobsBot.
+Save the Redwoods fixture: cool-down of 9 December 2026 under AidJobsBot (wave 4).
 Synthetic cases cover allowlist bounds, completeness, marks, and fall-through.
 No network and no database.
 """
@@ -43,6 +44,7 @@ _EDIFY = "https://edifyorg.bamboohr.com/careers"
 _YLABS = "https://ylabs.bamboohr.com/careers"
 _TEXTILE = "https://textileexchange.bamboohr.com/careers"
 _GEM = "https://globalenergymonitor.bamboohr.com/careers"
+_REDWOODS = "https://savetheredwoods.bamboohr.com/careers"
 _CLEAR = "https://clear.bamboohr.com/careers"
 _WWW = "https://www.bamboohr.com/careers"
 _ROOT = "https://eastwestcenter.bamboohr.com/"
@@ -56,6 +58,7 @@ _CA_TENANTS = (
     "ylabs",
     "textileexchange",
     "globalenergymonitor",
+    "savetheredwoods",
 )
 _EXPECTED_COUNTS = {
     "humanappeal": 41,
@@ -64,6 +67,7 @@ _EXPECTED_COUNTS = {
     "ylabs": 2,
     "textileexchange": 1,
     "globalenergymonitor": 2,
+    "savetheredwoods": 1,
 }
 
 
@@ -90,6 +94,7 @@ def test_eligible_tenants_are_wave_a_plus_ca_expand():
             "ylabs",
             "textileexchange",
             "globalenergymonitor",
+            "savetheredwoods",
         }
     )
 
@@ -121,8 +126,10 @@ def test_eligible_careers_url_allowlist_and_path():
     assert eligible_careers_url(_YLABS)
     assert eligible_careers_url(_TEXTILE)
     assert eligible_careers_url(_GEM)
+    assert eligible_careers_url(_REDWOODS)
     assert eligible_careers_url(_EWC + "/")
     assert eligible_careers_url(_HUMAN + "/")
+    assert eligible_careers_url(_REDWOODS + "/")
     assert not eligible_careers_url(_CLEAR)
     assert not eligible_careers_url(_WWW)
     assert not eligible_careers_url(_ROOT)
@@ -171,6 +178,12 @@ def test_resolve_feed_request_picks_bamboohr():
     assert ca_reader is not None and ca_reader.name == "bamboohr-feed"
     assert ca_req is not None
     assert ca_req.url == "https://globalenergymonitor.bamboohr.com/careers/list"
+    red_reader, red_req = resolve_feed_request(
+        api_readers(), {"careers_url": _REDWOODS}
+    )
+    assert red_reader is not None and red_reader.name == "bamboohr-feed"
+    assert red_req is not None
+    assert red_req.url == "https://savetheredwoods.bamboohr.com/careers/list"
 
 
 # --- verbatim fixtures -------------------------------------------------------
@@ -248,6 +261,11 @@ def test_ca_expand_fixtures_parse_complete():
             "72",
             "General Interest Application - Remote",
             "https://globalenergymonitor.bamboohr.com/careers/72",
+        ),
+        "savetheredwoods": (
+            "67",
+            "Controller",
+            "https://savetheredwoods.bamboohr.com/careers/67",
         ),
     }
     for tenant in _CA_TENANTS:
