@@ -223,11 +223,19 @@ except ImportError as e:
 async def healthz():
     """
     Lightweight health check for Render.
-    Returns immediately without blocking on database checks.
+    Returns immediately without blocking on database or index rebuilds.
     """
+    search_index = "warming"
+    try:
+        from app.public_search_index import index_ready
+
+        search_index = "ready" if index_ready() else "warming"
+    except Exception:
+        pass
     return {
         "status": "ok",
-        "message": "Service is running"
+        "message": "Service is running",
+        "search_index": search_index,
     }
 
 
