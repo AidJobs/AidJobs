@@ -73,6 +73,16 @@ _lock = threading.Lock()
 _cv = threading.Condition(_lock)
 _rebuilding = False
 _rebuild_pending = False
+_next_generation = 0
+_published_generation = 0
+
+
+def begin_rebuild_generation() -> int:
+    """Assign a generation before a catalogue SELECT so a later start can win."""
+    global _next_generation
+    with _cv:
+        _next_generation += 1
+        return _next_generation
 
 
 def _server_today() -> date:
@@ -906,13 +916,51 @@ def drop_ids_or_schedule_rebuild(ids: Iterable[str]) -> int:
             redact_exception(exc),
         )
         try:
-            schedule_rebuild_after_finish(True)
+            from app.catalogue_rebuild import schedule_catalogue_rebuild
+
+            schedule_catalogue_rebuild(True)
         except Exception as schedule_exc:
             logger.error(
                 "[public_search_index] rebuild schedule after drop_ids failure also failed: %s",
                 redact_exception(schedule_exc),
             )
         return 0
+
+
+def rebuild_from_jobs(
+    jobs: list[dict[str, Any]],
+    *,
+    tombstones_at_start: Optional[set[str]] = None,
+    generation: Optional[int] = None,
+) -> int:
+    """Replace the whole index from an already loaded open-job list."""
+    global _index, _built, _tombstones, _published_generation
+    if generation is None:
+        generation = begin_rebuild_generation()
+    if tombstones_at_start is None:
+        with _cv:
+            tombstones_at_start = set(_tombstones)
+    loaded_ids = {str(j.get("id") or "") for j in jobs if j.get("id")}
+    new_index = build_index_from_jobs(jobs)
+    with _cv:
+        if generation < _published_generation:
+            logger.info(
+                "[public_search_index] skipped stale rebuild generation %s; kept %s",
+                generation,
+                _published_generation,
+            )
+            return len(_index)
+        during = _tombstones - tombstones_at_start
+        if during:
+            new_index = [j for j in new_index if j.get("id") not in during]
+        _index = new_index
+        _built = True
+        _published_generation = generation
+        # Keep only in-flight tombstones still present in this load (delete-vs-SELECT race).
+        _tombstones = {t for t in during if t in loaded_ids}
+        _cv.notify_all()
+    logger.info("[public_search_index] cache rebuilt: %s jobs", len(new_index))
+    return len(new_index)
 
 
 def rebuild_sync() -> int:
@@ -923,23 +971,13 @@ def rebuild_sync() -> int:
     stays out. Only ids tombstoned *during* the load are excluded from the swap, so a
     delete that races the SELECT cannot reappear.
     """
-    global _index, _built, _tombstones
+    generation = begin_rebuild_generation()
     with _cv:
         tombstones_at_start = set(_tombstones)
     jobs = load_open_landing_jobs()
-    loaded_ids = {str(j.get("id") or "") for j in jobs if j.get("id")}
-    new_index = build_index_from_jobs(jobs)
-    with _cv:
-        during = _tombstones - tombstones_at_start
-        if during:
-            new_index = [j for j in new_index if j.get("id") not in during]
-        _index = new_index
-        _built = True
-        # Keep only in-flight tombstones still present in this load (delete-vs-SELECT race).
-        _tombstones = {t for t in during if t in loaded_ids}
-        _cv.notify_all()
-    logger.info("[public_search_index] cache rebuilt: %s jobs", len(new_index))
-    return len(new_index)
+    return rebuild_from_jobs(
+        jobs, tombstones_at_start=tombstones_at_start, generation=generation
+    )
 
 
 def _claim_rebuild_locked() -> bool:

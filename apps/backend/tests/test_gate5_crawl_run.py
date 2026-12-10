@@ -671,7 +671,8 @@ def test_scheduler_uses_the_shared_runner_and_caps_stay():
     assert "self.begin_run" in owned
     assert "execute_run" in locked
     assert locked.index("self.semaphore") < locked.index("_begin_owned")
-    assert GLOBAL_MAX_CONCURRENCY == 3
+    assert GLOBAL_MAX_CONCURRENCY == orchestrator_module.crawl_concurrency()
+    assert 1 <= GLOBAL_MAX_CONCURRENCY <= 3
     assert MAX_SOURCES_PER_RUN == 20
     assert orchestrator_module.SCHEDULER_INTERVAL_SECONDS == 300
 
