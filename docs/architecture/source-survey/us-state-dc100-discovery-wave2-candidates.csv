@@ -1,0 +1,28 @@
+tier,org,ein,system,reader,board_url,jobs,decision,note
+pack2_allowlist,Refugees International,521224516,BambooHR,bamboohr-feed,https://refugeesinternational.bamboohr.com/careers,1,propose_allowlist,Cool-down jobs=1; robots allowed; store /careers
+pack2_allowlist,350.org,261150699,BambooHR,bamboohr-feed,https://350.bamboohr.com/careers,1,propose_allowlist,Cool-down jobs=1; robots allowed; store /careers
+pack2_allowlist,Together for Girls,454664343,BambooHR,bamboohr-feed,https://togetherforgirls.bamboohr.com/careers,2,propose_allowlist,Cool-down jobs=2; robots allowed; store /careers
+pack2_allowlist,Luminate Foundation,823941326,BambooHR,bamboohr-feed,https://luminate.bamboohr.com/careers,1,propose_allowlist,Cool-down jobs=1; robots allowed; store /careers
+hold,Presidents Alliance on Higher Education and Immigration,,BambooHR,bamboohr-feed,https://presidentsalliance.bamboohr.com/careers,1,hold_unbound_ein,Jobs live but EIN not bound to DC eligible-with-finance; do not invent EIN
+already_live,ICCT,203076690,BambooHR,bamboohr-feed,https://icct.bamboohr.com/careers,5,already_live,Source 620c845d; do not re-allowlist
+already_live,CIVIC,753130860,BambooHR,bamboohr-feed,https://civilians.bamboohr.com/careers,8,already_live,Source b13cc73b; do not re-allowlist
+hold,Brookings Institution,530196577,iCIMS,icims,https://careers-brookings.icims.com/jobs/search,3,hold_icims_host,Jobs returned on /jobs/search (3). Host careers-brookings.icims.com is outside ELIGIBLE_HOSTS; needs later host expand like NRDC before W-40. /jobs welcome page still counts 0.
+hold,Results for America,,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/resultsforamerica,2,hold_unbound_ein,Greenhouse 2 jobs in Washington DC; not bound to DC eligible-with-finance queue
+jazzhr_later,New America,522096845,JazzHR,jazzhr-feed,https://www.newamerica.org/careers/,1,later_jazzhr_pack,"Careers page lists Senior Visual Designer; /apply returned JazzHR marketing HTML. Later named JazzHR pack, not Pack 2. CA leftovers stay later."
+hold,ClearPath,825026325,Rippling,,https://ats.rippling.com/clearpath,11,hold_no_reader,Rippling; no reader
+hold,All Above All,934415070,Rippling,,https://ats.rippling.com/allaboveall,1,hold_no_reader,Rippling; no reader
+hold,Sabin Vaccine Institute,061389829,Paylocity,,https://recruiting.paylocity.com/recruiting/jobs/Details/4712114/Albert-B-Sabin-Vaccine-Institute-Inc/Senior-Associate-Grants-Contracts,1,hold_name_mismatch,Paylocity name mismatch; no reader
+hold,World Resources Institute,521257057,Workday,,https://wri.wd501.myworkdayjobs.com/WRI,0,hold_workday,Already Live source 6f6fcfe8; Workday recheck Cloudflare/zero; do not add second source
+hold,Search for Common Ground,521257425,BambooHR,bamboohr-feed,https://sfcg.bamboohr.com/careers,0,hold_vendor_closed,careers/list returned BambooHR marketing HTML
+hold,Verra,270566795,BambooHR,bamboohr-feed,https://verra.bamboohr.com/careers,0,hold_vendor_closed,careers/list returned BambooHR marketing HTML
+hold,TrustAfrica,203074517,BambooHR,bamboohr-feed,https://trustafrica.bamboohr.com/careers,0,hold_zero_jobs,totalCount 0
+hold,Vital Voices,522151557,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/vitalvoicesglobalpartnership,0,hold_zero_jobs,Still zero jobs
+hold,Merit America,842108762,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/meritamerica,0,hold_zero_jobs,Still zero jobs
+reject,Engine Foundation,823475407,Greenhouse,,https://job-boards.greenhouse.io/engine,73,reject_company,company tenant
+reject,Celsius,822617791,Workable,,https://apply.workable.com/celsius,50,reject_company,company tenant
+reject,Blockchain Charity Foundation USA,834414507,Greenhouse,,https://job-boards.greenhouse.io/blockchain,41,reject_company,company tenant
+reject,Fernandez Foundation,541928658,Workable,,https://apply.workable.com/fernandez,10,reject_company,company tenant
+reject,Helvetas USA,472569247,HTML,,https://www.helvetas.org/en/switzerland/who-we-are/jobs,4,reject_entity,Swiss Helvetas URL
+reject,IDLO USA,521312603,iCIMS,,https://careers-idlo.icims.com/jobs,1,reject_name_mismatch,name mismatch
+reject,Environmental Defense Fund,530184647,Workday,,https://www.edf.org/jobs,6,reject_wrong_ein_bind,Bound to Americans United; never onboard
+reject,International Republican Institute,932830316,various,,https://www.iri.org/careers/,0,reject_wrong_ein_bind,Curated bind landed on REWIRING AMERICA INC; do not onboard on that EIN
