@@ -1,6 +1,6 @@
 # DC discovery wave 1 — maximize packs (Washington DC)
 
-**Status:** Pack 1 onboard **Done** 10 December 2026 (cool-down 14/15; Brookings dropped; 11 net-new Live + WCK/C4ADS already Live; Evidence Action duplicate soft-deleted). Package 4 in this records PR. Pack 2 BambooHR still open — investigate Done 10 December 2026; plan `dc-discovery-wave2-plan.md`. Pack 2 is **not** Done.  
+**Status:** Pack 1 onboard **Done** 10 December 2026 (cool-down 14/15; Brookings dropped; 11 net-new Live + WCK/C4ADS already Live; Evidence Action duplicate soft-deleted). Package 4 in this records PR. Pack 2 BambooHR still open — investigate Done 10 December 2026; plan `dc-discovery-wave2-plan.md` approved; allowlist code Done (code only, not merged). Pack 2 is **not** Done.  
 **Why:** User decision 10 December 2026 — next USA state unit is **Washington DC** (not TX/NY). Ambition is a thorough clean sweep / **maximize** (floor 100 Live orgs, keep going), not stop at 100 shortlist rows. CA JazzHR leftovers (Living Goods, TechSoup, …) stay deferred until JazzHR reader. Method mirrors CA discovery waves: IRS queue + P0b verify + curated HQ track + quality gates; onboard in **wave packs**, not one giant W-40.
 
 **Hard rules (already decided):** honest crawler identity only; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; company/gov/aggregator/school/hospital/name↔slug gates; Package 4 `org_focus` on every new source; **no production probe / Activate / crawl / jobs DB write** until a separate onboard approve that names the boards. Prefer existing readers; do **not** block DC maximize on new ATS readers (Rippling / Paylocity / SmartRecruiters / Cornerstone stay later packs).
@@ -123,7 +123,7 @@ Fast-forward main folder (check local changes first); delete merged branch; conf
 
 ## 2. Later (not this plan)
 
-1. Pack 2 BambooHR DC allowlist — see `dc-discovery-wave2-plan.md` (investigate Done; allowlist not started).  
+1. Pack 2 BambooHR DC allowlist — see `dc-discovery-wave2-plan.md` (investigate Done; plan approved; allowlist code Done, code only, not merged; Pack 2 is not Done).  
 2. Continued DC discover / curated waves (overflow past 100).  
 3. JazzHR reader then New America + CA leftovers.  
 4. Workday / Rippling / Paylocity only if growth order elevates them.  

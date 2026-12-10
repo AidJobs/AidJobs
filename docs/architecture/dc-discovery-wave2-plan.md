@@ -1,6 +1,6 @@
 # DC discovery wave 2 — Pack 2 BambooHR allowlist + continued discover
 
-**Status:** Investigate **Done** 10 December 2026 (read-only). Pack 2 allowlist code is **not** started. W-40 / Package 4 are **not** started.  
+**Status:** Investigate **Done** 10 December 2026 (read-only). Plan **approved** 10 December 2026 for Pack 2 BambooHR allowlist build of `refugeesinternational`, `350`, `togetherforgirls`, and `luminate` only, plus fixtures, tests, independent review, and review fixes. Pack 2 allowlist code **Done** (code only; not merged). W-40 / Package 4 / Render Live are **not** started. ICCT/CIVIC re-allowlist, Presidents Alliance, Brookings, and New America stay out.  
 **Why:** User decision 10 December 2026 — Washington DC maximize (floor **100** Live DC orgs, then keep going). Pack 1 Tier A onboard is Done (PR #465). Pack 2 unlocks remaining DC BambooHR boards that passed cool-down. Continued discover walked the next IRS slice and a targeted/curated pass because the first bound pass added little.
 
 **Hard rules (already decided):** honest AidJobsBot identity only; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; company/gov/aggregator/school/hospital/name↔slug gates; one primary source per org; store BambooHR as `https://{tenant}.bamboohr.com/careers` only (never `/careers/{id}` or `/careers/list`); Package 4 `org_focus` on every new source after onboard; **no production probe / pending / Activate / crawl / jobs DB write** until a separate named W-40 approve. Prefer existing readers. Do **not** build a second BambooHR reader. Do **not** widen to all `*.bamboohr.com`. Do **not** open one giant W-40.
@@ -113,7 +113,20 @@ Hits from the targeted pass:
 
 ## 1. Build sequence after plan approve (allowlist code PR)
 
-**Base tip:** current `origin/main` at build start.
+**Base tip at investigate:** current `origin/main` at build start (`5778a896`, PR #471). Allowlist branch `data/us-state-dc-pack2-allowlist` starts from investigate records `f4f6bc3b` so the approved plan is present for review. Records PR #472 stays unmerged.
+
+### 1.0 Phase 0 result (10 December 2026, AidJobsBot)
+
+Re-GET robots + `/careers` + `/careers/list` for the four proposed tenants only. Raw JSON stays gitignored under `raw-html/bamboohr-dc-pack2-cooldown-2026-12-10/`. All four stayed robots-allowed with jobs > 0, so none were dropped. Fixtures copied verbatim to `apps/backend/tests/fixtures/bamboohr/{tenant}-careers-list.json`.
+
+| Tenant | Jobs | Sample titles | Labels |
+| --- | --- | --- | --- |
+| `refugeesinternational` | **1** | Accountant (updated position description and salary) | Full-Time |
+| `350` | **1** | Campaigner, Brazil | Contractor |
+| `togetherforgirls` | **2** | Project Manager, Data to Advocacy; Consultancy to Support Brave Movement Expansion in Europe through Mapping and Awareness-Raising | Full-Time, Contractor |
+| `luminate` | **1** | Associate Director, People | Full-Time |
+
+Employment labels remain covered by the existing reader. No path, admission, or employment-parser change.
 
 ### 1.1 Phase 0 cool-down (ops, under AidJobsBot)
 
