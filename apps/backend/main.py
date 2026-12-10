@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from typing import Optional
 from contextlib import asynccontextmanager
+import asyncio
 import os
 import logging
 from pydantic import BaseModel
@@ -56,6 +57,8 @@ async def lifespan(app: FastAPI):
     if database_url and supabase_url:
         logger.info("[aidjobs] Ignoring DATABASE_URL; using Supabase as primary DB.")
     
+    stop_scheduler = None
+    scheduler_start_task = None
     aidjobs_env = os.getenv("AIDJOBS_ENV", "production").lower()
     if aidjobs_env == "dev":
         logger.info("[aidjobs] env: AIDJOBS_ENV=dev (development: search debug and analytics on)")
@@ -63,18 +66,6 @@ async def lifespan(app: FastAPI):
     else:
         logger.info(f"[aidjobs] env: AIDJOBS_ENV={aidjobs_env}")
     
-    # Start crawler orchestrator
-    try:
-        from orchestrator import start_scheduler, stop_scheduler
-        # Only use PostgreSQL connection strings (not SUPABASE_URL which is HTTPS)
-        db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
-        if db_url:
-            await start_scheduler(db_url)
-        else:
-            logger.warning("[orchestrator] No PostgreSQL database URL configured (need SUPABASE_DB_URL or DATABASE_URL), scheduler not started")
-    except Exception as e:
-        log_failure(logger, "[orchestrator] Failed to start scheduler", e)
-
     # W-42: title-facts cache for open jobs (bounded; miss falls back to title-only).
     try:
         from app.title_facts_cache import ensure_startup_rebuild
@@ -96,12 +87,37 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_failure(logger, "[public_search_index] startup rebuild failed", e)
 
+    # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
+    try:
+        from orchestrator import start_scheduler, stop_scheduler
+        # Only use PostgreSQL connection strings (not SUPABASE_URL which is HTTPS)
+        db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+        if db_url:
+            from app.public_search_index import index_ready
+
+            async def _start_scheduler_after_search_fill() -> None:
+                # Search startup stays in the background so lifespan can serve health.
+                # Due crawls wait until that fill finishes, or 90s if it fails.
+                deadline = asyncio.get_running_loop().time() + 90.0
+                while not index_ready() and asyncio.get_running_loop().time() < deadline:
+                    await asyncio.sleep(0.25)
+                await start_scheduler(db_url)
+
+            scheduler_start_task = asyncio.create_task(_start_scheduler_after_search_fill())
+        else:
+            logger.warning("[orchestrator] No PostgreSQL database URL configured (need SUPABASE_DB_URL or DATABASE_URL), scheduler not started")
+    except Exception as e:
+        log_failure(logger, "[orchestrator] Failed to start scheduler", e)
+
     yield
     
     # Shutdown
     try:
-        await stop_scheduler()
-    except:
+        if scheduler_start_task is not None and not scheduler_start_task.done():
+            scheduler_start_task.cancel()
+        if stop_scheduler is not None:
+            await stop_scheduler()
+    except Exception:
         pass
 
 

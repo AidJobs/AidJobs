@@ -618,17 +618,24 @@ def get_cached_catalog() -> Optional[list[dict[str, Any]]]:
         return _catalog
 
 
-def rebuild_sync(*, index_on: int = INDEX_ON) -> int:
-    """
-    Replace the whole landing catalog. On failure, keep the previous catalog and
-    re-raise. Returns the new entry count.
-    """
-    new_catalog = build_live_catalog(index_on=index_on)
+def rebuild_from_jobs(
+    jobs: list[dict[str, Any]], *, index_on: int = INDEX_ON
+) -> int:
+    """Replace the landing catalog from an already loaded open-job list."""
+    new_catalog = build_catalog_from_jobs(jobs, index_on=index_on)
     with _lock:
         global _catalog
         _catalog = new_catalog
     logger.info("[landings] cache rebuilt: %s entries", len(new_catalog))
     return len(new_catalog)
+
+
+def rebuild_sync(*, index_on: int = INDEX_ON) -> int:
+    """
+    Replace the whole landing catalog. On failure, keep the previous catalog and
+    re-raise. Returns the new entry count.
+    """
+    return rebuild_from_jobs(load_open_landing_jobs(), index_on=index_on)
 
 
 def get_live_catalog(*, index_on: int = INDEX_ON) -> list[dict[str, Any]]:
