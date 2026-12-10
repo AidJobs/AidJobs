@@ -21,6 +21,7 @@ from crawler_v2.readers import (
     GREENHOUSE_DETAIL_CAP,
     AshbyFeedReader,
     BambooHRFeedReader,
+    BreezyFeedReader,
     GreenhouseFeedReader,
     JazzHRFeedReader,
     JsonApiReader,
@@ -60,6 +61,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "personio-feed",
         "ashby-feed",
         "jazzhr-feed",
+        "breezy-feed",
         "workday",
         "bamboohr-feed",
         "json-api",
@@ -72,6 +74,7 @@ def test_api_readers_order_puts_ats_before_generic():
         PersonioFeedReader,
         AshbyFeedReader,
         JazzHRFeedReader,
+        BreezyFeedReader,
         WorkdayReader,
         BambooHRFeedReader,
         JsonApiReader,
@@ -300,6 +303,7 @@ def test_greenhouse_detail_cap_constant():
     assert HOST_GROUP_LIMITS["personio"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["ashby"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["jazzhr"] == (12, 60.0)
+    assert HOST_GROUP_LIMITS["breezy"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["workday"] == (4, 120.0)
 
 
@@ -603,6 +607,184 @@ def test_jazzhr_reader_matches_lastmile_fixture():
     reader, req = resolve_feed_request(api_readers(), {"careers_url": record["url"]})
     assert reader.name == "jazzhr-feed"
     assert req.url == record["url"]
+
+
+def _breezy_body(name: str) -> str:
+    return (_FIXTURES / "breezy" / name).read_text(encoding="utf-8")
+
+
+def test_breezy_board_recognition_and_budget():
+    assert ats_feeds.breezy_tenant("https://map-international.breezy.hr/") == (
+        "map-international"
+    )
+    assert ats_feeds.breezy_tenant("https://map-international.breezy.hr") == (
+        "map-international"
+    )
+    assert ats_feeds.breezy_tenant("https://map-international.breezy.hr/json") == (
+        "map-international"
+    )
+    assert (
+        ats_feeds.breezy_tenant(
+            "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator"
+        )
+        == "map-international"
+    )
+    assert ats_feeds.breezy_tenant("https://www.breezy.hr/") is None
+    assert ats_feeds.breezy_tenant("https://assets-cdn.breezy.hr/") is None
+    assert ats_feeds.breezy_tenant("https://map-international.example.org/") is None
+    assert ats_feeds.breezy_tenant("https://breezy.hr/") is None
+    reader = BreezyFeedReader()
+    req = reader.first_request(
+        {"careers_url": "https://map-international.breezy.hr/"}
+    )
+    assert req == Request(
+        "https://map-international.breezy.hr/json", accept="application/json"
+    )
+    assert reader.budget_group == "breezy"
+    assert HOST_GROUP_LIMITS["breezy"] == (
+        HOST_GROUP_BUDGET_REQUESTS,
+        HOST_GROUP_BUDGET_WINDOW_SECONDS,
+    )
+    names = [item.name for item in api_readers()]
+    assert names.index("jazzhr-feed") < names.index("breezy-feed") < names.index("workday")
+
+
+def test_breezy_reader_matches_map_international_fixture():
+    body = _breezy_body("map-international.json")
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, body),
+            {"careers_url": "https://map-international.breezy.hr/"},
+        )
+    )
+    assert result.reader == "breezy-feed"
+    assert len(result.jobs) == 1
+    assert result.report()["complete"] is True
+    job = result.jobs[0]
+    assert job["title"] == "Receiving Coordinator"
+    assert job["apply_url"] == (
+        "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator"
+    )
+    assert job["location_raw"] == "Brunswick, GA"
+    assert job["locations"] == ["Brunswick, GA"]
+    assert job["employment_type"] == "Full-Time"
+    assert job["posted_on"] == "2026-12-03"
+    assert job["reference"] == "c189cb7f1cb2"
+    assert "is_remote" not in job
+    assert "salary_range_text" not in job
+    assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
+    admitted, rejected = admit_batch([dict(job)], "api")
+    assert len(admitted) == 1
+    assert rejected == []
+    reader, req = resolve_feed_request(
+        api_readers(), {"careers_url": "https://map-international.breezy.hr/"}
+    )
+    assert reader.name == "breezy-feed"
+    assert req.url == "https://map-international.breezy.hr/json"
+
+
+def test_breezy_iix_remote_hybrid_and_employment_shapes():
+    body = _breezy_body("iix-shapes.json")
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, body),
+            {"careers_url": "https://iix-global.breezy.hr/"},
+        )
+    )
+    assert result.reader == "breezy-feed"
+    assert len(result.jobs) == 7
+    assert result.report()["complete"] is True
+    by_title = {job["title"]: job for job in result.jobs}
+    hybrid = by_title["Analyst, Impact Partners – Indonesia"]
+    assert "is_remote" not in hybrid
+    assert hybrid["location_raw"] == "Jakarta, ID"
+    remote_false = by_title["SVP Programs"]
+    assert remote_false["is_remote"] is True
+    remote_true = by_title["Senior Vice President, Orange Movement  - India"]
+    assert remote_true["is_remote"] is True
+    remote_location = by_title["Director, Policy & Market Research - India"]
+    assert remote_location["is_remote"] is True
+    contract = next(job for job in result.jobs if job["employment_type"] == "Contract")
+    assert contract["employment_type"] == "Contract"
+    part_time = next(job for job in result.jobs if job["employment_type"] == "Part-Time")
+    assert part_time["title"] == "Freelance Grant Writer / Researcher"
+    admitted, rejected = admit_batch([dict(job) for job in result.jobs], "api")
+    assert len(admitted) == 7
+    assert rejected == []
+
+
+def test_breezy_empty_array_is_complete():
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, "[]"),
+            {"careers_url": "https://map-international.breezy.hr/"},
+        )
+    )
+    assert result.reader == "breezy-feed"
+    assert result.jobs == []
+    assert result.report()["complete"] is True
+    assert result.report()["expected"] == 0
+
+
+def test_breezy_non_list_and_invalid_json_are_incomplete():
+    for body in ('{"jobs": []}', "not-json"):
+        result = asyncio.run(
+            read_listing(
+                api_readers(),
+                Response(200, body),
+                {"careers_url": "https://map-international.breezy.hr/"},
+            )
+        )
+        assert result.reader == "breezy-feed"
+        assert result.jobs == []
+        assert result.report()["complete"] is False
+
+
+def test_breezy_dropped_row_and_off_host_url_are_incomplete():
+    dropped = json.dumps(
+        [
+            {
+                "id": "c189cb7f1cb2",
+                "friendly_id": "c189cb7f1cb2-receiving-coordinator",
+                "name": "",
+                "url": "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator",
+            }
+        ]
+    )
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, dropped),
+            {"careers_url": "https://map-international.breezy.hr/"},
+        )
+    )
+    assert result.reader == "breezy-feed"
+    assert result.jobs == []
+    assert result.report()["complete"] is False
+
+    off_host = json.dumps(
+        [
+            {
+                "id": "c189cb7f1cb2",
+                "friendly_id": "c189cb7f1cb2-receiving-coordinator",
+                "name": "Receiving Coordinator",
+                "url": "https://evil.example/p/c189cb7f1cb2-receiving-coordinator",
+                "location": {"name": "Brunswick, GA"},
+            }
+        ]
+    )
+    result = asyncio.run(
+        read_listing(
+            api_readers(),
+            Response(200, off_host),
+            {"careers_url": "https://map-international.breezy.hr/"},
+        )
+    )
+    assert result.jobs == []
+    assert result.report()["complete"] is False
 
 
 def test_jazzhr_paging_marks_incomplete():

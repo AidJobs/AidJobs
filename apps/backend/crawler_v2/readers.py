@@ -57,6 +57,8 @@ from crawler_v2 import job_pages
 from crawler_v2.ats_feeds import (
     ashby_board,
     ashby_board_url,
+    breezy_json_url,
+    breezy_tenant,
     extract_ashby_app_data,
     greenhouse_job_url,
     greenhouse_list_url,
@@ -64,6 +66,7 @@ from crawler_v2.ats_feeds import (
     jazzhr_board_url,
     jazzhr_tenant,
     jobs_from_ashby,
+    jobs_from_breezy,
     jobs_from_greenhouse,
     jobs_from_jazzhr,
     jobs_from_lever,
@@ -851,6 +854,59 @@ class JazzHRFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+def _breezy_feed_jobs(body: str, tenant: str):
+    from crawler_v2.listing_completeness import incomplete
+
+    try:
+        data = json.loads(body)
+    except (TypeError, ValueError):
+        return [], incomplete("not a breezy catalogue")
+    if not isinstance(data, list):
+        return [], incomplete("not a breezy catalogue")
+    jobs = jobs_from_breezy(data, tenant)
+    return jobs, closed_catalogue_report(jobs, raw_item_count=len(data))
+
+
+class BreezyFeedReader(Reader):
+    """Breezy public `/json` catalogue. Recognised from `{tenant}.breezy.hr`.
+
+    Live first_request is the tenant JSON GET. HTML listing pages are evidence only
+    (breezy-reader-plan.md).
+    """
+
+    name = "breezy-feed"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "breezy"
+    label = "Breezy feed reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        tenant = breezy_tenant(source.get("careers_url") or "")
+        if not tenant:
+            return None
+        return Request(breezy_json_url(tenant), accept="application/json")
+
+    def marks(self, page: str) -> bool:
+        if not page:
+            return False
+        lower = page.lower()
+        return "breezy.hr" in lower or "breezy-portal" in lower
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        tenant = breezy_tenant(source.get("careers_url") or "")
+        if not tenant:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        try:
+            jobs, report = await asyncio.to_thread(_breezy_feed_jobs, first.body, tenant)
+        except (TypeError, ValueError):
+            return ListingResult(self.name)
+        logger.info("Breezy feed reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -1087,6 +1143,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         PersonioFeedReader(),
         AshbyFeedReader(),
         JazzHRFeedReader(),
+        BreezyFeedReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),

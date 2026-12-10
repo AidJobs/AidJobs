@@ -950,6 +950,159 @@ def _personio_place(position: ElementTree.Element) -> str:
     return "; ".join(places)
 
 
+_BREEZY_SUFFIX = ".breezy.hr"
+_BREEZY_BLOCKED_TENANTS = frozenset({"www", "assets-cdn", "app", "api", "breezy"})
+_BREEZY_TENANT = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_BREEZY_JOB_PATH = re.compile(r"^/p/([0-9a-f]{8,})-([^/]+)/?$", re.I)
+_BREEZY_REMOTE = frozenset({"remote", "remote-location"})
+
+
+def breezy_tenant(careers_url: str) -> Optional[str]:
+    """Tenant slug from `{tenant}.breezy.hr` board, `/json`, or a `/p/{id}-{slug}` page."""
+    host = _host(careers_url)
+    if not host.endswith(_BREEZY_SUFFIX):
+        return None
+    tenant = host[: -len(_BREEZY_SUFFIX)]
+    if not tenant or "." in tenant or not _BREEZY_TENANT.fullmatch(tenant):
+        return None
+    if tenant in _BREEZY_BLOCKED_TENANTS:
+        return None
+    parts = [part for part in _path(careers_url).split("/") if part]
+    if not parts:
+        return tenant
+    if len(parts) == 1 and parts[0].lower() == "json":
+        return tenant
+    if len(parts) == 2 and parts[0].lower() == "p" and _BREEZY_JOB_PATH.fullmatch(
+        "/" + "/".join(parts)
+    ):
+        return tenant
+    return None
+
+
+def breezy_json_url(tenant: str) -> str:
+    return urlunparse(("https", f"{tenant}.breezy.hr", "/json", "", "", ""))
+
+
+def _breezy_apply_url(item: Dict[str, Any], tenant: str) -> Optional[str]:
+    job_id = str(item.get("id") or "").strip()
+    if not job_id:
+        return None
+    raw = str(item.get("url") or "").strip()
+    if raw:
+        absolute = urljoin(f"https://{tenant}.breezy.hr/", raw)
+        try:
+            parsed = urlparse(absolute)
+        except ValueError:
+            return None
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if host != f"{tenant}.breezy.hr":
+            return None
+        path = unquote(parsed.path or "")
+        match = _BREEZY_JOB_PATH.fullmatch(path.rstrip("/") or path)
+        if match is None:
+            match = _BREEZY_JOB_PATH.fullmatch(path)
+        if match is None:
+            return None
+        path_id = match.group(1).lower()
+        if path_id != job_id.lower():
+            return None
+        clean = path.rstrip("/")
+        return urlunparse(("https", f"{tenant}.breezy.hr", clean, "", "", ""))
+    friendly = str(item.get("friendly_id") or "").strip()
+    if not friendly:
+        return None
+    match = _BREEZY_JOB_PATH.fullmatch("/p/" + friendly.strip("/"))
+    if match is None or match.group(1).lower() != job_id.lower():
+        return None
+    return urlunparse(("https", f"{tenant}.breezy.hr", f"/p/{friendly.strip('/')}", "", "", ""))
+
+
+def _breezy_place_names(item: Dict[str, Any]) -> List[str]:
+    names: List[str] = []
+    locations = item.get("locations")
+    if isinstance(locations, list):
+        for loc in locations:
+            if not isinstance(loc, dict):
+                continue
+            name = str(loc.get("name") or "").strip()
+            if name and name not in names:
+                names.append(name)
+    if names:
+        return names
+    location = item.get("location")
+    if isinstance(location, dict):
+        name = str(location.get("name") or "").strip()
+        if name:
+            names.append(name)
+    return names
+
+
+def _breezy_fully_remote(item: Dict[str, Any]) -> bool:
+    entries: List[Dict[str, Any]] = []
+    location = item.get("location")
+    if isinstance(location, dict):
+        entries.append(location)
+    locations = item.get("locations")
+    if isinstance(locations, list):
+        entries.extend(loc for loc in locations if isinstance(loc, dict))
+    for loc in entries:
+        details = loc.get("remote_details")
+        if not isinstance(details, dict):
+            continue
+        value = str(details.get("value") or "").strip().lower()
+        if value in _BREEZY_REMOTE:
+            return True
+    return False
+
+
+def jobs_from_breezy(data: List, tenant: str) -> List[Dict]:
+    """Candidates from a Breezy public `/json` catalogue array."""
+    jobs: List[Dict] = []
+    seen: set[str] = set()
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("name") or "").strip()
+        job_id = str(item.get("id") or "").strip()
+        if not title or not job_id or job_id in seen:
+            continue
+        apply_url = _breezy_apply_url(item, tenant)
+        if not apply_url:
+            continue
+        seen.add(job_id)
+        job: Dict[str, Any] = {
+            "title": title,
+            "apply_url": apply_url,
+            "record_class": "api",
+            "reference": job_id,
+        }
+        places = _breezy_place_names(item)
+        remote = _breezy_fully_remote(item)
+        if remote:
+            job["is_remote"] = True
+            if not places:
+                places = ["Remote"]
+        if places:
+            job["location_raw"] = "; ".join(places)
+            job["locations"] = places
+        employment = ""
+        kind = item.get("type")
+        if isinstance(kind, dict):
+            employment = str(kind.get("name") or "").strip()
+        elif isinstance(kind, str):
+            employment = kind.strip()
+        if employment:
+            job["employment_type"] = employment
+        posted = iso_day(item.get("published_date"))
+        if posted:
+            job["posted_on"] = posted
+        salary = item.get("salary")
+        if isinstance(salary, str) and salary.strip():
+            job["salary_range_text"] = salary.strip()
+        jobs.append(job)
+    return jobs
+
+
 def _personio_description(position: ElementTree.Element) -> str:
     parts: List[str] = []
     for el in position.iter():
