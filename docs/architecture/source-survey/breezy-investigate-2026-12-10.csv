@@ -1,0 +1,6 @@
+org_name,careers_url,robots_status,robots_allows_board,robots_allows_json,html_status,html_jobs,json_status,json_jobs,notes
+Map International,https://map-international.breezy.hr/,200,true,true,200,1,200,1,"Wave A canary; title Openings at MAP International; sample Receiving Coordinator Brunswick GA; no challenge"
+Impact Investment Exchange,https://iix-global.breezy.hr/,200,true,true,200,39,200,39,"Wave B; title Openings at IIX Global; JSON includes hybrid/contract/remote rows"
+Center for Third World Organizing,https://the-center-for-third-world-organizing.breezy.hr/,200,true,true,200,0,,,"Empty listing; JSON not fetched in investigate"
+Ocean Visions,https://ocean-visions.breezy.hr/,200,true,true,200,0,,,"Empty listing; server-rendered no-positions; survey needs-JavaScript is stale for this GET"
+Rainforest Action Network,https://rainforest-action-network.breezy.hr/,200,true,true,200,0,,,"Empty listing; JSON not fetched in investigate"
