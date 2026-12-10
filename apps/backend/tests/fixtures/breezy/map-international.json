@@ -1,0 +1,59 @@
+[
+  {
+    "id": "c189cb7f1cb2",
+    "friendly_id": "c189cb7f1cb2-receiving-coordinator",
+    "name": "Receiving Coordinator",
+    "url": "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator",
+    "published_date": "2026-12-03T14:17:32.911Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "id": "a9defa28bdfb",
+      "country": {
+        "id": "US",
+        "name": "United States"
+      },
+      "state": {
+        "id": "GA",
+        "name": "Georgia"
+      },
+      "city": "Brunswick",
+      "primary": true,
+      "is_remote": false,
+      "streetAddress": {
+        "location": "REDACTED"
+      },
+      "name": "Brunswick, GA"
+    },
+    "department": "Operations",
+    "salary": "",
+    "company": {
+      "name": "MAP International",
+      "logo_url": null,
+      "friendly_id": "map-international",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "id": "a9defa28bdfb",
+        "country": {
+          "id": "US",
+          "name": "United States"
+        },
+        "state": {
+          "id": "GA",
+          "name": "Georgia"
+        },
+        "city": "Brunswick",
+        "primary": true,
+        "is_remote": false,
+        "streetAddress": {
+          "location": "REDACTED"
+        },
+        "name": "Brunswick, GA"
+      }
+    ]
+  }
+]

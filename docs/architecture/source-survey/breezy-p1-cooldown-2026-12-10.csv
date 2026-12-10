@@ -1,0 +1,4 @@
+org_name,url,status,json_jobs,notes
+Map International,https://map-international.breezy.hr/robots.txt,200,,"robots allowed /json; empty Disallow for *; no challenge"
+Map International,https://map-international.breezy.hr/json,200,1,"Receiving Coordinator; Brunswick GA; fixture map-international.json"
+Impact Investment Exchange,https://iix-global.breezy.hr/json,200,39,"fixture shapes only; snippet iix-shapes.json; not onboarded"
