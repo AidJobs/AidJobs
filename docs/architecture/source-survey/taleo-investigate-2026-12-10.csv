@@ -1,0 +1,10 @@
+org_name,recorded_url,live_url,robots_status,robots_verdict,listing_status,page1_jobs,next_link,notes
+DT Global,https://dt-global.com/careers/,https://lde.tbe.taleo.net/lde01/ats/careers/v2/searchResults?org=URSAUS&cws=39,404,allowed,200,10,yes,"Careers page 200 still links to Taleo; robots on lde.tbe.taleo.net 404; page 1 has 10 viewJobLink rows; Wave B"
+Conservation International,https://phh.tbe.taleo.net/phh04/ats/careers/v2/jobSearch,,, ,,,,"Recorded only; no job links seen on 6 Nov survey; not fetched in this investigate"
+International Executive Service Corps,https://phg.tbe.taleo.net/phg01/ats/careers/v2/jobSearch?org=IESCORG&cws=39,,, ,,,,"Recorded only; no job links seen on 6 Nov survey; not fetched in this investigate"
+Asian Development Bank,https://adb.taleo.net/smartorg/smartorg/common/toc.jsf,,, ,,,,"Recorded only; needs JavaScript; enterprise careersection; out of this reader"
+DAI Global,https://phf.tbe.taleo.net/errorpages/page_not_found_404.html.en,,, ,,,,"Recorded only; error page; not a canary"
+CARE,https://phg.tbe.taleo.net/phg02/ats/careers/v2/jobSearch,https://phg.tbe.taleo.net/phg02/ats/careers/v2/searchResults?org=CAREUSA&cws=52,404,allowed,200,10,yes,"jobSearch 200 is the search form; the one viewRequisition link is a talent-community prompt for rid 4712; searchResults GET 200 with 10 jobs and a next link; includes GENERAL APPLICATION"
+Canadian Red Cross,https://tre.tbe.taleo.net/tre01/ats/careers/v2/searchResults,https://tre.tbe.taleo.net/tre01/ats/careers/v2/searchResults?org=CRCS&cws=76,404,allowed,200,10,yes,"French career centre; 10 jobs on page 1; location is the Lieu field; Wave B"
+Vital Strategies,https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults,https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults?org=VITASTRA&cws=37,404,allowed,200,10,yes,"Wave A canary; page 1 has 10 jobs with Location; next link without org returned 500; next link with org and cws returned 200 and a single newline"
+Freedom House,https://phe.tbe.taleo.net/phe01/ats/careers/v2/jobSearch,,, ,,,,"Later US discover find; not a step F board; not fetched"
