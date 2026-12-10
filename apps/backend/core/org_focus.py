@@ -1712,6 +1712,19 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="5fb342ca-932e-45e5-bfa3-80ff0df51ee7",
         names=("Luminate Foundation", "Luminate Foundation Inc.", "Luminate"),
     ),
+    # Taleo W-40 Wave A — Vital Strategies (11 Dec 2026).
+    _p(
+        "Health",
+        "Climate & nature",
+        sdgs=(3,),
+        evidence=(
+            "vitalstrategies.org / phg.tbe.taleo.net Vital Strategies listing: "
+            "global public health organisation working with governments on "
+            "preventable death, injury, and environmental health threats"
+        ),
+        source_id="4334fdea-e38f-4a9d-b581-aebacec72bb6",
+        names=("Vital Strategies", "Vital Strategies Inc"),
+    ),
 )
 
 
