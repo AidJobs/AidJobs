@@ -5,7 +5,12 @@
 
 import type { RawJob } from './jobs';
 import { EMPTY_FACTS, parseFacts } from './facts';
-import { PAGE_SIZE, retryDelayMs } from './loadJobs';
+import {
+  PAGE_SIZE,
+  retryDelayMs,
+  WARMING_MAX_ATTEMPTS,
+  WARMING_RETRY_DELAY_MS,
+} from './loadJobs';
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
@@ -231,7 +236,9 @@ export async function searchDiscoveryPage({
   const url = buildDiscoveryQueryUrl(origin, { discovery: true, ...filters }, page, size);
 
   let body: SearchBody | null = null;
-  for (let attempt = 0; ; attempt++) {
+  let httpAttempt = 0;
+  let warmingAttempt = 0;
+  for (;;) {
     if (signal.aborted) {
       throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
     }
@@ -239,25 +246,37 @@ export async function searchDiscoveryPage({
       signal,
       headers: { accept: 'application/json' },
     });
-    if (res.ok) {
-      body = (await res.json()) as SearchBody;
-      break;
+    if (!res.ok) {
+      const retryable = RETRYABLE_STATUSES.has(res.status);
+      if (!retryable || httpAttempt >= maxRetries) {
+        throw new Error(`search answered ${res.status}`);
+      }
+      await sleepImpl(retryDelayMs(httpAttempt, res.headers.get('retry-after')), signal);
+      httpAttempt += 1;
+      continue;
     }
-    const retryable = RETRYABLE_STATUSES.has(res.status);
-    if (!retryable || attempt >= maxRetries) {
-      throw new Error(`search answered ${res.status}`);
+    body = (await res.json()) as SearchBody;
+    if (!body || body.status !== 'ok' || !body.data || !Array.isArray(body.data.items)) {
+      throw new Error('search returned no data');
     }
-    await sleepImpl(retryDelayMs(attempt, res.headers.get('retry-after')), signal);
+    // Permanent empty index — do not wait.
+    if (body.data.source === 'none') {
+      throw new Error('search has no data source');
+    }
+    // Cold Render: index rebuild in progress — poll same URL until ready or budget ends.
+    if (body.data.source === 'warming') {
+      if (warmingAttempt >= WARMING_MAX_ATTEMPTS) {
+        throw new Error('search index warming');
+      }
+      await sleepImpl(WARMING_RETRY_DELAY_MS, signal);
+      warmingAttempt += 1;
+      continue;
+    }
+    break;
   }
 
   if (!body || body.status !== 'ok' || !body.data || !Array.isArray(body.data.items)) {
     throw new Error('search returned no data');
-  }
-  // `warming`: backend index still building after boot — keep ISR / soft seed, do not cache empty.
-  if (body.data.source === 'none' || body.data.source === 'warming') {
-    throw new Error(
-      body.data.source === 'warming' ? 'search index warming' : 'search has no data source',
-    );
   }
   const total = typeof body.data.total === 'number' ? body.data.total : 0;
   const items: RawJob[] = [];
