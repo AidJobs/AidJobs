@@ -94,6 +94,8 @@ HOST_GROUP_LIMITS: dict[str, tuple[int, float]] = {
     "jazzhr": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     # Breezy employers share *.breezy.hr (breezy-reader-plan.md).
     "breezy": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
+    # Taleo Business Edition employers share *.tbe.taleo.net (taleo-reader-plan.md).
+    "taleo": (HOST_GROUP_BUDGET_REQUESTS, HOST_GROUP_BUDGET_WINDOW_SECONDS),
     # Workday tenants share CDN infrastructure and 429 often; slower than documented feed ATS
     # groups (growth plan §4.2; ledger Workday note, 28–30 November 2026).
     "workday": (4, 120.0),
