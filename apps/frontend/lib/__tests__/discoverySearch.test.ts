@@ -125,7 +125,7 @@ describe('searchDiscoveryPage', () => {
     expect(result.facets.org.UNICEF).toBe(12);
   });
 
-  it('rejects source=none, source=warming, and non-ok status', async () => {
+  it('rejects source=none immediately and non-ok status', async () => {
     await expect(
       searchDiscoveryPage({
         origin: '',
@@ -141,22 +141,69 @@ describe('searchDiscoveryPage', () => {
       searchDiscoveryPage({
         origin: '',
         timeoutMs: 5000,
-        fetchImpl: async () =>
-          new Response(
-            JSON.stringify({ status: 'ok', data: { items: [], total: 0, source: 'warming' } }),
-            { status: 200 },
-          ),
-      }),
-    ).rejects.toThrow(/warming/);
-
-    await expect(
-      searchDiscoveryPage({
-        origin: '',
-        timeoutMs: 5000,
         fetchImpl: async () => new Response('nope', { status: 502 }),
         maxRetries: 0,
       }),
     ).rejects.toThrow(/502/);
+  });
+
+  it('retries source=warming until index is ready', async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const job = {
+      id: 'a',
+      title: 'Officer',
+      org_name: 'UNICEF',
+      apply_url: 'https://example.org/a',
+      facts: {},
+    };
+    const result = await searchDiscoveryPage({
+      origin: '',
+      timeoutMs: 60_000,
+      sleepImpl: async (ms) => {
+        sleeps.push(ms);
+      },
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls < 3) {
+          return new Response(
+            JSON.stringify({ status: 'ok', data: { items: [], total: 0, source: 'warming' } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            data: { items: [job], total: 1, page: 1, size: 100, source: 'index', facets: {}, open_count: 10 },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    expect(calls).toBe(3);
+    expect(sleeps).toEqual([2500, 2500]);
+    expect(result.total).toBe(1);
+    expect(result.items[0]?.id).toBe('a');
+  });
+
+  it('throws after warming retry budget is exhausted', async () => {
+    let calls = 0;
+    await expect(
+      searchDiscoveryPage({
+        origin: '',
+        timeoutMs: 60_000,
+        sleepImpl: async () => undefined,
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response(
+            JSON.stringify({ status: 'ok', data: { items: [], total: 0, source: 'warming' } }),
+            { status: 200 },
+          );
+        },
+      }),
+    ).rejects.toThrow(/warming/);
+    // First attempt + WARMING_MAX_ATTEMPTS retries after sleep = 13 fetches.
+    expect(calls).toBe(13);
   });
 });
 

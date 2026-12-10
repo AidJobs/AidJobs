@@ -241,9 +241,12 @@ export function useDiscoveryList(opts: {
       const gen = ++fetchGenRef.current;
       if (mode === 'replace') {
         setLoad('loading');
-        setListJobs([]);
-        setMatchTotal(0);
-        hasItemsRef.current = false;
+        // Keep ISR seed / prior rows while the index may still be warming (retry in searchDiscoveryPage).
+        // Clear only when we have nothing to show, or after a definitive failure below.
+        if (!hasItemsRef.current) {
+          setListJobs([]);
+          setMatchTotal(0);
+        }
       }
       if (mode === 'append') setLoadingMore(true);
       try {
