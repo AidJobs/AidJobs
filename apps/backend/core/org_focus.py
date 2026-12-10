@@ -1511,6 +1511,146 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "savetheredwoods",
         ),
     ),
+    # DC discovery wave 1 Pack 1 Tier A (10 Dec 2026).
+    _p(
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(16, 9),
+        evidence=(
+            "csis.org / job-boards.greenhouse.io/centerforstrategicandinternationalstudiesinc: "
+            "Center for Strategic and International Studies — DC policy research "
+            "think tank on security, geopolitics and international affairs"
+        ),
+        source_id="7634e7f1-573f-4d49-959e-69a82b7de3e8",
+        names=(
+            "Center for Strategic and International Studies",
+            "CSIS",
+        ),
+    ),
+    _p(
+        "Health",
+        sdgs=(3,),
+        evidence=(
+            "apha.org / job-boards.greenhouse.io/americanpublichealthassociation: "
+            "American Public Health Association — US public-health professional "
+            "membership and advocacy organisation"
+        ),
+        source_id="36f19210-7989-46ac-9581-014d8f7baa07",
+        names=(
+            "American Public Health Association",
+            "APHA",
+        ),
+    ),
+    _p(
+        "Evidence & learning",
+        "Peace & governance",
+        sdgs=(16,),
+        evidence=(
+            "npr.org / job-boards.greenhouse.io/nationalpublicradioinc: National "
+            "Public Radio — nonprofit public media organisation"
+        ),
+        source_id="94445d7b-ad91-4653-9152-e80519f7bf03",
+        names=("National Public Radio", "NPR"),
+    ),
+    _p(
+        "Peace & governance",
+        "Protection",
+        sdgs=(16,),
+        evidence=(
+            "democracyforward.org / job-boards.greenhouse.io/democracyforward: "
+            "Democracy Forward Foundation — nonprofit legal advocacy for "
+            "democratic norms and accountable government"
+        ),
+        source_id="f8d10492-ecdc-48f1-8b12-1a1f37b42238",
+        names=("Democracy Forward Foundation", "Democracy Forward"),
+    ),
+    _p(
+        "Education",
+        "Economic opportunity",
+        sdgs=(4, 8, 10),
+        evidence=(
+            "aspira.org / job-boards.greenhouse.io/aspira: Aspira Association — "
+            "Latino education and youth leadership nonprofit"
+        ),
+        source_id="e32fc5c8-f822-407c-a959-9987c501504c",
+        names=("Aspira Association", "ASPIRA"),
+    ),
+    _p(
+        "Peace & governance",
+        "Education",
+        sdgs=(16, 4),
+        evidence=(
+            "ourpublicservice.org / job-boards.greenhouse.io/partnershipforpublicservice: "
+            "Partnership for Public Service — nonprofit strengthening the US "
+            "federal civil service"
+        ),
+        source_id="e8239e37-6748-4d9d-a84e-73c1ec1095d4",
+        names=("Partnership for Public Service",),
+    ),
+    _p(
+        "Health",
+        "Economic opportunity",
+        "Humanitarian",
+        sdgs=(1, 3, 8),
+        evidence=(
+            "one.org / job-boards.greenhouse.io/onecampaign: ONE Campaign — "
+            "advocacy nonprofit for extreme poverty and preventable disease "
+            "in Africa"
+        ),
+        source_id="2ca39c00-cdcb-4d59-a66a-e21adf9d5be4",
+        names=("ONE Campaign", "The ONE Campaign", "ONE"),
+    ),
+    _p(
+        "Climate & nature",
+        "Peace & governance",
+        sdgs=(13, 11),
+        evidence=(
+            "floodcoalition.org / job-boards.greenhouse.io/americanfloodcoalition: "
+            "American Flood Coalition — nonprofit advancing bipartisan flood "
+            "and sea-level rise policy"
+        ),
+        source_id="2df38c60-0a7f-400b-9c2c-95c953d504e2",
+        names=("American Flood Coalition",),
+    ),
+    _p(
+        "Health",
+        "Protection",
+        sdgs=(3, 5),
+        evidence=(
+            "reproductivefreedomforall.org / job-boards.greenhouse.io/reproductivefreedomforall: "
+            "Reproductive Freedom for All Foundation — reproductive rights "
+            "advocacy nonprofit"
+        ),
+        source_id="0caa37aa-faef-4110-9fb9-75f1edc76add",
+        names=(
+            "Reproductive Freedom for All Foundation",
+            "Reproductive Freedom for All",
+        ),
+    ),
+    _p(
+        "Climate & nature",
+        "Food & agriculture",
+        sdgs=(14, 13),
+        evidence=(
+            "globalfishingwatch.org / job-boards.greenhouse.io/globalfishingwatch: "
+            "Global Fishing Watch — nonprofit using data and technology for "
+            "ocean transparency and sustainable fisheries"
+        ),
+        source_id="ae61f185-aebe-4c90-8a81-65aaaa51c2d1",
+        names=("Global Fishing Watch",),
+    ),
+    _p(
+        "Peace & governance",
+        "Evidence & learning",
+        sdgs=(16,),
+        evidence=(
+            "justvision.org / apply.workable.com/justvision: Just Vision — "
+            "nonprofit storytelling and journalism on Palestinian-Israeli "
+            "grassroots movements"
+        ),
+        source_id="e2aa94f5-959e-4baa-998f-34d06771a6c5",
+        names=("Just Vision",),
+    ),
 )
 
 

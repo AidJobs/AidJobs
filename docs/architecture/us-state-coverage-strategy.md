@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3. **DC maximize investigate Verified** 10 December 2026 — see §14 (next state = DC; floor 100 keep going).  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3. **DC maximize Pack 1 onboard Done** 10 December 2026 — see §14 (11 net-new; +82 jobs; continue toward 100+).  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **Next USA state unit (user, 10 Dec 2026):** **Washington DC maximize** — floor 100, continue past 100; tooling `us_state_dc100.py`; plan packs via `dc-discovery-wave1-plan.md`. JazzHR CA leftovers deferred. Survey-onboard / JazzHR P2 may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **DC Pack 1 Tier A onboard Done** 10 Dec 2026 (11 net-new; DC Live ~**13** incl. prior WCK/C4ADS; Live sources ~**132**). **Next (USA state):** continue DC maximize — Pack 2 BambooHR allowlist, then further discover toward 100+. JazzHR CA leftovers deferred. JazzHR P2 Render Live / Last Mile W-40 may run in parallel.
 
 ---
 
@@ -369,7 +369,7 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery. **Wave 1 onboard Done** 8 Dec 2026 (`ca-discovery-wave1-plan.md`; +19 jobs; four Tier A Live). **Wave 2 onboard Done** 9 Dec 2026 (`ca-discovery-wave2-plan.md`; +54 jobs; seven Tier A Live). **Wave 3 Done** 9 Dec 2026 (`ca-discovery-wave3-plan.md`; Tier A +104 then Earthjustice Jobvite +14): PATH / Lucas Museum / Code for America / SFMOMA / ACLU NC / California Association of Food Banks / Earthjustice; holds Arc Institute / Asian Health Services / Sierra Club entity / Cornerstone Packard / Paycom LifeMoves / Recruitee Baker Street / EDF robots / BambooHR zero-job.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** **Washington DC maximize** (user decision 10 December 2026 — not TX/NY). Floor 100 Live orgs; keep discovering past 100 (overflow / beyond-100 shortlist). CA JazzHR leftovers (Living Goods, TechSoup, …) deferred until JazzHR reader. BambooHR six Done; CA discovery waves 1–4 Done (incl. Earthjustice + Redwoods); HTML wave Done; Lever/Sandberg Done; six HTML holds remain Cloudflare/robots.
+**Next (USA state stream):** continue **Washington DC maximize** after Pack 1 Done (user decision 10 December 2026 — not TX/NY). Floor 100 Live orgs; keep discovering past 100. Pack 2 = BambooHR allowlist. CA JazzHR leftovers (Living Goods, TechSoup, …) deferred until JazzHR reader. CA discovery waves 1–4 Done; six HTML holds remain Cloudflare/robots.
 
 ### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
 
@@ -400,7 +400,7 @@ Package 4 `org_focus` for NRDC in the Step 1 records PR (Kiva already in #405). 
 
 ---
 
-## 14. DC maximize investigate � Verified 10 December 2026
+## 14. DC maximize — investigate + Pack 1 onboard Done 10 December 2026
 
 **User decision (10 Dec 2026):** next USA state unit = **Washington DC** (not TX/NY). Ambition = thorough clean sweep / maximize (floor **100** Live orgs, keep going). JazzHR CA leftovers deferred.
 
@@ -417,5 +417,13 @@ Package 4 `org_focus` for NRDC in the Step 1 records PR (Kiva already in #405). 
 | BambooHR gated holds | **6** |
 | Company rejects (Engine/Celsius/Blockchain/Fernandez) | **4** |
 
-Plan: `dc-discovery-wave1-plan.md` � Pack 1 Tier A; Pack 2 BambooHR; later JazzHR/Workday/Rippling. **No W-40 until named onboard approve.**
+Plan: `dc-discovery-wave1-plan.md` — Pack 1 Tier A; Pack 2 BambooHR; later JazzHR/Workday/Rippling.
+
+### 14.1 Pack 1 Tier A onboard — Done 10 December 2026
+
+Cool-down re-check kept **14/15** (Brookings iCIMS dropped — zero jobs). WCK and C4ADS already Live (create 409). Evidence Action create hit existing Live board (trailing-slash URL); new duplicate soft-deleted; kept `7a4f7997`.
+
+**Net-new onboarded (11), first crawls listing-complete / counted:** CSIS Greenhouse 26; APHA 13; NPR 10; Democracy Forward 9; Aspira 6; Partnership for Public Service 6; ONE Campaign 4; American Flood Coalition 3; Reproductive Freedom for All 2; Global Fishing Watch 2; Just Vision Workable 1. **+82** jobs. Live sources after: ~**132** (Oxfam GB paused). DC Live from this stream ~**13** (11 + WCK + C4ADS). Artefact `us-state-dc100-onboard-discovery-wave1.csv`. Package 4 `org_focus` in the Pack 1 records PR.
+
+**Next:** Pack 2 BambooHR allowlist; continue DC discover toward 100+.
 

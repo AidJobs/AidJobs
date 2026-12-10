@@ -1,13 +1,13 @@
 # DC discovery wave 1 — maximize packs (Washington DC)
 
-**Status:** Investigate **Verified** 10 December 2026 (plan awaiting approve). No W-40 / probe / Activate / crawl / DB write until a **named onboard approve**.  
+**Status:** Pack 1 onboard **Done** 10 December 2026 (cool-down 14/15; Brookings dropped; 11 net-new Live + WCK/C4ADS already Live; Evidence Action duplicate soft-deleted). Package 4 in this records PR. Pack 2 BambooHR still open.  
 **Why:** User decision 10 December 2026 — next USA state unit is **Washington DC** (not TX/NY). Ambition is a thorough clean sweep / **maximize** (floor 100 Live orgs, keep going), not stop at 100 shortlist rows. CA JazzHR leftovers (Living Goods, TechSoup, …) stay deferred until JazzHR reader. Method mirrors CA discovery waves: IRS queue + P0b verify + curated HQ track + quality gates; onboard in **wave packs**, not one giant W-40.
 
 **Hard rules (already decided):** honest crawler identity only; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; company/gov/aggregator/school/hospital/name↔slug gates; Package 4 `org_focus` on every new source; **no production probe / Activate / crawl / jobs DB write** until a separate onboard approve that names the boards. Prefer existing readers; do **not** block DC maximize on new ATS readers (Rippling / Paylocity / SmartRecruiters / Cornerstone stay later packs).
 
 **User decisions this plan needs (only these):**
-1. **Approve this plan** — covers Phase 0 cool-down re-check sequencing at onboard time, then **separate** W-40 onboard for the named Tier A pack(s) only, Package 4 records PR, independent review of that records PR, and merge naming the head. **No application-code PR** for Pack 1 (Greenhouse / Workable / iCIMS already Live).
-2. **Onboard approve** (next) naming the Pack 1 URLs — probe → pending → activate → first crawl.
+1. ~~**Approve this plan**~~ — **Done** 10 December 2026 (with Pack 1 onboard approve the same day). Covers cool-down re-check, W-40 for named Tier A only, Package 4 records PR, independent review, merge naming the head. **No application-code PR** for Pack 1.
+2. ~~**Onboard approve**~~ — **Done** 10 December 2026 for the fifteen Tier A URLs (Brookings dropped at cool-down → **fourteen** boards).
 3. **Merge approval naming the head** of the Package 4 records PR after onboard.
 
 **Recommendation (locked in this plan):** onboard **Pack 1 — Tier A existing readers** first (15 boards, ~159 jobs at investigate cool-down; ranked by jobs). Hold BambooHR as **Pack 2** (allowlist expand, like CA). Hold JazzHR / Workday-robots / Rippling / HTML-entity as later packs. Do **not** onboard until you explicitly approve onboard. Do **not** open one mega W-40 for every hold.
