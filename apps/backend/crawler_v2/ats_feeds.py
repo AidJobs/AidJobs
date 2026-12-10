@@ -1112,3 +1112,214 @@ def _personio_description(position: ElementTree.Element) -> str:
         if text:
             parts.append(html.unescape(text))
     return "\n".join(parts).strip()
+
+
+_TALEO_HOST = re.compile(r"^([a-z0-9]+)\.tbe\.taleo\.net$")
+_TALEO_PATH = re.compile(
+    r"(/ats/careers/v2/)(jobSearch|searchResults)/?$",
+    re.IGNORECASE,
+)
+
+
+def taleo_listing_url(careers_url: str) -> Optional[str]:
+    """Business Edition searchResults URL, or None when this reader does not claim the address.
+
+    `jobSearch` is rewritten to `searchResults` on the same host and path prefix.
+    `org` and `cws` are required. Static hosts and enterprise careersection addresses stay out.
+    """
+    raw = html.unescape((careers_url or "").strip())
+    if not raw:
+        return None
+    try:
+        parts = urlparse(raw)
+    except ValueError:
+        return None
+    host = (parts.hostname or "").rstrip(".").lower()
+    match = _TALEO_HOST.match(host)
+    if not match or match.group(1).startswith("static"):
+        return None
+    path = unquote(parts.path or "")
+    path_match = _TALEO_PATH.search(path)
+    if not path_match:
+        return None
+    query = {}
+    for item in (parts.query or "").split("&"):
+        if not item or "=" not in item:
+            continue
+        key, value = item.split("=", 1)
+        query[key.lower()] = unquote(value)
+    org = (query.get("org") or "").strip()
+    cws = (query.get("cws") or "").strip()
+    if not org or not cws:
+        return None
+    listing_path = path[: path_match.start()] + path_match.group(1) + "searchResults"
+    return urlunparse(
+        (
+            "https",
+            host,
+            listing_path,
+            "",
+            f"org={quote(org, safe='')}&cws={quote(cws, safe='')}",
+            "",
+        )
+    )
+
+
+def _taleo_text(value: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(value or "")).strip()
+
+
+def _taleo_sort_labels(soup: BeautifulSoup) -> List[str]:
+    labels: List[tuple[int, str]] = []
+    for option in soup.select("option"):
+        value = str(option.get("value") or "")
+        found = re.search(r"sortColumn=(\d+)", value)
+        if not found:
+            continue
+        labels.append((int(found.group(1)), _taleo_text(option.get_text(" "))))
+    labels.sort(key=lambda item: item[0])
+    return [label for _, label in labels]
+
+
+def _taleo_location_index(labels: List[str]) -> Optional[int]:
+    """Field index of the location column, or None when the labels do not name one."""
+    folded = [label.casefold() for label in labels]
+    for name in ("location", "work location", "lieu"):
+        if name in folded:
+            return folded.index(name) - 1
+    return None
+
+
+def _taleo_stated_total(soup: BeautifulSoup) -> Optional[int]:
+    for heading in soup.select("h3"):
+        label = _taleo_text(heading.get("aria-label") or heading.get_text(" "))
+        if label.casefold() not in {"positions matched", "postes correspondants"}:
+            continue
+        panel = heading.find_parent(class_="oracletaleocwsv2-totals-callout") or heading.parent
+        number = panel.select_one(".oracletaleocwsv2-panel-number") if panel else None
+        if number is None:
+            continue
+        digits = re.sub(r"[^\d]", "", number.get_text(" "))
+        if digits:
+            return int(digits)
+    return None
+
+
+def _taleo_apply_url(href: str, listing_url: str) -> Optional[str]:
+    absolute = urljoin(listing_url, html.unescape(href or "").strip())
+    try:
+        parts = urlparse(absolute)
+    except ValueError:
+        return None
+    host = (parts.hostname or "").rstrip(".").lower()
+    expected = (urlparse(listing_url).hostname or "").rstrip(".").lower()
+    if not host or host != expected:
+        return None
+    if "viewrequisition" not in (parts.path or "").lower():
+        return None
+    query = {}
+    for item in (parts.query or "").split("&"):
+        if not item or "=" not in item:
+            continue
+        key, value = item.split("=", 1)
+        query[key.lower()] = unquote(value)
+    if not query.get("org") or not query.get("cws") or not query.get("rid"):
+        return None
+    return absolute
+
+
+def jobs_from_taleo(body: str, listing_url: str) -> Tuple[List[Dict], Dict]:
+    """Candidates and completeness from one Taleo Business Edition listing page."""
+    from crawler_v2.listing_completeness import complete_catalogue, incomplete
+
+    soup = BeautifulSoup(body or "", "lxml")
+    text = body or ""
+    lowered = text.lower()
+    marks = (
+        "oracletaleocwsv2" in lowered
+        or "career center" in lowered
+        or "centre de carrières" in lowered
+    )
+    form = soup.select_one("#TBE_theForm")
+    cards = soup.select("h4.oracletaleocwsv2-head-title a.viewJobLink")
+    if form is not None and not cards:
+        return [], incomplete("search form")
+    if not marks and not cards:
+        return [], incomplete("not a taleo listing")
+
+    labels = _taleo_sort_labels(soup)
+    location_index = _taleo_location_index(labels)
+    country_index = None
+    province_index = None
+    folded = [label.casefold() for label in labels]
+    if "search country" in folded:
+        country_index = folded.index("search country") - 1
+    if "province/territoire" in folded:
+        province_index = folded.index("province/territoire") - 1
+
+    jobs: List[Dict] = []
+    seen: set[str] = set()
+    dropped = False
+    for anchor in cards:
+        block = anchor.find_parent(class_="oracletaleocwsv2-accordion-head-info") or anchor.parent
+        title = _taleo_text(anchor.get_text(" "))
+        apply_url = _taleo_apply_url(str(anchor.get("href") or ""), listing_url)
+        if not title or not apply_url:
+            dropped = True
+            continue
+        reference = ""
+        for item in (urlparse(apply_url).query or "").split("&"):
+            if item.lower().startswith("rid="):
+                reference = unquote(item.split("=", 1)[1])
+        if not reference or reference in seen:
+            if reference in seen:
+                continue
+            dropped = True
+            continue
+        seen.add(reference)
+        if title.casefold() == "general application":
+            continue
+        fields = [
+            _taleo_text(node.get_text(" "))
+            for node in block.find_all("div", attrs={"tabindex": "0"}, recursive=False)
+        ] if block is not None else []
+        job: Dict[str, Any] = {
+            "title": title,
+            "apply_url": apply_url,
+            "record_class": "api",
+            "reference": reference,
+        }
+        place = ""
+        if location_index is not None and 0 <= location_index < len(fields):
+            place = fields[location_index]
+        if not place and province_index is not None and 0 <= province_index < len(fields):
+            if location_index is not None and labels and "lieu" in folded:
+                place = fields[province_index]
+        if place:
+            job["location_raw"] = place
+            job["locations"] = [place]
+        if country_index is not None and 0 <= country_index < len(fields):
+            if fields[country_index].casefold() == "remote location":
+                job["is_remote"] = True
+        jobs.append(job)
+
+    card_count = len(cards)
+    stated = _taleo_stated_total(soup)
+    pager = soup.select_one("a.jscroll-next") is not None
+    if dropped:
+        return jobs, incomplete("listing row dropped", expected=stated, pages=1)
+    if pager:
+        return jobs, incomplete("pager not followed", expected=stated, pages=1)
+    if stated is not None and stated != card_count:
+        stop = (
+            "stated total exceeds page 1"
+            if stated > card_count
+            else "stated total differs from page 1"
+        )
+        return jobs, incomplete(stop, expected=stated, pages=1)
+    if card_count == 0:
+        if stated in (None, 0):
+            return [], complete_catalogue(0, stop="empty catalogue")
+        return [], incomplete("stated total exceeds page 1", expected=stated, pages=1)
+    expected = stated if stated is not None else card_count
+    return jobs, complete_catalogue(expected, stop="page 1 complete")

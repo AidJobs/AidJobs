@@ -27,6 +27,7 @@ from crawler_v2.readers import (
     JsonApiReader,
     LeverFeedReader,
     PersonioFeedReader,
+    TaleoListingReader,
     TeamtailorFeedReader,
     WorkableFeedReader,
     WorkdayReader,
@@ -62,6 +63,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "ashby-feed",
         "jazzhr-feed",
         "breezy-feed",
+        "taleo-listing",
         "workday",
         "bamboohr-feed",
         "json-api",
@@ -75,6 +77,7 @@ def test_api_readers_order_puts_ats_before_generic():
         AshbyFeedReader,
         JazzHRFeedReader,
         BreezyFeedReader,
+        TaleoListingReader,
         WorkdayReader,
         BambooHRFeedReader,
         JsonApiReader,
@@ -304,6 +307,7 @@ def test_greenhouse_detail_cap_constant():
     assert HOST_GROUP_LIMITS["ashby"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["jazzhr"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["breezy"] == (12, 60.0)
+    assert HOST_GROUP_LIMITS["taleo"] == (12, 60.0)
     assert HOST_GROUP_LIMITS["workday"] == (4, 120.0)
 
 
@@ -646,7 +650,12 @@ def test_breezy_board_recognition_and_budget():
         HOST_GROUP_BUDGET_WINDOW_SECONDS,
     )
     names = [item.name for item in api_readers()]
-    assert names.index("jazzhr-feed") < names.index("breezy-feed") < names.index("workday")
+    assert (
+        names.index("jazzhr-feed")
+        < names.index("breezy-feed")
+        < names.index("taleo-listing")
+        < names.index("workday")
+    )
 
 
 def test_breezy_reader_matches_map_international_fixture():

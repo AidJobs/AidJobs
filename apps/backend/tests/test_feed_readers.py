@@ -110,6 +110,7 @@ def test_rss_and_api_reader_source_types():
         "ashby-feed",
         "jazzhr-feed",
         "breezy-feed",
+        "taleo-listing",
         "workday",
         "bamboohr-feed",
         "json-api",
