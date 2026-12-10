@@ -71,6 +71,7 @@ from crawler_v2.ats_feeds import (
     jobs_from_jazzhr,
     jobs_from_lever,
     jobs_from_personio,
+    jobs_from_taleo,
     jobs_from_teamtailor,
     jobs_from_workable,
     lever_feed_url,
@@ -84,6 +85,7 @@ from crawler_v2.ats_feeds import (
     merge_greenhouse_detail,
     personio_account,
     personio_feed_url,
+    taleo_listing_url,
     teamtailor_request_url,
     workable_account,
     workable_feed_url,
@@ -907,6 +909,50 @@ class BreezyFeedReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+def _taleo_listing_jobs(body: str, listing_url: str):
+    return jobs_from_taleo(body, listing_url)
+
+
+class TaleoListingReader(Reader):
+    """Taleo Business Edition searchResults listing. Recognised from *.tbe.taleo.net.
+
+    Live first_request is the searchResults GET with org and cws. A jobSearch address
+    with those parameters is rewritten to searchResults (taleo-reader-plan.md).
+    """
+
+    name = "taleo-listing"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "taleo"
+    label = "Taleo listing reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        listing = taleo_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        return Request(listing)
+
+    def marks(self, page: str) -> bool:
+        if not page:
+            return False
+        lower = page.lower()
+        return "oracletaleocwsv2" in lower or "tbe.taleo.net" in lower
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        del fetch
+        listing = taleo_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult(self.name)
+        try:
+            jobs, report = await asyncio.to_thread(_taleo_listing_jobs, first.body, listing)
+        except (TypeError, ValueError):
+            return ListingResult(self.name)
+        logger.info("Taleo listing reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -1144,6 +1190,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         AshbyFeedReader(),
         JazzHRFeedReader(),
         BreezyFeedReader(),
+        TaleoListingReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),
