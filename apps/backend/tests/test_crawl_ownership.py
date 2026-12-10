@@ -131,6 +131,7 @@ from crawler_v2.run_handle import RunHandle  # noqa: E402
 from crawler_v2.simple_crawler import SimpleCrawler  # noqa: E402
 from orchestrator import (  # noqa: E402
     EXPIRED_MESSAGE,
+    GLOBAL_MAX_CONCURRENCY,
     MANUAL_MIN_REMAINING,
     NO_SLOT_MESSAGE,
     ORPHAN_MESSAGE,
@@ -1208,7 +1209,7 @@ def test_scheduled_crawls_share_three_slots_and_no_queued_run_is_taken_over(db):
     assert queued == {"queued": 5}
     assert round_result == {"queued": 0}
     assert returned_after < 2
-    assert peak == 3
+    assert peak == GLOBAL_MAX_CONCURRENCY
     assert sorted(crawled) == sorted(s["id"] for s in sources)
     for source in sources:
         assert [r[1] for r in _runs(source["id"])] == ["ok"]
