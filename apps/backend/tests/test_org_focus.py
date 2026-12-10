@@ -15,7 +15,8 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 # Batch 2 partial (+2), §13.4 Step 1 (+2), HTML wave canaries (+3), Sandberg (+1),
 # BambooHR CA six + discovery waves 1–3 Tier A (+4/+7/+6) + Earthjustice (+1)
 # + wave 4 Tier A (+3) + Agency Fund (+1) + Save the Redwoods (+1) = 121;
-# + DC Pack 1 Tier A (+11) = 132; + JazzHR Last Mile Health (+1) = 133.
+# + DC Pack 1 Tier A (+11) = 132; + JazzHR Last Mile Health (+1) = 133;
+# + Breezy MAP International (+1) = 134.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
         "a2a7dcea-2353-4434-8bf8-3b5bacd562bd",  # British Council
@@ -161,6 +162,8 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "e2aa94f5-959e-4baa-998f-34d06771a6c5",  # Just Vision
         # JazzHR W-40 Wave A
         "9597270c-f038-4623-9fea-91828bc6ec2d",  # Last Mile Health
+        # Breezy W-40 Wave A
+        "4884a3d3-5c20-46ff-b956-58d4665aa3aa",  # MAP International
     }
 )
 
