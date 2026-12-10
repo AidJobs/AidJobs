@@ -1,6 +1,7 @@
 # Breezy listing reader plan (build-ahead)
 
-**Status:** investigate **Done** 10 December 2026. Plan **approved** 10 December 2026 (JSON `/json` listing reader; Wave A = Map International; HTML listing kept as evidence, not Live `first_request`). Approval covers cool-down capture sequencing + reader build + independent review + review fixes. It does not cover Render Live beyond naming it, W-40, or production crawl. P1 cool-down GETs still need a separate approve after this plan merges. No reader code, no production probe / Activate / crawl / jobs DB write.  
+**Status:** investigate **Done** 10 December 2026. Plan **approved** 10 December 2026 (JSON `/json` listing reader; Wave A = Map International; HTML listing kept as evidence, not Live `first_request`). Plan merged as `0f1fa157` ([PR #469](https://github.com/AidJobs/AidJobs/pull/469) at approved head `6fc35e0c`). **P1 cool-down Done** 10 December 2026. Next: P2 reader. No reader code, no production probe / Activate / crawl / jobs DB write.  
+**Capture (P1, Verified):** AidJobsBot via shared `fetch_url`. Map International `robots.txt` **200**; `/json` allowed. `https://map-international.breezy.hr/json` **200**, array of **1**, Receiving Coordinator, Brunswick, GA. IIX `https://iix-global.breezy.hr/json` **200**, array of **39** (fixture shapes only; not onboarded). No challenge. Raw `raw-html/breezy-cooldown-2026-12-10/`. Redacted fixtures `apps/backend/tests/fixtures/breezy/map-international.json` and `iix-shapes.json`.  
 **Growth §7 / build-ahead order (user, 9 Dec 2026):** Ashby → JazzHR → **Breezy**. Do not front-load Paycom / Recruitee / Packard Cornerstone / EDF robots / SmartRecruiters.  
 **Base tip when written:** `origin/main` = `6404e273` (PR #467 Last Mile Health Package 4). JazzHR Wave A Done the same day.  
 **Hard rules:** honest crawler identity only (`AidJobsBot` + `care@aidjobs.co`); robots and refusals fail closed; no UA spoof, challenge solve, or IP rotate; GET-only; no production probe / Activate / crawl / jobs DB write without a separate named approval.
@@ -8,7 +9,7 @@
 **User decisions this plan still needs (only these):**
 1. **Plan approval** — given 10 December 2026.
 2. **Merge approval naming the head** of the plan PR, then later of the reader code PR.
-3. **Separate approvals later:** P1 cool-down GETs; Render Live on the reader tip; W-40 Wave A onboard; any Wave B onboard.
+3. **Separate approvals later:** P1 cool-down GETs — given 10 December 2026. Render Live on the reader tip; W-40 Wave A onboard; any Wave B onboard.
 
 ---
 

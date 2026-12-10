@@ -1,0 +1,348 @@
+[
+  {
+    "id": "bba67a286019",
+    "friendly_id": "bba67a286019-analyst-impact-partners-indonesia",
+    "name": "Analyst, Impact Partners \u2013 Indonesia",
+    "url": "https://iix-global.breezy.hr/p/bba67a286019-analyst-impact-partners-indonesia",
+    "published_date": "2026-11-20T03:00:16.653Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "id": "436adcc24910",
+      "country": {
+        "name": "Indonesia",
+        "id": "ID"
+      },
+      "city": "Jakarta",
+      "primary": true,
+      "is_remote": true,
+      "remote_details": {
+        "value": "hybrid",
+        "label": "Hybrid (Some remote, some in person)"
+      },
+      "name": "Jakarta, ID"
+    },
+    "department": "IIX Fintech",
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "id": "436adcc24910",
+        "country": {
+          "name": "Indonesia",
+          "id": "ID"
+        },
+        "city": "Jakarta",
+        "primary": true,
+        "is_remote": true,
+        "remote_details": {
+          "value": "hybrid",
+          "label": "Hybrid (Some remote, some in person)"
+        },
+        "name": "Jakarta, ID"
+      }
+    ]
+  },
+  {
+    "id": "c8a236034c7c",
+    "friendly_id": "c8a236034c7c-svp-programs",
+    "name": "SVP Programs",
+    "url": "https://iix-global.breezy.hr/p/c8a236034c7c-svp-programs",
+    "published_date": "2026-10-08T04:00:32.961Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "country": {
+        "name": "Indonesia",
+        "id": "ID"
+      },
+      "city": "Jakarta",
+      "primary": true,
+      "is_remote": false,
+      "remote_details": {
+        "value": "remote",
+        "label": "Fully remote, no location restrictions"
+      },
+      "name": "Jakarta, ID"
+    },
+    "department": null,
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "country": {
+          "name": "Indonesia",
+          "id": "ID"
+        },
+        "city": "Jakarta",
+        "primary": true,
+        "is_remote": false,
+        "remote_details": {
+          "value": "remote",
+          "label": "Fully remote, no location restrictions"
+        },
+        "name": "Jakarta, ID",
+        "id": "7c36f702d05d"
+      }
+    ]
+  },
+  {
+    "id": "fc2550eee406",
+    "friendly_id": "fc2550eee406-senior-vice-president-orange-movement-india",
+    "name": "Senior Vice President, Orange Movement  - India",
+    "url": "https://iix-global.breezy.hr/p/fc2550eee406-senior-vice-president-orange-movement-india",
+    "published_date": "2026-10-30T00:13:18.109Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "country": {
+        "name": "India",
+        "id": "IN"
+      },
+      "city": "Mumbai",
+      "primary": true,
+      "is_remote": true,
+      "remote_details": {
+        "value": "remote",
+        "label": "Fully remote, no location restrictions"
+      },
+      "name": "Mumbai, IN",
+      "id": "3f3d2aacceac"
+    },
+    "department": "Orange Movement",
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "country": {
+          "name": "India",
+          "id": "IN"
+        },
+        "city": "Mumbai",
+        "primary": true,
+        "is_remote": true,
+        "remote_details": {
+          "value": "remote",
+          "label": "Fully remote, no location restrictions"
+        },
+        "name": "Mumbai, IN",
+        "id": "3f3d2aacceac"
+      }
+    ]
+  },
+  {
+    "id": "91d1241b73a6",
+    "friendly_id": "91d1241b73a6-director-policy-market-research-india",
+    "name": "Director, Policy & Market Research - India",
+    "url": "https://iix-global.breezy.hr/p/91d1241b73a6-director-policy-market-research-india",
+    "published_date": "2026-10-30T00:14:27.463Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "country": {
+        "name": "India",
+        "id": "IN"
+      },
+      "city": "Mumbai",
+      "primary": true,
+      "is_remote": true,
+      "remote_details": {
+        "value": "remote-location",
+        "label": "Fully remote, within chosen location(s)"
+      },
+      "name": "Mumbai, IN"
+    },
+    "department": null,
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "country": {
+          "name": "India",
+          "id": "IN"
+        },
+        "city": "Mumbai",
+        "primary": true,
+        "is_remote": true,
+        "remote_details": {
+          "value": "remote-location",
+          "label": "Fully remote, within chosen location(s)"
+        },
+        "name": "Mumbai, IN",
+        "id": "1ed0328e589c"
+      }
+    ]
+  },
+  {
+    "id": "89669dce6cdf",
+    "friendly_id": "89669dce6cdf-call-for-consultant-copy-writer-for-impact-assessment-platforms",
+    "name": "Call for Consultant - Copy writer for Impact Assessment Platforms",
+    "url": "https://iix-global.breezy.hr/p/89669dce6cdf-call-for-consultant-copy-writer-for-impact-assessment-platforms",
+    "published_date": "2026-07-09T03:50:04.302Z",
+    "type": {
+      "id": "contract",
+      "name": "Contract"
+    },
+    "location": {
+      "country": {
+        "name": "Indonesia",
+        "id": "ID"
+      },
+      "city": "jakarta",
+      "primary": true,
+      "is_remote": true,
+      "remote_details": {
+        "value": "hybrid",
+        "label": "Hybrid (Some remote, some in person)"
+      },
+      "streetAddress": {
+        "location": "REDACTED"
+      },
+      "isOtherSelected": true,
+      "name": "jakarta, ID"
+    },
+    "department": null,
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "country": {
+          "name": "Indonesia",
+          "id": "ID"
+        },
+        "city": "jakarta",
+        "primary": true,
+        "is_remote": true,
+        "remote_details": {
+          "value": "hybrid",
+          "label": "Hybrid (Some remote, some in person)"
+        },
+        "streetAddress": {
+          "location": "REDACTED"
+        },
+        "isOtherSelected": true,
+        "name": "jakarta, ID",
+        "id": "c6cdd19e78d6"
+      }
+    ]
+  },
+  {
+    "id": "758f4d2e5c77",
+    "friendly_id": "758f4d2e5c77-freelance-grant-writer-researcher",
+    "name": "Freelance Grant Writer / Researcher",
+    "url": "https://iix-global.breezy.hr/p/758f4d2e5c77-freelance-grant-writer-researcher",
+    "published_date": "2026-10-26T06:56:26.319Z",
+    "type": {
+      "id": "partTime",
+      "name": "Part-Time"
+    },
+    "location": {
+      "country": {
+        "name": "Singapore",
+        "id": "SG"
+      },
+      "city": "Singapore",
+      "primary": true,
+      "is_remote": false,
+      "name": "Singapore, SG",
+      "id": "3e79aca9cf53"
+    },
+    "department": null,
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "country": {
+          "name": "Singapore",
+          "id": "SG"
+        },
+        "city": "Singapore",
+        "primary": true,
+        "is_remote": false,
+        "name": "Singapore, SG",
+        "id": "3e79aca9cf53"
+      }
+    ]
+  },
+  {
+    "id": "13dffee8447f",
+    "friendly_id": "13dffee8447f-avp-credit-and-portfolio-management-philippines",
+    "name": "AVP, Credit and Portfolio Management - Philippines",
+    "url": "https://iix-global.breezy.hr/p/13dffee8447f-avp-credit-and-portfolio-management-philippines",
+    "published_date": "2026-11-03T05:38:09.342Z",
+    "type": {
+      "id": "fullTime",
+      "name": "Full-Time"
+    },
+    "location": {
+      "id": "25b6995ac935",
+      "country": {
+        "name": "Philippines",
+        "id": "PH"
+      },
+      "city": "Manila",
+      "primary": true,
+      "is_remote": false,
+      "name": "Manila, PH"
+    },
+    "department": "Credit Portfolio Management",
+    "salary": "",
+    "company": {
+      "name": "IIX Global",
+      "logo_url": null,
+      "friendly_id": "iix-global",
+      "isMultipleLocationsEnabled": false
+    },
+    "locations": [
+      {
+        "id": "25b6995ac935",
+        "country": {
+          "name": "Philippines",
+          "id": "PH"
+        },
+        "city": "Manila",
+        "primary": true,
+        "is_remote": false,
+        "name": "Manila, PH"
+      }
+    ]
+  }
+]
