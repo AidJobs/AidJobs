@@ -1651,6 +1651,19 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="e2aa94f5-959e-4baa-998f-34d06771a6c5",
         names=("Just Vision",),
     ),
+    # JazzHR W-40 Wave A — Last Mile Health (10 Dec 2026).
+    _p(
+        "Health",
+        "Humanitarian",
+        sdgs=(3,),
+        evidence=(
+            "lastmilehealth.org / lastmilehealth.applytojob.com/apply: Last Mile "
+            "Health — INGO training and supporting community health workers to "
+            "deliver primary care in remote communities"
+        ),
+        source_id="9597270c-f038-4623-9fea-91828bc6ec2d",
+        names=("Last Mile Health",),
+    ),
 )
 
 
