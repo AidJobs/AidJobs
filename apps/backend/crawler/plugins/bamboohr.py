@@ -1,11 +1,13 @@
 """BambooHR public careers list reader (growth step 6, GET-only).
 
-Bound to `{tenant}.bamboohr.com` and the Wave A + CA expand allowlist
-(eastwestcenter / civilians / icct plus humanappeal / globalfundforwomen /
-edifyorg / ylabs / textileexchange / globalenergymonitor / savetheredwoods).
-Chosen by host + `/careers` path, never by organisation name. Still not all
-BambooHR; further tenants need their own confirmed cool-down
-(bamboohr-ca-allowlist-plan.md / ca-discovery-wave4-plan.md).
+Bound to `{tenant}.bamboohr.com` and the Wave A + CA expand + DC Pack 2
+allowlist (eastwestcenter / civilians / icct plus humanappeal /
+globalfundforwomen / edifyorg / ylabs / textileexchange /
+globalenergymonitor / savetheredwoods plus refugeesinternational / 350 /
+togetherforgirls / luminate). Chosen by host + `/careers` path, never by
+organisation name. Still not all BambooHR; further tenants need their own
+confirmed cool-down (bamboohr-ca-allowlist-plan.md /
+ca-discovery-wave4-plan.md / dc-discovery-wave2-plan.md).
 
 Stored careers_url stays `https://{tenant}.bamboohr.com/careers`; `first_request`
 maps it to `GET …/careers/list` with JSON Accept. Listing fields only — no remote
@@ -19,7 +21,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
-# Wave A (PR #334) + CA expand (8 Dec) + Save the Redwoods (wave 4, 9 Dec 2026).
+# Wave A (PR #334) + CA expand (8 Dec) + Save the Redwoods (wave 4, 9 Dec 2026)
+# + DC Pack 2 (refugeesinternational / 350 / togetherforgirls / luminate, 10 Dec 2026).
 ELIGIBLE_TENANTS = frozenset(
     {
         "eastwestcenter",
@@ -32,6 +35,10 @@ ELIGIBLE_TENANTS = frozenset(
         "textileexchange",
         "globalenergymonitor",
         "savetheredwoods",
+        "refugeesinternational",
+        "350",
+        "togetherforgirls",
+        "luminate",
     }
 )
 

@@ -1,8 +1,9 @@
-"""The BambooHR careers list reader (growth step 6, Wave A + CA allowlist).
+"""The BambooHR careers list reader (growth step 6, Wave A + CA + DC Pack 2).
 
 Wave A fixtures: cool-down of 4 December 2026 under AidJobsBot.
 CA expand fixtures: cool-down of 8 December 2026 under AidJobsBot.
 Save the Redwoods fixture: cool-down of 9 December 2026 under AidJobsBot (wave 4).
+DC Pack 2 fixtures: Phase 0 cool-down of 10 December 2026 under AidJobsBot.
 Synthetic cases cover allowlist bounds, completeness, marks, and fall-through.
 No network and no database.
 """
@@ -45,6 +46,11 @@ _YLABS = "https://ylabs.bamboohr.com/careers"
 _TEXTILE = "https://textileexchange.bamboohr.com/careers"
 _GEM = "https://globalenergymonitor.bamboohr.com/careers"
 _REDWOODS = "https://savetheredwoods.bamboohr.com/careers"
+_REFUGEES = "https://refugeesinternational.bamboohr.com/careers"
+_350 = "https://350.bamboohr.com/careers"
+_TFG = "https://togetherforgirls.bamboohr.com/careers"
+_LUMINATE = "https://luminate.bamboohr.com/careers"
+_PRESIDENTS = "https://presidentsalliance.bamboohr.com/careers"
 _CLEAR = "https://clear.bamboohr.com/careers"
 _WWW = "https://www.bamboohr.com/careers"
 _ROOT = "https://eastwestcenter.bamboohr.com/"
@@ -69,6 +75,18 @@ _EXPECTED_COUNTS = {
     "globalenergymonitor": 2,
     "savetheredwoods": 1,
 }
+_DC_PACK2_TENANTS = (
+    "refugeesinternational",
+    "350",
+    "togetherforgirls",
+    "luminate",
+)
+_DC_PACK2_COUNTS = {
+    "refugeesinternational": 1,
+    "350": 1,
+    "togetherforgirls": 2,
+    "luminate": 1,
+}
 
 
 def _body(name: str) -> str:
@@ -82,7 +100,7 @@ def _data(name: str) -> dict:
 # --- constants / registration -------------------------------------------------
 
 
-def test_eligible_tenants_are_wave_a_plus_ca_expand():
+def test_eligible_tenants_are_wave_a_plus_ca_expand_plus_dc_pack2():
     assert ELIGIBLE_TENANTS == frozenset(
         {
             "eastwestcenter",
@@ -95,8 +113,14 @@ def test_eligible_tenants_are_wave_a_plus_ca_expand():
             "textileexchange",
             "globalenergymonitor",
             "savetheredwoods",
+            "refugeesinternational",
+            "350",
+            "togetherforgirls",
+            "luminate",
         }
     )
+    assert "presidentsalliance" not in ELIGIBLE_TENANTS
+    assert "clear" not in ELIGIBLE_TENANTS
 
 
 def test_no_bamboohr_host_group_budget_in_first_pr():
@@ -127,10 +151,19 @@ def test_eligible_careers_url_allowlist_and_path():
     assert eligible_careers_url(_TEXTILE)
     assert eligible_careers_url(_GEM)
     assert eligible_careers_url(_REDWOODS)
+    assert eligible_careers_url(_REFUGEES)
+    assert eligible_careers_url(_350)
+    assert eligible_careers_url(_TFG)
+    assert eligible_careers_url(_LUMINATE)
     assert eligible_careers_url(_EWC + "/")
     assert eligible_careers_url(_HUMAN + "/")
     assert eligible_careers_url(_REDWOODS + "/")
+    assert eligible_careers_url(_REFUGEES + "/")
+    assert eligible_careers_url(_350 + "/")
+    assert eligible_careers_url(_TFG + "/")
+    assert eligible_careers_url(_LUMINATE + "/")
     assert not eligible_careers_url(_CLEAR)
+    assert not eligible_careers_url(_PRESIDENTS)
     assert not eligible_careers_url(_WWW)
     assert not eligible_careers_url(_ROOT)
     assert not eligible_careers_url(_LOGIN)
@@ -138,12 +171,20 @@ def test_eligible_careers_url_allowlist_and_path():
     assert not eligible_careers_url(_LIST_PATH)
     assert not eligible_careers_url("https://humanappeal.bamboohr.com/careers/30")
     assert not eligible_careers_url("https://humanappeal.bamboohr.com/careers/list")
+    for careers in (_REFUGEES, _350, _TFG, _LUMINATE):
+        host = careers[: -len("/careers")]
+        assert not eligible_careers_url(host + "/careers/74")
+        assert not eligible_careers_url(host + "/careers/list")
+        assert not eligible_careers_url(host)
+        assert not eligible_careers_url(host + "/")
     assert not eligible_careers_url("https://jobs.example.org/careers")
 
 
 def test_tenant_from_url_rejects_marketing_www():
     assert tenant_from_url(_EWC) == "eastwestcenter"
     assert tenant_from_url(_HUMAN) == "humanappeal"
+    assert tenant_from_url(_350) == "350"
+    assert tenant_from_url(_REFUGEES) == "refugeesinternational"
     assert tenant_from_url(_WWW) is None
     assert tenant_from_url("https://bamboohr.com/careers") is None
 
@@ -161,8 +202,25 @@ def test_first_request_maps_careers_to_list_json():
         "https://humanappeal.bamboohr.com/careers/list",
         accept="application/json",
     )
+    refugees_req = reader.first_request({"careers_url": _REFUGEES})
+    assert refugees_req == Request(
+        "https://refugeesinternational.bamboohr.com/careers/list",
+        accept="application/json",
+    )
+    pack2_req = reader.first_request({"careers_url": _350})
+    assert pack2_req == Request(
+        "https://350.bamboohr.com/careers/list",
+        accept="application/json",
+    )
     assert reader.first_request({"careers_url": _CLEAR}) is None
+    assert reader.first_request({"careers_url": _PRESIDENTS}) is None
     assert reader.first_request({"careers_url": _DETAIL}) is None
+    assert reader.first_request(
+        {"careers_url": "https://refugeesinternational.bamboohr.com/careers/74"}
+    ) is None
+    assert reader.first_request(
+        {"careers_url": "https://350.bamboohr.com/careers/list"}
+    ) is None
     assert reader.first_request(
         {"careers_url": "https://humanappeal.bamboohr.com/careers/30"}
     ) is None
@@ -184,6 +242,12 @@ def test_resolve_feed_request_picks_bamboohr():
     assert red_reader is not None and red_reader.name == "bamboohr-feed"
     assert red_req is not None
     assert red_req.url == "https://savetheredwoods.bamboohr.com/careers/list"
+    dc_reader, dc_req = resolve_feed_request(
+        api_readers(), {"careers_url": _LUMINATE}
+    )
+    assert dc_reader is not None and dc_reader.name == "bamboohr-feed"
+    assert dc_req is not None
+    assert dc_req.url == "https://luminate.bamboohr.com/careers/list"
 
 
 # --- verbatim fixtures -------------------------------------------------------
@@ -286,6 +350,73 @@ def test_ca_expand_fixtures_parse_complete():
         assert first["title"] == title
         assert first["apply_url"] == apply_url
         assert "is_remote" not in first
+
+
+def test_dc_pack2_fixtures_parse_complete():
+    samples = {
+        "refugeesinternational": (
+            "74",
+            "Accountant (updated position description and salary)",
+            "https://refugeesinternational.bamboohr.com/careers/74",
+            "Full-Time",
+            "Washington, District of Columbia",
+        ),
+        "350": (
+            "71",
+            "Campaigner, Brazil",
+            "https://350.bamboohr.com/careers/71",
+            "Contractor",
+            "Rio de Janeiro, Brazil",
+        ),
+        "togetherforgirls": (
+            "55",
+            "Project Manager, Data to Advocacy",
+            "https://togetherforgirls.bamboohr.com/careers/55",
+            "Full-Time",
+            None,
+        ),
+        "luminate": (
+            "168",
+            "Associate Director, People",
+            "https://luminate.bamboohr.com/careers/168",
+            "Full-Time",
+            "London, London, City of",
+        ),
+    }
+    for tenant in _DC_PACK2_TENANTS:
+        data = _data(tenant)
+        assert looks_like_bamboohr(data)
+        jobs, report = jobs_from_bamboohr(data, tenant)
+        expected = _DC_PACK2_COUNTS[tenant]
+        assert data["meta"]["totalCount"] == expected
+        assert len(data["result"]) == expected
+        assert len(jobs) == expected
+        assert report == {
+            "pages": 1,
+            "expected": expected,
+            "complete": True,
+            "stop": "all jobs read",
+        }
+        ref, title, apply_url, employment, location = samples[tenant]
+        first = next(j for j in jobs if j["reference"] == ref)
+        assert first["title"] == title
+        assert first["apply_url"] == apply_url
+        assert first["employment_type"] == employment
+        if location is None:
+            assert "location_raw" not in first
+        else:
+            assert first["location_raw"] == location
+        assert "is_remote" not in first
+    tfg_jobs, _report = jobs_from_bamboohr(_data("togetherforgirls"), "togetherforgirls")
+    consultancy = next(j for j in tfg_jobs if j["reference"] == "56")
+    assert consultancy["title"] == (
+        "Consultancy to Support Brave Movement Expansion in Europe through "
+        "Mapping and Awareness-Raising"
+    )
+    assert consultancy["employment_type"] == "Contractor"
+    assert consultancy["apply_url"] == (
+        "https://togetherforgirls.bamboohr.com/careers/56"
+    )
 
 
 def test_reader_matches_eastwestcenter_fixture_via_api_readers():
