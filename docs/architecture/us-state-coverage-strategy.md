@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **DC Pack 1 Tier A onboard Done** 10 Dec 2026 (11 net-new; DC Live ~**13** incl. prior WCK/C4ADS; Live sources ~**132**). **Next (USA state):** continue DC maximize — Pack 2 BambooHR allowlist, then further discover toward 100+. JazzHR CA leftovers deferred. JazzHR P2 Render Live / Last Mile W-40 may run in parallel.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **DC Pack 1 Tier A onboard Done** 10 Dec 2026 (11 net-new; DC Live ~**13** incl. prior WCK/C4ADS; Live sources ~**132**). **Next (USA state):** continue DC maximize — Pack 2 BambooHR allowlist, then further discover toward 100+. JazzHR CA leftovers deferred. JazzHR Last Mile Health W-40 Done 10 December 2026 (Live sources **133**). Wave B Living Goods / TechSoup / BURN stays later.
 
 ---
 

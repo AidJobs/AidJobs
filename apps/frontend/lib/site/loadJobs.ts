@@ -17,6 +17,13 @@ export const OPEN_JOBS_TIMEOUT_MS = 55_000;
 /** Retries after the first attempt for transient upstream answers. */
 export const OPEN_JOBS_MAX_RETRIES = 3;
 
+/**
+ * After Render cold start the UX-11 index answers `source=warming` until rebuild finishes.
+ * Poll the same search URL (not healthz) with a fixed delay; ~12 × 2.5s ≈ 30s cap.
+ */
+export const WARMING_RETRY_DELAY_MS = 2500;
+export const WARMING_MAX_ATTEMPTS = 12;
+
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
 type SearchItem = {
@@ -156,7 +163,9 @@ async function fetchSearchPage(
   maxRetries: number,
   sleepImpl: (ms: number, signal: AbortSignal) => Promise<void>,
 ): Promise<SearchBody> {
-  for (let attempt = 0; ; attempt++) {
+  let httpAttempt = 0;
+  let warmingAttempt = 0;
+  for (;;) {
     if (signal.aborted) {
       throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
     }
@@ -164,12 +173,25 @@ async function fetchSearchPage(
       signal,
       headers: { accept: 'application/json' },
     });
-    if (res.ok) return (await res.json()) as SearchBody;
-    const retryable = RETRYABLE_STATUSES.has(res.status);
-    if (!retryable || attempt >= maxRetries) {
-      throw new Error(`search answered ${res.status} on page ${page}`);
+    if (!res.ok) {
+      const retryable = RETRYABLE_STATUSES.has(res.status);
+      if (!retryable || httpAttempt >= maxRetries) {
+        throw new Error(`search answered ${res.status} on page ${page}`);
+      }
+      await sleepImpl(retryDelayMs(httpAttempt, res.headers.get('retry-after')), signal);
+      httpAttempt += 1;
+      continue;
     }
-    await sleepImpl(retryDelayMs(attempt, res.headers.get('retry-after')), signal);
+    const body = (await res.json()) as SearchBody;
+    if (body?.data?.source === 'warming') {
+      if (warmingAttempt >= WARMING_MAX_ATTEMPTS) {
+        throw new Error('search index warming');
+      }
+      await sleepImpl(WARMING_RETRY_DELAY_MS, signal);
+      warmingAttempt += 1;
+      continue;
+    }
+    return body;
   }
 }
 

@@ -174,6 +174,51 @@ describe('loadOpenJobs', () => {
     await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('no data source');
   });
 
+  it('retries source=warming on page 1 until ready', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      if (calls < 3) {
+        return new Response(JSON.stringify(body([], 0, 'warming')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(body(range(0, 2), 2)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const jobs = await loadOpenJobs({
+      origin: '',
+      timeoutMs: 60_000,
+      fetchImpl: impl,
+      sleepImpl: async () => undefined,
+    });
+    expect(jobs).toHaveLength(2);
+    expect(calls).toBe(3);
+  });
+
+  it('throws after warming retry budget on page 1', async () => {
+    let calls = 0;
+    const impl = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify(body([], 0, 'warming')), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    await expect(
+      loadOpenJobs({
+        origin: '',
+        timeoutMs: 60_000,
+        fetchImpl: impl,
+        sleepImpl: async () => undefined,
+      }),
+    ).rejects.toThrow(/warming/);
+    expect(calls).toBe(13);
+  });
+
   it('fails when a later page errors', async () => {
     const { impl } = fakeFetch([body(range(0, 100), 150), 502]);
     await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('502 on page 2');
