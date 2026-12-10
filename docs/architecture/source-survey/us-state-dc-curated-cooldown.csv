@@ -8,7 +8,7 @@ Evidence Action,900874591,EVIDENCE ACTION INC,https://apply.workable.com/evidenc
 Gavi Alliance,821828402,RAISING A VILLAGE FOUNDATION,https://fs-2662.my.salesforce-sites.com/recruit/fRecruit__ApplyJobList,Unknown,0,no,robots_unreachable,,unreachable
 Search for Common Ground,521257425,SEARCH FOR COMMON GROUND,https://sfcg.bamboohr.com/,BambooHR,0,no,zero_jobs,200,allowed
 Verra,270566795,VERRA,https://verra.bamboohr.com/,BambooHR,0,no,zero_jobs,200,allowed
-International Council on Clean Transportation,203076690,INTERNATIONAL COUNCIL ON CLEAN TRANSPORTATION,https://icct.bamboohr.com/,BambooHR,6,yes,jobs_live,200,allowed
+International Council on Clean Transportation,203076690,INTERNATIONAL COUNCIL ON CLEAN TRANSPORTATION,https://icct.bamboohr.com/,BambooHR,5,yes,jobs_live,200,allowed
 350.org,261150699,350 ORG,https://350.bamboohr.com/,BambooHR,1,yes,jobs_live,200,allowed
 Refugees International,521224516,REFUGEES INTERNATIONAL,https://refugeesinternational.bamboohr.com/,BambooHR,1,yes,jobs_live,200,allowed
 Center for Civilians in Conflict,753130860,CENTER FOR CIVILIANS IN CONFLICT,https://civilians.bamboohr.com/careers,BambooHR,8,yes,jobs_live,200,allowed
@@ -25,7 +25,7 @@ Democracy Forward,821007988,DEMOCRACY FORWARD FOUNDATION,https://job-boards.gree
 Urban Institute,520880375,URBAN INSTITUTE,https://urban.wd1.myworkdayjobs.com/UrbanInstitute,,0,no,skipped_unverified_guess,,
 Aspen Institute,840399006,THE ASPEN INSTITUTE INC,https://aspen.wd1.myworkdayjobs.com/AspenInstitute,,0,no,skipped_unverified_guess,,
 Carnegie Endowment for International Peace,130552040,CARNEGIE ENDOWMENT FOR INTERNATIONAL PEACE,https://carnegieendowment.wd1.myworkdayjobs.com/CEIP,,0,no,skipped_unverified_guess,,
-Center for Strategic and International Studies,521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,https://www.csis.org/about/careers-culture,own site (system not seen),0,no,zero_jobs,200,allowed
+Center for Strategic and International Studies,521501082,CENTER FOR STRATEGIC AND INTERNATIONAL STUDIES INC,https://www.csis.org/about/careers-culture,Unknown,0,no,timeout,,allowed
 Elizabeth Glaser Pediatric AIDS Foundation,954191698,ELIZABETH GLASER PEDIATRIC AIDS FOUNDATION,https://jobs.smartrecruiters.com/elizabethglaserpediatricaidsfoundation3,SmartRecruiters,0,no,robots_forbidden,,forbidden
 DKT International,581593137,DKT INTERNATIONAL INC,https://recruiting.paylocity.com/recruiting/jobs/All/1d91a973-2d48-471d-859c-1c61eabd1065/DKT-International-Inc,Paylocity,0,no,zero_jobs,200,allowed
 ANERA,520882226,AMERICAN NEAR EAST REFUGEE AID INC,https://anera.betterteam.com/,own site (system not seen),0,no,zero_jobs,200,allowed
@@ -39,7 +39,7 @@ Global Impact,521273585,GLOBAL IMPACT,https://charity.org/careers/,Unknown,0,no,
 FINCA International,133240109,FINCA INTERNATIONAL INC,https://finca.org/careers/,Unknown,0,no,refused,403,allowed
 Atlantic Council,520742294,ATLANTIC COUNCIL OF THE U S INC,https://www.atlanticcouncil.org/careers/,Unknown,0,no,robots_refused,,refused
 Bread for the World,510175510,BREAD FOR THE WORLD INSTITUTE INC,https://www.bread.org/careers/,own site (system not seen),0,no,zero_jobs,200,allowed
-Campaign for Tobacco-Free Kids,521969967,CAMPAIGN FOR TOBACCO-FREE KIDS,https://www.tobaccofreekids.org/about/careers,own site (system not seen),0,no,zero_jobs,200,allowed
+Campaign for Tobacco-Free Kids,521969967,CAMPAIGN FOR TOBACCO-FREE KIDS,https://www.tobaccofreekids.org/about/careers,Unknown,0,no,ConnectError,,allowed
 Pew Research Center,200881724,PEW RESEARCH CENTER,https://www.pewresearch.org/about/careers/,Workday,0,no,zero_jobs,200,allowed
 American Enterprise Institute,530218495,AMERICAN ENTERPRISE INSTITUTE FOR PUBLIC POLICY RESEARCH,https://www.aei.org/about/careers/,Unknown,0,no,robots_refused,,refused
 Economic Policy Institute,521368964,ECONOMIC POLICY INSTITUTE,https://www.epi.org/about/jobs/,Unknown,0,no,refused,403,allowed
@@ -58,6 +58,6 @@ Lumina Foundation,823941326,LUMINATE FOUNDATION INC,https://www.luminafoundation
 Luminate Foundation,823941326,LUMINATE FOUNDATION INC,https://luminate.bamboohr.com/,BambooHR,1,yes,jobs_live,200,allowed
 ClearPath,825026325,CLEARPATH INC,https://ats.rippling.com/clearpath,own site (system not seen),11,yes,jobs_live,200,allowed
 Washington Center for Equitable Growth,474464400,WASHINGTON CENTER FOR EQUITABLE GROWTH INC,https://ats.rippling.com/washington-center-for-equitable-growth,own site (system not seen),0,no,zero_jobs,200,allowed
-Together for Girls,454664343,TOGETHER FOR GIRLS INC,https://togetherforgirls.bamboohr.com/,BambooHR,1,yes,jobs_live,200,allowed
+Together for Girls,454664343,TOGETHER FOR GIRLS INC,https://togetherforgirls.bamboohr.com/,BambooHR,2,yes,jobs_live,200,allowed
 TrustAfrica,203074517,TRUSTAFRICA,https://trustafrica.bamboohr.com/,BambooHR,0,no,zero_jobs,200,allowed
 Brimstone Fund,237811366,BRIMSTONE FUND,https://jobs.ashbyhq.com/brimstone,Ashby,0,no,robots_refused,,refused
