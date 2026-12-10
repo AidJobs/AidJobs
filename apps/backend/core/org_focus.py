@@ -1676,6 +1676,42 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="4884a3d3-5c20-46ff-b956-58d4665aa3aa",
         names=("MAP International", "Map International"),
     ),
+    # DC Pack 2 BambooHR W-40 (10 Dec 2026). Together for Girls held: probe admitted 0.
+    _p(
+        "Humanitarian",
+        "Protection",
+        "Peace & governance",
+        sdgs=(16,),
+        evidence=(
+            "refugeesinternational.org / refugeesinternational.bamboohr.com/careers: "
+            "Refugees International — advocacy nonprofit for displaced people, "
+            "humanitarian protection, and refugee policy"
+        ),
+        source_id="195baa20-3dfe-4079-859e-608056689dab",
+        names=("Refugees International",),
+    ),
+    _p(
+        "Climate & nature",
+        sdgs=(13,),
+        evidence=(
+            "350.org / 350.bamboohr.com/careers: 350.org — international climate "
+            "campaign nonprofit organising to end fossil fuels"
+        ),
+        source_id="d8755076-0868-430a-a73c-4fd60b8b15c9",
+        names=("350.org", "350 ORG"),
+    ),
+    _p(
+        "Peace & governance",
+        "Protection",
+        sdgs=(16,),
+        evidence=(
+            "luminategroup.com / luminate.bamboohr.com/careers: Luminate Foundation — "
+            "foundation funding independent media, civic space, and accountable "
+            "institutions"
+        ),
+        source_id="5fb342ca-932e-45e5-bfa3-80ff0df51ee7",
+        names=("Luminate Foundation", "Luminate Foundation Inc.", "Luminate"),
+    ),
 )
 
 

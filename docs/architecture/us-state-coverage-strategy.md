@@ -425,7 +425,7 @@ Cool-down re-check kept **14/15** (Brookings iCIMS dropped — zero jobs). WCK a
 
 **Net-new onboarded (11), first crawls listing-complete / counted:** CSIS Greenhouse 26; APHA 13; NPR 10; Democracy Forward 9; Aspira 6; Partnership for Public Service 6; ONE Campaign 4; American Flood Coalition 3; Reproductive Freedom for All 2; Global Fishing Watch 2; Just Vision Workable 1. **+82** jobs. Live sources after: ~**132** (Oxfam GB paused). DC Live from this stream ~**13** (11 + WCK + C4ADS). Artefact `us-state-dc100-onboard-discovery-wave1.csv`. Package 4 `org_focus` in the Pack 1 records PR.
 
-**Next:** Pack 2 allowlist merge approval naming the PR head; continue DC discover toward 100+.
+**Next:** Pack 2 allowlist, Render Live, and named W-40 Done the same day (see §14.3–§14.4). Continue DC discover toward 100+.
 
 ### 14.2 Pack 2 investigate — Done 10 December 2026
 
@@ -437,9 +437,22 @@ Discover `--limit 80` added **0** shortlist rows (still **30**; overflow **0**).
 
 **Next:** approve wave 2 plan; then Pack 2 allowlist code.
 
-### 14.3 Pack 2 BambooHR allowlist — code Done 10 December 2026
+### 14.3 Pack 2 BambooHR allowlist — Done 10 December 2026
 
-Plan approved for `refugeesinternational`, `350`, `togetherforgirls`, and `luminate` only. Phase 0 AidJobsBot cool-down kept all four (jobs **1** / **1** / **2** / **1**). Reader allowlist expanded by those four tenants only; fixtures and tests added. Not merged. Not Live. W-40 and Package 4 not started. ICCT/CIVIC, Presidents Alliance, Brookings, and New America stay out.
+Plan approved for `refugeesinternational`, `350`, `togetherforgirls`, and `luminate` only. Phase 0 AidJobsBot cool-down kept all four (jobs **1** / **1** / **2** / **1**). Reader allowlist expanded by those four tenants only; fixtures and tests added. Merged PR #474 as `28b975c5`. Render Live confirmed on `28b975c`. ICCT/CIVIC, Presidents Alliance, Brookings, and New America stay out.
 
-**Next:** merge approval naming the allowlist PR head.
+### 14.4 Pack 2 BambooHR W-40 — Done 10 December 2026
+
+Named W-40 after Render Live. Cool-down re-check kept all four. Probe → pending → activate → first crawl, one board at a time.
+
+| Organisation | Result | Jobs |
+| --- | --- | --- |
+| Refugees International | Live `195baa20`; crawl `a98cd206`; 1 found / 1 inserted; listing complete, counted | **+1** |
+| 350.org | Live `d8755076`; crawl `0983d6dc`; 1 found / 1 inserted; listing complete, counted | **+1** |
+| Together for Girls | Held: probe found 2, admit **0** (`no_qualifying_structured_evidence`) | **0** |
+| Luminate Foundation | Live `5fb342ca`; crawl `3d75a301`; 1 found / 1 inserted; listing complete, counted | **+1** |
+
+**+3** jobs. Live sources after: **137** (136 active, Oxfam GB paused). DC Live **20** (gap to floor 100 ≈ **80**). Package 4 `org_focus` for the three new source ids. Read-only coverage: `live_sources=137` `library_ids=137` `sources_missing_org_focus=0` `gate_coverage=PASS`. Artefact `us-state-dc100-onboard-pack2-bamboohr.csv`. Records PR not merged until merge approval names the head.
+
+**Next:** merge approval naming the Pack 2 records PR head; continue DC discover toward 100+.
 
