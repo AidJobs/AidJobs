@@ -1664,6 +1664,18 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="9597270c-f038-4623-9fea-91828bc6ec2d",
         names=("Last Mile Health",),
     ),
+    # Breezy W-40 Wave A — MAP International (10 Dec 2026).
+    _p(
+        "Health",
+        "Humanitarian",
+        sdgs=(3,),
+        evidence=(
+            "map.org / map-international.breezy.hr: MAP International — "
+            "health and relief organisation providing medicines and supplies"
+        ),
+        source_id="4884a3d3-5c20-46ff-b956-58d4665aa3aa",
+        names=("MAP International", "Map International"),
+    ),
 )
 
 
