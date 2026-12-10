@@ -61,7 +61,19 @@ def resolve_base_freq_days(crawl_frequency_days, org_type: Optional[str]) -> flo
         return default_freq_days(org_type)
     return float(crawl_frequency_days)
 
-GLOBAL_MAX_CONCURRENCY = 3
+def crawl_concurrency() -> int:
+    """Crawl slots for this process. Default 1 on the Free-tier memory trial; clamp 1–3."""
+    raw = os.getenv("AIDJOBS_CRAWL_CONCURRENCY", "").strip()
+    if not raw:
+        return 1
+    try:
+        value = int(raw)
+    except ValueError:
+        return 1
+    return max(1, min(3, value))
+
+
+GLOBAL_MAX_CONCURRENCY = crawl_concurrency()
 SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes
 MAX_SOURCES_PER_RUN = 20
 # After a refusal or a challenge, the next scheduled crawl waits at least this long (W-34).
@@ -1015,33 +1027,12 @@ class CrawlerOrchestrator:
 
                         drop_ids_or_schedule_rebuild(expired_ids)
                     try:
-                        from app.title_facts_cache import schedule_rebuild_after_finish
-                        schedule_rebuild_after_finish(True)
+                        from app.catalogue_rebuild import schedule_catalogue_rebuild
+
+                        schedule_catalogue_rebuild(True)
                     except Exception as exc:
                         logger.error(
-                            "[orchestrator] title-facts rebuild schedule failed for %s: %s",
-                            source.get("org_name"),
-                            redact_exception(exc),
-                        )
-                    try:
-                        from app.landings import (
-                            schedule_rebuild_after_finish as schedule_landings_rebuild,
-                        )
-                        schedule_landings_rebuild(True)
-                    except Exception as exc:
-                        logger.error(
-                            "[orchestrator] landings rebuild schedule failed for %s: %s",
-                            source.get("org_name"),
-                            redact_exception(exc),
-                        )
-                    try:
-                        from app.public_search_index import (
-                            schedule_rebuild_after_finish as schedule_search_index_rebuild,
-                        )
-                        schedule_search_index_rebuild(True)
-                    except Exception as exc:
-                        logger.error(
-                            "[orchestrator] public search index rebuild schedule failed for %s: %s",
+                            "[orchestrator] catalogue rebuild schedule failed for %s: %s",
                             source.get("org_name"),
                             redact_exception(exc),
                         )

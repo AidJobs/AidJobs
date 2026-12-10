@@ -780,9 +780,9 @@ async def restore_jobs(
         # Restore is rare; full rebuild puts open jobs (including restored) back into discovery.
         if restored_ids:
             try:
-                from app.public_search_index import schedule_rebuild_after_finish
+                from app.catalogue_rebuild import schedule_catalogue_rebuild
 
-                schedule_rebuild_after_finish(True)
+                schedule_catalogue_rebuild(True)
             except Exception as rebuild_exc:
                 from app.log_safety import redact_exception
 

@@ -30,6 +30,8 @@ OPEN_JOBS_SQL = (
 # Bound the catalogue scan so a cold Supabase wake cannot hang Render forever.
 REBUILD_STATEMENT_TIMEOUT_MS = 15_000
 STARTUP_REBUILD_TIMEOUT_S = 30.0
+# Fetch open-job rows in chunks so descriptions are not all held at once.
+TITLE_FACTS_FETCH_BATCH = 100
 
 # job_id -> facts dict. Swapped atomically under _lock.
 _cache: dict[str, dict[str, Any]] = {}
@@ -164,6 +166,21 @@ def filter_jobs(
     return result
 
 
+def _facts_from_open_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Facts for one open-job row. Same inputs as the previous fetchall path."""
+    return facts_of(
+        row.get("title") or "",
+        row.get("description_for_facts"),
+        contract_type=row.get("contract_type"),
+        is_remote=row.get("is_remote"),
+        advert_language=row.get("advert_language"),
+        has_deadline=row.get("deadline") is not None,
+        rolling_text=row.get("rolling_source") or "",
+        source_id=row.get("source_id"),
+        org_name=row.get("org_name"),
+    )
+
+
 def _load_open_job_facts() -> dict[str, dict[str, Any]]:
     """Read every open job and compute facts. Raises on connection/query failure."""
     import psycopg2
@@ -175,15 +192,21 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
     if not conn_params:
         raise RuntimeError("no database connection params for title-facts rebuild")
 
+    out: dict[str, dict[str, Any]] = {}
     conn = psycopg2.connect(**conn_params, connect_timeout=5)
     try:
         # Explicit transaction so SET LOCAL applies to the catalogue read.
         with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
+            with conn.cursor() as setup:
+                setup.execute(
                     "SET LOCAL statement_timeout = %s",
                     (f"{REBUILD_STATEMENT_TIMEOUT_MS // 1000}s",),
                 )
+            # Named cursor stays on the server so descriptions arrive in batches.
+            # A client-side cursor would pull every open description before fetchmany.
+            cursor_name = f"title_facts_{threading.get_ident()}"
+            with conn.cursor(name=cursor_name, cursor_factory=RealDictCursor) as cur:
+                cur.itersize = TITLE_FACTS_FETCH_BATCH
                 cur.execute(
                     f"""
                     SELECT
@@ -210,24 +233,19 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                         SECTOR_DESCRIPTION_LIMIT,
                     ),
                 )
-                rows = cur.fetchall()
+                while True:
+                    rows = cur.fetchmany(TITLE_FACTS_FETCH_BATCH)
+                    if not rows:
+                        break
+                    for row in rows:
+                        job_id = str(row["id"])
+                        out[job_id] = _facts_from_open_row(row)
+                        row["description_for_facts"] = None
+                        row["rolling_source"] = None
+                    rows.clear()
     finally:
         conn.close()
 
-    out: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        job_id = str(row["id"])
-        out[job_id] = facts_of(
-            row.get("title") or "",
-            row.get("description_for_facts"),
-            contract_type=row.get("contract_type"),
-            is_remote=row.get("is_remote"),
-            advert_language=row.get("advert_language"),
-            has_deadline=row.get("deadline") is not None,
-            rolling_text=row.get("rolling_source") or "",
-            source_id=row.get("source_id"),
-            org_name=row.get("org_name"),
-        )
     return out
 
 
