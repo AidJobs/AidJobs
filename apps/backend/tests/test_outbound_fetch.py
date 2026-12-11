@@ -320,7 +320,6 @@ def test_head_redirect_stays_head_and_drops_authorization_across_hosts():
         [_redirect("https://two.example/b"), _response(200, b"")],
         method="HEAD",
         headers={
-            "Authorization": "Bearer auth-token",
             "Proxy-Authorization": "Basic proxy-token",
             "Cookie": "session=cookie-token",
         },
@@ -329,18 +328,34 @@ def test_head_redirect_stays_head_and_drops_authorization_across_hosts():
     assert len(writes) == 2
     first = _header_names(writes[0])
     second = _header_names(writes[1])
-    assert {"authorization", "proxy-authorization", "cookie", "user-agent", "from"} <= first
-    assert b"auth-token" in writes[0]
+    assert {"proxy-authorization", "cookie", "user-agent", "from"} <= first
     assert b"proxy-token" in writes[0]
     assert b"cookie-token" in writes[0]
     assert b"AidJobsBot/1.0 (+mailto:aidjobz@gmail.com)" in writes[0]
     assert {"authorization", "proxy-authorization", "cookie"}.isdisjoint(second)
     assert {"user-agent", "from"} <= second
-    assert b"auth-token" not in writes[1]
     assert b"proxy-token" not in writes[1]
     assert b"cookie-token" not in writes[1]
     assert b"AidJobsBot/1.0 (+mailto:aidjobz@gmail.com)" in writes[1]
     assert result.status_code == 200
+
+
+def test_authorization_on_an_ordinary_request_is_refused_before_any_hop():
+    events, _resolver, backend_factory, pool_factory = _world(
+        [_redirect("https://two.example/b"), _response(200, b"")]
+    )
+    with pytest.raises(FetchError, match="^request header is not permitted$"):
+        asyncio.run(
+            fetch_url(
+                "https://one.example/a",
+                method="HEAD",
+                headers={"Authorization": "Bearer auth-token"},
+                resolver=_resolver,
+                backend_factory=backend_factory,
+                pool_factory=pool_factory,
+            )
+        )
+    assert events == []
 
 
 def test_size_limit_ignores_content_length_and_closes():
