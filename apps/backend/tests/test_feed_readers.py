@@ -111,6 +111,7 @@ def test_rss_and_api_reader_source_types():
         "jazzhr-feed",
         "breezy-feed",
         "taleo-listing",
+        "oracle-listing",
         "workday",
         "bamboohr-feed",
         "json-api",

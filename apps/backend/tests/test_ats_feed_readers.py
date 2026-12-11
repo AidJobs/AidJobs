@@ -26,6 +26,7 @@ from crawler_v2.readers import (
     JazzHRFeedReader,
     JsonApiReader,
     LeverFeedReader,
+    OracleListingReader,
     PersonioFeedReader,
     TaleoListingReader,
     TeamtailorFeedReader,
@@ -64,6 +65,7 @@ def test_api_readers_order_puts_ats_before_generic():
         "jazzhr-feed",
         "breezy-feed",
         "taleo-listing",
+        "oracle-listing",
         "workday",
         "bamboohr-feed",
         "json-api",
@@ -78,6 +80,7 @@ def test_api_readers_order_puts_ats_before_generic():
         JazzHRFeedReader,
         BreezyFeedReader,
         TaleoListingReader,
+        OracleListingReader,
         WorkdayReader,
         BambooHRFeedReader,
         JsonApiReader,
@@ -654,6 +657,7 @@ def test_breezy_board_recognition_and_budget():
         names.index("jazzhr-feed")
         < names.index("breezy-feed")
         < names.index("taleo-listing")
+        < names.index("oracle-listing")
         < names.index("workday")
     )
 

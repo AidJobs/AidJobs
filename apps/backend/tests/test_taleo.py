@@ -65,7 +65,12 @@ def test_taleo_recognition_rewrites_job_search_and_rejects_other_hosts():
     assert reader.record_class == "api"
     assert HOST_GROUP_LIMITS["taleo"] == (12, 60.0)
     names = [item.name for item in api_readers()]
-    assert names.index("breezy-feed") < names.index("taleo-listing") < names.index("workday")
+    assert (
+        names.index("breezy-feed")
+        < names.index("taleo-listing")
+        < names.index("oracle-listing")
+        < names.index("workday")
+    )
 
 
 def test_vital_strategies_page_one_keeps_locations_and_stays_incomplete():

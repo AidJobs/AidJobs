@@ -98,9 +98,28 @@ from crawler_v2.feed_fields import (
 )
 from crawler_v2.listing_completeness import (
     closed_catalogue_report,
+    complete_catalogue,
     general_html_report,
     incomplete,
     rss_incomplete_report,
+)
+from crawler_v2.oracle import (
+    DETAIL_CAP,
+    PAGE_CAP,
+    PAGE_SIZE,
+    oracle_api_base_ok,
+    oracle_apply_detail,
+    oracle_detail_item,
+    oracle_detail_url,
+    oracle_job_from_listing,
+    oracle_listing_parts,
+    oracle_listing_url,
+    oracle_offset,
+    oracle_requisition_url,
+    oracle_rows,
+    oracle_site_number,
+    oracle_total,
+    oracle_wrapper,
 )
 from crawler_v2.workday import (
     WORKDAY_PAGE_CAP,
@@ -953,6 +972,252 @@ class TaleoListingReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+def _oracle_report(
+    jobs: List[Dict],
+    *,
+    complete: bool,
+    expected: Optional[int],
+    pages: int,
+    stop: Optional[str],
+):
+    if complete and expected is not None:
+        return complete_catalogue(expected, pages=pages, stop=stop)
+    return incomplete(stop or "pager short", expected=expected, pages=pages)
+
+
+class OracleListingReader(Reader):
+    """Oracle Candidate Experience listing. Recognised from *.fa.*.oraclecloud.com.
+
+    Live first_request is the rewritten listing HTML GET. The site number comes from
+    data-sitenumber, then requisition pages of 25 and detail GETs follow
+    (oracle-reader-plan.md).
+    """
+
+    name = "oracle-listing"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "oracle"
+    label = "Oracle listing reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        listing = oracle_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        return Request(listing)
+
+    def marks(self, page: str) -> bool:
+        if not page:
+            return False
+        lower = page.lower()
+        return "data-sitenumber" in lower and "candidateexperience" in lower
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        listing = oracle_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        parts = oracle_listing_parts(listing)
+        if parts is None:
+            return ListingResult.from_report(
+                self.name, [], incomplete("unreadable listing")
+            )
+        host, lang, site_path = parts
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult.from_report(
+                self.name, [], incomplete(first.stop or "unreadable listing")
+            )
+        site_number = oracle_site_number(first.body)
+        if not site_number or not oracle_api_base_ok(first.body, host):
+            return ListingResult.from_report(
+                self.name, [], incomplete("unreadable listing")
+            )
+        if fetch is None:
+            return ListingResult.from_report(
+                self.name, [], incomplete("stated total unread")
+            )
+
+        jobs: List[Dict] = []
+        seen: set[str] = set()
+        pages = 0
+        expected: Optional[int] = None
+        stop: Optional[str] = None
+        offset = 0
+        listing_done = False
+
+        while pages < PAGE_CAP:
+            answer = await fetch(
+                Request(
+                    oracle_requisition_url(host, site_number, offset),
+                    accept="application/json",
+                )
+            )
+            pages += 1
+            if answer.stop == "first page only":
+                stop = "stated total unread"
+                break
+            if answer.status in (401, 403, 429) or answer.stop:
+                stop = answer.stop or "pager short"
+                break
+            if answer.status != 200 or not (answer.body or "").strip():
+                stop = answer.stop or "pager short"
+                break
+            wrapper, reason = oracle_wrapper(answer.body)
+            if reason or wrapper is None:
+                stop = reason or "unreadable JSON"
+                break
+            rows = oracle_rows(wrapper)
+            if rows is None:
+                stop = "unreadable JSON"
+                break
+            page_offset = oracle_offset(wrapper)
+            if page_offset != offset:
+                stop = "pager short"
+                break
+            page_total = oracle_total(wrapper)
+            if expected is None:
+                if page_total is None:
+                    for row in rows:
+                        job = oracle_job_from_listing(row, host, lang, site_path)
+                        if job and job["reference"] not in seen:
+                            seen.add(job["reference"])
+                            jobs.append(job)
+                    stop = "stated total unread"
+                    break
+                expected = page_total
+            elif (
+                page_total is not None
+                and page_total > 0
+                and page_total != expected
+            ):
+                stop = "pager short"
+                break
+            added = 0
+            for row in rows:
+                job = oracle_job_from_listing(row, host, lang, site_path)
+                if job is None:
+                    continue
+                if job["reference"] in seen:
+                    continue
+                seen.add(job["reference"])
+                jobs.append(job)
+                added += 1
+            if rows and added == 0:
+                stop = "pager short"
+                break
+            if expected == 0 and not jobs and not rows:
+                listing_done = True
+                break
+            if expected is not None and len(seen) == expected:
+                listing_done = True
+                break
+            if expected is not None and len(seen) > expected:
+                stop = "pager short"
+                break
+            if len(rows) < PAGE_SIZE:
+                stop = "pager short"
+                break
+            if not rows:
+                stop = "pager short"
+                break
+            offset += PAGE_SIZE
+        else:
+            if expected is not None and len(seen) < expected:
+                stop = "page cap"
+
+        if expected == 0 and not jobs and stop is None:
+            report = complete_catalogue(0, pages=pages, stop="empty catalogue")
+            logger.info("Oracle listing reader found 0 jobs")
+            return ListingResult.from_report(self.name, jobs, report)
+
+        if not listing_done and stop is None:
+            stop = "pager short"
+
+        details_ok = True
+        detail_stop: Optional[str] = None
+        if listing_done and stop is None:
+            limit = min(len(jobs), DETAIL_CAP)
+            if len(jobs) > DETAIL_CAP:
+                details_ok = False
+                detail_stop = "detail cap"
+            for job in jobs[:limit]:
+                answer = await fetch(
+                    Request(
+                        oracle_detail_url(host, site_number, job["reference"]),
+                        accept="application/json",
+                    )
+                )
+                if _detail_refusal(answer):
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    break
+                if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    continue
+                detail = oracle_detail_item(answer.body, job["reference"])
+                if detail is None:
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    continue
+                oracle_apply_detail(job, detail)
+                if not str(job.get("title") or "").strip():
+                    details_ok = False
+                    detail_stop = "job detail unread"
+            if not details_ok and detail_stop is None:
+                detail_stop = "job detail unread"
+        elif fetch is not None and jobs and stop in (None, "stated total unread", "pager short"):
+            pass
+
+        if listing_done and stop is None and details_ok and detail_stop is None:
+            if fetch is not None and jobs:
+                # A probe refuses details with "first page only", which leaves them unread.
+                pass
+            report = _oracle_report(
+                jobs, complete=True, expected=expected, pages=pages, stop=None
+            )
+        else:
+            final_stop = stop
+            if listing_done and stop is None:
+                final_stop = detail_stop or "job detail unread"
+            elif stop is None:
+                final_stop = "pager short"
+            if (
+                not listing_done
+                and expected is not None
+                and len(seen) == expected
+                and stop is None
+            ):
+                final_stop = "job detail unread"
+            report = _oracle_report(
+                jobs,
+                complete=False,
+                expected=expected,
+                pages=pages,
+                stop=final_stop,
+            )
+            if jobs and fetch is not None and not listing_done and expected is not None:
+                if len(seen) < expected and final_stop == "job detail unread":
+                    report = _oracle_report(
+                        jobs,
+                        complete=False,
+                        expected=expected,
+                        pages=pages,
+                        stop="stated total unread",
+                    )
+
+        # fetch=None is handled above. When details were refused, keep listing rows.
+        if listing_done and stop is None and not details_ok:
+            report = _oracle_report(
+                jobs,
+                complete=False,
+                expected=expected,
+                pages=pages,
+                stop=detail_stop or "job detail unread",
+            )
+
+        logger.info("Oracle listing reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -1191,6 +1456,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         JazzHRFeedReader(),
         BreezyFeedReader(),
         TaleoListingReader(),
+        OracleListingReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),

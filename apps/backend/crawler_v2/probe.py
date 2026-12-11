@@ -15,7 +15,9 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 from contracts.outbound import FetchError, crawl_budget, fetch_message, fetch_url
+from contracts.reader import Request, Response
 from contracts.refusal import refusal
+from crawler_v2.oracle import oracle_probe_allows
 from crawler_v2.readers import api_readers, resolve_feed_request, rss_readers
 from crawler_v2.simulate import simulate_api, simulate_html, simulate_rss
 
@@ -146,7 +148,29 @@ async def _read(url: str, db_url: str) -> Dict[str, Any]:
             return _refused(answer.stop, answer.status, note=note or None)
         try:
             # fetch=None: the reader does not open detail pages (Greenhouse) for a probe.
-            return _report(await simulate_api(answer.body, url), "api")
+            # Oracle's listing HTML has no jobs, so this reader may fetch the first
+            # requisition page only.
+            fetch = None
+            if getattr(chosen, "name", "") == "oracle-listing":
+                host = (urlsplit(feed_request.url).hostname or "").lower()
+                group = getattr(chosen, "budget_group", None)
+                used = {"n": 0}
+
+                async def fetch(request: Request) -> Response:
+                    if used["n"] >= 1 or not oracle_probe_allows(request.url, host):
+                        return Response(0, "", stop="first page only")
+                    if (request.method or "GET") != "GET" or request.json_body:
+                        return Response(0, "", stop="first page only")
+                    used["n"] += 1
+                    headers = {"Accept": request.accept} if request.accept else None
+                    return await api_crawler.fetch_api_response(
+                        request.url,
+                        headers=headers,
+                        budget_group=group,
+                        method="GET",
+                    )
+
+            return _report(await simulate_api(answer.body, url, fetch=fetch), "api")
         except ValueError:
             return _unreadable()
 
