@@ -1447,3 +1447,257 @@ def test_an_oversized_search_answer_fails_closed(slept):
     events, world = _world([_robots(), _response(200, b"x" * 64)])
     with pytest.raises(FetchError, match="^response exceeds size limit$"):
         _fetch(WORKDAY, world, method="POST", json_body=_search_body(), max_bytes=16)
+
+
+# Cornerstone's job search and detail GETs (contract §9, amendment of 11 December 2026) ------
+
+CSOD_SEARCH = "https://us.api.csod.com/rec-job-search/external/jobs"
+CSOD_SEARCH_EU = "https://eu-cdg.api.csod.com/rec-job-search/external/jobs"
+CSOD_DETAIL = (
+    "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/42/"
+    "jobDetails?cultureId=1"
+)
+CSOD_JOB_AD = (
+    "https://projecthope.csod.com/Services/API/ATS/CareerSite/2/JobRequisitions/42"
+    "?useMobileAd=false&cultureId=1"
+)
+CSOD_TOKEN = "fixture-token"
+CSOD_HEADERS = {
+    "Accept": "application/json",
+    "Authorization": f"Bearer {CSOD_TOKEN}",
+    "CSOD-Accept-Language": "en-US",
+}
+CSOD_CANONICAL = (
+    b'{"careerSiteId":2,"careerSitePageId":2,"pageNumber":1,"pageSize":25,'
+    b'"cultureId":1,"searchText":"","cultureName":"en-US","states":[],'
+    b'"countryCodes":[],"cities":[],"placeID":"","radius":null,'
+    b'"postingsWithinDays":null,"customFieldCheckboxKeys":[],'
+    b'"customFieldDropdowns":[],"customFieldRadios":[]}'
+)
+
+
+def _csod_body(**changes):
+    body = {
+        "careerSiteId": 2,
+        "careerSitePageId": 2,
+        "pageNumber": 1,
+        "pageSize": 25,
+        "cultureId": 1,
+        "searchText": "",
+        "cultureName": "en-US",
+        "states": [],
+        "countryCodes": [],
+        "cities": [],
+        "placeID": "",
+        "radius": None,
+        "postingsWithinDays": None,
+        "customFieldCheckboxKeys": [],
+        "customFieldDropdowns": [],
+        "customFieldRadios": [],
+    }
+    body.update(changes)
+    return body
+
+
+def test_the_cornerstone_search_is_one_canonical_post_after_robots_txt(slept):
+    events, world = _world([_robots("", 404), _response(200, b'{"data":{}}')])
+    result = _fetch(
+        CSOD_SEARCH, world, method="POST", json_body=_csod_body(), headers=CSOD_HEADERS,
+    )
+    assert result.body == b'{"data":{}}'
+    assert _sent(events) == [
+        "GET us.api.csod.com/robots.txt",
+        "POST us.api.csod.com/rec-job-search/external/jobs",
+    ]
+    [(head, body)] = _posts(events)
+    assert body == CSOD_CANONICAL
+    headers = _parse_headers(head)
+    assert headers["content-type"] == "application/json"
+    assert headers["authorization"] == f"Bearer {CSOD_TOKEN}"
+    assert headers["csod-accept-language"] == "en-US"
+    assert headers["user-agent"] == IDENTITY
+    assert "cookie" not in headers
+
+
+def test_the_eu_cornerstone_search_is_the_same_post(slept):
+    events, world = _world([_robots(), _response(200, b"{}")])
+    _fetch(CSOD_SEARCH_EU, world, method="post", json_body=_csod_body(), headers=CSOD_HEADERS)
+    assert _sent(events)[-1] == "POST eu-cdg.api.csod.com/rec-job-search/external/jobs"
+
+
+def test_an_explicit_default_port_is_the_same_cornerstone_search(slept):
+    events, world = _world([_robots(), _response(200, b"{}")])
+    _fetch(
+        "https://us.api.csod.com:443/rec-job-search/external/jobs",
+        world, method="POST", json_body=_csod_body(), headers=CSOD_HEADERS,
+    )
+    assert _sent(events)[-1] == "POST us.api.csod.com/rec-job-search/external/jobs"
+
+
+@pytest.mark.parametrize("url", [
+    "https://api.csod.com/rec-job-search/external/jobs",
+    "https://uk.api.csod.com/rec-job-search/external/jobs",
+    "https://us.api.csod.com/rec-job-search/external/jobs/",
+    "https://us.api.csod.com/rec-job-search/external/jobs?x=1",
+    "https://us.api.csod.com/rec-job-search/external/other",
+    "http://us.api.csod.com/rec-job-search/external/jobs",
+    "https://projecthope.csod.com/rec-job-search/external/jobs",
+    "https://us.api.csod.com/Services/API/ATS/CareerSite/2/JobRequisitions/42",
+])
+def test_a_cornerstone_post_to_any_other_destination_is_refused(url, slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^method is not permitted$"):
+        _fetch(url, world, method="POST", json_body=_csod_body(), headers=CSOD_HEADERS)
+    assert events == []
+
+
+@pytest.mark.parametrize("json_body", [
+    None,
+    _csod_body(pageSize=20),
+    _csod_body(pageSize=25.0),
+    _csod_body(pageNumber=0),
+    _csod_body(pageNumber=9),
+    _csod_body(pageNumber=True),
+    _csod_body(careerSitePageId=3),
+    _csod_body(careerSiteId=0),
+    _csod_body(cultureId=0),
+    _csod_body(searchText="nurse"),
+    _csod_body(states=["CA"]),
+    _csod_body(placeID="x"),
+    _csod_body(radius=10),
+    _csod_body(extra=1),
+    {key: value for key, value in _csod_body().items() if key != "cities"},
+])
+def test_a_cornerstone_body_that_differs_from_the_approved_keys_is_refused(json_body, slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^request body is not permitted$"):
+        _fetch(CSOD_SEARCH, world, method="POST", json_body=json_body, headers=CSOD_HEADERS)
+    assert events == []
+
+
+@pytest.mark.parametrize("headers", [
+    {**CSOD_HEADERS, "Cookie": "session=abc"},
+    {**CSOD_HEADERS, "Authorization": "Bearer fixture-token\r\nX-Injected: 1"},
+    {**CSOD_HEADERS, "CSOD-Accept-Language": "en-US\n"},
+    {"Accept": "application/json", "CSOD-Accept-Language": "en-US"},
+    {"Accept": "application/json", "Authorization": f"Bearer {CSOD_TOKEN}"},
+    {**CSOD_HEADERS, "Authorization": "Basic fixture-token"},
+])
+def test_a_cornerstone_search_header_outside_the_rules_is_refused(headers, slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^request header is not permitted$"):
+        _fetch(CSOD_SEARCH, world, method="POST", json_body=_csod_body(), headers=headers)
+    assert events == []
+
+
+def test_a_survey_identity_cannot_post_the_cornerstone_search(slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^identity is not permitted$"):
+        _fetch(
+            CSOD_SEARCH, world, method="POST", json_body=_csod_body(),
+            headers=CSOD_HEADERS, identity="survey",
+        )
+    assert events == []
+
+
+@pytest.mark.parametrize("status", [300, 301, 302, 303, 304, 307, 308])
+def test_a_cornerstone_search_redirect_fails_closed(status, slept):
+    events, world = _world([
+        _robots(),
+        _response(status, b"", {"Location": "https://elsewhere.example/x"}, reason="Redirect"),
+    ])
+    with pytest.raises(FetchError, match="^redirect is not permitted$"):
+        _fetch(
+            CSOD_SEARCH, world, method="POST", json_body=_csod_body(),
+            headers=CSOD_HEADERS, max_redirects=20,
+        )
+    assert _sent(events) == [
+        "GET us.api.csod.com/robots.txt",
+        "POST us.api.csod.com/rec-job-search/external/jobs",
+    ]
+    assert all(
+        headers.get("authorization") != f"Bearer {CSOD_TOKEN}"
+        or line.startswith("POST ")
+        for line, headers in _requests(events)
+    )
+
+
+@pytest.mark.parametrize("url", [CSOD_DETAIL, CSOD_JOB_AD])
+def test_a_cornerstone_detail_get_sends_the_token_headers(url, slept):
+    events, world = _world([_robots(), _response(200, b"{}")])
+    result = _fetch(url, world, headers=CSOD_HEADERS)
+    assert result.body == b"{}"
+    sent = _requests(events)
+    assert sent[-1][1]["authorization"] == f"Bearer {CSOD_TOKEN}"
+    assert sent[-1][1]["csod-accept-language"] == "en-US"
+    assert sent[0][1].get("authorization") is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://projecthope.csod.com/ux/ats/careersite/2/home",
+    "https://jobs.example/services/x/job-requisition/v2/requisitions/42/jobDetails?cultureId=1",
+    "https://us.api.csod.com/services/x/job-requisition/v2/requisitions/42/jobDetails?cultureId=1",
+    "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/42/jobDetails",
+    (
+        "https://projecthope.csod.com/Services/API/ATS/CareerSite/2/JobRequisitions/42"
+        "?cultureId=1&useMobileAd=false"
+    ),
+    "https://foo.bar.csod.com/services/x/job-requisition/v2/requisitions/42/jobDetails?cultureId=1",
+])
+def test_the_token_headers_are_refused_on_any_other_url(url, slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^request header is not permitted$"):
+        _fetch(url, world, headers=CSOD_HEADERS)
+    assert events == []
+
+
+def test_a_token_header_with_a_line_break_is_refused_on_the_detail_get(slept):
+    events, world = _world([])
+    headers = {**CSOD_HEADERS, "Authorization": "Bearer fixture\r\ntoken"}
+    with pytest.raises(FetchError, match="^request header is not permitted$"):
+        _fetch(CSOD_DETAIL, world, headers=headers)
+    assert events == []
+
+
+@pytest.mark.parametrize("status", [300, 301, 302, 303, 304, 307, 308])
+def test_a_detail_redirect_does_not_forward_the_token_to_another_host(status, slept):
+    events, world = _world([
+        _robots(),
+        _response(
+            status, b"", {"Location": "https://elsewhere.example/steal"}, reason="Redirect",
+        ),
+    ])
+    with pytest.raises(FetchError, match="^redirect is not permitted$"):
+        _fetch(CSOD_DETAIL, world, headers=CSOD_HEADERS, max_redirects=20)
+    assert _sent(events) == [
+        "GET projecthope.csod.com/robots.txt",
+        "GET projecthope.csod.com/services/x/job-requisition/v2/requisitions/42/"
+        "jobDetails?cultureId=1",
+    ]
+    assert not any("elsewhere.example" in line for line in _sent(events))
+
+
+def test_workday_search_stays_accepted_beside_the_cornerstone_search(slept):
+    events, world = _world([_robots(), _response(200, b"{}")])
+    _fetch(WORKDAY, world, method="POST", json_body=_search_body())
+    assert _sent(events)[-1] == f"POST {WORKDAY_PATH}"
+
+
+def test_any_other_post_stays_refused(slept):
+    events, world = _world([])
+    with pytest.raises(FetchError, match="^method is not permitted$"):
+        _fetch("https://jobs.example/search", world, method="POST", json_body=_csod_body())
+    assert events == []
+
+
+def test_a_cornerstone_cookie_set_by_one_search_is_not_sent_with_the_next(slept):
+    events, world = _world([
+        _robots(), _response(200, b"{}", {"Set-Cookie": "session=abc"}),
+        _response(200, b"{}"),
+    ])
+    _fetch(CSOD_SEARCH, world, method="POST", json_body=_csod_body(), headers=CSOD_HEADERS)
+    _fetch(CSOD_SEARCH, world, method="POST", json_body=_csod_body(), headers=CSOD_HEADERS)
+    posts = _posts(events)
+    assert len(posts) == 2
+    assert "cookie" not in _parse_headers(posts[1][0])
+    assert b"session=abc" not in b"".join(head + body for head, body in posts)

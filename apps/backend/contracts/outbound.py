@@ -4,8 +4,9 @@ Each hop resolves DNS, rejects any prohibited answer, and opens a new
 connection pool whose TCP connect uses only the pinned address. TLS SNI and
 certificate verification keep the URL hostname.
 
-Every request carries one honest identity, set here; is a GET or HEAD, or the one Workday job-search
-POST (contract §9, amendment of 6 November 2026), which follows no redirect; is allowed by the
+Every request carries one honest identity, set here; is a GET or HEAD, or the Workday job-search
+POST (contract §9, amendment of 6 November 2026) or the Cornerstone search POST (amendment of
+11 December 2026), neither of which follows a redirect; is allowed by the
 destination's robots.txt (RFC 9309), checked before each hop; and waits its turn for its host:
 one request at a time, a few seconds apart. Inside a crawl (`crawl_budget`), the crawl's
 request and time budget is spent here, and after a refusal or a challenge the crawl's later
@@ -55,9 +56,10 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za
 _METHODS = frozenset({"GET", "HEAD", "POST"})
 _SET_BY_POLICY = frozenset({"user-agent", "from"})
 
-# Workday's public job search (contract §9, amendment of 6 November 2026): the one POST the policy
-# sends. Destination, body and headers are fixed here; anything else is refused before robots.txt,
-# DNS, or any connection. Only the tenant's own host, one path, and the four keys are accepted.
+# Workday's public job search (contract §9, amendment of 6 November 2026): one of the two POSTs
+# the policy sends. Destination, body and headers are fixed here; anything else is refused before
+# robots.txt, DNS, or any connection. Only the tenant's own host, one path, and the four keys
+# are accepted. The other POST is Cornerstone's search, below.
 WORKDAY_POST_MAX_LIMIT = 20
 WORKDAY_POST_MAX_OFFSET = 10_000
 _TENANT = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -68,6 +70,40 @@ _WORKDAY_SEARCH = re.compile(
 _WORKDAY_BODY_KEYS = frozenset({"limit", "offset", "searchText", "appliedFacets"})
 # Caller headers the search may carry. The policy sets Content-Type and Content-Length itself.
 _POST_HEADERS = frozenset({"accept", "accept-language", "accept-encoding", "content-type"})
+
+# Cornerstone's public job search (contract §9, amendment of 11 December 2026). The POST goes
+# only to the two named cloud hosts. The listing token may travel only on that POST and on the
+# two detail GET shapes, and a 3xx on a request that carries it fails closed.
+_CSOD_CLOUDS = frozenset({"us.api.csod.com", "eu-cdg.api.csod.com"})
+_CSOD_SEARCH_PATH = "/rec-job-search/external/jobs"
+_CSOD_TOKEN_HEADERS = frozenset({"authorization", "csod-accept-language"})
+_CSOD_POST_HEADERS = frozenset({
+    "accept", "accept-language", "accept-encoding", "content-type",
+    "authorization", "csod-accept-language",
+})
+_CSOD_GET_HEADERS = frozenset({
+    "accept", "accept-language", "accept-encoding",
+    "authorization", "csod-accept-language",
+})
+_CSOD_BODY_KEYS = frozenset({
+    "careerSiteId", "careerSitePageId", "pageNumber", "pageSize", "cultureId",
+    "searchText", "cultureName", "states", "countryCodes", "cities", "placeID",
+    "radius", "postingsWithinDays", "customFieldCheckboxKeys",
+    "customFieldDropdowns", "customFieldRadios",
+})
+_CSOD_EMPTY_LISTS = (
+    "states", "countryCodes", "cities", "customFieldCheckboxKeys",
+    "customFieldDropdowns", "customFieldRadios",
+)
+_CSOD_LANGUAGE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
+_CSOD_POSITIVE = re.compile(r"[1-9][0-9]*")
+_CSOD_DETAILS = re.compile(
+    r"/services/x/job-requisition/v2/requisitions/[1-9][0-9]*/jobDetails"
+)
+_CSOD_JOB_AD = re.compile(
+    r"/Services/API/ATS/CareerSite/[1-9][0-9]*/JobRequisitions/[1-9][0-9]*"
+)
+_CSOD_LABEL = re.compile(rf"{_TENANT}")
 
 HOST_SPACING_SECONDS = 5.0
 MAX_CRAWL_DELAY_SECONDS = 60.0
@@ -833,6 +869,152 @@ def _workday_body(json_body: object) -> bytes:
     return json.dumps(canonical, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
+def _https_parts(url: str):
+    """Parsed URL when it is https, with no userinfo and no fragment; otherwise None."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if (
+        parts.scheme != "https"
+        or parts.username is not None
+        or parts.password is not None
+        or parts.fragment
+        or port not in (None, 443)
+        or not parts.hostname
+        or parts.hostname.endswith(".")
+    ):
+        return None
+    return parts
+
+
+def _cornerstone_search(url: str) -> bool:
+    """True only for the approved search path on us.api.csod.com or eu-cdg.api.csod.com."""
+    parts = _https_parts(url)
+    if parts is None or parts.query or parts.path != _CSOD_SEARCH_PATH:
+        return False
+    return parts.hostname.lower() in _CSOD_CLOUDS
+
+
+def _cornerstone_detail(url: str) -> bool:
+    """True only for the two detail GET shapes on a single-label {tenant}.csod.com host."""
+    parts = _https_parts(url)
+    if parts is None:
+        return False
+    host = parts.hostname.lower()
+    if not host.endswith(".csod.com") or host.count(".") != 2:
+        return False
+    if _CSOD_LABEL.fullmatch(host[: -len(".csod.com")]) is None:
+        return False
+    query = parts.query
+    if _CSOD_DETAILS.fullmatch(parts.path):
+        prefix = "cultureId="
+        return (
+            query.startswith(prefix)
+            and _CSOD_POSITIVE.fullmatch(query[len(prefix):]) is not None
+        )
+    if _CSOD_JOB_AD.fullmatch(parts.path):
+        prefix = "useMobileAd=false&cultureId="
+        return (
+            query.startswith(prefix)
+            and _CSOD_POSITIVE.fullmatch(query[len(prefix):]) is not None
+        )
+    return False
+
+
+def _carries_token(headers: dict) -> bool:
+    return any(str(key).lower() in _CSOD_TOKEN_HEADERS for key in headers)
+
+
+def _positive_int(value: object) -> bool:
+    return type(value) is int and value >= 1
+
+
+def _cornerstone_body(json_body: object) -> bytes:
+    """The approved search keys, exactly, serialised in a fixed order."""
+    if type(json_body) is not dict or set(json_body) != _CSOD_BODY_KEYS:
+        raise FetchError("request body is not permitted")
+    site = json_body["careerSiteId"]
+    page_site = json_body["careerSitePageId"]
+    page = json_body["pageNumber"]
+    culture = json_body["cultureName"]
+    if (
+        not _positive_int(site)
+        or not _positive_int(page_site)
+        or site != page_site
+        or type(json_body["pageNumber"]) is not int
+        or not 1 <= page <= 8
+        or type(json_body["pageSize"]) is not int
+        or json_body["pageSize"] != 25
+        or not _positive_int(json_body["cultureId"])
+        or type(json_body["searchText"]) is not str
+        or json_body["searchText"] != ""
+        or type(culture) is not str
+        or _CSOD_LANGUAGE.fullmatch(culture) is None
+        or type(json_body["placeID"]) is not str
+        or json_body["placeID"] != ""
+        or json_body["radius"] is not None
+        or json_body["postingsWithinDays"] is not None
+        or any(
+            type(json_body[key]) is not list or json_body[key]
+            for key in _CSOD_EMPTY_LISTS
+        )
+    ):
+        raise FetchError("request body is not permitted")
+    canonical = {
+        "careerSiteId": site,
+        "careerSitePageId": page_site,
+        "pageNumber": page,
+        "pageSize": 25,
+        "cultureId": json_body["cultureId"],
+        "searchText": "",
+        "cultureName": culture,
+        "states": [],
+        "countryCodes": [],
+        "cities": [],
+        "placeID": "",
+        "radius": None,
+        "postingsWithinDays": None,
+        "customFieldCheckboxKeys": [],
+        "customFieldDropdowns": [],
+        "customFieldRadios": [],
+    }
+    return json.dumps(canonical, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def _cornerstone_headers(headers: dict[str, str], allowed: frozenset[str]) -> dict[str, str]:
+    """Allowlisted headers for a token-bearing Cornerstone request. Both token headers are
+    required. Values are single-line. The token is not copied anywhere but the sent header."""
+    kept: dict[str, str] = {}
+    seen: set[str] = set()
+    for key, value in headers.items():
+        if type(key) is not str or type(value) is not str:
+            raise FetchError("request header is not permitted")
+        name = key.lower()
+        if (
+            name not in allowed
+            or name in seen
+            or any(not 0x20 <= ord(char) < 0x7F for char in value)
+        ):
+            raise FetchError("request header is not permitted")
+        seen.add(name)
+        if name == "content-type":
+            if value.strip().lower() != "application/json":
+                raise FetchError("request header is not permitted")
+            continue
+        kept[name] = value
+    if "authorization" not in kept or "csod-accept-language" not in kept:
+        raise FetchError("request header is not permitted")
+    auth = kept["authorization"]
+    token = auth[7:] if auth.startswith("Bearer ") else ""
+    if not token or " " in token:
+        raise FetchError("request header is not permitted")
+    if _CSOD_LANGUAGE.fullmatch(kept["csod-accept-language"]) is None:
+        raise FetchError("request header is not permitted")
+    return kept
+
+
 def _workday_headers(headers: dict[str, str]) -> dict[str, str]:
     """The caller's headers for the search: an allowlist, one of each name, no line breaks. A
     Content-Type is accepted only as application/json and is then dropped, because the policy
@@ -869,6 +1051,7 @@ async def _hop(
     pool_factory: PoolFactory,
     dns_timeout: float,
     body: bytes = b"",
+    refuse_redirect: bool = False,
 ) -> tuple[int, dict[str, str], bytes | None, str | None]:
     scheme, host, port, target = _split(url)
     addresses = await _resolve(resolver, host, port, dns_timeout)
@@ -902,8 +1085,9 @@ async def _hop(
         except _TIMEOUTS as exc:
             raise FetchError("timeout") from exc
         mapped = _header_map(response.headers)
-        if method == "POST" and 300 <= response.status < 400:
+        if (method == "POST" or refuse_redirect) and 300 <= response.status < 400:
             # The search never follows a redirect, and its answer is not read (contract §9).
+            # A detail GET that carries the listing token fails closed on any 3xx the same way.
             raise FetchError("redirect is not permitted")
         if response.status in _REDIRECTS:
             return response.status, mapped, None, mapped.get("location", "")
@@ -940,8 +1124,9 @@ async def fetch_url(
     expiring first is not converted: its cancellation reaches the caller unchanged.
     The policy sets User-Agent and From for `identity`; a caller may not set either.
 
-    A POST is refused unless it is Workday's job search with a permitted body, headers and
-    identity (contract §9). Every check runs before robots.txt, DNS, or the crawl's budget.
+    A POST is refused unless it is Workday's job search or the Cornerstone search, each with
+    a permitted body, headers and identity (contract §9). Every check runs before robots.txt,
+    DNS, or the crawl's budget. The listing token headers are refused on any other request.
     """
     if not isinstance(method, str) or method.upper() not in _METHODS:
         raise FetchError("method is not permitted")
@@ -952,18 +1137,37 @@ async def fetch_url(
     if any(str(key).lower() in _SET_BY_POLICY for key in request_headers):
         raise FetchError("user agent is set by the policy")
     body = b""
+    refuse_redirect = False
     if method == "POST":
-        if not _workday_search(url):
+        if _workday_search(url):
+            if identity != "crawler":
+                raise FetchError("identity is not permitted")
+            body = _workday_body(json_body)
+            request_headers = _workday_headers(request_headers)
+            request_headers["Content-Type"] = "application/json"
+            request_headers["Content-Length"] = str(len(body))
+            max_redirects = 0
+        elif _cornerstone_search(url):
+            if identity != "crawler":
+                raise FetchError("identity is not permitted")
+            body = _cornerstone_body(json_body)
+            request_headers = _cornerstone_headers(request_headers, _CSOD_POST_HEADERS)
+            request_headers["Content-Type"] = "application/json"
+            request_headers["Content-Length"] = str(len(body))
+            max_redirects = 0
+            refuse_redirect = True
+        else:
             raise FetchError("method is not permitted")
-        if identity != "crawler":
-            raise FetchError("identity is not permitted")
-        body = _workday_body(json_body)
-        request_headers = _workday_headers(request_headers)
-        request_headers["Content-Type"] = "application/json"
-        request_headers["Content-Length"] = str(len(body))
-        max_redirects = 0
     elif json_body is not None:
         raise FetchError("request body is not permitted")
+    elif _carries_token(request_headers):
+        if method != "GET" or not _cornerstone_detail(url):
+            raise FetchError("request header is not permitted")
+        if identity != "crawler":
+            raise FetchError("identity is not permitted")
+        request_headers = _cornerstone_headers(request_headers, _CSOD_GET_HEADERS)
+        max_redirects = 0
+        refuse_redirect = True
     net = _Net(
         resolver or _default_resolver,
         backend_factory or _default_backend_factory,
@@ -975,6 +1179,7 @@ async def fetch_url(
     result = await _follow(
         url, method, request_headers, identity, timeout, total_timeout, max_bytes,
         max_redirects, net, budget, check_robots=True, body=body,
+        refuse_redirect=refuse_redirect,
     )
     # A caller's own robots.txt answer serves the policy too (the survey's), so the host is not
     # asked twice; only a real answer within the policy's size limit, never a failure.
@@ -1004,6 +1209,7 @@ async def _follow(
     *,
     check_robots: bool,
     body: bytes = b"",
+    refuse_redirect: bool = False,
 ) -> FetchResult:
     current = url
     followed = 0
@@ -1032,6 +1238,7 @@ async def _follow(
                         net.pools,
                         net.dns_timeout,
                         body,
+                        refuse_redirect,
                     )
             except TimeoutError as exc:
                 if limit.expired():
