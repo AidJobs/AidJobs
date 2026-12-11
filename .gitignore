@@ -20,6 +20,8 @@ __pycache__/
 !.env.sample
 backend/.env
 frontend/.env.local
+# Written by lightsail_deploy.sh on the host; not a secret, but host-local.
+apps/backend/.deploy-env
 
 # Meilisearch data
 _meili_data/

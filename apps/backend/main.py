@@ -238,7 +238,7 @@ except ImportError as e:
 @app.get("/api/healthz")
 async def healthz():
     """
-    Lightweight health check for Render.
+    Lightweight health check for load balancers and deploy verification.
     Returns immediately without blocking on database or index rebuilds.
     """
     search_index = "warming"
@@ -248,11 +248,15 @@ async def healthz():
         search_index = "ready" if index_ready() else "warming"
     except Exception:
         pass
-    return {
+    body = {
         "status": "ok",
         "message": "Service is running",
         "search_index": search_index,
     }
+    git_sha = (os.environ.get("AIDJOBS_GIT_SHA") or "").strip()
+    if git_sha:
+        body["git_sha"] = git_sha
+    return body
 
 
 @app.get("/api/capabilities")

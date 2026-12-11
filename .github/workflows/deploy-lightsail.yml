@@ -1,0 +1,58 @@
+name: Deploy Lightsail
+
+# After a merge to main that can change the running backend, SSH to the
+# Lightsail host and run lightsail_deploy.sh (pull, rebuild, restart, health).
+# Same spirit as Render's former "On Commit" auto-deploy. Frontend stays on
+# Vercel. Manual runs: Actions → Deploy Lightsail → Run workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/backend/**'
+      - 'apps/frontend/lib/site/countries.ts'
+      - 'infra/**'
+      - 'tools/survey/**'
+      - 'docs/architecture/source-survey/**'
+      - 'docs/architecture/role-survey/**'
+      - '.github/workflows/deploy-lightsail.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lightsail
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Deploy over SSH
+        env:
+          # Host/user may be overridden by secrets; defaults match the Singapore static IP.
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_SSH_PRIVATE_KEY: ${{ secrets.LIGHTSAIL_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LIGHTSAIL_SSH_PRIVATE_KEY:-}" ]; then
+            echo "Missing secret LIGHTSAIL_SSH_PRIVATE_KEY" >&2
+            exit 1
+          fi
+          HOST="${LIGHTSAIL_HOST:-47.131.100.91}"
+          USER_NAME="${LIGHTSAIL_USER:-ubuntu}"
+          KEY="$RUNNER_TEMP/lightsail_deploy.pem"
+          printf '%s\n' "$LIGHTSAIL_SSH_PRIVATE_KEY" >"$KEY"
+          chmod 600 "$KEY"
+          # First pull so the deploy script on disk matches this commit, then run it.
+          ssh -i "$KEY" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=accept-new \
+            -o BatchMode=yes \
+            "${USER_NAME}@${HOST}" \
+            "set -euo pipefail; cd \"\${AIDJOBS_ROOT:-\$HOME/AidJobs}\"; git fetch origin; git checkout main; git merge --ff-only origin/main; bash apps/backend/scripts/lightsail_deploy.sh"
+          rm -f "$KEY"

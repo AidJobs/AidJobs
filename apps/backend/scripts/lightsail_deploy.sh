@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Deploy the AidJobs backend on the Lightsail host: fast-forward main, rebuild
+# the venv from the lock, restart systemd, and check /api/healthz.
+# Run as ubuntu on the instance (GitHub Actions SSHs here after each relevant
+# merge to main). Does not crawl, write the jobs database, or reindex by hand;
+# a restart rebuilds in-memory caches the same way a Render redeploy did.
+set -euo pipefail
+
+ROOT="${AIDJOBS_ROOT:-$HOME/AidJobs}"
+BACKEND="$ROOT/apps/backend"
+ENV_FILE="$BACKEND/.env"
+DEPLOY_ENV="$BACKEND/.deploy-env"
+SERVICE=aidjobs-backend
+HEALTH_URL="${AIDJOBS_HEALTH_URL:-http://127.0.0.1/api/healthz}"
+HEALTH_TIMEOUT_SEC="${AIDJOBS_HEALTH_TIMEOUT_SEC:-120}"
+
+cd "$ROOT"
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "Missing $ENV_FILE" >&2
+  exit 1
+fi
+
+if [ ! -x "$BACKEND/.venv/bin/python" ]; then
+  echo "Missing venv at $BACKEND/.venv (create it before the first deploy)" >&2
+  exit 1
+fi
+
+# Untracked raw captures are normal; .deploy-env is gitignored. Anything else
+# dirty means stop.
+dirty="$(git status --porcelain | grep -vE '^\?\? apps/backend/raw-html(/|$)' || true)"
+if [ -n "$dirty" ]; then
+  echo "Working tree is dirty; refuse to deploy:" >&2
+  echo "$dirty" >&2
+  exit 1
+fi
+
+git fetch origin
+git checkout main
+git merge --ff-only origin/main
+
+SHA="$(git rev-parse --short HEAD)"
+echo "Deploying $SHA"
+
+# shellcheck disable=SC1091
+source "$BACKEND/.venv/bin/activate"
+bash "$BACKEND/scripts/render_build.sh"
+
+umask 077
+printf 'AIDJOBS_GIT_SHA=%s\n' "$SHA" >"$DEPLOY_ENV"
+chmod 600 "$DEPLOY_ENV"
+
+DROP_IN_DIR="/etc/systemd/system/${SERVICE}.service.d"
+DROP_IN="$DROP_IN_DIR/deploy-env.conf"
+if [ ! -f "$DROP_IN" ] || ! grep -qF "$DEPLOY_ENV" "$DROP_IN" 2>/dev/null; then
+  sudo mkdir -p "$DROP_IN_DIR"
+  sudo tee "$DROP_IN" >/dev/null <<EOF
+[Service]
+EnvironmentFile=-$DEPLOY_ENV
+EOF
+  sudo systemctl daemon-reload
+fi
+
+sudo systemctl restart "$SERVICE"
+
+deadline=$((SECONDS + HEALTH_TIMEOUT_SEC))
+while true; do
+  if body="$(curl -fsS -m 5 "$HEALTH_URL" 2>/dev/null)"; then
+    case "$body" in
+      *'"status":"ok"'*|*'\"status\": \"ok\"'*)
+        echo "Health ok: $body"
+        echo "Deployed $SHA"
+        exit 0
+        ;;
+    esac
+  fi
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Health check timed out after ${HEALTH_TIMEOUT_SEC}s" >&2
+    sudo systemctl --no-pager -l status "$SERVICE" || true
+    exit 1
+  fi
+  sleep 2
+done
