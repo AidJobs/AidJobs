@@ -116,7 +116,7 @@ import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import { scheduleIdle } from '@/lib/site/scheduleIdle';
-import { closingCountForDisplay } from '@/lib/site/discoveryListState';
+import { canShowClosingSeedFallback, closingCountForDisplay } from '@/lib/site/discoveryListState';
 import {
   useDiscoveryList,
   type DiscoveryListQuery,
@@ -1107,6 +1107,7 @@ export default function PublicSite({
     closingSelectedDay,
     closingTotal,
     closingMetaReady,
+    closingEverSettled,
     closingDayLoading,
     setClosingSelectedDay,
     load,
@@ -2235,18 +2236,22 @@ export default function PublicSite({
                   onSelectDay={setClosingSelectedDay}
                   onOpen={openJob}
                 />
+              ) : canShowClosingSeedFallback({
+                  closingEverSettled,
+                  hasDayGroups: closingDayGroups.length > 0,
+                  closingDayLoading,
+                }) && closingFallback ? (
+                closingFallback
               ) : (
-                closingFallback ?? (
-                  <ClosingSoon
-                    groups={[]}
-                    jobs={[]}
-                    selectedDay={null}
-                    total={0}
-                    loading={false}
-                    onSelectDay={setClosingSelectedDay}
-                    onOpen={openJob}
-                  />
-                )
+                <ClosingSoon
+                  groups={[]}
+                  jobs={[]}
+                  selectedDay={null}
+                  total={0}
+                  loading={false}
+                  onSelectDay={setClosingSelectedDay}
+                  onOpen={openJob}
+                />
               ))}
           </div>
         </aside>

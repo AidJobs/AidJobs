@@ -1,6 +1,6 @@
 # Empty discovery results — plan
 
-**Status:** Plan approved 11 December 2026 — Built (awaiting live check / merge)  
+**Status:** Plan approved 11 December 2026 — Built; Closing aside follow-on on same branch (awaiting live check / merge). See `search-closing-aside-plan.md`.  
 **Branch:** `fix/search-empty-result` from `origin/main`  
 **Out of scope:** match rules; country promotion; warming retry; soft-race on rapid Recent/composer switches.
 

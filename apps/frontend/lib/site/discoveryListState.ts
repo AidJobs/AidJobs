@@ -25,3 +25,17 @@ export function closingCountForDisplay(opts: {
   if (opts.closingTotal > 0) return opts.closingTotal;
   return opts.facetSoon ?? opts.closingJobsLength;
 }
+
+/**
+ * Homepage Closing seed panel. Allowed only before the first Closing meta settle,
+ * and only while the aside has no day groups and is not loading a day.
+ */
+export function canShowClosingSeedFallback(opts: {
+  closingEverSettled: boolean;
+  hasDayGroups: boolean;
+  closingDayLoading: boolean;
+}): boolean {
+  if (opts.closingEverSettled) return false;
+  if (opts.hasDayGroups || opts.closingDayLoading) return false;
+  return true;
+}

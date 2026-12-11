@@ -150,6 +150,8 @@ export type DiscoveryListState = {
   closingTotal: number;
   /** True after Closing meta for the current query has arrived. */
   closingMetaReady: boolean;
+  /** True after Closing meta has arrived for any query (including a previous one). */
+  closingEverSettled: boolean;
   closingDayLoading: boolean;
   setClosingSelectedDay: (date: string | null) => void;
   load: 'ready' | 'loading' | 'failed';
@@ -507,6 +509,7 @@ export function useDiscoveryList(opts: {
     closingSelectedDay: query.savedOnly ? null : closingSelectedDay,
     closingTotal: query.savedOnly ? 0 : closingTotal,
     closingMetaReady: query.savedOnly ? true : closingMetaKey === queryKey(query),
+    closingEverSettled: query.savedOnly ? true : closingMetaKey !== null,
     closingDayLoading: query.savedOnly ? false : closingDayLoading,
     setClosingSelectedDay,
     load,
