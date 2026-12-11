@@ -23,6 +23,7 @@ import {
   type DiscoveryFilters,
   type DiscoverySort,
 } from './discoverySearch';
+import { canRestoreInitialSeed } from './discoveryListState';
 import { readInitialJobsFromDom, type InitialJobsSeed } from './initialJobsSeed';
 import type { RawJob } from './jobs';
 import { scheduleIdle } from './scheduleIdle';
@@ -147,6 +148,10 @@ export type DiscoveryListState = {
   closingDayGroups: ClosingDayGroup[];
   closingSelectedDay: string | null;
   closingTotal: number;
+  /** True after Closing meta for the current query has arrived. */
+  closingMetaReady: boolean;
+  /** True after Closing meta has arrived for any query (including a previous one). */
+  closingEverSettled: boolean;
   closingDayLoading: boolean;
   setClosingSelectedDay: (date: string | null) => void;
   load: 'ready' | 'loading' | 'failed';
@@ -190,6 +195,7 @@ export function useDiscoveryList(opts: {
   const [closingDayGroups, setClosingDayGroups] = useState<ClosingDayGroup[]>([]);
   const [closingSelectedDay, setClosingSelectedDayState] = useState<string | null>(null);
   const [closingTotal, setClosingTotal] = useState(0);
+  const [closingMetaKey, setClosingMetaKey] = useState<string | null>(null);
   const [closingDayLoading, setClosingDayLoading] = useState(false);
   // SSR cannot read the DOM seed (`window` missing). Treat "hasInitialJobs but no
   // seed jobs yet" as loading so PublicSite keeps InitialJobsSeoList in HTML
@@ -207,14 +213,27 @@ export function useDiscoveryList(opts: {
   const closingDayAbort = useRef<AbortController | null>(null);
   const catalogAbort = useRef<AbortController | null>(null);
   const hasItemsRef = useRef((seed?.jobs.length ?? 0) > 0);
+  /** Once the first seed is applied or the first fetch settles, an empty list stays empty. */
+  const seedSettledRef = useRef((seed?.jobs.length ?? 0) > 0);
   const closingDayRef = useRef<string | null>(null);
   const fetchGenRef = useRef(0);
 
-  // useLayoutEffect path: seed may appear after first paint (script after PublicSite).
+  // Seed may appear after first paint (script after PublicSite). Do not refill a
+  // later empty search or a failed search with that homepage seed.
   useEffect(() => {
-    if (!hasInitialJobs || listJobs.length) return;
+    if (
+      !canRestoreInitialSeed({
+        hasInitialJobs,
+        listLength: listJobs.length,
+        seedSettled: seedSettledRef.current,
+        load,
+      })
+    ) {
+      return;
+    }
     const late = readInitialJobsFromDom();
     if (!late?.jobs.length) return;
+    seedSettledRef.current = true;
     setListJobs(late.jobs);
     setKnownById((prev) => mergeKnown(prev, late.jobs));
     setMatchTotal(late.total);
@@ -228,7 +247,7 @@ export function useDiscoveryList(opts: {
     hasItemsRef.current = true;
     setLoad('ready');
     setShowSeoIsland(false);
-  }, [hasInitialJobs, listJobs.length]);
+  }, [hasInitialJobs, listJobs.length, load]);
 
   const today = localTodayIso(todayMs);
 
@@ -259,6 +278,7 @@ export function useDiscoveryList(opts: {
           signal: ac.signal,
         });
         if (ac.signal.aborted || gen !== fetchGenRef.current || keyRef.current !== forKey) return;
+        seedSettledRef.current = true;
         setMatchTotal(result.total);
         if (result.open_count != null) setOpenCount(result.open_count);
         if (Object.keys(result.facets).length) {
@@ -289,6 +309,7 @@ export function useDiscoveryList(opts: {
         if (ac.signal.aborted || gen !== fetchGenRef.current) return;
         if (mode === 'soft') return;
         // New-query failures must not keep a prior list as if it matched.
+        seedSettledRef.current = true;
         setListJobs([]);
         setMatchTotal(0);
         hasItemsRef.current = false;
@@ -401,6 +422,7 @@ export function useDiscoveryList(opts: {
     const ac = new AbortController();
     closingMetaAbort.current = ac;
     let cancelled = false;
+    const metaKey = queryKey(query);
     searchDiscoveryPage({
       origin: '',
       timeoutMs: 60_000,
@@ -418,6 +440,7 @@ export function useDiscoveryList(opts: {
             ? result.facets.deadline.soon
             : result.total,
         );
+        setClosingMetaKey(metaKey);
         const nextDay = groups[0]?.date ?? null;
         closingDayRef.current = nextDay;
         setClosingSelectedDayState(nextDay);
@@ -485,6 +508,8 @@ export function useDiscoveryList(opts: {
     closingDayGroups: query.savedOnly ? [] : closingDayGroups,
     closingSelectedDay: query.savedOnly ? null : closingSelectedDay,
     closingTotal: query.savedOnly ? 0 : closingTotal,
+    closingMetaReady: query.savedOnly ? true : closingMetaKey === queryKey(query),
+    closingEverSettled: query.savedOnly ? true : closingMetaKey !== null,
     closingDayLoading: query.savedOnly ? false : closingDayLoading,
     setClosingSelectedDay,
     load,
