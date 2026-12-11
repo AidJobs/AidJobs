@@ -47,6 +47,15 @@ def test_the_health_check_answers_exactly_as_before():
     assert body["search_index"] in ("ready", "warming")
 
 
+def test_health_check_includes_git_sha_when_set(monkeypatch):
+    import main
+
+    monkeypatch.setenv("AIDJOBS_GIT_SHA", "abc1234")
+    response = TestClient(main.app).get("/api/healthz")
+    assert response.status_code == 200
+    assert response.json()["git_sha"] == "abc1234"
+
+
 def _request():
     return httpx.Request("POST", "https://openrouter.example.invalid/api/v1/chat/completions")
 
