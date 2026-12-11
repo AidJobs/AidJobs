@@ -1,0 +1,6 @@
+# AidJobs API on Lightsail. Caddy terminates TLS for api.aidjobs.co and
+# proxies to uvicorn on loopback. Installed as /etc/caddy/Caddyfile on the host.
+api.aidjobs.co {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000
+}

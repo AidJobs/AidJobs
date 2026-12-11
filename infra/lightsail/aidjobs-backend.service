@@ -1,0 +1,23 @@
+# AidJobs backend on Lightsail. Installed as /etc/systemd/system/aidjobs-backend.service
+# Uvicorn stays on loopback; Caddy owns ports 80/443.
+[Unit]
+Description=AidJobs backend API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/AidJobs/apps/backend
+EnvironmentFile=/home/ubuntu/AidJobs/apps/backend/.env
+EnvironmentFile=-/home/ubuntu/AidJobs/apps/backend/.deploy-env
+Environment=PORT=8000
+Environment=PATH=/home/ubuntu/AidJobs/apps/backend/.venv/bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/ubuntu/AidJobs/apps/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
