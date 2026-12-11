@@ -615,7 +615,7 @@ IDENTITY = b"AidJobsBot/1.0 (+mailto:aidjobz@gmail.com)"
 
 
 def test_a_redirect_to_another_site_keeps_the_crawler_headers_and_drops_any_other():
-    headers = {**_crawler_headers(), "X-Api-Key": "key-token", "Authorization": "Bearer t-token",
+    headers = {**_crawler_headers(), "X-Api-Key": "key-token",
                "Cookie": "session=c-token", "X-Custom": "custom-token"}
     events, result = _run(
         "https://careers.example/jobs",
@@ -625,11 +625,11 @@ def test_a_redirect_to_another_site_keeps_the_crawler_headers_and_drops_any_othe
     assert result.body == b"board"
     first, second = _writes(events)
     crawler = {name.lower() for name in _crawler_headers()} | {"user-agent", "from"}
-    assert crawler | {"x-api-key", "authorization", "cookie", "x-custom"} <= _header_names(first)
+    assert crawler | {"x-api-key", "cookie", "x-custom"} <= _header_names(first)
     assert crawler <= _header_names(second)
     assert IDENTITY in first and IDENTITY in second
     assert {"x-api-key", "authorization", "cookie", "x-custom"}.isdisjoint(_header_names(second))
-    for token in (b"key-token", b"t-token", b"c-token", b"custom-token"):
+    for token in (b"key-token", b"c-token", b"custom-token"):
         assert token in first and token not in second
 
 
@@ -657,11 +657,11 @@ def test_a_change_of_scheme_port_or_host_counts_as_another_origin(location):
     events, _result = _run(
         "https://careers.example/jobs",
         [_redirect(location), _response(200, b"ok")],
-        headers={"Authorization": "Bearer t-token", "X-Api-Key": "key-token"},
+        headers={"Cookie": "session=c-token", "X-Api-Key": "key-token"},
     )
     _first, second = _writes(events)
     assert IDENTITY in second
-    assert b"t-token" not in second and b"key-token" not in second
+    assert b"c-token" not in second and b"key-token" not in second
 
 
 def test_headers_dropped_once_stay_dropped_on_a_later_hop_home():

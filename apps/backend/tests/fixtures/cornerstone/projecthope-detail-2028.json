@@ -1,0 +1,29 @@
+{
+  "status": 0,
+  "timestamp": "2026-12-11T17:08:09.1151818Z",
+  "data": {
+    "displayTitle": "Financial Analyst",
+    "externalDescription": "<p><span style=\"font-family: Segoe UI\">USE HTML</span></p>",
+    "ref": "req2028",
+    "requisitionStatusId": 2,
+    "allowApply": true,
+    "primaryLocation": {
+      "title": "Washington, DC",
+      "ref": "Washington, DC",
+      "city": "",
+      "state": "DC",
+      "country": "US",
+      "postalCode": "",
+      "line1": ""
+    },
+    "defaultCultureId": 1,
+    "availableCultures": [
+      1
+    ],
+    "additionalLocations": [],
+    "reviewers": [],
+    "openDate": "2026-12-11T16:25:21",
+    "companyApplyUrl": "https://projecthope.csod.com/ux/ats/careersite/2/home/requisition/2028?c=projecthope",
+    "positionOUId": 2680
+  }
+}

@@ -69,6 +69,7 @@ def test_taleo_recognition_rewrites_job_search_and_rejects_other_hosts():
         names.index("breezy-feed")
         < names.index("taleo-listing")
         < names.index("oracle-listing")
+        < names.index("cornerstone-listing")
         < names.index("workday")
     )
 

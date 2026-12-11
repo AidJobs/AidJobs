@@ -798,7 +798,7 @@ class PolicyNet:
         self.routes, self.sent = routes, []
 
     async def hop(self, url, method, headers, timeout, max_bytes, resolver, backend_factory, pool_factory,
-                  dns_timeout, body=b""):
+                  dns_timeout, body=b"", refuse_redirect=False):
         from urllib.parse import urlsplit as split
         assert body == b""                              # the survey sends no body (only Workday's POST does)
         addresses = await resolver(split(url).hostname, 443)
