@@ -1,15 +1,15 @@
 # DC discovery wave 3 — continued discover toward the floor of 100
 
-**Status:** Investigate **Done** 11 December 2026 (read-only). Plan not approved. No allowlist or host-expand code. No named W-40. No Package 4. No production probe, pending, Activate, crawl, jobs database write, or search reindex.  
+**Status:** Investigate **Done** 11 December 2026 (read-only). Records PR #483 merged as `8a06e288` at approved head `01ec95d8`. Plan **approved** 11 December 2026. Approval covers recording this decision and the later named W-40 plan for ForGood Inc only. It does not cover Render Live confirmation, production probe, pending, Activate, crawl, Package 4, allowlist code, or iCIMS host expand. No named W-40 has started. ForGood Inc and the Radio Free Asia host expand are not Done.
 **Why:** User decision 10 December 2026 — Washington DC maximize, floor **100** Live DC organisations, then keep going. Pack 1 Tier A onboard and Pack 2 BambooHR are done. This wave continues discover and ranks later packs.
 
 **Hard rules (already decided):** honest survey identity for discover; AidJobsBot (`identity="crawler"`, User-Agent AidJobsBot/1.0) for cool-down; robots and refusals fail closed; no UA spoof / challenge solve / IP rotate; company / government / aggregator / school / hospital / name-to-slug gates; one primary source per organisation; do not invent an EIN; **no production probe / pending / Activate / crawl / jobs database write** in this step.
 
 **User decisions this plan needs (only these):**
-1. **Approve this plan** — covers a later named W-40 of the ready Tier A board only, after its own plan approval. Does **not** cover Render Live confirmation, production probe, pending, Activate, crawl, Package 4, allowlist code, or iCIMS host expand.
-2. **Later separate approvals:** named W-40 for ForGood Inc only; Package 4 records after that onboard; Radio Free Asia iCIMS host-expand plan; Brookings host expand stays later and is not started here.
+1. ~~**Approve this plan**~~ — **Done** 11 December 2026. Covers a later named W-40 of the ready Tier A board only, after its own plan approval. Does **not** cover Render Live confirmation, production probe, pending, Activate, crawl, Package 4, allowlist code, or iCIMS host expand. The later plan is `dc-wave3-forgood-w40-plan.md`.
+2. **Later separate approvals:** approve `dc-wave3-forgood-w40-plan.md`; named W-40 for ForGood Inc only; Package 4 records after that onboard; Radio Free Asia iCIMS host-expand plan; Brookings host expand stays later and is not started here.
 
-**Recommendation:** the next build, after this plan is approved, is a later named W-40 of **ForGood Inc** only (`https://apply.workable.com/for-good-daf/`), ranked as the one ready Tier A board. Radio Free Asia stays a later iCIMS host-expand pack. Do not open one giant W-40.
+**Recommendation:** the next decision, after this plan is approved, is approval of `dc-wave3-forgood-w40-plan.md` for a later named W-40 of **ForGood Inc** only (`https://apply.workable.com/for-good-daf/`), ranked as the one ready Tier A board. Radio Free Asia stays a later iCIMS host-expand pack. Do not open one giant W-40.
 
 ---
 
@@ -172,9 +172,9 @@ Pack 2 records PR #476 is merged as `ec801620cde1521a61a9d5079f48e090d2975d41` a
 
 ---
 
-## 1. Later sequence (not started)
+## 1. Later sequence
 
-1. Plan approval for the later named W-40 of ForGood Inc only.
+1. Plan approval for the later named W-40 of ForGood Inc only (`dc-wave3-forgood-w40-plan.md`). Not approved yet. The named W-40 has not started.
 2. After that approval, and after any required Render Live confirmation for the reader already on main, named W-40: cool-down re-check, then probe → pending → Activate → first crawl. Store `https://apply.workable.com/for-good-daf/`. `org_type` to confirm at onboard. `source_type` `api`. Hold the board if it would admit 0.
 3. Package 4 records after that onboard.
 4. Later iCIMS host-expand plan for Radio Free Asia, and separately for Brookings. Do not start either here.
@@ -184,11 +184,13 @@ Pack 2 records PR #476 is merged as `ec801620cde1521a61a9d5079f48e090d2975d41` a
 
 ## 2. Copy-ready approval lines
 
-**Plan approve (next user decision):**
+**Plan approve:** recorded 11 December 2026. The wave 3 plan approval does not approve the ForGood W-40 plan.
 
-> Approve DC discovery wave 3 plan `docs/architecture/dc-discovery-wave3-plan.md`. This covers a later named W-40 of ForGood Inc only (`https://apply.workable.com/for-good-daf/`), after its own plan approval. It does not cover Render Live confirmation, production probe, pending, Activate, crawl, Package 4, allowlist code, iCIMS host expand, Brookings, New America, Presidents Alliance, Results for America, Together for Girls, or any other board onboard.
+**ForGood W-40 plan approve (next user decision):**
 
-**Named W-40 (later, after plan approval):**
+> Approve DC wave 3 ForGood Inc named W-40 plan `docs/architecture/dc-wave3-forgood-w40-plan.md`. This covers the later named W-40 of ForGood Inc only (`https://apply.workable.com/for-good-daf/`), after Render Live confirmation and a separate named W-40 approval. It does not cover the production probe, pending, Activate, crawl, Package 4, allowlist code, iCIMS host expand, Brookings, New America, Presidents Alliance, Results for America, Together for Girls, or any other board onboard.
+
+**Named W-40 (later, after the ForGood plan approval and Render Live confirmation):**
 
 > Approve named W-40 for ForGood Inc only — probe → pending → activate → first crawl; then Package 4 records PR.
 
