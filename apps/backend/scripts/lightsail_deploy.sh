@@ -11,7 +11,8 @@ BACKEND="$ROOT/apps/backend"
 ENV_FILE="$BACKEND/.env"
 DEPLOY_ENV="$BACKEND/.deploy-env"
 SERVICE=aidjobs-backend
-HEALTH_URL="${AIDJOBS_HEALTH_URL:-http://127.0.0.1/api/healthz}"
+# Uvicorn listens on loopback:8000 behind Caddy (api.aidjobs.co).
+HEALTH_URL="${AIDJOBS_HEALTH_URL:-http://127.0.0.1:8000/api/healthz}"
 HEALTH_TIMEOUT_SEC="${AIDJOBS_HEALTH_TIMEOUT_SEC:-120}"
 
 cd "$ROOT"
@@ -61,7 +62,12 @@ EOF
   sudo systemctl daemon-reload
 fi
 
-sudo systemctl restart "$SERVICE"
+# Keep Caddy + the systemd unit aligned with infra/lightsail after each pull.
+if [ -x "$BACKEND/scripts/lightsail_https_sync.sh" ]; then
+  bash "$BACKEND/scripts/lightsail_https_sync.sh"
+else
+  sudo systemctl restart "$SERVICE"
+fi
 
 deadline=$((SECONDS + HEALTH_TIMEOUT_SEC))
 while true; do
