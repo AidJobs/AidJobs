@@ -17,7 +17,7 @@ from core.sector_classifier import CANONICAL_IMPACT_DOMAINS
 # + wave 4 Tier A (+3) + Agency Fund (+1) + Save the Redwoods (+1) = 121;
 # + DC Pack 1 Tier A (+11) = 132; + JazzHR Last Mile Health (+1) = 133;
 # + Breezy MAP International (+1) = 134; + DC Pack 2 BambooHR (+3) = 137;
-# + Taleo Vital Strategies (+1) = 138.
+# + Taleo Vital Strategies (+1) = 138; + Oracle AGRA (+1) = 139.
 # Together for Girls held after probe admitted 0.
 EXPECTED_LIVE_SOURCE_IDS = frozenset(
     {
@@ -172,6 +172,8 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "5fb342ca-932e-45e5-bfa3-80ff0df51ee7",  # Luminate Foundation
         # Taleo W-40 Wave A
         "4334fdea-e38f-4a9d-b581-aebacec72bb6",  # Vital Strategies
+        # Oracle W-40 Wave A
+        "3b053969-f4a4-4399-9d77-c07c883b58f7",  # AGRA
     }
 )
 

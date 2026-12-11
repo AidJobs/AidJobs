@@ -1725,6 +1725,23 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="4334fdea-e38f-4a9d-b581-aebacec72bb6",
         names=("Vital Strategies", "Vital Strategies Inc"),
     ),
+    # Oracle W-40 Wave A — AGRA (11 Dec 2026).
+    _p(
+        "Food & agriculture",
+        "Climate & nature",
+        sdgs=(2, 13),
+        evidence=(
+            "agra.org / ekjd.fa.em2.oraclecloud.com AGRA listing: Alliance for a "
+            "Green Revolution in Africa, working on smallholder agriculture, "
+            "food systems, and climate-resilient farming"
+        ),
+        source_id="3b053969-f4a4-4399-9d77-c07c883b58f7",
+        names=(
+            "AGRA",
+            "Alliance for a Green Revolution for Africa",
+            "Alliance for a Green Revolution in Africa",
+        ),
+    ),
 )
 
 
