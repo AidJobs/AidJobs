@@ -1,0 +1,154 @@
+{
+  "items": [
+    {
+      "SearchId": 1,
+      "Keyword": null,
+      "CorrectedKeyword": null,
+      "UseExactKeywordFlag": false,
+      "SuggestedKeyword": null,
+      "ExecuteSpellCheckFlag": true,
+      "Location": null,
+      "LocationId": null,
+      "Radius": 0,
+      "RadiusUnit": "MI",
+      "SelectedTitlesFacet": null,
+      "SelectedCategoriesFacet": null,
+      "SelectedPostingDatesFacet": null,
+      "SelectedLocationsFacet": null,
+      "LastSelectedFacet": null,
+      "Facets": "LOCATIONS;WORK_LOCATIONS;WORKPLACE_TYPES;TITLES;CATEGORIES;ORGANIZATIONS;POSTING_DATES;FLEX_FIELDS",
+      "Offset": 0,
+      "Limit": 25,
+      "SortBy": "POSTING_DATES_DESC",
+      "TotalJobsCount": 1,
+      "Latitude": null,
+      "Longitude": null,
+      "SiteNumber": "CX",
+      "JobFamilyId": null,
+      "PostingStartDate": null,
+      "PostingEndDate": null,
+      "SelectedWorkLocationsFacet": null,
+      "RequisitionId": null,
+      "CandidateNumber": null,
+      "WorkLocationZipCode": null,
+      "WorkLocationCountryCode": null,
+      "SelectedFlexFieldsFacets": null,
+      "OrganizationId": null,
+      "SelectedOrganizationsFacet": null,
+      "UserTargetFacetName": null,
+      "UserTargetFacetInputTerm": null,
+      "HotJobFlag": null,
+      "WorkplaceType": null,
+      "SelectedWorkplaceTypesFacet": null,
+      "BotQRShortCode": null,
+      "requisitionList": [
+        {
+          "Id": "82",
+          "Title": "Finance Intern",
+          "PostedDate": "2026-11-30",
+          "PostingEndDate": null,
+          "Language": "US",
+          "PrimaryLocationCountry": "KE",
+          "GeographyId": 300000000302984,
+          "HotJobFlag": false,
+          "WorkplaceTypeCode": "ORA_ON_SITE",
+          "JobFamily": null,
+          "JobFunction": null,
+          "WorkerType": null,
+          "ContractType": null,
+          "ManagerLevel": null,
+          "JobSchedule": null,
+          "JobShift": null,
+          "JobType": null,
+          "StudyLevel": null,
+          "DomesticTravelRequired": null,
+          "InternationalTravelRequired": null,
+          "WorkDurationYears": null,
+          "WorkDurationMonths": null,
+          "WorkHours": null,
+          "WorkDays": null,
+          "LegalEmployer": null,
+          "BusinessUnit": null,
+          "Department": null,
+          "Organization": null,
+          "BusinessUnitId": 300000001758868,
+          "LegalEmployerId": 300000001762167,
+          "OrganizationId": 300000001760156,
+          "MediaThumbURL": null,
+          "ShortDescriptionStr": "AGRA is an African-led institution that actively supports the drive towards inclusive agricultural transformation and sustainable food systems. We do this by empowering the continent’s 33 million smallholder farming households to transform their agriculture from a struggle to survive to profitable businesses. The continent’s farmers regularly face challenges, and we aspire to provide uniquely African solutions that respond to their agricultural and environmental challenges, leading to increased harvests for reduced hunger and more income. ",
+          "PrimaryLocation": "Kenya",
+          "Distance": 1795996800000.0,
+          "TrendingFlag": true,
+          "BeFirstToApplyFlag": false,
+          "Relevancy": 4,
+          "WorkplaceType": "On-site",
+          "ExternalQualificationsStr": null,
+          "ExternalResponsibilitiesStr": null,
+          "secondaryLocations": []
+        }
+      ],
+      "categoriesFacet": [],
+      "locationsFacet": [
+        {
+          "Id": 300000000302984,
+          "Name": "Kenya",
+          "TotalCount": 1
+        }
+      ],
+      "postingDatesFacet": [
+        {
+          "Id": 30,
+          "Name": "Less than 30 days",
+          "TotalCount": 1
+        }
+      ],
+      "titlesFacet": [],
+      "workLocationsFacet": [
+        {
+          "Id": 300000001758670,
+          "Name": "AGRA Head quarters",
+          "TotalCount": 1
+        }
+      ],
+      "flexFieldsFacet": [],
+      "organizationsFacet": [
+        {
+          "Id": 300000001760156,
+          "Name": "Alliance for A Green Revolution in Africa Limited",
+          "TotalCount": 1
+        }
+      ],
+      "workplaceTypesFacet": [
+        {
+          "Id": "ORA_ON_SITE",
+          "Name": "On-site",
+          "TotalCount": 1
+        }
+      ]
+    }
+  ],
+  "count": 1,
+  "hasMore": false,
+  "limit": 200,
+  "offset": 0,
+  "links": [
+    {
+      "rel": "self",
+      "href": "https://ekjd.fa.em2.oraclecloud.com:443/hcmRestApi/resources/11.13.18.05/recruitingCEJobRequisitions",
+      "name": "recruitingCEJobRequisitions",
+      "kind": "collection"
+    },
+    {
+      "rel": "action",
+      "href": "https://ekjd.fa.em2.oraclecloud.com:443/hcmRestApi/resources/11.13.18.05/recruitingCEJobRequisitions/action/getRequisitionsLocationCoordinates",
+      "name": "getRequisitionsLocationCoordinates",
+      "kind": "other"
+    },
+    {
+      "rel": "action",
+      "href": "https://ekjd.fa.em2.oraclecloud.com:443/hcmRestApi/resources/11.13.18.05/recruitingCEJobRequisitions/action/getRequisitionDetailsForMap",
+      "name": "getRequisitionDetailsForMap",
+      "kind": "other"
+    }
+  ]
+}
