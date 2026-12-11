@@ -63,11 +63,12 @@ EOF
 fi
 
 # Keep Caddy + the systemd unit aligned with infra/lightsail after each pull.
+# Always restart the backend afterwards: enable --now does not reload env
+# (AIDJOBS_GIT_SHA) when the unit is already running.
 if [ -x "$BACKEND/scripts/lightsail_https_sync.sh" ]; then
   bash "$BACKEND/scripts/lightsail_https_sync.sh"
-else
-  sudo systemctl restart "$SERVICE"
 fi
+sudo systemctl restart "$SERVICE"
 
 deadline=$((SECONDS + HEALTH_TIMEOUT_SEC))
 while true; do
