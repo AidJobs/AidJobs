@@ -1,6 +1,6 @@
 # USA state coverage strategy — record for implementation
 
-**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3. **DC maximize Pack 1 onboard Done** 10 December 2026 — see §14 (11 net-new; +82 jobs; continue toward 100+). **DC Pack 2 investigate Done** 10 December 2026 — see §14.2 (DC Live **17**; gap ≈ **83**). **DC Pack 2 BambooHR allowlist code Done** 10 December 2026 — see §14.3 (not merged; not Live).  
+**Status:** Strategy recorded 7 December 2026 (IST); amended same day (§10). **P0 counts Done** (§11). **P0b ATS ceiling Done** (§12). **CA-100 shortlist Done** 7 December 2026 — see §13. **CA-100 Batch 1 onboard Done** 7 December 2026 (18 net-new; +229 jobs) — see §13.1. **CA-100 Batch 2 Tier A partial Done** 7 December 2026 (+2 sources) — see §13.2. **California Excel prospects review recorded** 7 December 2026 — see §13.3. **DC Pack 1 onboard Done** 10 December 2026 — see §14. **DC Pack 2 W-40 Done** 10 December 2026 — see §14.4 (Refugees International, 350.org, and Luminate Foundation Live; Together for Girls held and not counted; DC Live **20**; records PR #476 merged as `ec801620`). **DC discover wave 3 investigate Done** 11 December 2026 — see §14.5 (plan awaits approval; ForGood Inc and the Radio Free Asia host expand are not Done).  
 **Supersedes (direction):** the 6 December national “2,000 US nonprofits ATS-first” *as the only north star*. Keep from that work: **skip-until-target**, **ATS discovery + feed readers where they exist**, **no Idealist/Devex scrape**, **one primary source per org**, **never bypass robots/challenges**. **Also keep:** finish / utilise the **prior survey first-wave / step F outcomes** (aid/INGO list) in parallel — survey work is not discarded (§10.4). North star for USA depth: **per-state usefulness**.
 
 **Product reason (user, 7 December 2026):** AidJobs must be useful to someone living in a given state (e.g. California), not only to people near a few major-city / major-INGO concentrations. Coverage is **geographic and thorough**: top suitable nonprofits **per state**, careers crawled, jobs listed; if a link fails, take the **next in that state** until the state target is met.
@@ -162,7 +162,7 @@ Changed:
 
 ## 9. Next step
 
-**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **DC Pack 1 Tier A onboard Done** 10 Dec 2026 (11 net-new; DC Live ~**13** incl. prior WCK/C4ADS; Live sources ~**132**). **DC Pack 2 investigate Done** 10 Dec 2026 (DC Live **17** incl. ICCT/CIVIC/WRI; gap ≈ **83**). **DC Pack 2 BambooHR allowlist code Done** 10 Dec 2026 (not merged). **Next (USA state):** merge approval naming the Pack 2 allowlist PR head; continue DC discover toward 100+. JazzHR CA leftovers deferred. JazzHR Last Mile Health W-40 Done 10 December 2026 (Live sources **133**). Wave B Living Goods / TechSoup / BURN stays later.
+**P0 + P0b + CA-100 shortlist + Batch 1 + Batch 2 partial + Excel prospects + §13.4 Step 1 + HTML canaries + Sandberg + BambooHR six + CA discovery waves 1–4 Done** (records; CA Live from this stream ~**51**; gap to 100 ≈ **49**). **DC Pack 2 W-40 Done** 10 Dec 2026 (DC Live **20**; gap ≈ **80**; records PR #476 merged). **DC discover wave 3 investigate Done** 11 Dec 2026. **Next (USA state):** approve `dc-discovery-wave3-plan.md`. ForGood Inc is a later named W-40 and is not Done. Radio Free Asia is a later iCIMS host-expand and is not Done. JazzHR CA leftovers deferred. JazzHR Last Mile Health W-40 Done 10 December 2026 (Live sources **133**). Wave B Living Goods / TechSoup / BURN stays later.
 
 ---
 
@@ -369,7 +369,7 @@ Order (user-approved recording 7 December 2026; execution still needs per-batch 
 5. **Keep discovering** — clean shortlist pool alone (~40–45 after quality gates) cannot hit 100; continue IRS CA queue / careers discovery; use Excel do-now/later as a parallel fill, not a replacement for discovery. **Wave 1 onboard Done** 8 Dec 2026 (`ca-discovery-wave1-plan.md`; +19 jobs; four Tier A Live). **Wave 2 onboard Done** 9 Dec 2026 (`ca-discovery-wave2-plan.md`; +54 jobs; seven Tier A Live). **Wave 3 Done** 9 Dec 2026 (`ca-discovery-wave3-plan.md`; Tier A +104 then Earthjustice Jobvite +14): PATH / Lucas Museum / Code for America / SFMOMA / ACLU NC / California Association of Food Banks / Earthjustice; holds Arc Institute / Asian Health Services / Sierra Club entity / Cornerstone Packard / Paycom LifeMoves / Recruitee Baker Street / EDF robots / BambooHR zero-job.
 6. **Quality every batch** — company/gov/aggregator/name↔slug gates; probe before activate; Package 4 `org_focus` on every new source; skip failures and take the next CA board until 100.
 
-**Next (USA state stream):** continue **Washington DC maximize** after Pack 1 Done, Pack 2 investigate Done, and Pack 2 allowlist code Done (user decision 10 December 2026 — not TX/NY). Floor 100 Live orgs; keep discovering past 100. DC Live **17**; gap ≈ **83**. Pack 2 allowlist code covers `refugeesinternational`, `350`, `togetherforgirls`, and `luminate` only; onboard stays a later named W-40. CA JazzHR leftovers (Living Goods, TechSoup, …) deferred until JazzHR reader. CA discovery waves 1–4 Done; six HTML holds remain Cloudflare/robots.
+**Next (USA state stream):** continue **Washington DC maximize** (user decision 10 December 2026 — not TX/NY). Floor 100 Live orgs; keep discovering past 100. DC Live **20**; gap ≈ **80**. Wave 3 investigate Done 11 December 2026; plan `dc-discovery-wave3-plan.md` awaits approval. Recommended later named W-40 is ForGood Inc only. CA JazzHR leftovers (Living Goods, TechSoup, …) deferred until JazzHR reader. CA discovery waves 1–4 Done; six HTML holds remain Cloudflare/robots.
 
 ### 13.4a HTML probe wave — canaries Live / six held (8 December 2026)
 
@@ -452,7 +452,17 @@ Named W-40 after Render Live. Cool-down re-check kept all four. Probe → pendin
 | Together for Girls | Held: probe found 2, admit **0** (`no_qualifying_structured_evidence`) | **0** |
 | Luminate Foundation | Live `5fb342ca`; crawl `3d75a301`; 1 found / 1 inserted; listing complete, counted | **+1** |
 
-**+3** jobs. Live sources after: **137** (136 active, Oxfam GB paused). DC Live **20** (gap to floor 100 ≈ **80**). Package 4 `org_focus` for the three new source ids. Read-only coverage: `live_sources=137` `library_ids=137` `sources_missing_org_focus=0` `gate_coverage=PASS`. Artefact `us-state-dc100-onboard-pack2-bamboohr.csv`. Records PR not merged until merge approval names the head.
+**+3** jobs. Live sources after: **137** (136 active, Oxfam GB paused). DC Live **20** (gap to floor 100 ≈ **80**). Package 4 `org_focus` for the three new source ids. Read-only coverage: `live_sources=137` `library_ids=137` `sources_missing_org_focus=0` `gate_coverage=PASS`. Artefact `us-state-dc100-onboard-pack2-bamboohr.csv`. Records PR #476 merged as `ec801620cde1521a61a9d5079f48e090d2975d41` at approved head `5ecc60d6e9295ecb503b21c67b4735a099f3947b`.
 
-**Next:** merge approval naming the Pack 2 records PR head; continue DC discover toward 100+.
+**Next:** continue DC discover toward 100+. Wave 3 investigate is recorded in §14.5.
+
+### 14.5 DC discover wave 3 — investigate Done 11 December 2026
+
+Read-only. DC Live recount **20**; gap to floor 100 ≈ **80**. Together for Girls stays held and is not counted.
+
+Discover `--resume --target 250 --limit 80` ran two slices because the first added **6** shortlist rows. The second added **8**. Shortlist **44**; overflow **0**; skips **209**. Stop reason: recorded `--limit 80` after the second slice. Targeted/curated pass not run under that budget.
+
+Quality gates kept earlier rejects. AidJobsBot cool-down proposed ForGood Inc Workable **1** for a later named W-40, and ranked Radio Free Asia iCIMS **15** as a later host-expand pack. Other new rows were aggregator, company, or name/entity mismatches. Plan `dc-discovery-wave3-plan.md`. Artefacts `us-state-dc100-discovery-wave3-*` and updated `us-state-dc100-live-recount.csv`. No allowlist code; no host expand; no W-40; no Package 4; no crawl; no DB write.
+
+**Next:** approve the wave 3 plan. Do not mark the later ForGood W-40 or the Radio Free Asia host expand Done.
 
