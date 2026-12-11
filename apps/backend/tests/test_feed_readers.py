@@ -112,6 +112,7 @@ def test_rss_and_api_reader_source_types():
         "breezy-feed",
         "taleo-listing",
         "oracle-listing",
+        "cornerstone-listing",
         "workday",
         "bamboohr-feed",
         "json-api",

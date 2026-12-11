@@ -48,6 +48,7 @@ class Request:
     method: str = "GET"
     json_body: Optional[dict] = None
     accept: Optional[str] = None
+    headers: Optional[dict] = None
 
 
 @dataclass(frozen=True)
