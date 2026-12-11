@@ -190,6 +190,14 @@ class SimpleAPICrawler:
             headers = {}
             if request.accept:
                 headers["Accept"] = request.accept
+            from crawler_v2.cornerstone import cornerstone_token_headers_allowed
+
+            if cornerstone_token_headers_allowed(
+                request.url, request.method or "GET"
+            ):
+                for key, value in (getattr(request, "headers", None) or {}).items():
+                    if str(key).lower() in ("authorization", "csod-accept-language"):
+                        headers[key] = value
             return await self.fetch_api_response(
                 request.url,
                 headers=headers or None,

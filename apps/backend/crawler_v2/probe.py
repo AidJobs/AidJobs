@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from contracts.outbound import FetchError, crawl_budget, fetch_message, fetch_url
 from contracts.reader import Request, Response
 from contracts.refusal import refusal
+from crawler_v2.cornerstone import cornerstone_listing_url, cornerstone_probe_allows
 from crawler_v2.oracle import oracle_probe_allows
 from crawler_v2.readers import api_readers, resolve_feed_request, rss_readers
 from crawler_v2.simulate import simulate_api, simulate_html, simulate_rss
@@ -24,6 +25,7 @@ from crawler_v2.simulate import simulate_api, simulate_html, simulate_rss
 # The whole probe, every hop included, and the requests it may send: robots.txt, the address,
 # and at most a few redirects.
 PROBE_SECONDS = 20.0
+CORNERSTONE_PROBE_SECONDS = 45.0
 PROBE_REQUESTS = 6
 ADDRESS_MAX_LENGTH = 2048
 TEXT_MAX_LENGTH = 200
@@ -170,6 +172,39 @@ async def _read(url: str, db_url: str) -> Dict[str, Any]:
                         method="GET",
                     )
 
+            if getattr(chosen, "name", "") == "cornerstone-listing":
+                host = (urlsplit(feed_request.url).hostname or "").lower()
+                group = getattr(chosen, "budget_group", None)
+                used = {"n": 0}
+
+                async def fetch(request: Request) -> Response:
+                    if used["n"] >= 1 or not cornerstone_probe_allows(request, host):
+                        return Response(0, "", stop="first page only")
+                    used["n"] += 1
+                    headers = {"Accept": request.accept} if request.accept else {}
+                    from crawler_v2.cornerstone import (
+                        cornerstone_token_headers_allowed,
+                    )
+
+                    if cornerstone_token_headers_allowed(
+                        request.url, request.method or "GET"
+                    ):
+                        for key, value in (
+                            getattr(request, "headers", None) or {}
+                        ).items():
+                            if str(key).lower() in (
+                                "authorization",
+                                "csod-accept-language",
+                            ):
+                                headers[key] = value
+                    return await api_crawler.fetch_api_response(
+                        request.url,
+                        headers=headers or None,
+                        budget_group=group,
+                        method=request.method or "GET",
+                        json_body=request.json_body,
+                    )
+
             return _report(await simulate_api(answer.body, url, fetch=fetch), "api")
         except ValueError:
             return _unreadable()
@@ -209,9 +244,12 @@ async def probe_address(careers_url: str, db_url: str = "") -> Dict[str, Any]:
     reason = address_refusal(url)
     if reason:
         return {"ok": False, "error": reason, "error_category": "validation"}
+    seconds = (
+        CORNERSTONE_PROBE_SECONDS if cornerstone_listing_url(url) else PROBE_SECONDS
+    )
     try:
-        async with asyncio.timeout(PROBE_SECONDS):
-            with crawl_budget(PROBE_REQUESTS, PROBE_SECONDS):
+        async with asyncio.timeout(seconds):
+            with crawl_budget(PROBE_REQUESTS, seconds):
                 return await _read(url, db_url)
     except TimeoutError:
         return {"ok": False, "error": NO_ANSWER, "error_category": "runtime"}

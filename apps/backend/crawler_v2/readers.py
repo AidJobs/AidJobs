@@ -42,6 +42,7 @@ from typing import Dict, List, Optional, Tuple
 import feedparser
 
 from contracts.admission import page_verdicts
+from contracts.outbound import POLITENESS_STOPS
 from contracts.persist import observation_link
 from contracts.reader import Fetch, ListingResult, Reader, Request, Response
 from crawler.plugins.bamboohr import (
@@ -53,6 +54,7 @@ from crawler.plugins.bamboohr import (
     tenant_from_url,
 )
 from crawler.plugins.un_careers_feed import is_un_careers_feed, un_feed_jobs
+from crawler_v2 import cornerstone as cornerstone_fields
 from crawler_v2 import job_pages
 from crawler_v2.ats_feeds import (
     ashby_board,
@@ -89,6 +91,23 @@ from crawler_v2.ats_feeds import (
     teamtailor_request_url,
     workable_account,
     workable_feed_url,
+)
+from crawler_v2.cornerstone import (
+    cornerstone_apply_detail,
+    cornerstone_context,
+    cornerstone_description_missing,
+    cornerstone_detail_payload,
+    cornerstone_detail_url,
+    cornerstone_headers,
+    cornerstone_job_ad,
+    cornerstone_job_ad_url,
+    cornerstone_job_from_row,
+    cornerstone_listing_parts,
+    cornerstone_listing_url,
+    cornerstone_marks,
+    cornerstone_search_body,
+    cornerstone_search_payload,
+    cornerstone_search_url,
 )
 from crawler_v2.feed_fields import (
     job_from_json_item,
@@ -1218,6 +1237,269 @@ class OracleListingReader(Reader):
         return ListingResult.from_report(self.name, jobs, report)
 
 
+class CornerstoneListingReader(Reader):
+    """Cornerstone career-site listing. Recognised from {tenant}.csod.com.
+
+    first_request is the rewritten listing HTML GET. The search POST and detail
+    GETs follow (cornerstone-reader-plan.md).
+    """
+
+    name = "cornerstone-listing"
+    source_types = frozenset({"api", "json"})
+    record_class = "api"
+    budget_group = "cornerstone"
+    label = "Cornerstone listing reader"
+
+    def first_request(self, source: Dict) -> Optional[Request]:
+        listing = cornerstone_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        return Request(listing)
+
+    def marks(self, page: str) -> bool:
+        return cornerstone_marks(page)
+
+    async def read(self, first: Response, source: Dict, fetch: Optional[Fetch] = None):
+        listing = cornerstone_listing_url(source.get("careers_url") or "")
+        if not listing:
+            return None
+        parts = cornerstone_listing_parts(listing)
+        if parts is None:
+            return ListingResult.from_report(
+                self.name, [], incomplete("unreadable listing")
+            )
+        host, url_cid = parts
+        if first.stop or first.status != 200 or not (first.body or "").strip():
+            return ListingResult.from_report(
+                self.name, [], incomplete(first.stop or "unreadable listing")
+            )
+        if not self.marks(first.body):
+            return ListingResult.from_report(
+                self.name, [], incomplete("unreadable listing")
+            )
+        context = cornerstone_context(first.body)
+        if context is None or str(context["cid"]) != url_cid:
+            return ListingResult.from_report(
+                self.name, [], incomplete("unreadable listing")
+            )
+        if fetch is None:
+            return ListingResult.from_report(
+                self.name, [], incomplete("stated total unread")
+            )
+
+        jobs: List[Dict] = []
+        seen: set[str] = set()
+        pages = 0
+        expected: Optional[int] = None
+        stop: Optional[str] = None
+        listing_done = False
+        page_number = 1
+        headers = cornerstone_headers(context)
+
+        while pages < cornerstone_fields.PAGE_CAP:
+            answer = await fetch(
+                Request(
+                    cornerstone_search_url(context["cloud"]),
+                    method="POST",
+                    json_body=cornerstone_search_body(context, page_number),
+                    accept="application/json",
+                    headers=headers,
+                )
+            )
+            pages += 1
+            if answer.stop == "first page only":
+                stop = (
+                    "job detail unread"
+                    if expected is not None and len(seen) == expected
+                    else "stated total unread"
+                )
+                break
+            if answer.status in (401, 403, 429) or answer.stop:
+                stop = answer.stop or "pager short"
+                break
+            if answer.status != 200 or not (answer.body or "").strip():
+                stop = "pager short"
+                break
+            rows, total, reason = cornerstone_search_payload(answer.body)
+            if reason or rows is None:
+                stop = reason or "unreadable JSON"
+                break
+            later_total_missing = False
+            if pages == 1:
+                expected = total if type(total) is int and total >= 0 else None
+            elif total is None:
+                later_total_missing = True
+            elif expected is not None and total != expected:
+                stop = "pager short"
+            added = 0
+            for row in rows:
+                job = cornerstone_job_from_row(row, host, context)
+                if job is None or job["reference"] in seen:
+                    continue
+                seen.add(job["reference"])
+                jobs.append(job)
+                added += 1
+            if expected is None:
+                stop = stop or "stated total unread"
+                break
+            if later_total_missing:
+                stop = "stated total unread"
+                break
+            if stop:
+                break
+            if expected == 0 and not jobs and not rows:
+                listing_done = True
+                break
+            if rows and added == 0:
+                stop = "pager short"
+                break
+            if len(seen) > expected:
+                stop = "pager short"
+                break
+            if len(seen) == expected:
+                listing_done = True
+                break
+            if not rows and len(seen) < expected:
+                stop = "pager short"
+                break
+            if len(rows) < cornerstone_fields.PAGE_SIZE:
+                if len(seen) != expected:
+                    stop = "pager short"
+                else:
+                    listing_done = True
+                break
+            if stop:
+                break
+            page_number += 1
+        else:
+            if expected is not None and len(seen) < expected and stop is None:
+                stop = "page cap"
+
+        if expected == 0 and not jobs and stop is None:
+            report = complete_catalogue(0, pages=pages, stop="empty catalogue")
+            logger.info("Cornerstone listing reader found 0 jobs")
+            return ListingResult.from_report(self.name, jobs, report)
+
+        details_ok = True
+        detail_stop: Optional[str] = None
+        detail_requests = 0
+        if jobs and ((listing_done and stop is None) or stop == "page cap"):
+            for job in jobs:
+                if detail_requests >= cornerstone_fields.DETAIL_CAP:
+                    details_ok = False
+                    detail_stop = "detail cap"
+                    break
+                answer = await fetch(
+                    Request(
+                        cornerstone_detail_url(
+                            host, job["reference"], context["cultureID"]
+                        ),
+                        accept="application/json",
+                        headers=headers,
+                    )
+                )
+                detail_requests += 1
+                if answer.stop == "first page only":
+                    details_ok = False
+                    detail_stop = (
+                        "job detail unread"
+                        if expected is not None and len(seen) == expected
+                        else "stated total unread"
+                    )
+                    break
+                if _detail_refusal(answer) or (answer.stop or "") in POLITENESS_STOPS:
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    break
+                if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    continue
+                detail = cornerstone_detail_payload(answer.body)
+                if detail is None:
+                    details_ok = False
+                    detail_stop = "job detail unread"
+                    continue
+                description = cornerstone_apply_detail(job, detail)
+                if description:
+                    job["description"] = description
+                elif cornerstone_description_missing(detail.get("externalDescription")):
+                    if detail_requests >= cornerstone_fields.DETAIL_CAP:
+                        details_ok = False
+                        detail_stop = "detail cap"
+                        break
+                    advert = await fetch(
+                        Request(
+                            cornerstone_job_ad_url(
+                                host,
+                                context["cid"],
+                                job["reference"],
+                                context["cultureID"],
+                            ),
+                            accept="application/json",
+                            headers=headers,
+                        )
+                    )
+                    detail_requests += 1
+                    if _detail_refusal(advert) or (advert.stop or "") in POLITENESS_STOPS:
+                        details_ok = False
+                        detail_stop = "job detail unread"
+                        break
+                    if (
+                        advert.stop
+                        or advert.status != 200
+                        or not (advert.body or "").strip()
+                    ):
+                        details_ok = False
+                        detail_stop = "job detail unread"
+                        continue
+                    text = cornerstone_job_ad(advert.body)
+                    if text:
+                        job["description"] = text
+                    else:
+                        details_ok = False
+                        detail_stop = "job detail unread"
+                if not str(job.get("title") or "").strip():
+                    details_ok = False
+                    detail_stop = "job detail unread"
+
+        if (
+            listing_done
+            and stop is None
+            and details_ok
+            and detail_stop is None
+        ):
+            report = complete_catalogue(expected or 0, pages=pages, stop=None)
+        elif stop == "page cap":
+            report = incomplete("page cap", expected=expected, pages=pages)
+        else:
+            final_stop = stop
+            if listing_done and stop is None:
+                final_stop = detail_stop or "job detail unread"
+            elif stop is None:
+                final_stop = "pager short"
+            if (
+                not listing_done
+                and expected is not None
+                and len(seen) == expected
+                and stop in (None, "job detail unread")
+            ):
+                final_stop = stop or "job detail unread"
+            if (
+                not listing_done
+                and expected is not None
+                and len(seen) < expected
+                and (stop in (None, "stated total unread") or final_stop == "job detail unread")
+                and stop != "page cap"
+                and stop != "pager short"
+            ):
+                final_stop = stop or "stated total unread"
+            report = incomplete(final_stop or "pager short", expected=expected, pages=pages)
+
+        logger.info("Cornerstone listing reader found %s jobs", len(jobs))
+        return ListingResult.from_report(self.name, jobs, report)
+
+
 class WorkdayReader(Reader):
     """Workday public job search (growth plan step 6). Recognised from *.myworkdayjobs.com."""
 
@@ -1457,6 +1739,7 @@ def api_readers(_crawler=None) -> List[Reader]:
         BreezyFeedReader(),
         TaleoListingReader(),
         OracleListingReader(),
+        CornerstoneListingReader(),
         WorkdayReader(),
         BambooHRFeedReader(),
         JsonApiReader(),

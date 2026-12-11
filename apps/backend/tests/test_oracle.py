@@ -127,7 +127,12 @@ def test_oracle_recognition_rewrites_listing_paths_and_rejects_other_hosts():
     assert reader.record_class == "api"
     assert HOST_GROUP_LIMITS["oracle"] == (12, 60.0)
     names = [item.name for item in api_readers()]
-    assert names.index("taleo-listing") < names.index("oracle-listing") < names.index("workday")
+    assert (
+        names.index("taleo-listing")
+        < names.index("oracle-listing")
+        < names.index("cornerstone-listing")
+        < names.index("workday")
+    )
     chosen, request = resolve_feed_request(api_readers(), {"careers_url": _AGRA})
     assert chosen.name == "oracle-listing"
     assert request == Request(_AGRA)
