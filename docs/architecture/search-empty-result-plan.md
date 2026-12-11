@@ -1,6 +1,6 @@
 # Empty discovery results — plan
 
-**Status:** Plan approved 11 December 2026 — Built; Closing aside follow-on on same branch (awaiting live check / merge). See `search-closing-aside-plan.md`.  
+**Status:** Done — merged [PR #480](https://github.com/AidJobs/AidJobs/pull/480) as `c5426e6a` at approved head `0492f8c691b7e0b4f9220345b608e3b6345d759a`. Closing aside follow-on in `search-closing-aside-plan.md`.  
 **Branch:** `fix/search-empty-result` from `origin/main`  
 **Out of scope:** match rules; country promotion; warming retry; soft-race on rapid Recent/composer switches.
 
