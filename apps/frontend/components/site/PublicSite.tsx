@@ -116,6 +116,7 @@ import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { roleDecisionBlurb } from '@/lib/site/roleDecisionBlurb';
 import { HOME_PATH as HOME } from '@/lib/site/siteUrl';
 import { scheduleIdle } from '@/lib/site/scheduleIdle';
+import { closingCountForDisplay } from '@/lib/site/discoveryListState';
 import {
   useDiscoveryList,
   type DiscoveryListQuery,
@@ -1105,6 +1106,7 @@ export default function PublicSite({
     closingDayGroups,
     closingSelectedDay,
     closingTotal,
+    closingMetaReady,
     closingDayLoading,
     setClosingSelectedDay,
     load,
@@ -1401,9 +1403,12 @@ export default function PublicSite({
             j.daysLeft <= SOON_DAYS &&
             (deadlines.length === 1 && deadlines[0] === 'soon' ? matches(j, 'day') : matches(j, 'deadline')),
         ).length
-      : closingTotal > 0
-        ? closingTotal
-        : (serverFacets.deadline?.soon ?? closingJobs.length);
+      : closingCountForDisplay({
+          closingTotal,
+          closingMetaReady,
+          facetSoon: serverFacets.deadline?.soon,
+          closingJobsLength: closingJobs.length,
+        });
 
   const facetOrg = serverFacets.org ?? {};
   const facetCountry = serverFacets.country ?? {};
