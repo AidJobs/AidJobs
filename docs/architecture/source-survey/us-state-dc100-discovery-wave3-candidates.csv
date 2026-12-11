@@ -1,0 +1,51 @@
+tier,org,ein,system,reader,board_url,jobs,decision,note
+tier_a,ForGood Inc,680480736,Workable,workable-feed,https://apply.workable.com/for-good-daf/,1,propose_later_w40,"AidJobsBot cool-down 11 December 2026: robots allowed, feed jobs 1, account ForGood Inc. Discover stored the job URL /j/5EB1D49100; later store the board URL only. EIN bound to the DC queue. Not already Live. Ranked by jobs."
+icims_host_expand,Radio Free Asia,521968145,iCIMS,icims,https://careers-rfacareers.icims.com/jobs/search,15,later_icims_host_expand,"Listing title confirms Radio Free Asia. Automated name-to-slug gate failed on abbreviation rfacareers. Host careers-rfacareers.icims.com is outside ELIGIBLE_HOSTS. Later host-expand pack, then a separate named W-40 if jobs still hold. Robots allowed."
+hold,Center for American Progress,300126510,HTML,general,https://www.americanprogressaction.org/about/jobs/,21,hold_entity_mismatch,"Listing title is Center for American Progress Action, not confirmed as the bound IRS organisation board. Name-to-slug gate failed. Do not propose."
+reject,Means Database Inc,474262060,HTML,,https://hawthornelane.com/jobs/,10,reject_name_mismatch,"Hawthorne Lane administrative listing; not the bound organisation board."
+reject,Aviv Foundation Inc,474498674,HTML,,https://workfornonprofits.org/jobs/washington-dc-usa,71,reject_aggregator,"Work for Nonprofits DC listing page; not an employer primary source."
+reject,UnidosUS,860212873,HTML,,https://www.unionstationdc.com/jobs/,2,reject_name_mismatch,"Union Station D.C. jobs page; not UnidosUS."
+reject,Public Welfare Foundation Inc,540597601,HTML,,https://workfornonprofits.org/jobs/washington-dc-usa,71,reject_aggregator,"Same aggregator listing as Aviv Foundation."
+reject,BHP Foundation,611714573,SuccessFactors,,https://careers.bhp.com/go/All-Jobs/8531900/,25,reject_company,"BHP Careers Portal is the company board, not a foundation primary source."
+reject,Rights and Resources Institute Inc,203690821,HTML,,https://hawthornelane.com/jobs/,10,reject_name_mismatch,"Same Hawthorne Lane listing as Means Database."
+reject,KIND Inc,262763038,Greenhouse,greenhouse-feed,https://boards.greenhouse.io/kindsnacks,4,reject_company,"KIND snacks company Greenhouse board."
+reject,Eleanor Crook Foundation,742857866,HTML,,https://workfornonprofits.org/jobs/washington-dc-usa,71,reject_aggregator,"Aggregator listing. Cool-down recheck returned ConnectError; not proposed."
+reject,American Journalism Project Inc,831772542,HTML,,https://publicaffairsjobs.blogspot.com/,92,reject_aggregator,"Third-party DC public-affairs jobs blog. Discover labelled Greenhouse; the URL is not a Greenhouse board."
+reject,S & R Foundation,522284478,iCIMS,,https://careers-fbmsales.icims.com/jobs/search,50,reject_name_mismatch,"Listing title is Foundation Building Materials LLC, a company board."
+reject,URAC,521740069,HTML,,https://www.unionstationdc.com/jobs/,2,reject_name_mismatch,"Union Station D.C. jobs page; not URAC."
+already_live,CSIS,521501082,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/centerforstrategicandinternationalstudiesinc,26,already_live,Pack 1 net-new. Do not add a second source.
+already_live,APHA,131628688,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/americanpublichealthassociation,13,already_live,Pack 1 net-new.
+already_live,NPR,520907625,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/nationalpublicradioinc,10,already_live,Pack 1 net-new.
+already_live,Democracy Forward,821007988,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/democracyforward,9,already_live,Pack 1 net-new.
+already_live,Aspira,132627568,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/aspira,6,already_live,Pack 1 net-new.
+already_live,Partnership for Public Service,061540513,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/partnershipforpublicservice,6,already_live,Pack 1 net-new.
+already_live,ONE Campaign,010593565,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/onecampaign,4,already_live,Pack 1 net-new.
+already_live,American Flood Coalition,831940124,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/americanfloodcoalition,3,already_live,Pack 1 net-new.
+already_live,Reproductive Freedom for All,521100361,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/reproductivefreedomforall,2,already_live,Pack 1 net-new.
+already_live,Global Fishing Watch,815461345,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/globalfishingwatch,2,already_live,Pack 1 net-new.
+already_live,Just Vision,204898729,Workable,workable-feed,https://apply.workable.com/justvision,1,already_live,Pack 1 net-new.
+already_live,World Central Kitchen,273521132,Workable,workable-feed,https://apply.workable.com/world-central-kitchen/,2,already_live,Already Live before Pack 1.
+already_live,C4ADS,731681366,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/c4ads,1,already_live,Already Live before Pack 1.
+already_live,Evidence Action,900874591,Workable,workable-feed,https://apply.workable.com/evidence-action,63,already_live,Kept source 7a4f7997. Do not add a second source.
+already_live,ICCT,203076690,BambooHR,bamboohr-feed,https://icct.bamboohr.com/careers,6,already_live,Source 620c845d tenant icct. Do not re-allowlist.
+already_live,CIVIC,753130860,BambooHR,bamboohr-feed,https://civilians.bamboohr.com/careers,8,already_live,Source b13cc73b tenant civilians. Do not re-allowlist.
+already_live,World Resources Institute,521257057,Workday,,https://wri.wd501.myworkdayjobs.com/WRI,0,already_live,Source 6f6fcfe8. Do not add a second WRI source.
+already_live,Refugees International,521224516,BambooHR,bamboohr-feed,https://refugeesinternational.bamboohr.com/careers,1,already_live,Source 195baa20.
+already_live,350.org,261150699,BambooHR,bamboohr-feed,https://350.bamboohr.com/careers,1,already_live,Source d8755076.
+already_live,Luminate Foundation,823941326,BambooHR,bamboohr-feed,https://luminate.bamboohr.com/careers,1,already_live,Source 5fb342ca.
+hold,Together for Girls,454664343,BambooHR,bamboohr-feed,https://togetherforgirls.bamboohr.com/careers,2,hold_admit_zero,Probe admitted 0 (no_qualifying_structured_evidence). Do not count as Live. Do not re-probe.
+hold,Brookings Institution,530196577,iCIMS,icims,https://careers-brookings.icims.com/jobs/search,3,hold_icims_host,Existing hold. Host outside ELIGIBLE_HOSTS. Wave 2 saw 3 jobs on /jobs/search. Not expanded in this investigate.
+hold,New America Foundation,522096845,JazzHR,jazzhr-feed,https://www.newamerica.org/careers/,1,later_jazzhr_pack,Stays a later JazzHR pack. Not onboarded here. California JazzHR leftovers stay deferred.
+hold,Presidents Alliance,,BambooHR,bamboohr-feed,https://presidentsalliance.bamboohr.com/careers,1,hold_unbound_ein,Stays held until a real DC EIN bind. Do not invent an EIN.
+hold,Results for America,,Greenhouse,greenhouse-feed,https://job-boards.greenhouse.io/resultsforamerica,2,hold_unbound_ein,Stays held until a real DC EIN bind. Do not invent an EIN.
+hold,ClearPath,825026325,Rippling,,https://ats.rippling.com/clearpath,11,hold_no_reader,Rippling later pack.
+hold,All Above All,934415070,Rippling,,https://ats.rippling.com/allaboveall,1,hold_no_reader,Rippling later pack.
+hold,Sabin Vaccine Institute,061389829,Paylocity,,https://recruiting.paylocity.com/recruiting/jobs/Details/4712114/Albert-B-Sabin-Vaccine-Institute-Inc/Senior-Associate-Grants-Contracts,1,hold_name_mismatch,Paylocity name mismatch stays held.
+reject,Engine Foundation,823475407,Greenhouse,,https://job-boards.greenhouse.io/engine,73,reject_company,Earlier reject kept.
+reject,Celsius,822617791,Workable,,https://apply.workable.com/celsius,50,reject_company,Earlier reject kept.
+reject,Blockchain Charity Foundation USA,834414507,Greenhouse,,https://job-boards.greenhouse.io/blockchain,41,reject_company,Earlier reject kept.
+reject,Fernandez Foundation,541928658,Workable,,https://apply.workable.com/fernandez,10,reject_company,Earlier reject kept.
+reject,Helvetas USA,472569247,HTML,,https://www.helvetas.org/en/switzerland/who-we-are/jobs,4,reject_entity,Earlier reject kept.
+reject,IDLO USA,521312603,iCIMS,,https://careers-idlo.icims.com/jobs,1,reject_name_mismatch,Earlier reject kept.
+reject,Environmental Defense Fund,530184647,Workday,,https://www.edf.org/jobs,6,reject_wrong_ein_bind,Earlier wrong EIN bind kept.
+reject,International Republican Institute,932830316,various,,https://www.iri.org/careers/,0,reject_wrong_ein_bind,Curated bind landed on REWIRING AMERICA INC. Earlier reject kept.

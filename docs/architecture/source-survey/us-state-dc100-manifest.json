@@ -1,36 +1,38 @@
 {
-  "built_at_utc": "2026-12-10T15:49:57+00:00",
+  "built_at_utc": "2026-12-11T12:13:42+00:00",
   "state": "DC",
   "state_label": "Washington DC",
   "floor": 100,
   "target": 250,
-  "shortlist_count": 30,
+  "shortlist_count": 44,
   "overflow_count": 0,
-  "skips_count": 136,
+  "skips_count": 209,
   "hit_floor_100": false,
   "systems": {
-    "Greenhouse": 13,
+    "Greenhouse": 15,
+    "own site (system not seen)": 11,
+    "Workable": 6,
     "BambooHR": 6,
-    "Workable": 5,
-    "own site (system not seen)": 3,
-    "iCIMS": 2,
-    "Paylocity": 1
+    "iCIMS": 4,
+    "Paylocity": 1,
+    "SuccessFactors": 1
   },
   "sources": {
     "p0b-verify": 26,
+    "discover": 14,
     "curated-cooldown": 2,
     "targeted-probe": 2
   },
   "skip_reasons": {
-    "no_website": 40,
-    "zero_jobs": 36,
-    "robots_refused": 23,
-    "ats_zero_jobs": 19,
+    "zero_jobs": 57,
+    "robots_refused": 47,
+    "ats_zero_jobs": 42,
+    "no_website": 29,
+    "robots_forbidden": 14,
+    "refused": 8,
     "http_404": 6,
-    "robots_forbidden": 5,
-    "refused": 3,
-    "vendor_closed": 2,
-    "robots_unreachable": 2
+    "robots_unreachable": 4,
+    "vendor_closed": 2
   },
   "outputs": {
     "shortlist": "docs/architecture/source-survey/us-state-dc100-shortlist.csv",
@@ -38,6 +40,6 @@
     "skips": "docs/architecture/source-survey/us-state-dc100-skips.csv",
     "queue_local_only": "us-state-dc100-queue.csv (regenerate with `queue`; not committed)"
   },
-  "phase": "merge-curated",
-  "added": 0
+  "phase": "discover",
+  "checked": 80
 }
