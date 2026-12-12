@@ -28,6 +28,9 @@ DEBOUNCE_S = 2.5
 # Minimum seconds between the starts of two passes (see module docstring).
 CHANGE_GAP_S = 300.0
 IDLE_GAP_S = 3600.0
+# Startup waits this long for the first pass (the three old fills allowed 30 s for
+# title-facts plus 45 s for landings; the search index never blocked).
+STARTUP_PASS_TIMEOUT_S = 75.0
 
 _lock = threading.Lock()
 _timer_armed = False
@@ -145,24 +148,80 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         failed = True
         logger.exception("[catalogue_rebuild] scheduled pass failed")
     with _lock:
-        _pass_running = False
-        if failed:
-            # A failed pass is retried after the change gap, not left for the next
-            # crawl (which may be an hour away).
-            _pending = True
-            retry_at = (started_at or time.monotonic()) + CHANGE_GAP_S
-            _pending_due = retry_at if _pending_due is None else min(_pending_due, retry_at)
-        if not _pending:
+        return _finish_pass_locked(failed, started_at)
+
+
+def _finish_pass_locked(failed: bool, started_at: Optional[float]) -> Optional[tuple[float, int]]:
+    """Under ``_lock``: end a pass; return a follow-up ``(delay, gen)`` if one is due."""
+    global _timer_armed, _pass_running, _pending, _gen, _due_at, _pending_due
+    _pass_running = False
+    if failed:
+        # A failed pass is retried after the change gap, not left for the next
+        # crawl (which may be an hour away).
+        _pending = True
+        retry_at = (started_at or time.monotonic()) + CHANGE_GAP_S
+        _pending_due = retry_at if _pending_due is None else min(_pending_due, retry_at)
+    if not _pending:
+        return None
+    _pending = False
+    now = time.monotonic()
+    due = _pending_due if _pending_due is not None else now
+    _pending_due = None
+    delay = max(0.0, due - now)
+    _gen += 1
+    _timer_armed = True
+    _due_at = now + delay
+    return delay, _gen
+
+
+def run_startup_pass() -> Optional[bool]:
+    """The one pass that fills every cache at startup (W-57).
+
+    Replaces three separate fills that each loaded the catalogue. It counts as the
+    latest pass, so a first no-change crawl waits; a crawl that finishes while it
+    runs is queued behind it; a failed one is retried after the change gap.
+    Returns ``None`` if a pass was already running, else the pass result.
+    """
+    global _pass_running, _last_start
+    with _lock:
+        if _pass_running:
             return None
-        _pending = False
-        now = time.monotonic()
-        due = _pending_due if _pending_due is not None else now
-        _pending_due = None
-        delay = max(0.0, due - now)
-        _gen += 1
-        _timer_armed = True
-        _due_at = now + delay
-        return delay, _gen
+        _pass_running = True
+        _last_start = time.monotonic()
+        started_at = _last_start
+    failed = False
+    result: Optional[bool] = None
+    try:
+        result = _rebuild_pass_keep_previous_on_error()
+        failed = result is False
+    except Exception:
+        failed = True
+        result = False
+        logger.exception("[catalogue_rebuild] startup pass failed")
+    with _lock:
+        follow = _finish_pass_locked(failed, started_at)
+    if follow is not None:
+        _spawn(*follow)
+    return result
+
+
+async def ensure_startup_pass(timeout_s: float = STARTUP_PASS_TIMEOUT_S) -> None:
+    """Fill title-facts, landings and the search index with one catalogue load.
+
+    Waits for at most ``timeout_s`` so the service can answer health checks; on a
+    timeout the pass keeps running in its thread and cold requests still rebuild
+    on demand, as they did with the three separate fills.
+    """
+    try:
+        await asyncio.wait_for(asyncio.to_thread(run_startup_pass), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "[catalogue_rebuild] startup pass still running after %ss; "
+            "cold requests rebuild on demand",
+            timeout_s,
+        )
+    except Exception:
+        logger.exception("[catalogue_rebuild] startup pass failed")
 
 
 def _spawn(delay: float, gen: int, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:

@@ -258,6 +258,152 @@ def test_default_gaps_are_five_minutes_and_one_hour():
     assert rebuild.IDLE_GAP_S == 3600.0
 
 
+# --- one startup pass --------------------------------------------------------
+
+
+def _fake_caches(monkeypatch):
+    """Replace the real loaders with counters; returns the event list."""
+    from app import landings as landings_mod
+
+    events: list[str] = []
+    jobs = [{"id": "j1", "org_name": "Org", "title": "Driver", "facts": {}}]
+    monkeypatch.setattr(cache, "rebuild_sync", lambda: events.append("facts") or 1)
+    monkeypatch.setattr(
+        landings_mod, "load_open_landing_jobs", lambda: events.append("load") or jobs
+    )
+    monkeypatch.setattr(
+        landings_mod, "rebuild_from_jobs", lambda *_a, **_k: events.append("landings") or 1
+    )
+    monkeypatch.setattr(
+        psi, "rebuild_from_jobs", lambda *_a, **_k: events.append("index") or 1
+    )
+    return events
+
+
+def test_startup_fills_all_three_caches_with_one_catalogue_load(monkeypatch):
+    events = _fake_caches(monkeypatch)
+    assert rebuild.run_startup_pass() is True
+    assert events == ["facts", "load", "landings", "index"]
+    assert events.count("load") == 1  # was two (landings, then the index) before W-57
+
+
+def test_startup_pass_counts_as_the_latest_pass(monkeypatch):
+    """A no-change crawl right after startup must not cause a second full read."""
+    calls: list[str] = []
+    _fake_caches(monkeypatch)
+    rebuild.run_startup_pass()
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    monkeypatch.setattr(rebuild, "IDLE_GAP_S", 60)
+    monkeypatch.setattr(
+        rebuild, "_rebuild_pass_keep_previous_on_error", lambda: calls.append("pass")
+    )
+
+    async def scenario():
+        rebuild.schedule_catalogue_rebuild(True, changed=False)
+        await asyncio.sleep(0.3)
+
+    asyncio.run(scenario())
+    assert calls == []
+
+
+def test_failed_startup_pass_is_retried_after_the_change_gap(monkeypatch):
+    seen: list[float] = []
+    results = iter([False, True])
+
+    def flaky():
+        seen.append(time.monotonic())
+        return next(results)
+
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0.2)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", flaky)
+    assert rebuild.run_startup_pass() is False
+
+    assert _wait_for(lambda: len(seen) == 2)
+    time.sleep(0.4)
+    assert len(seen) == 2  # one retry, then done
+    assert seen[1] - seen[0] >= 0.18
+
+
+def test_crawl_finishing_during_the_startup_pass_is_queued(monkeypatch):
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def slow():
+        calls.append("pass")
+        if len(calls) == 1:
+            started.set()
+            release.wait(timeout=5)
+        return True
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0.1)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", slow)
+    worker = threading.Thread(target=rebuild.run_startup_pass)
+    worker.start()
+    assert started.wait(2)
+    rebuild.schedule_catalogue_rebuild(True, changed=True)  # arrives mid-pass
+    assert calls == ["pass"]  # not run beside the startup pass
+    release.set()
+    worker.join(timeout=5)
+
+    assert _wait_for(lambda: len(calls) == 2)  # served after it, not lost
+
+
+def test_second_startup_pass_does_not_run_beside_the_first(monkeypatch):
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow():
+        started.set()
+        release.wait(timeout=5)
+        return True
+
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", slow)
+    worker = threading.Thread(target=rebuild.run_startup_pass)
+    worker.start()
+    assert started.wait(2)
+    assert rebuild.run_startup_pass() is None
+    release.set()
+    worker.join(timeout=5)
+
+
+def test_startup_pass_timeout_does_not_stop_the_service(monkeypatch):
+    import threading
+
+    release = threading.Event()
+    monkeypatch.setattr(
+        rebuild, "_rebuild_pass_keep_previous_on_error", lambda: release.wait(timeout=5) or True
+    )
+    asyncio.run(rebuild.ensure_startup_pass(timeout_s=0.1))  # returns; no exception
+    release.set()
+    assert _wait_for(lambda: not rebuild._pass_running)
+
+
+def test_main_uses_one_startup_pass_not_three():
+    import inspect
+
+    import main as main_mod
+
+    source = inspect.getsource(main_mod.lifespan)
+    assert source.count("ensure_startup_pass") >= 2  # import and call
+    assert "ensure_startup_rebuild" not in source
+    assert "mark_startup_pass" not in source
+
+
+def _wait_for(predicate, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
+
+
 # --- incremental title-facts -------------------------------------------------
 
 

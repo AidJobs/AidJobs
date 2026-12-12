@@ -66,33 +66,15 @@ async def lifespan(app: FastAPI):
     else:
         logger.info(f"[aidjobs] env: AIDJOBS_ENV={aidjobs_env}")
     
-    # W-42: title-facts cache for open jobs (bounded; miss falls back to title-only).
+    # One pass fills the three caches (W-57): title-facts (W-42), the landing
+    # catalog (UX-25) and the public search index (UX-11), from one catalogue load
+    # instead of three. It also counts as the latest pass, so a first crawl that
+    # changes nothing need not refill them.
     try:
-        from app.title_facts_cache import ensure_startup_rebuild
-        await ensure_startup_rebuild()
+        from app.catalogue_rebuild import ensure_startup_pass
+        await ensure_startup_pass()
     except Exception as e:
-        log_failure(logger, "[title_facts] startup rebuild failed", e)
-
-    # UX-25: landing catalog cache (after title-facts so attach_facts is warm).
-    try:
-        from app.landings import ensure_startup_rebuild as ensure_landings_startup
-        await ensure_landings_startup()
-    except Exception as e:
-        log_failure(logger, "[landings] startup rebuild failed", e)
-
-    # UX-11: PublicSite in-memory search index (after title-facts).
-    try:
-        from app.public_search_index import ensure_startup_rebuild as ensure_search_index_startup
-        await ensure_search_index_startup()
-    except Exception as e:
-        log_failure(logger, "[public_search_index] startup rebuild failed", e)
-
-    # The caches were just filled: a crawl that changes nothing need not refill them (W-57).
-    try:
-        from app.catalogue_rebuild import mark_startup_pass
-        mark_startup_pass()
-    except Exception as e:
-        log_failure(logger, "[catalogue_rebuild] startup mark failed", e)
+        log_failure(logger, "[catalogue_rebuild] startup pass failed", e)
 
     # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
     try:
@@ -103,8 +85,8 @@ async def lifespan(app: FastAPI):
             from app.public_search_index import index_ready
 
             async def _start_scheduler_after_search_fill() -> None:
-                # Search startup stays in the background so lifespan can serve health.
-                # Due crawls wait until that fill finishes, or 90s if it fails.
+                # If the startup pass timed out and is still running, due crawls wait
+                # until the index is filled, or 90s if it fails.
                 deadline = asyncio.get_running_loop().time() + 90.0
                 while not index_ready() and asyncio.get_running_loop().time() < deadline:
                     await asyncio.sleep(0.25)
