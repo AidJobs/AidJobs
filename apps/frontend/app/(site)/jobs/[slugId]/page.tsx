@@ -13,12 +13,12 @@ export const maxDuration = 60;
 
 type PageProps = { params: Promise<{ slugId: string }> };
 
-/** Next.js access-fallback digest for HTTP 410 (same mechanism as notFound()'s 404). */
-function gone(): never {
-  const error = new Error('NEXT_HTTP_ERROR_FALLBACK;410') as Error & { digest?: string };
-  error.digest = 'NEXT_HTTP_ERROR_FALLBACK;410';
-  throw error;
-}
+/**
+ * A job past its closed grace answers HTTP 404, not 410. Next.js 16 accepts only 404, 403 and 401
+ * from a page (`http-access-fallback`); a hand-built 410 digest is unrecognised and the page
+ * answered 500 instead. Search engines treat 404 and 410 alike for removal. The page is already
+ * `noindex` through `generateMetadata`. A true 410 needs a route handler or the proxy layer.
+ */
 
 async function loadForParams(slugId: string) {
   const parsed = parseJobSlugId(slugId);
@@ -79,8 +79,7 @@ export default async function JobPage({ params }: PageProps): Promise<ReactEleme
   const { parsed, result } = await loadForParams(slugId);
 
   if (!parsed) notFound();
-  if (!result || result.kind === 'missing') notFound();
-  if (result.kind === 'gone') gone();
+  if (!result || result.kind === 'missing' || result.kind === 'gone') notFound();
   if (result.kind === 'error') {
     throw new Error(result.message);
   }
