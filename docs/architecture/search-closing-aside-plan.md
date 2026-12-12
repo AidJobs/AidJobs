@@ -1,6 +1,6 @@
 # Closing aside after an empty soon result — plan
 
-**Status:** Plan approved 11 December 2026 — Built (awaiting live check / merge)
+**Status:** Done — merged [PR #480](https://github.com/AidJobs/AidJobs/pull/480) as `c5426e6a` at approved head `0492f8c691b7e0b4f9220345b608e3b6345d759a`
 **Branch:** `fix/search-empty-result` (PR #480), on top of `a9561c2f`
 **Out of scope:** match rules; country promotion; warming retry; soft-race on rapid Recent or composer switches; suggestion-count scope; the empty-list and Closing-count fixes already on this branch.
 

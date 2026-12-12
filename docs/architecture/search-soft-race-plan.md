@@ -1,6 +1,6 @@
 # Search stale rows while a replacement search loads (the "soft-race" residual)
 
-Status: built on `fix/search-soft-race` (12 December 2026); live check and merge wait for the user's approval.
+Status: **Done** (12 December 2026). Merged in PR #492 as `a319eb9c` at approved head `570c75e2dd122ec335f1ce192889abd2fe5184f2`. The live check passed on the preview (desktop and phone); see the ledger.
 Approved by the user on 12 December 2026 ("approve this plan as written"): the build, the review and the review fixes only.
 
 ## Problem (investigated 12 December 2026)
