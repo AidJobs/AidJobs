@@ -1,5 +1,12 @@
 # Troubleshooting HTTP 503 - Backend Not Responding
 
+> **Update, 12 December 2026:** the production backend now runs on an AWS Lightsail server at
+> `https://api.aidjobs.co` (systemd service `aidjobs-backend` behind Caddy), not on Render. The Render
+> service is suspended, so the Render steps and `onrender.com` addresses below are historical. To check
+> production now: `curl https://api.aidjobs.co/api/healthz`, then on the server
+> `sudo systemctl status aidjobs-backend caddy` and `sudo journalctl -u aidjobs-backend -n 100`.
+> Details are in `docs/architecture/progress-ledger.md`.
+
 ## What HTTP 503 Means
 
 **503 Service Unavailable** = The backend service is not running or not accessible.

@@ -14,7 +14,7 @@ from typing import Dict, Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Get backend URL from environment or use default
-BACKEND_URL = os.getenv("BACKEND_URL", "https://aidjobs-backend.onrender.com")
+BACKEND_URL = os.getenv("BACKEND_URL", "https://api.aidjobs.co")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 def print_section(title: str):
