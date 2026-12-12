@@ -176,6 +176,9 @@ EXPECTED_LIVE_SOURCE_IDS = frozenset(
         "3b053969-f4a4-4399-9d77-c07c883b58f7",  # AGRA
         # Cornerstone W-40 Wave A
         "a1fac576-ea65-4367-b239-912b8b684a7e",  # Project Hope
+        # Cornerstone W-40 Wave B
+        "296528f3-197e-4f9a-b77b-22f957fc649f",  # Première Urgence Internationale
+        "21857921-0e93-40bf-a128-48c2371bb546",  # World Bank Group
     }
 )
 
