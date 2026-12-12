@@ -243,6 +243,74 @@ export function isDirty(draft: ComposerDraft, committed: CommitSnapshot | null):
   return !snapshotsEqual(snap, committed);
 }
 
+/**
+ * The draft to show after Enter: the same order the visitor typed, cleaned to match `snap`.
+ *
+ * `snap` is the commit result after promotion (stop-words dropped, country/org names turned into
+ * mentions). Mentions the visitor picked stay where they are; each text run keeps only the words
+ * `snap` kept; a mention promoted from plain text is appended at the end. Unlike
+ * `draftFromSnapshot` (mentions first, then one text run), `free text @Nigeria` stays that way.
+ * If `snap.text` is not made of the draft's own words in order, falls back to `draftFromSnapshot`.
+ */
+export function draftAfterCommit(draft: ComposerDraft, snap: CommitSnapshot): ComposerDraft {
+  type Item =
+    | { type: 'text'; words: string[]; leading: string }
+    | { type: 'mention'; mention: DraftMention };
+  const snapWords = snap.text.split(/\s+/).filter(Boolean);
+  let next = 0;
+  const seen = new Set<string>();
+  const items: Item[] = [];
+
+  const sources: DraftSegment[] = [...draft.segments, { type: 'text', text: draft.tailText }];
+  for (const seg of sources) {
+    if (seg.type === 'mention') {
+      const k = kindKey(seg.mention);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      items.push({ type: 'mention', mention: seg.mention });
+      continue;
+    }
+    const words: string[] = [];
+    for (const w of seg.text.split(/\s+/).filter(Boolean)) {
+      if (next < snapWords.length && w === snapWords[next]) {
+        words.push(w);
+        next += 1;
+      }
+    }
+    // Text typed after a mention starts with the space left behind the pick; keep it.
+    items.push({ type: 'text', words, leading: /^\s/.test(seg.text) ? ' ' : '' });
+  }
+  if (next !== snapWords.length) return draftFromSnapshot(snap);
+
+  // Mentions promoted from the text come after everything the visitor typed.
+  for (const m of snap.mentions) {
+    const k = kindKey(m);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    items.push({ type: 'mention', mention: { ...m, id: m.id || newMentionId() } });
+  }
+
+  const segments: DraftSegment[] = [];
+  let tailText = '';
+  // The last thing shown: a text run there is the editable tail, never a flushed segment.
+  let last = -1;
+  items.forEach((item, i) => {
+    if (item.type === 'mention' || item.words.length > 0) last = i;
+  });
+  items.forEach((item, i) => {
+    if (item.type === 'mention') {
+      segments.push({ type: 'mention', mention: item.mention });
+      return;
+    }
+    if (item.words.length === 0) return;
+    const text = item.leading + item.words.join(' ');
+    if (i === last) tailText = text;
+    // A run followed by something keeps a trailing space so the words never run together.
+    else segments.push({ type: 'text', text: `${text} ` });
+  });
+  return { segments, tailText };
+}
+
 export function draftFromSnapshot(snap: CommitSnapshot): ComposerDraft {
   const segments: DraftSegment[] = snap.mentions.map((m) => ({
     type: 'mention',
