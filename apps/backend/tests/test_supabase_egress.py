@@ -241,6 +241,12 @@ def test_default_gaps_are_five_minutes_and_one_hour():
     assert rebuild.IDLE_GAP_S == 3600.0
 
 
+def test_startup_waits_30_seconds_like_the_old_facts_fill():
+    # The first full description read takes about 85 s on the host; a longer wait
+    # makes every deploy's downtime longer (76 s observed on 12 December 2026).
+    assert rebuild.STARTUP_PASS_TIMEOUT_S == 30.0
+
+
 # --- one startup pass --------------------------------------------------------
 
 
