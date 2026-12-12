@@ -23,7 +23,7 @@ import {
   type DiscoveryFilters,
   type DiscoverySort,
 } from './discoverySearch';
-import { canRestoreInitialSeed } from './discoveryListState';
+import { canLoadMore, canRestoreInitialSeed, isClosingPending, listIsStale } from './discoveryListState';
 import { readInitialJobsFromDom, type InitialJobsSeed } from './initialJobsSeed';
 import type { RawJob } from './jobs';
 import { scheduleIdle } from './scheduleIdle';
@@ -152,9 +152,13 @@ export type DiscoveryListState = {
   closingMetaReady: boolean;
   /** True after Closing meta has arrived for any query (including a previous one). */
   closingEverSettled: boolean;
+  /** Closing numbers and aside still belong to a previous query (not yet replaced or failed). */
+  closingPending: boolean;
   closingDayLoading: boolean;
   setClosingSelectedDay: (date: string | null) => void;
   load: 'ready' | 'loading' | 'failed';
+  /** Held rows answer a different query than the current one (replacement search in flight). */
+  listStale: boolean;
   /** True until the first interactive ready — SEO island only then. */
   showSeoIsland: boolean;
   loadingMore: boolean;
@@ -196,6 +200,7 @@ export function useDiscoveryList(opts: {
   const [closingSelectedDay, setClosingSelectedDayState] = useState<string | null>(null);
   const [closingTotal, setClosingTotal] = useState(0);
   const [closingMetaKey, setClosingMetaKey] = useState<string | null>(null);
+  const [closingMetaFailedKey, setClosingMetaFailedKey] = useState<string | null>(null);
   const [closingDayLoading, setClosingDayLoading] = useState(false);
   // SSR cannot read the DOM seed (`window` missing). Treat "hasInitialJobs but no
   // seed jobs yet" as loading so PublicSite keeps InitialJobsSeoList in HTML
@@ -208,6 +213,13 @@ export function useDiscoveryList(opts: {
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const keyRef = useRef<string | null>(null);
+  /** Mount query key: the homepage seed (unfiltered) answers it. */
+  const mountKeyRef = useRef(queryKey(query));
+  /** Key of the query the held rows answer; null when no rows are held. */
+  const [listKey, setListKey] = useState<string | null>(() =>
+    seed?.jobs.length ? queryKey(query) : null,
+  );
+  const listKeyRef = useRef<string | null>(seed?.jobs.length ? queryKey(query) : null);
   const abortRef = useRef<AbortController | null>(null);
   const closingMetaAbort = useRef<AbortController | null>(null);
   const closingDayAbort = useRef<AbortController | null>(null);
@@ -245,6 +257,8 @@ export function useDiscoveryList(opts: {
       if (n > 0) setOrgCatalogCount(n);
     }
     hasItemsRef.current = true;
+    // Ref only: a late seed answers the mount query; the first settle sets the key state.
+    listKeyRef.current = mountKeyRef.current;
     setLoad('ready');
     setShowSeoIsland(false);
   }, [hasInitialJobs, listJobs.length, load]);
@@ -265,6 +279,8 @@ export function useDiscoveryList(opts: {
         if (!hasItemsRef.current) {
           setListJobs([]);
           setMatchTotal(0);
+          listKeyRef.current = null;
+          setListKey(null);
         }
       }
       if (mode === 'append') setLoadingMore(true);
@@ -278,6 +294,8 @@ export function useDiscoveryList(opts: {
           signal: ac.signal,
         });
         if (ac.signal.aborted || gen !== fetchGenRef.current || keyRef.current !== forKey) return;
+        // Never append a page of one query onto rows that answer another.
+        if (mode === 'append' && listKeyRef.current !== forKey) return;
         seedSettledRef.current = true;
         setMatchTotal(result.total);
         if (result.open_count != null) setOpenCount(result.open_count);
@@ -301,6 +319,8 @@ export function useDiscoveryList(opts: {
         } else {
           setListJobs(result.items);
           hasItemsRef.current = result.items.length > 0;
+          listKeyRef.current = forKey;
+          setListKey(forKey);
         }
         setPage(pageNum);
         setLoad('ready');
@@ -313,6 +333,8 @@ export function useDiscoveryList(opts: {
         setListJobs([]);
         setMatchTotal(0);
         hasItemsRef.current = false;
+        listKeyRef.current = null;
+        setListKey(null);
         setLoad('failed');
         setShowSeoIsland(false);
       } finally {
@@ -441,6 +463,7 @@ export function useDiscoveryList(opts: {
             : result.total,
         );
         setClosingMetaKey(metaKey);
+        setClosingMetaFailedKey(null);
         const nextDay = groups[0]?.date ?? null;
         closingDayRef.current = nextDay;
         setClosingSelectedDayState(nextDay);
@@ -453,7 +476,10 @@ export function useDiscoveryList(opts: {
           setClosingJobs([]);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (cancelled || ac.signal.aborted) return;
+        setClosingMetaFailedKey(metaKey);
+      });
     return () => {
       cancelled = true;
       ac.abort();
@@ -483,18 +509,26 @@ export function useDiscoveryList(opts: {
     void runFetch(1, 'replace', key);
   }, [runFetch, query]);
 
+  const currentKey = useMemo(() => queryKey(query), [query]);
+  const listStale = listIsStale({ listKey, queryKey: currentKey, savedOnly: query.savedOnly, load });
+  const hasMore = canLoadMore({
+    savedOnly: query.savedOnly,
+    loadingMore,
+    load,
+    listStale,
+    listLength: listJobs.length,
+    matchTotal,
+  });
+  // Button visibility stays on hasMore below; this guards the call itself.
   const loadMore = useCallback(() => {
-    if (loadingMore || query.savedOnly) return;
-    if (listJobs.length >= matchTotal) return;
-    const key = keyRef.current ?? queryKey(query);
+    if (!hasMore) return;
+    const key = keyRef.current ?? currentKey;
     void runFetch(page + 1, 'append', key);
-  }, [loadingMore, query, listJobs.length, matchTotal, page, runFetch]);
+  }, [hasMore, currentKey, page, runFetch]);
 
   const rememberJob = useCallback((job: RawJob) => {
     setKnownById((prev) => mergeKnown(prev, [job]));
   }, []);
-
-  const hasMore = !query.savedOnly && listJobs.length < matchTotal;
 
   return {
     listJobs,
@@ -508,11 +542,18 @@ export function useDiscoveryList(opts: {
     closingDayGroups: query.savedOnly ? [] : closingDayGroups,
     closingSelectedDay: query.savedOnly ? null : closingSelectedDay,
     closingTotal: query.savedOnly ? 0 : closingTotal,
-    closingMetaReady: query.savedOnly ? true : closingMetaKey === queryKey(query),
+    closingMetaReady: query.savedOnly ? true : closingMetaKey === currentKey,
     closingEverSettled: query.savedOnly ? true : closingMetaKey !== null,
+    closingPending: isClosingPending({
+      savedOnly: query.savedOnly,
+      closingEverSettled: closingMetaKey !== null,
+      closingMetaReady: closingMetaKey === currentKey,
+      closingMetaFailed: closingMetaFailedKey === currentKey,
+    }),
     closingDayLoading: query.savedOnly ? false : closingDayLoading,
     setClosingSelectedDay,
     load,
+    listStale,
     showSeoIsland,
     loadingMore,
     hasMore,

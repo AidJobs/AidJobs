@@ -123,7 +123,7 @@ describe('discovery list empty and failed results', () => {
     expect(hook).toContain('canRestoreInitialSeed');
     expect(hook).toContain('seedSettledRef.current = true');
     expect(hook).toContain('setClosingMetaKey(metaKey)');
-    expect(hook).toContain('closingMetaKey === queryKey(query)');
+    expect(hook).toContain('closingMetaKey === currentKey');
     expect(hook).toContain('closingEverSettled');
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
     expect(site).toContain('closingCountForDisplay');
