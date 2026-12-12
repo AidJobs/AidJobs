@@ -62,6 +62,7 @@ const INTERACTIVE_LIST_FIRST = 25;
 import { SPLIT_DEFAULT, SPLIT_KEY } from '@/lib/site/siteBootPrefs';
 import Tip from './Tip';
 import {
+  draftAfterCommit,
   draftFromSnapshot,
   emptyDraft,
   type CommitSnapshot,
@@ -1921,7 +1922,8 @@ export default function PublicSite({
   };
   const onComposerCommit = () => {
     const snap = commitPromotedSnapshot(composerDraft, promoteCatalogue());
-    setComposerDraft(draftFromSnapshot(snap));
+    // Keep the order the visitor typed (`free text @Nigeria` stays that way), not mentions first.
+    setComposerDraft(draftAfterCommit(composerDraft, snap));
     setComposerCommitted(snap);
     const searchRow = recentFromCommit(snap);
     if (searchRow) setRecent(pushRecent(readRecent(), searchRow));
