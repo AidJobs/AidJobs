@@ -1,24 +1,43 @@
-"""Coalesced catalogue rebuild after crawl finish / restore.
+"""Coalesced, throttled catalogue rebuild after crawl finish / restore.
 
 One pass rebuilds title-facts, then loads the open catalogue once, then
 rebuilds landings and the public search index from that list. Passes are
 serialized so the three caches do not peak together.
+
+Every pass reads from the database, and the database's free plan caps egress,
+so passes are also throttled (W-57, 12 December 2026):
+
+* a crawl that changed jobs (created, updated, returned or expired some) asks
+  for a pass at most ``CHANGE_GAP_S`` (5 minutes) after the previous pass began;
+* a crawl that only re-observed jobs asks for one at most ``IDLE_GAP_S`` (1 hour)
+  after, which still catches ``last_seen_at`` and deadlines passing at midnight;
+* the last request in any window is always served (trailing edge), so a change is
+  never lost, only delayed by at most the gap.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import threading
+import time
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 DEBOUNCE_S = 2.5
+# Minimum seconds between the starts of two passes (see module docstring).
+CHANGE_GAP_S = 300.0
+IDLE_GAP_S = 3600.0
 
 _lock = threading.Lock()
 _timer_armed = False
 _pass_running = False
 _pending = False
+# Bumped on every (re)arm; a timer that wakes with an older number was superseded.
+_gen = 0
+_due_at: Optional[float] = None
+_pending_due: Optional[float] = None
+_last_start: Optional[float] = None
 
 
 def _rebuild_pass_keep_previous_on_error() -> None:
@@ -26,6 +45,7 @@ def _rebuild_pass_keep_previous_on_error() -> None:
     from app import landings, public_search_index, title_facts_cache
     from app.landings import load_open_landing_jobs
 
+    started = time.monotonic()
     try:
         title_facts_cache.rebuild_sync()
     except Exception:
@@ -63,67 +83,76 @@ def _rebuild_pass_keep_previous_on_error() -> None:
         logger.exception(
             "[catalogue_rebuild] search index rebuild failed; keeping previous index"
         )
+    logger.info(
+        "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs",
+        len(jobs),
+        time.monotonic() - started,
+    )
 
 
-def _spawn(loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
-    async def _run() -> None:
-        global _timer_armed, _pass_running, _pending
-        try:
-            if DEBOUNCE_S > 0:
-                await asyncio.sleep(DEBOUNCE_S)
-            with _lock:
-                _timer_armed = False
-                _pass_running = True
-            while True:
-                await asyncio.to_thread(_rebuild_pass_keep_previous_on_error)
-                with _lock:
-                    if not _pending:
-                        _pass_running = False
-                        return
-                    _pending = False
-        except Exception:
-            logger.exception("[catalogue_rebuild] scheduled pass failed")
-            rerun = False
-            with _lock:
-                rerun = _pending
-                _pending = False
-                _timer_armed = False
-                _pass_running = False
-            if rerun:
-                schedule_catalogue_rebuild(True)
+def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
+    """Run the pass if this timer is still the current one.
+
+    Returns ``None`` when finished, or ``(delay, gen)`` for a follow-up timer when a
+    request arrived during the pass (its delay honours the gap).
+    """
+    global _timer_armed, _pass_running, _pending, _gen, _due_at
+    global _pending_due, _last_start
+    with _lock:
+        if gen != _gen:
+            return None
+        _timer_armed = False
+        _due_at = None
+        _pass_running = True
+        _last_start = time.monotonic()
+        _pending = False
+        _pending_due = None
+    try:
+        _rebuild_pass_keep_previous_on_error()
+    except Exception:
+        logger.exception("[catalogue_rebuild] scheduled pass failed")
+    with _lock:
+        _pass_running = False
+        if not _pending:
+            return None
+        _pending = False
+        now = time.monotonic()
+        due = _pending_due if _pending_due is not None else now
+        _pending_due = None
+        delay = max(0.0, due - now)
+        _gen += 1
+        _timer_armed = True
+        _due_at = now + delay
+        return delay, _gen
+
+
+def _spawn(delay: float, gen: int, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    async def _run(first_delay: float, first_gen: int) -> None:
+        d, g = first_delay, first_gen
+        while True:
+            if d > 0:
+                await asyncio.sleep(d)
+            follow = await asyncio.to_thread(_after_sleep, g)
+            if follow is None:
+                return
+            d, g = follow
 
     try:
         running = loop or asyncio.get_running_loop()
-        running.create_task(_run())
+        running.create_task(_run(delay, gen))
         return
     except RuntimeError:
         pass
 
     def _thread_main() -> None:
-        global _timer_armed, _pass_running, _pending
-        try:
-            if DEBOUNCE_S > 0:
-                threading.Event().wait(DEBOUNCE_S)
-            with _lock:
-                _timer_armed = False
-                _pass_running = True
-            while True:
-                _rebuild_pass_keep_previous_on_error()
-                with _lock:
-                    if not _pending:
-                        _pass_running = False
-                        return
-                    _pending = False
-        except Exception:
-            logger.exception("[catalogue_rebuild] background pass failed")
-            rerun = False
-            with _lock:
-                rerun = _pending
-                _pending = False
-                _timer_armed = False
-                _pass_running = False
-            if rerun:
-                schedule_catalogue_rebuild(True)
+        d, g = delay, gen
+        while True:
+            if d > 0:
+                threading.Event().wait(d)
+            follow = _after_sleep(g)
+            if follow is None:
+                return
+            d, g = follow
 
     threading.Thread(
         target=_thread_main,
@@ -135,25 +164,45 @@ def _spawn(loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
 def schedule_catalogue_rebuild(
     succeeded: bool = True,
     loop: Optional[asyncio.AbstractEventLoop] = None,
+    *,
+    changed: bool = True,
 ) -> None:
-    """Queue a coalesced rebuild. A failed finish does not rebuild."""
+    """Queue a coalesced, throttled rebuild. A failed finish does not rebuild.
+
+    ``changed`` is False when the crawl only re-observed jobs; such a request is
+    served at most once an hour. Unknown means changed.
+    """
     if not succeeded:
         return
 
-    global _timer_armed, _pending
+    global _timer_armed, _pending, _gen, _due_at, _pending_due
+    now = time.monotonic()
+    gap = CHANGE_GAP_S if changed else IDLE_GAP_S
     with _lock:
+        target = now + DEBOUNCE_S
+        if _last_start is not None:
+            target = max(target, _last_start + gap)
         if _pass_running:
             _pending = True
+            _pending_due = target if _pending_due is None else min(_pending_due, target)
             return
-        if _timer_armed:
+        if _timer_armed and _due_at is not None and _due_at <= target:
             return
+        _gen += 1
+        gen = _gen
         _timer_armed = True
-    _spawn(loop=loop)
+        _due_at = target
+    _spawn(max(0.0, target - now), gen, loop=loop)
 
 
 def reset_for_tests() -> None:
-    global _timer_armed, _pass_running, _pending
+    global _timer_armed, _pass_running, _pending, _gen, _due_at
+    global _pending_due, _last_start
     with _lock:
         _timer_armed = False
         _pass_running = False
         _pending = False
+        _gen += 1
+        _due_at = None
+        _pending_due = None
+        _last_start = None

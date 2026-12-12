@@ -73,6 +73,23 @@ def crawl_concurrency() -> int:
     return max(1, min(3, value))
 
 
+CATALOGUE_CHANGE_KEYS = ("created_ids", "updated_ids", "returned_ids", "expired_ids")
+
+
+def crawl_changed_catalogue(result: dict) -> bool:
+    """True when a finished crawl may have changed what the caches show (W-57).
+
+    A crawl that only re-observed known jobs changes nothing but ``last_seen_at``,
+    so its rebuild can wait up to an hour. When the result carries none of the id
+    lists, the answer is unknown, and unknown counts as changed.
+    """
+    if not isinstance(result, dict):
+        return True
+    if not any(key in result for key in CATALOGUE_CHANGE_KEYS):
+        return True
+    return any(result.get(key) for key in CATALOGUE_CHANGE_KEYS)
+
+
 GLOBAL_MAX_CONCURRENCY = crawl_concurrency()
 SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes
 MAX_SOURCES_PER_RUN = 20
@@ -1029,7 +1046,9 @@ class CrawlerOrchestrator:
                     try:
                         from app.catalogue_rebuild import schedule_catalogue_rebuild
 
-                        schedule_catalogue_rebuild(True)
+                        schedule_catalogue_rebuild(
+                            True, changed=crawl_changed_catalogue(result)
+                        )
                     except Exception as exc:
                         logger.error(
                             "[orchestrator] catalogue rebuild schedule failed for %s: %s",

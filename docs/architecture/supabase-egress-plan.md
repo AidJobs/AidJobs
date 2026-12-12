@@ -1,7 +1,8 @@
 # Supabase egress over quota — investigation and plan (W-57)
 
-**Status:** Investigation done 12 December 2026 (read-only, Verified where marked). **Plan proposed, not approved.** No code, no database write, no crawl, no reindex, and no Supabase setting was changed.
-**Branch for the build (after approval):** `fix/supabase-egress` from `origin/main`.
+**Status:** Investigation done 12 December 2026 (read-only, Verified where marked). **Plan approved by the user on 12 December 2026** (P0, the plan, and a 5-minute delay for new jobs reaching search); the build is on branch `fix/supabase-egress`. P0 results and the build are recorded in the ledger (W-57). The merge of the build is a separate approval. No database write, crawl, or reindex; no Supabase setting was changed.
+
+**P0 findings that change section 2:** the search-index retry-per-request hypothesis (item 3) is **not** supported on Lightsail (no failures logged; equal pass counts). The main cause is confirmed: about 84 passes in 16 hours, each re-reading about 13.5 MB of descriptions plus the catalogue, including passes after crawls that changed nothing. The retry back-off stays as a small safeguard.
 
 ## 1. What Supabase shows (Verified, 12 December 2026, dashboard, signed in)
 
