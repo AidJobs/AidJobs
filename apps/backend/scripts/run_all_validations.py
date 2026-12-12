@@ -17,7 +17,7 @@ except ImportError:
     print("Error: requests module not installed. Install with: pip install requests")
     sys.exit(1)
 
-BACKEND_URL = os.getenv("BACKEND_URL", "https://aidjobs-backend.onrender.com")
+BACKEND_URL = os.getenv("BACKEND_URL", "https://api.aidjobs.co")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 def login() -> dict:

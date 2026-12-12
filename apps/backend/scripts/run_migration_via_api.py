@@ -9,7 +9,7 @@ import requests
 
 def main():
     # Get backend URL from environment or use default
-    backend_url = os.getenv("BACKEND_URL", "https://aidjobs-backend.onrender.com")
+    backend_url = os.getenv("BACKEND_URL", "https://api.aidjobs.co")
     
     # Remove trailing slash
     backend_url = backend_url.rstrip("/")

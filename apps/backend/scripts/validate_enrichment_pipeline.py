@@ -9,7 +9,7 @@ import json
 import requests
 from typing import Dict, Any, List
 
-BACKEND_URL = os.getenv("BACKEND_URL", "https://aidjobs-backend.onrender.com")
+BACKEND_URL = os.getenv("BACKEND_URL", "https://api.aidjobs.co")
 
 def call_api(endpoint: str, method: str = "GET", data: Dict = None) -> Dict[str, Any]:
     """Call backend API endpoint."""
