@@ -28,9 +28,11 @@ DEBOUNCE_S = 2.5
 # Minimum seconds between the starts of two passes (see module docstring).
 CHANGE_GAP_S = 300.0
 IDLE_GAP_S = 3600.0
-# Startup waits this long for the first pass (the three old fills allowed 30 s for
-# title-facts plus 45 s for landings; the search index never blocked).
-STARTUP_PASS_TIMEOUT_S = 75.0
+# Startup waits this long for the first pass, then lets the service answer while the
+# pass finishes in its thread. The first full read of descriptions takes about 85 s on
+# the Lightsail host, so the pass always outlasts this; the old title-facts fill waited
+# the same 30 s and a restart took about 32 s. A 75 s wait made a deploy 76 s (12 Dec).
+STARTUP_PASS_TIMEOUT_S = 30.0
 
 _lock = threading.Lock()
 _timer_armed = False
