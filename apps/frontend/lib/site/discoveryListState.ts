@@ -39,3 +39,47 @@ export function canShowClosingSeedFallback(opts: {
   if (opts.hasDayGroups || opts.closingDayLoading) return false;
   return true;
 }
+
+/**
+ * The rows the hook holds answer `listKey`. While a replacement search for a different query is
+ * loading, they are kept (warming retry) but must not look like this query's results.
+ */
+export function listIsStale(opts: {
+  listKey: string | null;
+  queryKey: string;
+  savedOnly: boolean;
+  load: 'ready' | 'loading' | 'failed';
+}): boolean {
+  if (opts.savedOnly) return false;
+  if (opts.load === 'failed') return false;
+  if (opts.listKey === null) return false;
+  return opts.listKey !== opts.queryKey;
+}
+
+/** Paging is allowed only for rows that answer the current query, with no replacement in flight. */
+export function canLoadMore(opts: {
+  savedOnly: boolean;
+  loadingMore: boolean;
+  load: 'ready' | 'loading' | 'failed';
+  listStale: boolean;
+  listLength: number;
+  matchTotal: number;
+}): boolean {
+  if (opts.savedOnly || opts.loadingMore || opts.listStale) return false;
+  if (opts.load === 'loading') return false;
+  return opts.listLength < opts.matchTotal;
+}
+
+/**
+ * Closing numbers and the aside belong to a previous query: a first meta has settled, this
+ * query's has not arrived, and it has not failed either.
+ */
+export function isClosingPending(opts: {
+  savedOnly: boolean;
+  closingEverSettled: boolean;
+  closingMetaReady: boolean;
+  closingMetaFailed: boolean;
+}): boolean {
+  if (opts.savedOnly) return false;
+  return opts.closingEverSettled && !opts.closingMetaReady && !opts.closingMetaFailed;
+}
