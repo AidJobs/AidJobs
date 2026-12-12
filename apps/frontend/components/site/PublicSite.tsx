@@ -1108,9 +1108,11 @@ export default function PublicSite({
     closingTotal,
     closingMetaReady,
     closingEverSettled,
+    closingPending,
     closingDayLoading,
     setClosingSelectedDay,
     load,
+    listStale,
     showSeoIsland,
     loadingMore,
     hasMore,
@@ -1758,7 +1760,7 @@ export default function PublicSite({
   const pillProps = (key: PopoverKey) => ({
     open: popover === key,
     onOpen: () => setPopover(popover === key ? null : key),
-    resultCount: view === 'saved' ? filtered.length : load === 'loading' ? undefined : matchTotal,
+    resultCount: view === 'saved' ? filtered.length : load === 'loading' || listStale ? undefined : matchTotal,
   });
 
   const pills = (
@@ -2106,7 +2108,7 @@ export default function PublicSite({
                   ) : null}
                 </span>
               )}
-              {view === 'all' && closingCount > 0 && !closingView && (
+              {view === 'all' && closingCount > 0 && !closingPending && !closingView && (
                 <span className="hidden items-center gap-2 lg:inline-flex">
                   <span className="aj-faint">·</span>
                   <button
@@ -2128,7 +2130,7 @@ export default function PublicSite({
                   <button type="button" role="radio" aria-checked={closingView} data-active={closingView} onClick={() => setClosingView(true)}>
                     <Clock size={13} strokeWidth={2} />
                     Closing in {SOON_DAYS} days
-                    <span className="aj-switch-count">{closingCount}</span>
+                    <span className="aj-switch-count">{closingPending ? '…' : closingCount}</span>
                   </button>
                 </div>
               </div>
@@ -2171,8 +2173,17 @@ export default function PublicSite({
               Never leave SEO Links as the clickable UI (that skipped the side panel).
             */}
             {showSeoIsland && load !== 'ready' ? seoJobList : null}
+            {listStale && list.length > 0 && (
+              <div className="flex items-center gap-2 px-3 py-2" role="status">
+                <span className="aj-muted">Updating results…</span>
+              </div>
+            )}
             {list.length > 0 ? (
-              <div className="aj-interactive-list">
+              <div
+                className="aj-interactive-list"
+                aria-busy={listStale || undefined}
+                style={listStale ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+              >
                 {visibleList.map((j) => (
                   <JobRow
                     key={j.id}
@@ -2196,7 +2207,7 @@ export default function PublicSite({
                   </div>
                 )}
               </div>
-            ) : load === 'ready' ? (
+            ) : load === 'ready' && !listStale ? (
               <div className="flex flex-col items-start gap-2 px-3 py-8">
                 <span className="aj-title">No jobs match</span>
                 <span className="aj-muted">{emptyHint}</span>
@@ -2207,7 +2218,9 @@ export default function PublicSite({
                 )}
               </div>
             ) : null}
-            {load !== 'ready' && <LoadState state={load} onRetry={fetchJobs} />}
+            {load !== 'ready' && !(listStale && list.length > 0) && (
+              <LoadState state={load} onRetry={fetchJobs} />
+            )}
           </div>
         </section>
 
@@ -2224,7 +2237,14 @@ export default function PublicSite({
           title="Drag to resize"
         />
         <aside className="aj-scroll hidden h-full min-w-0 flex-1 overflow-x-hidden lg:block" style={{ padding: 20, minWidth: 280 }} aria-label="Job">
-          <div className="aj-card" style={{ padding: 20 }}>
+          <div
+            className="aj-card"
+            aria-busy={!detail && closingPending ? true : undefined}
+            style={{
+              padding: 20,
+              ...(!detail && closingPending ? { opacity: 0.45, pointerEvents: 'none' as const } : null),
+            }}
+          >
             {detail ??
               (closingDayGroups.length > 0 || closingDayLoading ? (
                 <ClosingSoon
@@ -2289,9 +2309,11 @@ export default function PublicSite({
           }
           footer={
             <button type="button" className="aj-ink-btn w-full justify-center" style={{ height: 44 }} onClick={() => setFiltersOpen(false)}>
-              {(view === 'saved' ? filtered.length : matchTotal) === 0
-                ? 'No jobs match'
-                : `Show ${view === 'saved' ? filtered.length : matchTotal} ${(view === 'saved' ? filtered.length : matchTotal) === 1 ? 'job' : 'jobs'}`}
+              {view !== 'saved' && (listStale || load === 'loading')
+                ? 'Show jobs'
+                : (view === 'saved' ? filtered.length : matchTotal) === 0
+                  ? 'No jobs match'
+                  : `Show ${view === 'saved' ? filtered.length : matchTotal} ${(view === 'saved' ? filtered.length : matchTotal) === 1 ? 'job' : 'jobs'}`}
             </button>
           }
         >
