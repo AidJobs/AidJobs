@@ -47,6 +47,14 @@ def test_the_health_check_answers_exactly_as_before():
     assert body["search_index"] in ("ready", "warming")
 
 
+def test_the_health_check_answers_a_head_probe():
+    """Uptime monitors on a free plan probe with HEAD; it must not be a 405."""
+    import main
+
+    response = TestClient(main.app).head("/api/healthz")
+    assert response.status_code == 200
+
+
 def test_health_check_includes_git_sha_when_set(monkeypatch):
     import main
 

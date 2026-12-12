@@ -235,11 +235,12 @@ except ImportError as e:
 
 
 
-@app.get("/api/healthz")
+@app.api_route("/api/healthz", methods=["GET", "HEAD"])
 async def healthz():
     """
     Lightweight health check for load balancers and deploy verification.
     Returns immediately without blocking on database or index rebuilds.
+    HEAD is allowed because uptime monitors (UptimeRobot's free plan) probe with it.
     """
     search_index = "warming"
     try:
