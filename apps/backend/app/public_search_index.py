@@ -13,6 +13,7 @@ import asyncio
 import logging
 import re
 import threading
+import time
 import copy
 from collections import OrderedDict, defaultdict, deque
 from datetime import date, datetime, timezone
@@ -80,6 +81,10 @@ _lock = threading.Lock()
 _cv = threading.Condition(_lock)
 _rebuilding = False
 _rebuild_pending = False
+# After a failed load, ``get_live_index`` waits this long before starting another, so a
+# database that is down or slow is not hit with a full catalogue read per request (W-57).
+RETRY_BACKOFF_S = 60.0
+_last_failed_at: Optional[float] = None
 _next_generation = 0
 _published_generation = 0
 # Bumped whenever the index changes (rebuild publish, drop_ids), so cached answers never outlive it.
@@ -1093,11 +1098,14 @@ def _finish_rebuild_locked_state() -> bool:
 
 
 def _rebuild_once_keep_previous_on_error() -> None:
+    global _last_failed_at
     try:
         rebuild_sync()
+        _last_failed_at = None
     except Exception as exc:
         from app.log_safety import redact_exception
 
+        _last_failed_at = time.monotonic()
         logger.error(
             "[public_search_index] cache rebuild failed; keeping previous index: %s",
             redact_exception(exc),
@@ -1120,6 +1128,11 @@ def get_live_index() -> Optional[list[dict[str, Any]]]:
         if _built:
             return list(_index)
         if _rebuilding:
+            return None
+        if (
+            _last_failed_at is not None
+            and time.monotonic() - _last_failed_at < RETRY_BACKOFF_S
+        ):
             return None
         claimed = _claim_rebuild_locked()
     if claimed:

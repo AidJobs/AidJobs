@@ -126,6 +126,8 @@ def test_finish_during_pass_queues_one_follow_up(monkeypatch):
         release.wait(timeout=5)
 
     monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    # The 5-minute gap is tested in test_supabase_egress.
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0)
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", slow)
 
     async def scenario() -> None:
@@ -285,12 +287,17 @@ def test_startup_starts_scheduler_after_caches():
     import main as main_mod
 
     source = inspect.getsource(main_mod.lifespan)
-    facts_at = source.index("ensure_startup_rebuild()")
-    landings_at = source.index("ensure_landings_startup()")
-    search_at = source.index("ensure_search_index_startup()")
+    # W-57: one startup pass fills all three caches (it replaced three separate fills).
+    pass_at = source.index("await ensure_startup_pass()")
     scheduler_at = source.index("await start_scheduler")
     ready_at = source.index("index_ready")
-    assert facts_at < landings_at < search_at < ready_at < scheduler_at
+    assert pass_at < ready_at < scheduler_at
+    for old in (
+        "ensure_startup_rebuild()",
+        "ensure_landings_startup()",
+        "ensure_search_index_startup()",
+    ):
+        assert old not in source
 
 
 def test_finish_run_schedules_one_catalogue_rebuild():

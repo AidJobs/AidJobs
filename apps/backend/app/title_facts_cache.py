@@ -35,6 +35,8 @@ TITLE_FACTS_FETCH_BATCH = 100
 
 # job_id -> facts dict. Swapped atomically under _lock.
 _cache: dict[str, dict[str, Any]] = {}
+# job_id -> digest of the inputs its facts were computed from (see FACTS_DIGEST_SQL).
+_digests: dict[str, str] = {}
 _lock = threading.Lock()
 _rebuilding = False
 _rebuild_pending = False
@@ -181,8 +183,57 @@ def _facts_from_open_row(row: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _load_open_job_facts() -> dict[str, dict[str, Any]]:
-    """Read every open job and compute facts. Raises on connection/query failure."""
+# Everything the facts of one open job are computed from, hashed on the database
+# side, so an unchanged job costs about 80 bytes to check instead of its whole
+# description (W-57). NULLs are marked so that "missing" and "empty" differ.
+FACTS_DIGEST_SQL = """md5(concat_ws(chr(31),
+    coalesce(chr(3) || title, chr(2)),
+    coalesce(chr(3) || description, chr(2)),
+    (deadline IS NOT NULL)::text,
+    coalesce(chr(3) || contract_type::text, chr(2)),
+    coalesce(chr(3) || is_remote::text, chr(2)),
+    coalesce(chr(3) || advert_language::text, chr(2)),
+    coalesce(chr(3) || source_id::text, chr(2)),
+    coalesce(chr(3) || org_name, chr(2))
+))"""
+
+
+def _plan_incremental(
+    previous_facts: dict[str, dict[str, Any]],
+    previous_digests: dict[str, str],
+    current_digests: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    """Split the open ids into (keep the cached facts, read the row again)."""
+    keep: list[str] = []
+    fetch: list[str] = []
+    for job_id, digest in current_digests.items():
+        if job_id in previous_facts and previous_digests.get(job_id) == digest:
+            keep.append(job_id)
+        else:
+            fetch.append(job_id)
+    return keep, fetch
+
+
+def _read_open_digests(cur: Any) -> dict[str, str]:
+    """id -> digest for every open job (about 80 bytes a row, never a description)."""
+    cur.execute(
+        f"SELECT id::text AS id, {FACTS_DIGEST_SQL} AS digest "
+        f"FROM jobs WHERE {OPEN_JOBS_SQL}"
+    )
+    return {str(r[0]): r[1] for r in cur.fetchall()}
+
+
+def _load_open_job_facts(
+    previous_facts: Optional[dict[str, dict[str, Any]]] = None,
+    previous_digests: Optional[dict[str, str]] = None,
+    digests_out: Optional[dict[str, str]] = None,
+) -> dict[str, dict[str, Any]]:
+    """Facts for every open job. Raises on connection/query failure.
+
+    With the previous facts and digests, only jobs whose digest changed (or that are
+    new) are read in full; the rest keep their cached facts. Without them, every open
+    job is read. ``digests_out``, when given, receives the digest of each open job.
+    """
     import psycopg2
     from psycopg2.extras import RealDictCursor
 
@@ -193,6 +244,11 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
         raise RuntimeError("no database connection params for title-facts rebuild")
 
     out: dict[str, dict[str, Any]] = {}
+    digests: dict[str, str] = {}
+    incremental = bool(previous_facts) and bool(previous_digests)
+    fetch_ids: Optional[list[str]] = None
+    read_rows = 0
+    read_chars = 0
     conn = psycopg2.connect(**conn_params, connect_timeout=5)
     try:
         # Explicit transaction so SET LOCAL applies to the catalogue read.
@@ -202,62 +258,96 @@ def _load_open_job_facts() -> dict[str, dict[str, Any]]:
                     "SET LOCAL statement_timeout = %s",
                     (f"{REBUILD_STATEMENT_TIMEOUT_MS // 1000}s",),
                 )
-            # Named cursor stays on the server so descriptions arrive in batches.
-            # A client-side cursor would pull every open description before fetchmany.
-            cursor_name = f"title_facts_{threading.get_ident()}"
-            with conn.cursor(name=cursor_name, cursor_factory=RealDictCursor) as cur:
-                cur.itersize = TITLE_FACTS_FETCH_BATCH
-                cur.execute(
-                    f"""
-                    SELECT
-                        id::text AS id,
-                        title,
-                        deadline,
-                        -- Full JD for Package R remote modality (+ sector); not the 500-char
-                        -- precision-gap prefix. Cap only the rolling prefilter extract.
-                        description AS description_for_facts,
-                        CASE
-                            WHEN deadline IS NULL AND description ~* %s
-                            THEN left(description, %s)
-                        END AS rolling_source,
-                        contract_type,
-                        is_remote,
-                        advert_language,
-                        source_id::text AS source_id,
-                        org_name
-                    FROM jobs
-                    WHERE {OPEN_JOBS_SQL}
-                    """,
-                    (
-                        ROLLING_SQL_PREFILTER_REGEX,
-                        SECTOR_DESCRIPTION_LIMIT,
-                    ),
+                if incremental:
+                    current = _read_open_digests(setup)
+                    keep, fetch_ids = _plan_incremental(
+                        previous_facts or {}, previous_digests or {}, current
+                    )
+                    for job_id in keep:
+                        out[job_id] = (previous_facts or {})[job_id]
+                        digests[job_id] = current[job_id]
+            if fetch_ids is None or fetch_ids:
+                # Named cursor stays on the server so descriptions arrive in batches.
+                # A client-side cursor would pull every open description before fetchmany.
+                cursor_name = f"title_facts_{threading.get_ident()}"
+                id_filter = "AND id = ANY(%s::uuid[])" if fetch_ids is not None else ""
+                params: tuple[Any, ...] = (
+                    ROLLING_SQL_PREFILTER_REGEX,
+                    SECTOR_DESCRIPTION_LIMIT,
                 )
-                while True:
-                    rows = cur.fetchmany(TITLE_FACTS_FETCH_BATCH)
-                    if not rows:
-                        break
-                    for row in rows:
-                        job_id = str(row["id"])
-                        out[job_id] = _facts_from_open_row(row)
-                        row["description_for_facts"] = None
-                        row["rolling_source"] = None
-                    rows.clear()
+                if fetch_ids is not None:
+                    params = params + (fetch_ids,)
+                with conn.cursor(name=cursor_name, cursor_factory=RealDictCursor) as cur:
+                    cur.itersize = TITLE_FACTS_FETCH_BATCH
+                    cur.execute(
+                        f"""
+                        SELECT
+                            id::text AS id,
+                            title,
+                            deadline,
+                            -- Full JD for Package R remote modality (+ sector); not the 500-char
+                            -- precision-gap prefix. Cap only the rolling prefilter extract.
+                            description AS description_for_facts,
+                            CASE
+                                WHEN deadline IS NULL AND description ~* %s
+                                THEN left(description, %s)
+                            END AS rolling_source,
+                            contract_type,
+                            is_remote,
+                            advert_language,
+                            source_id::text AS source_id,
+                            org_name,
+                            {FACTS_DIGEST_SQL} AS digest
+                        FROM jobs
+                        WHERE {OPEN_JOBS_SQL}
+                        {id_filter}
+                        """,
+                        params,
+                    )
+                    while True:
+                        rows = cur.fetchmany(TITLE_FACTS_FETCH_BATCH)
+                        if not rows:
+                            break
+                        for row in rows:
+                            job_id = str(row["id"])
+                            read_rows += 1
+                            read_chars += len(row.get("description_for_facts") or "")
+                            out[job_id] = _facts_from_open_row(row)
+                            digests[job_id] = row["digest"]
+                            row["description_for_facts"] = None
+                            row["rolling_source"] = None
+                        rows.clear()
     finally:
         conn.close()
 
+    if digests_out is not None:
+        digests_out.clear()
+        digests_out.update(digests)
+    logger.info(
+        "[title_facts] read %s of %s open jobs in full (%s mode, about %.2f MB of description)",
+        read_rows,
+        len(out),
+        "incremental" if incremental else "full",
+        read_chars / 1_048_576,
+    )
     return out
 
 
 def rebuild_sync() -> int:
     """
-    Replace the whole open-job facts map. On failure, keep the previous map and
-    re-raise. Returns the new cache size.
+    Replace the open-job facts map, reading in full only the jobs that changed
+    since the last rebuild. On failure, keep the previous map and re-raise.
+    Returns the new cache size.
     """
-    new_cache = _load_open_job_facts()
+    global _cache, _digests
     with _lock:
-        global _cache
+        previous_facts = _cache
+        previous_digests = _digests
+    new_digests: dict[str, str] = {}
+    new_cache = _load_open_job_facts(previous_facts, previous_digests, new_digests)
+    with _lock:
         _cache = new_cache
+        _digests = new_digests
     logger.info("[title_facts] cache rebuilt: %s open jobs", len(new_cache))
     return len(new_cache)
 
@@ -354,8 +444,9 @@ async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -
 
 # Test helpers
 def _reset_cache_for_tests(mapping: Optional[dict[str, dict[str, Any]]] = None) -> None:
-    global _cache, _rebuilding, _rebuild_pending
+    global _cache, _digests, _rebuilding, _rebuild_pending
     with _lock:
         _cache = dict(mapping or {})
+        _digests = {}
         _rebuilding = False
         _rebuild_pending = False

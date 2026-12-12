@@ -78,7 +78,7 @@ def test_failed_rebuild_keeps_previous_map(monkeypatch):
     cache._reset_cache_for_tests({"keep": facts_of("Driver")})
     assert cache.cache_size() == 1
 
-    def boom():
+    def boom(*_a, **_k):
         raise RuntimeError("db down")
 
     monkeypatch.setattr(cache, "_load_open_job_facts", boom)
@@ -91,7 +91,7 @@ def test_failed_rebuild_keeps_previous_map(monkeypatch):
 def test_rebuild_swaps_whole_map(monkeypatch):
     cache._reset_cache_for_tests({"old": facts_of("Driver")})
 
-    def load():
+    def load(*_a, **_k):
         return {"new": facts_of("Education Officer, P-3")}
 
     monkeypatch.setattr(cache, "_load_open_job_facts", load)
@@ -115,7 +115,7 @@ def test_schedule_skips_when_finish_failed(monkeypatch):
 def test_schedule_single_flight_queues_follow_up(monkeypatch):
     calls = []
 
-    def load():
+    def load(*_a, **_k):
         calls.append("load")
         return {"j": facts_of("Driver")}
 
