@@ -194,23 +194,6 @@ def test_pass_that_raises_is_retried_too(monkeypatch):
     assert len(calls) == 2
 
 
-def test_startup_mark_makes_the_first_idle_crawl_wait(monkeypatch):
-    calls: list[str] = []
-    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
-    monkeypatch.setattr(rebuild, "IDLE_GAP_S", 60)
-    monkeypatch.setattr(
-        rebuild, "_rebuild_pass_keep_previous_on_error", lambda: calls.append("pass")
-    )
-    rebuild.mark_startup_pass()
-
-    async def scenario():
-        rebuild.schedule_catalogue_rebuild(True, changed=False)
-        await asyncio.sleep(0.3)
-
-    asyncio.run(scenario())
-    assert calls == []  # held for the idle gap, not an immediate second full read
-
-
 def test_last_request_is_never_lost(monkeypatch):
     """A change during a running pass is served after the gap (trailing edge)."""
     import threading
@@ -379,9 +362,102 @@ def test_startup_pass_timeout_does_not_stop_the_service(monkeypatch):
     monkeypatch.setattr(
         rebuild, "_rebuild_pass_keep_previous_on_error", lambda: release.wait(timeout=5) or True
     )
-    asyncio.run(rebuild.ensure_startup_pass(timeout_s=0.1))  # returns; no exception
-    release.set()
+
+    async def scenario():
+        began = time.monotonic()
+        await rebuild.ensure_startup_pass(timeout_s=0.1)  # returns; no exception
+        waited = time.monotonic() - began
+        release.set()  # let the worker finish before the loop shuts down
+        return waited
+
+    assert asyncio.run(scenario()) < 2
     assert _wait_for(lambda: not rebuild._pass_running)
+
+
+def test_repeated_failures_back_off(monkeypatch):
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 10.0)
+    now = time.monotonic()
+    waits = []
+    for _ in range(7):
+        with rebuild._lock:
+            rebuild._pass_running = True
+            follow = rebuild._finish_pass_locked(True, now)
+            rebuild._timer_armed = False
+            rebuild._pending_due = None
+        waits.append(round(follow[0]))
+    # 1x, 2x, 4x, 8x, then capped at 12x the gap; a success resets it.
+    assert waits[:4] == [10, 20, 40, 80]
+    assert waits[4] == waits[5] == waits[6] == 120
+    with rebuild._lock:
+        rebuild._pass_running = True
+        assert rebuild._finish_pass_locked(False, now) is None
+        rebuild._pass_running = True
+        follow = rebuild._finish_pass_locked(True, now)
+        rebuild._timer_armed = False
+    assert round(follow[0]) == 10
+
+
+def test_timer_armed_before_startup_does_not_run_beside_it(monkeypatch):
+    import threading
+
+    calls: list[str] = []
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow():
+        calls.append("pass")
+        if len(calls) == 1:
+            started.set()
+            release.wait(timeout=5)
+        return True
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.2)
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0.1)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", slow)
+
+    async def scenario():
+        rebuild.schedule_catalogue_rebuild(True, changed=True)  # timer armed, due in 0.2 s
+        worker = threading.Thread(target=rebuild.run_startup_pass)
+        worker.start()
+        assert await asyncio.to_thread(started.wait, 2)
+        await asyncio.sleep(0.5)  # the armed timer would have fired by now
+        assert calls == ["pass"]  # not beside the startup pass
+        release.set()
+        await asyncio.to_thread(worker.join, 5)
+        assert await _until(lambda: len(calls) == 2, timeout=3)  # request not lost
+
+    asyncio.run(scenario())
+
+
+def test_startup_pass_holds_the_index_slot_and_releases_it(monkeypatch):
+    seen: dict[str, Any] = {}
+
+    def check():
+        with psi._cv:
+            seen["during"] = psi._rebuilding
+        return True
+
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", check)
+    with psi._cv:
+        psi._rebuilding = False
+    rebuild.run_startup_pass()
+    with psi._cv:
+        after = psi._rebuilding
+    assert seen["during"] is True  # a request now would not start a second load
+    assert after is False
+
+
+def test_failed_catalogue_load_sets_the_index_back_off(monkeypatch):
+    from app import landings as landings_mod
+
+    monkeypatch.setattr(cache, "rebuild_sync", lambda: 1)
+
+    def boom():
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", boom)
+    assert rebuild._rebuild_pass_keep_previous_on_error() is False
+    assert psi._last_failed_at is not None  # get_live_index waits before retrying
 
 
 def test_main_uses_one_startup_pass_not_three():

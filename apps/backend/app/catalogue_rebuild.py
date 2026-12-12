@@ -41,18 +41,12 @@ _gen = 0
 _due_at: Optional[float] = None
 _pending_due: Optional[float] = None
 _last_start: Optional[float] = None
+# Passes that failed in a row; the retry wait doubles each time (capped).
+_failures = 0
+MAX_RETRY_FACTOR = 12  # 12 x 5 minutes = one hour
 # Requests since the last pass began, logged with the pass so the first day's
 # numbers show what asked for it (W-57 counters).
 _requests = {"changed": 0, "idle": 0}
-
-
-def mark_startup_pass() -> None:
-    """Record that startup has just filled the caches, so a first no-change crawl
-    waits the idle gap instead of causing an immediate second full read."""
-    global _last_start
-    with _lock:
-        if _last_start is None:
-            _last_start = time.monotonic()
 
 
 def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
@@ -86,6 +80,7 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         logger.exception(
             "[catalogue_rebuild] catalogue load failed; keeping previous landings and index"
         )
+        public_search_index._last_failed_at = time.monotonic()
         return False
 
     try:
@@ -101,8 +96,12 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
             tombstones_at_start=tombstones_at_start,
             generation=generation,
         )
+        public_search_index._last_failed_at = None
     except Exception:
         ok = False
+        # Same back-off the index's own rebuild uses: requests must not start
+        # another full load straight after this one failed.
+        public_search_index._last_failed_at = time.monotonic()
         logger.exception(
             "[catalogue_rebuild] search index rebuild failed; keeping previous index"
         )
@@ -154,13 +153,20 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
 def _finish_pass_locked(failed: bool, started_at: Optional[float]) -> Optional[tuple[float, int]]:
     """Under ``_lock``: end a pass; return a follow-up ``(delay, gen)`` if one is due."""
     global _timer_armed, _pass_running, _pending, _gen, _due_at, _pending_due
+    global _failures
     _pass_running = False
     if failed:
         # A failed pass is retried after the change gap, not left for the next
-        # crawl (which may be an hour away).
+        # crawl (which may be an hour away). A pass that keeps failing (a bug, not a
+        # blip) backs off: 5, 10, 20 minutes, up to an hour, so it cannot re-read
+        # the catalogue every five minutes all day.
+        _failures += 1
+        wait = CHANGE_GAP_S * min(2 ** (_failures - 1), MAX_RETRY_FACTOR)
         _pending = True
-        retry_at = (started_at or time.monotonic()) + CHANGE_GAP_S
+        retry_at = (started_at or time.monotonic()) + wait
         _pending_due = retry_at if _pending_due is None else min(_pending_due, retry_at)
+    else:
+        _failures = 0
     if not _pending:
         return None
     _pending = False
@@ -182,24 +188,42 @@ def run_startup_pass() -> Optional[bool]:
     runs is queued behind it; a failed one is retried after the change gap.
     Returns ``None`` if a pass was already running, else the pass result.
     """
-    global _pass_running, _last_start
+    global _pass_running, _last_start, _timer_armed, _pending, _pending_due
+    global _gen, _due_at
     with _lock:
         if _pass_running:
             return None
+        if _timer_armed:
+            # A timer armed before startup must not run beside this pass: queue its
+            # request behind the pass at the time it was due.
+            _pending = True
+            if _due_at is not None:
+                due = _due_at
+                _pending_due = due if _pending_due is None else min(_pending_due, due)
+            _gen += 1  # the sleeping timer is now stale
+            _timer_armed = False
+            _due_at = None
         _pass_running = True
         _last_start = time.monotonic()
         started_at = _last_start
-    failed = False
-    result: Optional[bool] = None
+    # Hold the search index's rebuild slot for the pass, so a request that arrives
+    # while it runs (after a timeout) does not start a second catalogue load.
+    from app import public_search_index
+
+    with public_search_index._cv:
+        index_slot = public_search_index._claim_rebuild_locked()
+    failed = True  # until the pass says otherwise (also covers a BaseException)
+    result: Optional[bool] = False
     try:
         result = _rebuild_pass_keep_previous_on_error()
         failed = result is False
     except Exception:
-        failed = True
-        result = False
         logger.exception("[catalogue_rebuild] startup pass failed")
-    with _lock:
-        follow = _finish_pass_locked(failed, started_at)
+    finally:
+        with _lock:
+            follow = _finish_pass_locked(failed, started_at)
+        if index_slot and public_search_index._finish_rebuild_locked_state():
+            public_search_index._spawn_rebuild_task()
     if follow is not None:
         _spawn(*follow)
     return result
@@ -299,8 +323,9 @@ def schedule_catalogue_rebuild(
 
 def reset_for_tests() -> None:
     global _timer_armed, _pass_running, _pending, _gen, _due_at
-    global _pending_due, _last_start
+    global _pending_due, _last_start, _failures
     with _lock:
+        _failures = 0
         _timer_armed = False
         _pass_running = False
         _pending = False
