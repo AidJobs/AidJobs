@@ -1755,6 +1755,39 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
         source_id="a1fac576-ea65-4367-b239-912b8b684a7e",
         names=("Project Hope", "Project HOPE", "HOPE"),
     ),
+    # Cornerstone W-40 Wave B — Première Urgence Internationale and World Bank Group (12 Dec 2026).
+    _p(
+        "Humanitarian",
+        "Health",
+        "WASH & water",
+        sdgs=(2, 3, 6),
+        evidence=(
+            "premiere-urgence.org / premiere-urgence.csod.com Première Urgence "
+            "Internationale listing: French humanitarian NGO providing emergency "
+            "relief to people affected by conflict and disaster, with health, "
+            "food security, water and sanitation, and shelter programmes"
+        ),
+        source_id="296528f3-197e-4f9a-b77b-22f957fc649f",
+        names=(
+            "Première Urgence Internationale",
+            "Premiere Urgence Internationale",
+            "Première Urgence",
+        ),
+    ),
+    _p(
+        "Economic opportunity",
+        "Climate & nature",
+        sdgs=(1, 8, 13),
+        evidence=(
+            "worldbank.org / worldbankgroup.csod.com World Bank Group listing: "
+            "multilateral development finance institution working to end extreme "
+            "poverty and boost shared prosperity, with large climate and "
+            "economic-development lending and advisory work"
+        ),
+        confidence="medium",
+        source_id="21857921-0e93-40bf-a128-48c2371bb546",
+        names=("World Bank Group", "The World Bank Group", "World Bank"),
+    ),
 )
 
 
