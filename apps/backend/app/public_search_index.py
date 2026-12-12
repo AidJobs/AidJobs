@@ -13,11 +13,18 @@ import asyncio
 import logging
 import re
 import threading
-from collections import defaultdict, deque
+import copy
+from collections import OrderedDict, defaultdict, deque
 from datetime import date, datetime, timezone
 from typing import Any, Iterable, Optional
 
 from app.landings import hub_membership, load_open_landing_jobs
+from app.text_match import (
+    compile_text_query,
+    haystack_tokens,
+    match_compiled,
+    matches_text_query,
+)
 from contracts.countries import (
     COUNTRY_NAMES,
     GLOBAL_LOCATION_RE,
@@ -75,6 +82,15 @@ _rebuilding = False
 _rebuild_pending = False
 _next_generation = 0
 _published_generation = 0
+# Bumped whenever the index changes (rebuild publish, drop_ids), so cached answers never outlive it.
+_index_version = 0
+
+# Finished discovery answers, keyed by the index version and the whole request. The 2 GB host
+# has room; identical repeat searches (the page sends several per search) then cost nothing.
+RESULT_CACHE_MAX = 256
+_result_cache: "OrderedDict[tuple, dict[str, Any]]" = OrderedDict()
+_result_cache_version = -1
+_result_cache_lock = threading.Lock()
 
 
 def begin_rebuild_generation() -> int:
@@ -332,6 +348,8 @@ def enrich_index_row(raw: dict[str, Any]) -> dict[str, Any]:
         "country_filter_key": country_filter_key(iso, scope),
         "hub_slugs": hubs,
         "search_haystack": hay,
+        # Folded + stemmed words of the haystack, read once here so a text search is set lookups.
+        "search_tokens": haystack_tokens(hay),
         "_deadline_date": _as_date(raw.get("deadline")),
         "_last_seen_dt": _as_datetime(raw.get("last_seen_at")),
     }
@@ -421,10 +439,19 @@ def facet_value(job: dict[str, Any], dim: str) -> str:
 
 
 def matches_text(job: dict[str, Any], query: str) -> bool:
-    from .text_match import matches_text_query
+    return matches_text_query(job.get("search_haystack") or "", query)
 
-    hay = job.get("search_haystack") or ""
-    return matches_text_query(hay, query)
+
+def job_text_and_mentions_ok(job: dict[str, Any], filters: "DiscoveryFilters") -> bool:
+    """The free-text and @mention part of a match (never skipped by any facet group)."""
+    if filters.compiled_q.terms:
+        hay = job.get("search_haystack") or ""
+        tokens = job.get("search_tokens")
+        if tokens is None:
+            tokens = haystack_tokens(hay)
+        if not match_compiled(filters.compiled_q, hay, tokens):
+            return False
+    return job_matches_mentions(job, filters.mentions)
 
 
 def _match_mention(job: dict[str, Any], kind: str, key: str) -> bool:
@@ -479,6 +506,7 @@ def parse_mentions(raw: Optional[Iterable[str]]) -> list[tuple[str, str]]:
 class DiscoveryFilters:
     __slots__ = (
         "q",
+        "compiled_q",
         "orgs",
         "countries",
         "deadlines",
@@ -519,6 +547,7 @@ class DiscoveryFilters:
         include_open_count: bool = False,
     ) -> None:
         self.q = (q or "").strip()[:MAX_Q_LEN]
+        self.compiled_q = compile_text_query(self.q)
         self.orgs = _cap_list(orgs)
         self.countries = _cap_list(countries)
         self.deadlines = [d for d in _cap_list(deadlines) if d in DEADLINE_BUCKETS]
@@ -595,8 +624,13 @@ def job_matches(
     filters: DiscoveryFilters,
     *,
     skip: Optional[str] = None,
+    text_checked: bool = False,
 ) -> bool:
-    """AND across dimensions; OR within each multi-select (PublicSite matches)."""
+    """AND across dimensions; OR within each multi-select (PublicSite matches).
+
+    ``text_checked`` means the caller already applied the free-text and @mention test
+    (``job_text_and_mentions_ok``), so it is not repeated for every facet group.
+    """
     facts = job.get("facts") if isinstance(job.get("facts"), dict) else {}
     days = days_left(job.get("_deadline_date"), filters.today)
 
@@ -629,11 +663,43 @@ def job_matches(
     if skip != "day" and filters.day:
         if job.get("deadline") != filters.day:
             return False
-    if not matches_text(job, filters.q):
-        return False
-    if not job_matches_mentions(job, filters.mentions):
+    if not text_checked and not job_text_and_mentions_ok(job, filters):
         return False
     return True
+
+
+def _failed_dims(job: dict[str, Any], filters: DiscoveryFilters) -> tuple[str, ...]:
+    """The filter dimensions this job fails (free text and @mentions excluded).
+
+    Mirrors ``job_matches`` check for check, so a job matches with ``skip=d`` exactly when it
+    fails nothing or fails only ``d``.
+    """
+    failed: list[str] = []
+    facts = job.get("facts") if isinstance(job.get("facts"), dict) else {}
+    if filters.sectors:
+        row_sectors = facts.get("sectors") or []
+        if not any(s in row_sectors for s in filters.sectors):
+            failed.append("sector")
+    if filters.orgs and job.get("org_name") not in filters.orgs:
+        failed.append("org")
+    if filters.countries and job.get("country_filter_key") not in filters.countries:
+        failed.append("country")
+    if filters.deadlines:
+        days = days_left(job.get("_deadline_date"), filters.today)
+        rolling = bool(facts.get("rolling"))
+        if not any(
+            matches_deadline_bucket(days=days, rolling=rolling, bucket=b)
+            for b in filters.deadlines
+        ):
+            failed.append("deadline")
+    picks = _picks_for(filters)
+    for dim in FACET_DIMS:
+        wanted = picks[dim]
+        if wanted and facet_value(job, dim) not in wanted:
+            failed.append(dim)
+    if filters.day and job.get("deadline") != filters.day:
+        failed.append("day")
+    return tuple(failed)
 
 
 def sort_by_deadline(jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
@@ -705,14 +771,32 @@ def _count_map(items: Iterable[str]) -> dict[str, int]:
 def build_facets(
     jobs: list[dict[str, Any]],
     filters: DiscoveryFilters,
+    *,
+    text_checked: bool = False,
+    fast: bool = True,
 ) -> dict[str, dict[str, int]]:
     """Facet counts with PublicSite skip semantics.
 
     When ``facet_skip`` is non-empty, only those dimensions are returned (menu refresh).
     Each returned dimension always skips its own selections while counting.
+    ``text_checked``: ``jobs`` already passed the free-text and @mention test.
+    ``fast``: work out once, per job, which filters it fails; a facet group then keeps the
+    jobs that fail nothing, or fail only its own filter. ``fast=False`` re-runs every filter
+    for every group (the original way, kept so tests can prove both agree).
     """
-    def pool(skip: str) -> list[dict[str, Any]]:
-        return [j for j in jobs if job_matches(j, filters, skip=skip)]
+    if fast:
+        base = jobs if text_checked else [j for j in jobs if job_text_and_mentions_ok(j, filters)]
+        failures = [(j, _failed_dims(j, filters)) for j in base]
+
+        def pool(skip: str) -> list[dict[str, Any]]:
+            return [
+                j for j, f in failures if not f or (len(f) == 1 and f[0] == skip)
+            ]
+    else:
+        def pool(skip: str) -> list[dict[str, Any]]:
+            return [
+                j for j in jobs if job_matches(j, filters, skip=skip, text_checked=text_checked)
+            ]
 
     want = filters.facet_skip
     want_all = not want
@@ -858,7 +942,9 @@ def search_index(
             j, visitor_today=filters.today, server_today=server_today
         )
     ]
-    matched = [j for j in open_jobs if job_matches(j, filters)]
+    # Free text and @mentions are the same for every facet group, so test them once.
+    text_ok = [j for j in open_jobs if job_text_and_mentions_ok(j, filters)]
+    matched = [j for j in text_ok if job_matches(j, filters, text_checked=True)]
     if filters.sort == "closing":
         ordered = sort_by_deadline(matched, filters.today)
     else:
@@ -877,7 +963,7 @@ def search_index(
     if filters.include_open_count:
         result["open_count"] = len(open_jobs)
     if filters.include_facets:
-        result["facets"] = build_facets(open_jobs, filters)
+        result["facets"] = build_facets(text_ok, filters, text_checked=True)
     return result
 
 
@@ -897,10 +983,11 @@ def drop_ids(ids: Iterable[str]) -> int:
     if not wanted:
         return 0
     with _cv:
-        global _index, _tombstones
+        global _index, _tombstones, _index_version
         before = len(_index)
         _tombstones |= wanted
         _index = [j for j in _index if j.get("id") not in wanted]
+        _index_version += 1
         return before - len(_index)
 
 
@@ -934,7 +1021,7 @@ def rebuild_from_jobs(
     generation: Optional[int] = None,
 ) -> int:
     """Replace the whole index from an already loaded open-job list."""
-    global _index, _built, _tombstones, _published_generation
+    global _index, _built, _tombstones, _published_generation, _index_version
     if generation is None:
         generation = begin_rebuild_generation()
     if tombstones_at_start is None:
@@ -954,6 +1041,7 @@ def rebuild_from_jobs(
         if during:
             new_index = [j for j in new_index if j.get("id") not in during]
         _index = new_index
+        _index_version += 1
         _built = True
         _published_generation = generation
         # Keep only in-flight tombstones still present in this load (delete-vs-SELECT race).
@@ -1161,6 +1249,8 @@ def query_discovery(
     view: Optional[str] = None,
 ) -> dict[str, Any]:
     """Synchronous discovery search; empty ``source=warming`` until the index is ready."""
+    # Read the version first: if the index is swapped after this, the key is merely out of date.
+    version = _index_version
     jobs = get_live_index()
     if jobs is None:
         return _warming_discovery_page(
@@ -1169,4 +1259,80 @@ def query_discovery(
             include_open_count=filters.include_open_count,
             include_facets=filters.include_facets,
         )
-    return search_index(jobs, filters, page=page, size=size, view=view)
+    key = _result_cache_key(version, jobs, filters, page=page, size=size, view=view)
+    cached = _result_cache_get(key)
+    if cached is not None:
+        return cached
+    result = search_index(jobs, filters, page=page, size=size, view=view)
+    _result_cache_put(key, result)
+    return copy.deepcopy(result)
+
+
+def _result_cache_key(
+    version: int,
+    jobs: list[dict[str, Any]],
+    filters: DiscoveryFilters,
+    *,
+    page: int,
+    size: int,
+    view: Optional[str],
+) -> tuple:
+    """Everything the answer depends on: the index (version and identity) and the whole request."""
+    return (
+        version,
+        len(jobs),
+        id(jobs[0]) if jobs else 0,
+        id(jobs[-1]) if jobs else 0,
+        _server_today().isoformat(),
+        filters.today.isoformat(),
+        filters.q,
+        tuple(filters.orgs),
+        tuple(filters.countries),
+        tuple(filters.deadlines),
+        tuple(filters.sectors),
+        tuple(filters.contract),
+        tuple(filters.level),
+        tuple(filters.open_to),
+        tuple(filters.work),
+        tuple(filters.language),
+        filters.day,
+        tuple(filters.mentions),
+        filters.sort,
+        tuple(sorted(filters.facet_skip)),
+        filters.include_facets,
+        filters.include_open_count,
+        page,
+        size,
+        view,
+    )
+
+
+def _result_cache_get(key: tuple) -> Optional[dict[str, Any]]:
+    global _result_cache_version
+    with _result_cache_lock:
+        if _result_cache_version != key[0]:
+            _result_cache.clear()
+            _result_cache_version = key[0]
+            return None
+        hit = _result_cache.get(key)
+        if hit is None:
+            return None
+        _result_cache.move_to_end(key)
+    return copy.deepcopy(hit)
+
+
+def _result_cache_put(key: tuple, result: dict[str, Any]) -> None:
+    global _result_cache_version
+    with _result_cache_lock:
+        if _result_cache_version != key[0]:
+            _result_cache.clear()
+            _result_cache_version = key[0]
+        _result_cache[key] = copy.deepcopy(result)
+        _result_cache.move_to_end(key)
+        while len(_result_cache) > RESULT_CACHE_MAX:
+            _result_cache.popitem(last=False)
+
+
+def clear_result_cache() -> None:
+    with _result_cache_lock:
+        _result_cache.clear()
