@@ -38,17 +38,35 @@ _gen = 0
 _due_at: Optional[float] = None
 _pending_due: Optional[float] = None
 _last_start: Optional[float] = None
+# Requests since the last pass began, logged with the pass so the first day's
+# numbers show what asked for it (W-57 counters).
+_requests = {"changed": 0, "idle": 0}
 
 
-def _rebuild_pass_keep_previous_on_error() -> None:
-    """Run one ordered pass. Each cache keeps its previous snapshot on failure."""
+def mark_startup_pass() -> None:
+    """Record that startup has just filled the caches, so a first no-change crawl
+    waits the idle gap instead of causing an immediate second full read."""
+    global _last_start
+    with _lock:
+        if _last_start is None:
+            _last_start = time.monotonic()
+
+
+def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
+    """Run one ordered pass. Each cache keeps its previous snapshot on failure.
+
+    Returns False when part of the pass failed (the caller asks for a retry after
+    the change gap); None or True otherwise.
+    """
     from app import landings, public_search_index, title_facts_cache
     from app.landings import load_open_landing_jobs
 
     started = time.monotonic()
+    ok = True
     try:
         title_facts_cache.rebuild_sync()
     except Exception:
+        ok = False
         logger.exception(
             "[catalogue_rebuild] title-facts rebuild failed; keeping previous map"
         )
@@ -65,11 +83,12 @@ def _rebuild_pass_keep_previous_on_error() -> None:
         logger.exception(
             "[catalogue_rebuild] catalogue load failed; keeping previous landings and index"
         )
-        return
+        return False
 
     try:
         landings.rebuild_from_jobs(jobs)
     except Exception:
+        ok = False
         logger.exception(
             "[catalogue_rebuild] landings rebuild failed; keeping previous catalog"
         )
@@ -80,14 +99,17 @@ def _rebuild_pass_keep_previous_on_error() -> None:
             generation=generation,
         )
     except Exception:
+        ok = False
         logger.exception(
             "[catalogue_rebuild] search index rebuild failed; keeping previous index"
         )
     logger.info(
-        "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs",
+        "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs (ok=%s)",
         len(jobs),
         time.monotonic() - started,
+        ok,
     )
+    return ok
 
 
 def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
@@ -107,12 +129,29 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         _last_start = time.monotonic()
         _pending = False
         _pending_due = None
+        requested = dict(_requests)
+        _requests["changed"] = 0
+        _requests["idle"] = 0
+        started_at = _last_start
+    logger.info(
+        "[catalogue_rebuild] pass starting after %s change and %s no-change requests",
+        requested["changed"],
+        requested["idle"],
+    )
+    failed = False
     try:
-        _rebuild_pass_keep_previous_on_error()
+        failed = _rebuild_pass_keep_previous_on_error() is False
     except Exception:
+        failed = True
         logger.exception("[catalogue_rebuild] scheduled pass failed")
     with _lock:
         _pass_running = False
+        if failed:
+            # A failed pass is retried after the change gap, not left for the next
+            # crawl (which may be an hour away).
+            _pending = True
+            retry_at = (started_at or time.monotonic()) + CHANGE_GAP_S
+            _pending_due = retry_at if _pending_due is None else min(_pending_due, retry_at)
         if not _pending:
             return None
         _pending = False
@@ -179,6 +218,7 @@ def schedule_catalogue_rebuild(
     now = time.monotonic()
     gap = CHANGE_GAP_S if changed else IDLE_GAP_S
     with _lock:
+        _requests["changed" if changed else "idle"] += 1
         target = now + DEBOUNCE_S
         if _last_start is not None:
             target = max(target, _last_start + gap)
@@ -192,6 +232,9 @@ def schedule_catalogue_rebuild(
         gen = _gen
         _timer_armed = True
         _due_at = target
+    logger.info(
+        "[catalogue_rebuild] pass armed in %.0fs (changed=%s)", max(0.0, target - now), changed
+    )
     _spawn(max(0.0, target - now), gen, loop=loop)
 
 
@@ -206,3 +249,5 @@ def reset_for_tests() -> None:
         _due_at = None
         _pending_due = None
         _last_start = None
+        _requests["changed"] = 0
+        _requests["idle"] = 0

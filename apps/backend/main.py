@@ -87,6 +87,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_failure(logger, "[public_search_index] startup rebuild failed", e)
 
+    # The caches were just filled: a crawl that changes nothing need not refill them (W-57).
+    try:
+        from app.catalogue_rebuild import mark_startup_pass
+        mark_startup_pass()
+    except Exception as e:
+        log_failure(logger, "[catalogue_rebuild] startup mark failed", e)
+
     # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
     try:
         from orchestrator import start_scheduler, stop_scheduler

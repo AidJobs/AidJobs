@@ -22,13 +22,19 @@ from orchestrator import crawl_changed_catalogue
 
 @pytest.fixture(autouse=True)
 def _clean_state():
+    def snapshot():
+        with psi._cv:
+            return psi._built, psi._rebuilding, psi._rebuild_pending, psi._last_failed_at
+
+    saved = snapshot()
     rebuild.reset_for_tests()
     cache._reset_cache_for_tests()
     psi._last_failed_at = None
     yield
     rebuild.reset_for_tests()
     cache._reset_cache_for_tests()
-    psi._last_failed_at = None
+    with psi._cv:
+        psi._built, psi._rebuilding, psi._rebuild_pending, psi._last_failed_at = saved
 
 
 # --- no-op finish rule -------------------------------------------------------
@@ -73,9 +79,13 @@ def test_finish_run_passes_the_change_flag():
 # --- throttle ----------------------------------------------------------------
 
 
-def _run_schedule(monkeypatch, steps, *, change_gap, idle_gap, debounce=0.0, wait=0.4):
+def _run_schedule(
+    monkeypatch, steps, *, change_gap, idle_gap, debounce=0.0, wait=0.4, holder=None
+):
     """Run ``steps`` (callables) on a loop; return the monotonic time of each pass."""
     passes: list[float] = []
+    if holder is not None:
+        holder["p"] = passes
     monkeypatch.setattr(rebuild, "DEBOUNCE_S", debounce)
     monkeypatch.setattr(rebuild, "CHANGE_GAP_S", change_gap)
     monkeypatch.setattr(rebuild, "IDLE_GAP_S", idle_gap)
@@ -92,38 +102,113 @@ def _run_schedule(monkeypatch, steps, *, change_gap, idle_gap, debounce=0.0, wai
     return passes
 
 
+async def _until(predicate, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        await asyncio.sleep(0.01)
+    return False
+
+
 def test_burst_of_changes_runs_one_pass_then_waits_the_gap(monkeypatch):
+    holder: dict[str, list[float]] = {}
+
     async def go():
         rebuild.schedule_catalogue_rebuild(True, changed=True)
-        await asyncio.sleep(0.05)  # first pass has run
+        assert await _until(lambda: len(holder["p"]) == 1)  # first pass has run
         for _ in range(5):
             rebuild.schedule_catalogue_rebuild(True, changed=True)
 
-    passes = _run_schedule(monkeypatch, [go], change_gap=0.3, idle_gap=60, wait=0.6)
+    passes = _run_schedule(monkeypatch, [go], change_gap=0.3, idle_gap=60, wait=0.8, holder=holder)
     # One immediate pass, then exactly one more, no sooner than the gap.
     assert len(passes) == 2
     assert passes[1] - passes[0] >= 0.28
 
 
 def test_idle_request_waits_the_long_gap_after_a_pass(monkeypatch):
+    holder: dict[str, list[float]] = {}
+
     async def go():
         rebuild.schedule_catalogue_rebuild(True, changed=True)
-        await asyncio.sleep(0.05)
+        assert await _until(lambda: len(holder["p"]) == 1)
         rebuild.schedule_catalogue_rebuild(True, changed=False)
 
-    passes = _run_schedule(monkeypatch, [go], change_gap=0.0, idle_gap=60, wait=0.3)
+    passes = _run_schedule(monkeypatch, [go], change_gap=0.0, idle_gap=60, wait=0.3, holder=holder)
     assert len(passes) == 1  # the idle request is held for the hour, not run now
 
 
 def test_change_arriving_after_an_idle_request_shortens_the_wait(monkeypatch):
+    holder: dict[str, list[float]] = {}
+
     async def go():
         rebuild.schedule_catalogue_rebuild(True, changed=True)
-        await asyncio.sleep(0.05)
+        assert await _until(lambda: len(holder["p"]) == 1)
         rebuild.schedule_catalogue_rebuild(True, changed=False)  # due in 60 s
         rebuild.schedule_catalogue_rebuild(True, changed=True)  # due in ~0.2 s
 
-    passes = _run_schedule(monkeypatch, [go], change_gap=0.2, idle_gap=60, wait=0.6)
+    passes = _run_schedule(monkeypatch, [go], change_gap=0.2, idle_gap=60, wait=0.8, holder=holder)
     assert len(passes) == 2
+
+
+def test_failed_pass_is_retried_after_the_change_gap(monkeypatch):
+    results = iter([False, True])
+    seen: list[float] = []
+
+    def flaky():
+        seen.append(time.monotonic())
+        return next(results)
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0.2)
+    monkeypatch.setattr(rebuild, "IDLE_GAP_S", 60)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", flaky)
+
+    async def scenario():
+        rebuild.schedule_catalogue_rebuild(True, changed=False)
+        assert await _until(lambda: len(seen) == 2, timeout=3)
+        await asyncio.sleep(0.4)
+
+    asyncio.run(scenario())
+    assert len(seen) == 2  # one retry, then success ends it
+    assert seen[1] - seen[0] >= 0.18
+
+
+def test_pass_that_raises_is_retried_too(monkeypatch):
+    calls: list[float] = []
+
+    def boom():
+        calls.append(time.monotonic())
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0.1)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", boom)
+
+    async def scenario():
+        rebuild.schedule_catalogue_rebuild(True, changed=True)
+        assert await _until(lambda: len(calls) == 2, timeout=3)
+
+    asyncio.run(scenario())
+    assert len(calls) == 2
+
+
+def test_startup_mark_makes_the_first_idle_crawl_wait(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
+    monkeypatch.setattr(rebuild, "IDLE_GAP_S", 60)
+    monkeypatch.setattr(
+        rebuild, "_rebuild_pass_keep_previous_on_error", lambda: calls.append("pass")
+    )
+    rebuild.mark_startup_pass()
+
+    async def scenario():
+        rebuild.schedule_catalogue_rebuild(True, changed=False)
+        await asyncio.sleep(0.3)
+
+    asyncio.run(scenario())
+    assert calls == []  # held for the idle gap, not an immediate second full read
 
 
 def test_last_request_is_never_lost(monkeypatch):
