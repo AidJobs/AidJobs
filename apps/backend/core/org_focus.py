@@ -1742,6 +1742,19 @@ _PROFILES: tuple[OrgFocusProfile, ...] = (
             "Alliance for a Green Revolution in Africa",
         ),
     ),
+    # Cornerstone W-40 Wave A — Project Hope (12 Dec 2026).
+    _p(
+        "Health",
+        "Humanitarian",
+        sdgs=(3,),
+        evidence=(
+            "projecthope.org / projecthope.csod.com Project Hope listing: global "
+            "health and humanitarian organisation training health workers and "
+            "responding to crises, with nutrition and primary care programmes"
+        ),
+        source_id="a1fac576-ea65-4367-b239-912b8b684a7e",
+        names=("Project Hope", "Project HOPE", "HOPE"),
+    ),
 )
 
 
