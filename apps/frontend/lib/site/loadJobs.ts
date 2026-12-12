@@ -94,15 +94,13 @@ export type LoadOptions = {
   sleepImpl?: (ms: number, signal: AbortSignal) => Promise<void>;
   /**
    * Read the pages from the backend's in-memory index (`discovery=true`) instead of the
-   * database, so a sitemap build costs the database nothing (W-57 P2). If the index is
-   * not ready, or the first page is not an ok answer, the whole load is done once the
-   * old way. Default false.
+   * database, so a sitemap build costs the database nothing (W-57 P2). If that load fails
+   * for any reason except running out of time (index warming, swapped between pages,
+   * empty, an error answer), the whole load is done once the old way within the same
+   * deadline. Default false.
    */
   discovery?: boolean;
 };
-
-/** The in-memory index could not answer the first page; the caller may use the database path. */
-export class DiscoveryUnavailableError extends Error {}
 
 /**
  * Every open job, in pages (sitemap / legacy full dump only).
@@ -225,41 +223,35 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T)
 }
 
 export async function loadOpenJobs(options: LoadOptions): Promise<RawJob[]> {
-  if (!options.discovery) return loadAllPages(options, false);
+  // One deadline for both attempts, so a fallback never doubles the time allowed.
+  const signal = timeoutSignal(options.timeoutMs);
+  if (!options.discovery) return loadAllPages(options, false, signal);
   try {
-    return await loadAllPages(options, true);
+    return await loadAllPages(options, true, signal);
   } catch (error) {
-    // The index is warming (a deploy) or answered with an error: read the database once.
-    if (error instanceof DiscoveryUnavailableError) return loadAllPages(options, false);
-    throw error;
+    // The index was warming (a deploy), swapped between pages, held no jobs, or failed:
+    // read the database path once with the time that is left. A timeout is not retried.
+    if (signal.aborted) throw error;
+    return loadAllPages(options, false, signal);
   }
 }
 
 async function loadAllPages(
   {
     origin,
-    timeoutMs,
     fetchImpl = fetch,
     concurrency,
     maxRetries = OPEN_JOBS_MAX_RETRIES,
     sleepImpl = defaultSleep,
   }: LoadOptions,
   discovery: boolean,
+  signal: AbortSignal,
 ): Promise<RawJob[]> {
-  const signal = timeoutSignal(timeoutMs);
   const byId = new Map<string, RawJob>();
   const seen = new Set<string>();
   const parallel = concurrency ?? openJobsParallelConcurrency();
 
   const firstBody = await fetchSearchPage(origin, 1, signal, fetchImpl, maxRetries, sleepImpl, discovery);
-  if (
-    discovery &&
-    (firstBody?.status !== 'ok' ||
-      firstBody.data?.source === 'warming' ||
-      firstBody.data?.source === 'none')
-  ) {
-    throw new DiscoveryUnavailableError('discovery index unavailable');
-  }
   const first = assertSearchPage(firstBody, 1);
   const total = first.total;
   ingestItems(first.items, seen, byId);
