@@ -1,6 +1,8 @@
 /**
  * @jest-environment node
  */
+import fs from 'fs';
+import path from 'path';
 import {
   loadOpenJobs,
   OPEN_JOBS_DEV_PARALLEL_CONCURRENCY,
@@ -356,6 +358,143 @@ describe('loadOpenJobs', () => {
     });
     expect(jobs).toHaveLength(400);
     expect(maxInFlight()).toBeLessThanOrEqual(OPEN_JOBS_DEV_PARALLEL_CONCURRENCY);
+  });
+
+  describe('discovery path (W-57 P2: the sitemap reads the in-memory index)', () => {
+    it('asks for discovery=true on every page', async () => {
+      const { impl, urls } = fakeFetch([body(range(0, 100), 150, 'index'), body(range(100, 150), 150, 'index')]);
+      const jobs = await loadOpenJobs({
+        origin: 'https://backend.example',
+        timeoutMs: 5000,
+        fetchImpl: impl,
+        discovery: true,
+      });
+      expect(jobs).toHaveLength(150);
+      expect(urls.sort()).toEqual([
+        'https://backend.example/api/search/query?size=100&page=1&view=card&discovery=true',
+        'https://backend.example/api/search/query?size=100&page=2&view=card&discovery=true',
+      ]);
+    });
+
+    it('reads the database path once, without waiting, when the index is warming', async () => {
+      const urls: string[] = [];
+      const sleeps: number[] = [];
+      const impl = (async (url: string) => {
+        urls.push(url);
+        const payload = url.includes('discovery=true') ? body([], 0, 'warming') : body(range(0, 3), 3, 'db');
+        return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
+      }) as unknown as typeof fetch;
+      const jobs = await loadOpenJobs({
+        origin: '',
+        timeoutMs: 5000,
+        fetchImpl: impl,
+        discovery: true,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+      });
+      expect(jobs).toHaveLength(3);
+      expect(urls).toEqual([
+        '/api/search/query?size=100&page=1&view=card&discovery=true',
+        '/api/search/query?size=100&page=1&view=card',
+      ]);
+      expect(sleeps).toEqual([]);
+    });
+
+    it('falls back when the index answers with an error', async () => {
+      const urls: string[] = [];
+      const impl = (async (url: string) => {
+        urls.push(url);
+        const payload = url.includes('discovery=true')
+          ? { status: 'error', data: { items: [], total: 0, source: 'none' }, error: 'Search temporarily unavailable' }
+          : body(range(0, 2), 2, 'db');
+        return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
+      }) as unknown as typeof fetch;
+      const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl, discovery: true });
+      expect(jobs).toHaveLength(2);
+      expect(urls).toHaveLength(2);
+    });
+
+    /** Answers discovery requests from `index` and the others from `db`, recording the URLs. */
+    function twoPaths(index: (page: number) => unknown, db: (page: number) => unknown) {
+      const urls: string[] = [];
+      const impl = (async (url: string) => {
+        urls.push(url);
+        const page = pageFromUrl(url);
+        const answer = url.includes('discovery=true') ? index(page) : db(page);
+        if (typeof answer === 'number') return new Response('fail', { status: answer });
+        return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
+      }) as unknown as typeof fetch;
+      return { impl, urls };
+    }
+
+    it('falls back when a later page is warming (a new backend instance mid-load)', async () => {
+      const { impl, urls } = twoPaths(
+        (page) => (page === 1 ? body(range(0, 100), 150, 'index') : body([], 0, 'warming')),
+        (page) => (page === 1 ? body(range(0, 100), 150, 'db') : body(range(100, 150), 150, 'db')),
+      );
+      const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl, discovery: true });
+      expect(jobs).toHaveLength(150);
+      expect(urls.filter((u) => !u.includes('discovery=true'))).toHaveLength(2);
+    });
+
+    it('falls back when the index is swapped between pages (the total changes)', async () => {
+      const { impl } = twoPaths(
+        (page) => (page === 1 ? body(range(0, 100), 150, 'index') : body(range(100, 149), 149, 'index')),
+        (page) => (page === 1 ? body(range(0, 100), 150, 'db') : body(range(100, 150), 150, 'db')),
+      );
+      const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl, discovery: true });
+      expect(jobs).toHaveLength(150);
+    });
+
+    it('falls back when the index is built but holds no jobs', async () => {
+      const { impl } = twoPaths(
+        () => body([], 0, 'index'),
+        () => body(range(0, 4), 4, 'db'),
+      );
+      const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl, discovery: true });
+      expect(jobs).toHaveLength(4);
+    });
+
+    it('falls back on an HTTP failure of the index path, and fails if the database path fails too', async () => {
+      const ok = twoPaths(
+        () => 502,
+        () => body(range(0, 2), 2, 'db'),
+      );
+      expect(await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: ok.impl, discovery: true })).toHaveLength(2);
+      const bad = twoPaths(
+        () => 502,
+        () => 502,
+      );
+      await expect(
+        loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: bad.impl, discovery: true }),
+      ).rejects.toThrow('502 on page 1');
+    });
+
+    it('shares one deadline: running out of time is not retried on the database path', async () => {
+      const urls: string[] = [];
+      const slow = ((url: string, init?: RequestInit) => {
+        urls.push(url);
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        });
+      }) as unknown as typeof fetch;
+      await expect(
+        loadOpenJobs({ origin: '', timeoutMs: 50, fetchImpl: slow, discovery: true }),
+      ).rejects.toThrow();
+      expect(urls).toHaveLength(1);
+    });
+
+    it('is off by default, so other callers keep the database path', async () => {
+      const { impl, urls } = fakeFetch([body(range(0, 2), 2)]);
+      await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl });
+      expect(urls[0]).not.toContain('discovery');
+    });
+
+    it('is what the sitemap asks for', () => {
+      const source = fs.readFileSync(path.join(__dirname, '../../app/sitemap.ts'), 'utf8');
+      expect(source).toMatch(/^\s*const jobs = await loadOpenJobs\(\{[^}]*discovery: true/m);
+    });
   });
 
   it('fails completeness when parallel pages still leave ids missing', async () => {

@@ -18,7 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const timeoutMs = building ? 40_000 : OPEN_JOBS_TIMEOUT_MS;
 
   try {
-    const jobs = await loadOpenJobs({ origin, timeoutMs });
+    // From the backend's in-memory index: a sitemap build reads nothing from the database (W-57).
+    const jobs = await loadOpenJobs({ origin, timeoutMs, discovery: true });
     for (const job of jobs) {
       const lastMod = job.last_seen_at ? new Date(job.last_seen_at) : undefined;
       entries.push({
