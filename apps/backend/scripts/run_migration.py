@@ -29,7 +29,7 @@ def main():
     
     if not conn_params:
         print("Error: Database not configured")
-        print("Please set SUPABASE_DB_URL environment variable")
+        print("Please set AIDJOBS_DB_URL environment variable")
         sys.exit(1)
     
     print(f"Connecting to: {conn_params['host']}:{conn_params['port']}")

@@ -1086,7 +1086,7 @@ async def simulate_extract(
         
         from crawler_v2.simulate import simulate_api, simulate_html, simulate_rss
 
-        db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+        db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
         if not db_url:
             raise HTTPException(status_code=500, detail=DB_NOT_CONFIGURED)
 

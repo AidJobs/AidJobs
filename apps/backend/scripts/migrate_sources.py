@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Quick migration script to add missing columns to sources table.
-Uses SUPABASE_DB_URL from environment or can accept it as argument.
+Uses AIDJOBS_DB_URL from environment or can accept it as argument.
 """
 import os
 import sys
@@ -18,11 +18,11 @@ except ImportError:
 def run_migration(db_url: str = None):
     """Run migration to add org_type and notes columns"""
     if not db_url:
-        db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+        db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
     if not db_url:
-        print("Error: SUPABASE_DB_URL not found in environment")
-        print("Please provide it as argument or set SUPABASE_DB_URL environment variable")
+        print("Error: AIDJOBS_DB_URL not found in environment")
+        print("Please provide it as argument or set AIDJOBS_DB_URL environment variable")
         return False
     
     # Parse URL

@@ -136,9 +136,9 @@ async def run_smoke_test():
         return
     
     # Get database URL
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        logger.error("Database URL not configured (SUPABASE_DB_URL or DATABASE_URL)")
+        logger.error("Database URL not configured (AIDJOBS_DB_URL or DATABASE_URL)")
         return
     
     # Collect test pages

@@ -176,21 +176,21 @@ def apply_shorten_updates(conn, updates: Sequence[Dict[str, Any]]) -> int:
 
 def _get_db_url(*, apply: bool) -> str:
     if apply:
-        url = os.environ.get("SUPABASE_DB_URL") or os.environ.get("DATABASE_URL") or ""
+        url = os.environ.get("AIDJOBS_DB_URL") or os.environ.get("DATABASE_URL") or ""
         if not url:
             raise RuntimeError(
-                "Write DB URL not set (SUPABASE_DB_URL / DATABASE_URL) for --apply."
+                "Write DB URL not set (AIDJOBS_DB_URL / DATABASE_URL) for --apply."
             )
         return url
     url = (
         os.environ.get("AIDJOBS_READONLY_DB_URL")
-        or os.environ.get("SUPABASE_DB_URL")
+        or os.environ.get("AIDJOBS_DB_URL")
         or os.environ.get("DATABASE_URL")
         or ""
     )
     if not url:
         raise RuntimeError(
-            "Database URL not set (AIDJOBS_READONLY_DB_URL / SUPABASE_DB_URL / DATABASE_URL)."
+            "Database URL not set (AIDJOBS_READONLY_DB_URL / AIDJOBS_DB_URL / DATABASE_URL)."
         )
     return url
 

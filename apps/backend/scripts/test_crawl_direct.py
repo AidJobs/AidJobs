@@ -32,9 +32,9 @@ logger = logging.getLogger(__name__)
 
 def get_db_url():
     """Get database URL"""
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        raise ValueError("SUPABASE_DB_URL or DATABASE_URL not set")
+        raise ValueError("AIDJOBS_DB_URL or DATABASE_URL not set")
     return db_url
 
 def get_source(source_id: str):

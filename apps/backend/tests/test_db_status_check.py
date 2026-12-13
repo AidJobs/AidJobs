@@ -88,7 +88,7 @@ def check(monkeypatch, clock):
     """A fresh check with a fake clock, and a database that looks configured."""
     fresh = DatabaseCheck(clock=clock)
     monkeypatch.setattr(main_module, "db_check", fresh, raising=False)
-    monkeypatch.setattr(db_config, "supabase_db_url", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setattr(db_config, "db_url", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(db_config, "get_connection_params", lambda: {"host": "test"})
     return fresh
 

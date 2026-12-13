@@ -58,9 +58,9 @@ def get_meili_client():
 
 def get_db_conn():
     """Get database connection"""
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        logger.error("No database URL configured (need SUPABASE_DB_URL or DATABASE_URL)")
+        logger.error("No database URL configured (need AIDJOBS_DB_URL or DATABASE_URL)")
         return None
     
     try:

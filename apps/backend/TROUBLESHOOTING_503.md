@@ -27,7 +27,7 @@
 1. In Render dashboard, click on your backend service
 2. Go to **Logs** tab
 3. Look for errors:
-   - **Database connection errors** → Check `DATABASE_URL` or `SUPABASE_DB_URL`
+   - **Database connection errors** → Check `DATABASE_URL` or `AIDJOBS_DB_URL`
    - **Import errors** → Missing dependencies
    - **Port binding errors** → Port conflict
    - **Environment variable errors** → Missing required vars
@@ -35,7 +35,7 @@
 ### 3. Check Environment Variables (Render)
 
 Common issues:
-- ❌ `DATABASE_URL` or `SUPABASE_DB_URL` not set → Backend can't start
+- ❌ `DATABASE_URL` or `AIDJOBS_DB_URL` not set → Backend can't start
 - ❌ `ADMIN_SECRET_KEY` not set → Auth won't work
 - ⚠️ `OPENROUTER_API_KEY` not set → AI extraction disabled (but backend should still start)
 
@@ -78,7 +78,7 @@ The frontend needs to know where your backend is:
 - Backend crashes on startup
 
 **Fix:**
-1. Check `DATABASE_URL` or `SUPABASE_DB_URL` in Render environment variables
+1. Check `DATABASE_URL` or `AIDJOBS_DB_URL` in Render environment variables
 2. Verify database is accessible (not paused/stopped)
 3. Test connection: `psql $DATABASE_URL` (if you have access)
 4. **Redeploy** backend after fixing

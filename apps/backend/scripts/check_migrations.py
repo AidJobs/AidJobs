@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 def check_migrations():
     """Check if all required migrations have been applied"""
     # Get database URL from environment
-    db_url = os.getenv('SUPABASE_DB_URL') or os.getenv('DATABASE_URL')
+    db_url = os.getenv('AIDJOBS_DB_URL') or os.getenv('DATABASE_URL')
     
     if not db_url:
-        print("ERROR: SUPABASE_DB_URL or DATABASE_URL environment variable is not set")
+        print("ERROR: AIDJOBS_DB_URL or DATABASE_URL environment variable is not set")
         sys.exit(1)
     
     # Connect to database

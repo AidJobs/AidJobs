@@ -108,7 +108,7 @@ _ENV_KEPT = ("PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "HOME
 
 def _run(db_url, body):
     env = {k: os.environ[k] for k in _ENV_KEPT if k in os.environ}
-    env.update(SUPABASE_DB_URL=db_url, AIDJOBS_DISABLE_SCHEDULER="true", AIDJOBS_ENV="production",
+    env.update(AIDJOBS_DB_URL=db_url, AIDJOBS_DISABLE_SCHEDULER="true", AIDJOBS_ENV="production",
                COOKIE_SECRET="test-secret-for-leak-checks", PYTHONIOENCODING="utf-8")
     result = subprocess.run(
         [sys.executable, "-c", PREAMBLE + body + '\nprint(json.dumps({"calls": calls}))'],

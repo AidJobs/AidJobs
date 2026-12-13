@@ -153,7 +153,7 @@ def _normal(value):
 
 def run(args) -> None:
     backend = Path(args.backend).resolve()
-    for name in ("SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE"):
+    for name in ("AIDJOBS_DB_URL", "SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE"):
         if os.getenv(name):
             raise SystemExit(f"{name} must be unset")
     _host, port, database = check_test_url(args.db)

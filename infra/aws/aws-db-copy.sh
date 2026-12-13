@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # AidJobs: copy the Supabase database to the Lightsail managed PostgreSQL database.
+# HISTORICAL: used on 13 December 2026. It writes the old variable name SUPABASE_DB_URL to its
+# output file; the application now reads AIDJOBS_DB_URL (rename the line when reusing).
 # Plan: docs/architecture/supabase-to-aws-migration-plan.md (steps 3 and 5).
 # Runs ON THE LIGHTSAIL SERVER (the database is private and reachable only from there).
 #

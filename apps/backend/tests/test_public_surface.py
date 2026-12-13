@@ -220,7 +220,7 @@ def _probe(body, env_value):
     """Run code against a freshly built app, as main.py builds it for that AIDJOBS_ENV."""
     env = {k: os.environ[k] for k in _ENV_KEPT if k in os.environ}
     env.update(
-        SUPABASE_DB_URL=UNREACHABLE_DB,
+        AIDJOBS_DB_URL=UNREACHABLE_DB,
         AIDJOBS_DISABLE_SCHEDULER="true",
         COOKIE_SECRET=COOKIE_SECRET,
         PYTHONIOENCODING="utf-8",

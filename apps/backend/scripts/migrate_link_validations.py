@@ -30,9 +30,9 @@ from psycopg2.extras import RealDictCursor
 
 def get_db_url():
     """Get database URL from environment"""
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        raise ValueError("No database URL found. Set SUPABASE_DB_URL or DATABASE_URL")
+        raise ValueError("No database URL found. Set AIDJOBS_DB_URL or DATABASE_URL")
     return db_url
 
 def get_db_conn():

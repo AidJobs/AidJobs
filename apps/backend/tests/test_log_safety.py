@@ -34,7 +34,7 @@ FAKE_DB_URL = "postgresql://probe:" + "FAKEPW7Q%2Fdz%23k-9341" + "@db.example.in
 @pytest.fixture(autouse=True)
 def fake_secrets():
     refresh_secrets({
-        "SUPABASE_DB_URL": FAKE_DB_URL,
+        "AIDJOBS_DB_URL": FAKE_DB_URL,
         "FAKE_SERVICE_API_KEY": FAKE_KEY,
         "SHORT_TOKEN": "abc12",
         "FLAG_SECRET": "true",
@@ -241,7 +241,7 @@ def test_prevention_keeps_secrets_out_of_the_message_itself(monkeypatch, caplog)
     from app.errors import log_failure
 
     config = db_config_module.DBConfig.__new__(db_config_module.DBConfig)
-    config.supabase_db_url = "postgresql://probe:" + "OTHERPW99" + "/zz@127.0.0.1:1/postgres"
+    config.db_url = "postgresql://probe:" + "OTHERPW99" + "/zz@127.0.0.1:1/postgres"
     with caplog.at_level(logging.DEBUG):
         assert config.get_connection_params() is None
         log_failure(logging.getLogger("stage3-test"), "Unhandled error",

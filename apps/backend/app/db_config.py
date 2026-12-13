@@ -30,13 +30,35 @@ def _parse_url(url: str):
     return parsed
 
 
+LEGACY_DB_URL_NAME = "SUPABASE_DB_URL"
+DB_URL_NAME = "AIDJOBS_DB_URL"
+
+
+def apply_legacy_db_url_name() -> bool:
+    """Honour the old variable name until the host's .env is renamed (13 December 2026 move to AWS).
+
+    The database is no longer Supabase, so the application's connection string is AIDJOBS_DB_URL.
+    If only SUPABASE_DB_URL is set, its value is used under the new name (the value is never
+    logged). Returns True when the old name was used. Remove this function, its call, and its
+    tests once the server's .env and every local .env use the new name.
+    """
+    if os.getenv(DB_URL_NAME) or not os.getenv(LEGACY_DB_URL_NAME):
+        return False
+    os.environ[DB_URL_NAME] = os.environ[LEGACY_DB_URL_NAME]
+    logger.warning(
+        "[db_config] %s is the old name; rename it to %s in the .env", LEGACY_DB_URL_NAME, DB_URL_NAME
+    )
+    return True
+
+
 class DBConfig:
     """Database configuration with Supabase-first logic"""
     
     def __init__(self):
+        apply_legacy_db_url_name()
         self.supabase_url = os.getenv("SUPABASE_URL")  # REST API endpoint
         self.supabase_service_key = os.getenv("SUPABASE_SERVICE_KEY")
-        self.supabase_db_url = os.getenv("SUPABASE_DB_URL")  # Direct PostgreSQL connection string
+        self.db_url = os.getenv("AIDJOBS_DB_URL")  # Direct PostgreSQL connection string
         self.database_url = os.getenv("DATABASE_URL")
         
         # Log if DATABASE_URL is set but will be ignored
@@ -50,56 +72,56 @@ class DBConfig:
                 "Database queries will not work. Please configure SUPABASE_URL and SUPABASE_SERVICE_KEY."
             )
         
-        # Warn if SUPABASE_URL is set but SUPABASE_DB_URL is missing
-        if self.supabase_url and not self.supabase_db_url:
+        # Warn if SUPABASE_URL is set but AIDJOBS_DB_URL is missing
+        if self.supabase_url and not self.db_url:
             logger.warning(
-                "SUPABASE_URL is set but SUPABASE_DB_URL is missing. "
+                "SUPABASE_URL is set but AIDJOBS_DB_URL is missing. "
                 "Direct database queries will not work. "
-                "Please provide SUPABASE_DB_URL for PostgreSQL connection pooler access."
+                "Please provide AIDJOBS_DB_URL for PostgreSQL connection pooler access."
             )
         
         # Log the configured database URL (mask password for security)
-        if self.supabase_db_url:
+        if self.db_url:
             # Mask password in log for security
             try:
-                parsed = _parse_url(self.supabase_db_url)
+                parsed = _parse_url(self.db_url)
                 if parsed.password:
-                    masked_url = self.supabase_db_url.replace(parsed.password, '***')
+                    masked_url = self.db_url.replace(parsed.password, '***')
                 else:
-                    masked_url = self.supabase_db_url
+                    masked_url = self.db_url
                 # Neither the path (in a malformed URL it can hold the password's tail) nor the
                 # host or user is logged (security stage 7).
                 logger.info(
-                    "[db_config] SUPABASE_DB_URL configured: %s, port %s",
+                    "[db_config] AIDJOBS_DB_URL configured: %s, port %s",
                     parsed.scheme, parsed.port or 5432,
                 )
             except Exception as e:
                 # The parser's message can quote part of the password.
                 logger.warning(
-                    "[db_config] SUPABASE_DB_URL is set but could not be parsed (%s). %s",
+                    "[db_config] AIDJOBS_DB_URL is set but could not be parsed (%s). %s",
                     type(e).__name__, URL_HINT,
                 )
         else:
-            logger.warning("[db_config] SUPABASE_DB_URL not set - database connections will fail")
+            logger.warning("[db_config] AIDJOBS_DB_URL not set - database connections will fail")
         
         # Set DB driver
-        if self.supabase_db_url or (self.supabase_url and self.supabase_service_key):
+        if self.db_url or (self.supabase_url and self.supabase_service_key):
             self.db_driver = "supabase"
         else:
             self.db_driver = None
     
     @property
     def is_db_enabled(self) -> bool:
-        """Check if database is available via Supabase (requires SUPABASE_DB_URL for direct connections)"""
-        return bool(self.supabase_db_url)
+        """Check if database is available via Supabase (requires AIDJOBS_DB_URL for direct connections)"""
+        return bool(self.db_url)
 
     @property
     def settings_unreadable(self) -> bool:
-        """SUPABASE_DB_URL is set, but no host and port can be read from it."""
-        if not self.supabase_db_url:
+        """AIDJOBS_DB_URL is set, but no host and port can be read from it."""
+        if not self.db_url:
             return False
         try:
-            parsed = _parse_url(self.supabase_db_url)
+            parsed = _parse_url(self.db_url)
         except Exception:
             return True
         return not parsed.hostname
@@ -108,20 +130,20 @@ class DBConfig:
         """
         Get database connection parameters for Supabase.
         Returns dict with host, port, database, user, password.
-        Requires SUPABASE_DB_URL (PostgreSQL connection string).
+        Requires AIDJOBS_DB_URL (PostgreSQL connection string).
         Automatically resolves hostname to IPv4 if needed.
         """
-        if not self.supabase_db_url:
+        if not self.db_url:
             return None
         
         # Square brackets around the host are removed: postgresql://user:pass@[hostname]:port/db
         # Never let a parse error escape or be logged with its text: urllib's and libpq's
         # messages can quote part of the password, and callers once put them in responses.
         try:
-            parsed = _parse_url(self.supabase_db_url)
+            parsed = _parse_url(self.db_url)
             port = parsed.port or 5432
         except Exception as e:
-            logger.error("[db_config] SUPABASE_DB_URL could not be parsed (%s). %s",
+            logger.error("[db_config] AIDJOBS_DB_URL could not be parsed (%s). %s",
                          type(e).__name__, URL_HINT)
             return None
         

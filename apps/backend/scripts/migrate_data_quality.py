@@ -117,21 +117,21 @@ def run_migration(db_url: str):
 if __name__ == "__main__":
     # SECURITY: Only use environment variables - never accept URL as command line argument
     # This prevents URLs from appearing in shell history or process lists
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
     if not db_url:
         logger.error("❌ No database URL found in environment variables")
         logger.error("")
         logger.error("Please set one of the following environment variables:")
-        logger.error("  - SUPABASE_DB_URL (preferred)")
+        logger.error("  - AIDJOBS_DB_URL (preferred)")
         logger.error("  - DATABASE_URL (fallback)")
         logger.error("")
         logger.error("Example:")
-        logger.error("  export SUPABASE_DB_URL='postgresql://user:pass@host:port/db'")
+        logger.error("  export AIDJOBS_DB_URL='postgresql://user:pass@host:port/db'")
         logger.error("  python scripts/migrate_data_quality.py")
         logger.error("")
         logger.error("Or create a .env file in apps/backend/ with:")
-        logger.error("  SUPABASE_DB_URL=postgresql://user:pass@host:port/db")
+        logger.error("  AIDJOBS_DB_URL=postgresql://user:pass@host:port/db")
         sys.exit(1)
     
     # Mask URL in logs (show only host) for security

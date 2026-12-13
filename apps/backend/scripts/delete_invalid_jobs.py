@@ -169,11 +169,11 @@ def delete_invalid_jobs(db_url: str, dry_run: bool = False):
 
 if __name__ == "__main__":
     # Get database URL from environment
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
     if not db_url:
         logger.error("❌ No database URL found in environment variables")
-        logger.error("Please set SUPABASE_DB_URL or DATABASE_URL")
+        logger.error("Please set AIDJOBS_DB_URL or DATABASE_URL")
         sys.exit(1)
     
     # Check for dry-run flag

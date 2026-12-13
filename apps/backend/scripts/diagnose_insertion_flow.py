@@ -32,9 +32,9 @@ TEST_URLS = [
 
 def get_db_conn():
     """Get database connection."""
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        raise ValueError("Database URL not configured (SUPABASE_DB_URL or DATABASE_URL)")
+        raise ValueError("Database URL not configured (AIDJOBS_DB_URL or DATABASE_URL)")
     return psycopg2.connect(db_url, connect_timeout=5)
 
 
@@ -69,7 +69,7 @@ def check_environment_flags() -> Dict[str, Any]:
         'EXTRACTION_SHADOW_MODE': os.getenv('EXTRACTION_SHADOW_MODE', 'true'),
         'EXTRACTION_USE_NEW_EXTRACTOR': os.getenv('EXTRACTION_USE_NEW_EXTRACTOR', 'false'),
         'DATABASE_URL': bool(os.getenv('DATABASE_URL')),
-        'SUPABASE_DB_URL': bool(os.getenv('SUPABASE_DB_URL')),
+        'AIDJOBS_DB_URL': bool(os.getenv('AIDJOBS_DB_URL')),
     }
     
     # Check if shadow mode would redirect writes

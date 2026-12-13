@@ -38,11 +38,11 @@ def check_tables_exist(cursor):
 
 
 def main():
-    # Check for SUPABASE_DB_URL
-    supabase_db_url = os.getenv("SUPABASE_DB_URL")
+    # Check for AIDJOBS_DB_URL
+    db_url = os.getenv("AIDJOBS_DB_URL")
     
-    if not supabase_db_url:
-        print("Error: SUPABASE_DB_URL environment variable is not set")
+    if not db_url:
+        print("Error: AIDJOBS_DB_URL environment variable is not set")
         print()
         print("To get your connection string:")
         print("  1. Go to Supabase Dashboard → Settings → Database")
@@ -51,11 +51,11 @@ def main():
         print("  4. Copy the connection string")
         print()
         print("Then set it as an environment variable:")
-        print("  export SUPABASE_DB_URL='postgresql://...'")
+        print("  export AIDJOBS_DB_URL='postgresql://...'")
         sys.exit(1)
     
     # Parse and clean URL
-    cleaned_url = supabase_db_url.replace('[', '').replace(']', '')
+    cleaned_url = db_url.replace('[', '').replace(']', '')
     parsed = urlparse(cleaned_url)
     
     print("Checking Migration Status")

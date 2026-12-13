@@ -59,13 +59,13 @@ def get_db_connection(db_url: str = None):
         print("   Trying direct environment variable access...")
     
     # Fallback: direct environment variable access
-    supabase_db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
-    if not supabase_db_url:
-        print("❌ Error: SUPABASE_DB_URL or DATABASE_URL environment variable is not set")
+    if not db_url:
+        print("❌ Error: AIDJOBS_DB_URL or DATABASE_URL environment variable is not set")
         print()
         print("Current environment variables:")
-        print(f"  SUPABASE_DB_URL: {'SET' if os.getenv('SUPABASE_DB_URL') else 'NOT SET'}")
+        print(f"  AIDJOBS_DB_URL: {'SET' if os.getenv('AIDJOBS_DB_URL') else 'NOT SET'}")
         print(f"  DATABASE_URL: {'SET' if os.getenv('DATABASE_URL') else 'NOT SET'}")
         print()
         print("To get your connection string:")
@@ -81,7 +81,7 @@ def get_db_connection(db_url: str = None):
         sys.exit(1)
     
     # Clean up the URL by removing any square brackets around hostname
-    cleaned_url = supabase_db_url.replace('[', '').replace(']', '')
+    cleaned_url = db_url.replace('[', '').replace(']', '')
     parsed = urlparse(cleaned_url)
     
     print(f"📡 Connecting to: {parsed.hostname}:{parsed.port or 5432}")
@@ -145,7 +145,7 @@ def main():
     parser.add_argument(
         "--db-url",
         type=str,
-        help="PostgreSQL connection string (SUPABASE_DB_URL or DATABASE_URL format)"
+        help="PostgreSQL connection string (AIDJOBS_DB_URL or DATABASE_URL format)"
     )
     args = parser.parse_args()
     

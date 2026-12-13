@@ -29,16 +29,16 @@ except ImportError:
 if len(sys.argv) > 1:
     DATABASE_URL = sys.argv[1]
     print("✅ Using database URL from command line argument")
-elif os.getenv('SUPABASE_DB_URL'):
-    DATABASE_URL = os.getenv('SUPABASE_DB_URL')
-    print("✅ Using database URL from SUPABASE_DB_URL environment variable")
+elif os.getenv('AIDJOBS_DB_URL'):
+    DATABASE_URL = os.getenv('AIDJOBS_DB_URL')
+    print("✅ Using database URL from AIDJOBS_DB_URL environment variable")
 elif os.getenv('DATABASE_URL'):
     DATABASE_URL = os.getenv('DATABASE_URL')
     print("✅ Using database URL from DATABASE_URL environment variable")
 else:
     print("❌ ERROR: Database URL not provided")
     print("Usage: python apply_country_city_migration_fast.py <database_url>")
-    print("   OR: Set SUPABASE_DB_URL or DATABASE_URL environment variable")
+    print("   OR: Set AIDJOBS_DB_URL or DATABASE_URL environment variable")
     sys.exit(1)
 
 # Get migration file path

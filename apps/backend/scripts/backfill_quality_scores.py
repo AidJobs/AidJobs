@@ -25,10 +25,10 @@ def backfill_quality_scores(limit: int = 1000, dry_run: bool = False):
         dry_run: If True, don't update database
     """
     # Get database URL
-    db_url = os.getenv('SUPABASE_DB_URL') or os.getenv('DATABASE_URL')
+    db_url = os.getenv('AIDJOBS_DB_URL') or os.getenv('DATABASE_URL')
     
     if not db_url:
-        print("ERROR: SUPABASE_DB_URL or DATABASE_URL environment variable is not set")
+        print("ERROR: AIDJOBS_DB_URL or DATABASE_URL environment variable is not set")
         sys.exit(1)
     
     # Initialize quality scorer

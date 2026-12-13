@@ -25,9 +25,9 @@ async def test_unesco_extraction():
     """Test UNESCO extraction with a sample URL or from database"""
     
     # Get database URL
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        logger.error("ERROR: SUPABASE_DB_URL or DATABASE_URL not set")
+        logger.error("ERROR: AIDJOBS_DB_URL or DATABASE_URL not set")
         logger.error("Set environment variable before running this script")
         return
     

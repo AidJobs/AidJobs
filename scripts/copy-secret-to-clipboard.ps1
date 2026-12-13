@@ -5,7 +5,7 @@ clears the clipboard (security plan, stage 6). Never shows the secret. Run it in
 terminal, from a PowerShell prompt.
 
 .DESCRIPTION
-For moving a value into a dashboard, such as AIDJOBS_APP_DB_URL into Render's SUPABASE_DB_URL.
+For moving a value into a dashboard, such as AIDJOBS_APP_DB_URL into Render's AIDJOBS_DB_URL.
 It refuses while Windows' clipboard history (Win+V) or cloud clipboard is on, since either
 would keep or send on a copy. After you press Enter, or if the script is stopped, the
 clipboard is cleared.

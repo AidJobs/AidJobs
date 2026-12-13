@@ -35,7 +35,7 @@ python scripts/sync_meilisearch.py --execute
 
 - `MEILISEARCH_URL` or `MEILI_HOST` environment variable
 - `MEILISEARCH_KEY` or `MEILI_API_KEY` environment variable
-- `SUPABASE_DB_URL` or `DATABASE_URL` environment variable
+- `AIDJOBS_DB_URL` or `DATABASE_URL` environment variable
 - `meilisearch` Python package installed
 - `psycopg2` Python package installed
 

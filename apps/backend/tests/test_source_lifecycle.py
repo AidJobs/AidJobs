@@ -295,7 +295,7 @@ def _run(monkeypatch, status):
     orchestrator = _Orchestrator()
     row = {"id": SID, "org_name": "Example", "careers_url": "https://example.org/jobs",
            "source_type": "html", "status": status}
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(crawler_admin.psycopg2, "connect",
                         lambda *a, **k: Recorder({"FROM sources": [row]}))
     monkeypatch.setattr(crawler_admin, "get_orchestrator", lambda url: orchestrator)
@@ -345,7 +345,7 @@ def test_a_start_refused_by_the_lock_says_why_by_the_status_now(
                 "source_type": "html", "status": next(statuses)}
 
     orchestrator = RefusingOrchestrator()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(crawler_admin.psycopg2, "connect",
                         lambda *a, **k: Recorder({"FROM sources": [row_now()]}))
     monkeypatch.setattr(crawler_admin, "get_orchestrator", lambda url: orchestrator)

@@ -258,7 +258,7 @@ jobs:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres@localhost:5432/aidjobs_test
           TEST_EXPECTED_ROLE: aidjobs_app
         run: |
-          unset SUPABASE_DB_URL DATABASE_URL
+          unset AIDJOBS_DB_URL SUPABASE_DB_URL DATABASE_URL
           run_sql() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
           roles=../../infra/roles
           run_sql "$TEST_ADMIN_DATABASE_URL" -f "$roles/01_create_roles.sql"

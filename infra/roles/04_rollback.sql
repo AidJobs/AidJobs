@@ -1,6 +1,6 @@
 -- Removes aidjobs_app and aidjobs_readonly (security plan, stage 6). Run as postgres.
 --
--- Use only once nothing connects as these roles: Render's SUPABASE_DB_URL back on postgres
+-- Use only once nothing connects as these roles: Render's AIDJOBS_DB_URL back on postgres
 -- and deployed, no check running with the read-only login. PostgreSQL would drop a role that
 -- still has sessions (they then fail with "permission denied"), so this file refuses instead,
 -- naming the role and its sessions, and changes nothing (one transaction). Wait, or end those

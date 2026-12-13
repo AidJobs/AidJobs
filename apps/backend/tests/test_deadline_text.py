@@ -444,7 +444,7 @@ def test_backfill_main_refuses_apply_on_readonly_session(monkeypatch):
             self.closed = True
 
     fake_conn = _ReadOnlyConn()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://aidjobs_readonly@localhost/db")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://aidjobs_readonly@localhost/db")
     monkeypatch.setattr(backfill_deadlines.psycopg2, "connect", lambda _url: fake_conn)
 
     with pytest.raises(RuntimeError, match="Refusing --apply"):
