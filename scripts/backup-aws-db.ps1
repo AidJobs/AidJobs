@@ -22,7 +22,9 @@ param(
     [string]$Key = (Join-Path $env:USERPROFILE 'Downloads\LightsailDefaultKey-ap-southeast-1.pem'),
     [string]$Server = 'ubuntu@47.131.100.91',
     [string]$DbEndpoint = 'ls-54cbf1d3608c2ae5829190f181501f1dae569057.clegusigcxl7.ap-southeast-1.rds.amazonaws.com',
-    [int]$LocalPort = 15432
+    [int]$LocalPort = 15432,
+    [string]$CaFile = (Join-Path $env:USERPROFILE 'aidjobs-backups\rds-global-bundle.pem'),
+    [string]$CaUrl = 'https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem'
 )
 $ErrorActionPreference = 'Stop'
 $pgbin = Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\pg_dump.exe' -ErrorAction SilentlyContinue |
@@ -52,6 +54,17 @@ try {
     }
     if (-not $up) { throw 'the SSH tunnel did not open within 30 seconds' }
 
+    # Verified TLS: the certificate is checked against the database's real name, through the tunnel.
+    if (-not (Test-Path $CaFile)) {
+        Invoke-WebRequest -Uri $CaUrl -OutFile $CaFile -UseBasicParsing
+        if ((Select-String -Path $CaFile -Pattern 'BEGIN CERTIFICATE' | Measure-Object).Count -lt 2) {
+            Remove-Item $CaFile -ErrorAction SilentlyContinue
+            throw "the downloaded CA bundle from $CaUrl is not a certificate bundle"
+        }
+        Log "downloaded the RDS CA bundle to $CaFile"
+    }
+    $env:AIDJOBS_DB_TLS_HOST = $DbEndpoint
+    $env:AIDJOBS_DB_CA_FILE = $CaFile
     & "$PSScriptRoot\with-readonly-db.ps1" -Libpq -- "$bin\pg_dump.exe" --format=custom --schema=public --no-owner --no-privileges `
         --exclude-table=public.users --exclude-table=public.payments `
         --exclude-table=public.find_earn_submissions --exclude-table=public.findearn_submissions `
@@ -72,6 +85,7 @@ try {
     Log "FAIL $($_.Exception.Message)"
     if (Test-Path $file) { Remove-Item $file -ErrorAction SilentlyContinue }
 } finally {
+    Remove-Item Env:AIDJOBS_DB_TLS_HOST, Env:AIDJOBS_DB_CA_FILE -ErrorAction SilentlyContinue
     if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
 }
 exit $code

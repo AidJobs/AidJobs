@@ -7,7 +7,9 @@ stage 6). Prints nothing secret.
 Reads AIDJOBS_READONLY_DB_URL from the vault and sets it for this process and the command it
 runs, then removes it. With -Libpq it sets PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD and
 PGSSLMODE=require instead, for tools such as pg_dump that read those. It refuses a value that
-is not a connection string for aidjobs_readonly.
+is not a connection string for aidjobs_readonly. With -Libpq and the environment variables
+AIDJOBS_DB_TLS_HOST (the database server's real host name) and AIDJOBS_DB_CA_FILE (a CA bundle
+file) set, the connection uses PGSSLMODE=verify-full instead (see the code below).
 
 Run it from a PowerShell prompt with &, as below. Everything after -- is the command and its
 arguments, passed on unchanged. (Through "powershell -File", Windows PowerShell 5.1 takes a
@@ -58,6 +60,21 @@ if ($Libpq) {
     $set['PGUSER'] = [Uri]::UnescapeDataString($user)
     $set['PGPASSWORD'] = [Uri]::UnescapeDataString($password)
     $set['PGSSLMODE'] = 'require'
+    # Verified TLS: when the caller names the real server (AIDJOBS_DB_TLS_HOST) and a CA bundle
+    # (AIDJOBS_DB_CA_FILE), the URL's host (the local end of an SSH tunnel) becomes PGHOSTADDR,
+    # the server's name becomes PGHOST, and libpq checks the certificate against that name.
+    $tlsHost = [Environment]::GetEnvironmentVariable('AIDJOBS_DB_TLS_HOST', 'Process')
+    $caFile = [Environment]::GetEnvironmentVariable('AIDJOBS_DB_CA_FILE', 'Process')
+    if ($tlsHost -and $caFile) {
+        if (-not (Test-Path -LiteralPath $caFile)) {
+            Write-Host "refused: the CA bundle $caFile does not exist."
+            exit 2
+        }
+        $set['PGHOSTADDR'] = $uri.Host
+        $set['PGHOST'] = $tlsHost
+        $set['PGSSLMODE'] = 'verify-full'
+        $set['PGSSLROOTCERT'] = $caFile
+    }
     $user = $null; $password = $null
 } else {
     $set[$name] = $value
