@@ -45,7 +45,14 @@ if [ ! -x "$PGBIN/pg_dump" ]; then
 fi
 "$PGBIN/pg_dump" --version
 
-step "2. Passwords (hidden prompts)"
+step "2. Passwords"
+# Entered once on hidden prompts and kept, mode 600, in this file so a rerun (after a fix to this
+# script) needs no typing. Delete it when the move is finished: shred -u ~/.aws-db-copy-secrets
+SECRETS="$HOME/.aws-db-copy-secrets"
+if [ -f "$SECRETS" ] && [ "${FRESH_SECRETS:-}" != yes ]; then
+  . "$SECRETS"
+  echo "(using the passwords saved in $SECRETS; delete it when the move is finished)"
+else
 MASTER_PW=""
 while [ -z "$MASTER_PW" ]; do
   read -rsp "Lightsail database master password (user dbmasteruser): " MASTER_PW; echo
@@ -62,6 +69,7 @@ for attempt in 1 2 3; do
   esac
 done
 [ -n "$SRC_URL" ] || { echo "FAIL: no read-only URL"; exit 2; }
+fi
 
 mpsql() { # mpsql <dbname> <psql args...> : the master login on the new database
   local db="$1"; shift
@@ -70,6 +78,7 @@ mpsql() { # mpsql <dbname> <psql args...> : the master login on the new database
 }
 # The Supabase URL is split into host, port, user, password and database (its query part is ignored,
 # as scripts/with-readonly-db.ps1 does), so psql and pg_dump never have to parse it.
+if [ -n "${SRC_URL:-}" ]; then
 eval "$(SRC_URL="$SRC_URL" python3 - <<'PY'
 import os, shlex
 from urllib.parse import urlsplit, unquote
@@ -81,6 +90,13 @@ for k, v in pairs:
     print("%s=%s" % (k, shlex.quote(v)))
 PY
 )"
+{
+  printf 'MASTER_PW=%q\n' "$MASTER_PW"
+  printf 'SRC_HOST=%q\nSRC_PORT=%q\nSRC_USER=%q\nSRC_PW=%q\nSRC_DB=%q\n' "$SRC_HOST" "$SRC_PORT" "$SRC_USER" "$SRC_PW" "$SRC_DB"
+} > "$SECRETS"
+chmod 600 "$SECRETS"
+unset SRC_URL
+fi
 echo "read-only URL understood: user length ${#SRC_USER}, host length ${#SRC_HOST}, port $SRC_PORT, database $SRC_DB"
 src() { # src <psql|pg_dump> <args...> : run a PostgreSQL client against Supabase
   local tool="$1"; shift
@@ -137,6 +153,8 @@ src pg_dump --format=custom --schema=public --no-owner --no-privileges \
 ls -l "$WORK/src.dump" | awk '{print "dump size: " $5 " bytes"}'
 
 step "7. Restore into $TARGET (one transaction; any error stops it)"
+# The dump creates the public schema itself, so the empty one a new database starts with goes first.
+mpsql "$TARGET" -c "DROP SCHEMA public"
 PGPASSWORD="$MASTER_PW" "$PGBIN/pg_restore" --no-owner --no-privileges --single-transaction --exit-on-error \
   -d "host=$ENDPOINT port=5432 user=dbmasteruser dbname=$TARGET sslmode=require" "$WORK/src.dump"
 echo "restore finished"
