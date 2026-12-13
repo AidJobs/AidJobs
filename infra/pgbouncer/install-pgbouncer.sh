@@ -41,7 +41,8 @@ if u.username != "aidjobs_app" or not u.password:
     sys.exit("ABORT: AIDJOBS_DB_URL is not the aidjobs_app login")
 quote = lambda s: '"' + s.replace('"', '""') + '"'
 with open(sys.argv[2], "w") as f:
-    f.write(quote(unquote(u.username)) + " " + quote(unquote(u.password)) + "\n")
+    # urlparse() has already percent-decoded the password (decoding again would corrupt a "%xx").
+    f.write(quote(u.username) + " " + quote(u.password) + "\n")
 print("userlist: 1 login written")
 EOF
 sudo install -m 640 -o "$SVC_USER" -g "$SVC_USER" "$TMP" /etc/pgbouncer/userlist.txt
@@ -49,7 +50,7 @@ rm -f "$TMP"
 
 echo "== service"
 sudo mkdir -p /etc/systemd/system/pgbouncer.service.d /etc/systemd/system/aidjobs-backend.service.d
-printf '[Service]\nRestart=always\nRestartSec=2\n' | sudo tee /etc/systemd/system/pgbouncer.service.d/restart.conf >/dev/null
+printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=always\nRestartSec=2\n' | sudo tee /etc/systemd/system/pgbouncer.service.d/restart.conf >/dev/null
 printf '[Unit]\nWants=pgbouncer.service\nAfter=pgbouncer.service\n' | sudo tee /etc/systemd/system/aidjobs-backend.service.d/pgbouncer.conf >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable pgbouncer >/dev/null 2>&1
@@ -61,7 +62,7 @@ ss -ltn | awk '$4 ~ /:6432$/ {print "listening on " $4}'
 echo "== test through PgBouncer"
 "$PY" - "$ENVFILE" <<'EOF'
 import socket, sys, time
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse
 import psycopg2
 from dotenv import dotenv_values
 
@@ -70,7 +71,7 @@ direct_host = u.hostname
 if direct_host in ("127.0.0.1", "localhost"):
     print("(the .env already points at PgBouncer; skipping the direct comparison)")
     direct_host = None
-base = dict(user=u.username, password=unquote(u.password), dbname=u.path.lstrip("/") or "aidjobs", connect_timeout=10)
+base = dict(user=u.username, password=u.password, dbname=u.path.lstrip("/") or "aidjobs", connect_timeout=10)
 
 def through_pool():
     c = psycopg2.connect(host="127.0.0.1", port=6432, sslmode="disable", **base)
@@ -95,5 +96,7 @@ if direct_host:
         cur = c.cursor(); cur.execute("select 1"); c.close()
     print("connect+query direct (verify-full):    %.1f ms average of 20" % timed(direct))
 EOF
-echo "TLS lines to the database in the PgBouncer log: $(sudo grep -c -i 'TLS established' /var/log/postgresql/pgbouncer.log || true)"
+echo "log rotation file: $([ -f /etc/logrotate.d/pgbouncer ] && echo present || echo MISSING)"
+echo "enabled at boot: $(systemctl is-enabled pgbouncer)"
+echo "pid file directory is created at boot: $(grep -rls 'postgresql' /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null | head -1 || true) / unit: $(systemctl show pgbouncer -p RuntimeDirectory --value)"
 echo "done: PgBouncer is running; the application is unchanged."
