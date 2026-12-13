@@ -68,7 +68,26 @@ mpsql() { # mpsql <dbname> <psql args...> : the master login on the new database
   PGPASSWORD="$MASTER_PW" "$PGBIN/psql" -X -q -v ON_ERROR_STOP=1 \
     "host=$ENDPOINT port=5432 user=dbmasteruser dbname=$db sslmode=require" "$@"
 }
-spsql() { PGSSLMODE=require "$PGBIN/psql" -X -q -v ON_ERROR_STOP=1 "$SRC_URL" "$@"; }
+# The Supabase URL is split into host, port, user, password and database (its query part is ignored,
+# as scripts/with-readonly-db.ps1 does), so psql and pg_dump never have to parse it.
+eval "$(SRC_URL="$SRC_URL" python3 - <<'PY'
+import os, shlex
+from urllib.parse import urlsplit, unquote
+u = urlsplit(os.environ["SRC_URL"])
+pairs = (("SRC_HOST", u.hostname or ""), ("SRC_PORT", str(u.port or 5432)),
+         ("SRC_USER", unquote(u.username or "")), ("SRC_PW", unquote(u.password or "")),
+         ("SRC_DB", (u.path or "").lstrip("/") or "postgres"))
+for k, v in pairs:
+    print("%s=%s" % (k, shlex.quote(v)))
+PY
+)"
+echo "read-only URL understood: user length ${#SRC_USER}, host length ${#SRC_HOST}, port $SRC_PORT, database $SRC_DB"
+src() { # src <psql|pg_dump> <args...> : run a PostgreSQL client against Supabase
+  local tool="$1"; shift
+  PGHOST="$SRC_HOST" PGPORT="$SRC_PORT" PGUSER="$SRC_USER" PGPASSWORD="$SRC_PW" PGDATABASE="$SRC_DB" PGSSLMODE=require \
+    "$PGBIN/$tool" "$@"
+}
+spsql() { src psql -X -q -v ON_ERROR_STOP=1 "$@"; }
 
 step "3. Connection checks"
 mpsql postgres -tAc "select 'new database: ' || version()" | cut -c1-90
@@ -111,10 +130,10 @@ mpsql postgres -c "ALTER DATABASE $TARGET SET search_path = \"\$user\", public, 
 mpsql "$TARGET" -tAc "select 'extensions: ' || string_agg(extname || ' ' || extversion, ', ') from pg_extension where extname in ('uuid-ossp','pgcrypto','pg_trgm')"
 
 step "6. Dump from Supabase (read-only login, public schema, without the four personal-data tables)"
-PGSSLMODE=require "$PGBIN/pg_dump" --format=custom --schema=public --no-owner --no-privileges \
+src pg_dump --format=custom --schema=public --no-owner --no-privileges \
   --exclude-table=public.users --exclude-table=public.payments \
   --exclude-table=public.find_earn_submissions --exclude-table=public.findearn_submissions \
-  --file="$WORK/src.dump" "$SRC_URL"
+  --file="$WORK/src.dump"
 ls -l "$WORK/src.dump" | awk '{print "dump size: " $5 " bytes"}'
 
 step "7. Restore into $TARGET (one transaction; any error stops it)"
