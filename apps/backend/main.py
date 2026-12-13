@@ -35,11 +35,13 @@ from security.admin_auth import admin_required
 from security.admin_gate import AdminGateMiddleware
 import psycopg2
 from app.db_config import db_config
+from app import db_connect
 from app.query_parser import parse_query
 from app.autocomplete import get_suggestions
 
 load_dotenv()
 log_safety.refresh_secrets()
+db_connect.install()  # roll back before closing, so PgBouncer can reuse the connection
 
 logger = logging.getLogger(__name__)
 

@@ -48,6 +48,9 @@ EOF
 sudo install -m 640 -o "$SVC_USER" -g "$SVC_USER" "$TMP" /etc/pgbouncer/userlist.txt
 rm -f "$TMP"
 
+# PgBouncer does not rotate its own log (it logs every client login).
+printf '/var/log/postgresql/pgbouncer.log {\n    daily\n    rotate 14\n    compress\n    delaycompress\n    missingok\n    notifempty\n    copytruncate\n    maxsize 200M\n}\n' | sudo tee /etc/logrotate.d/pgbouncer >/dev/null
+
 echo "== service"
 sudo mkdir -p /etc/systemd/system/pgbouncer.service.d /etc/systemd/system/aidjobs-backend.service.d
 printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=always\nRestartSec=2\n' | sudo tee /etc/systemd/system/pgbouncer.service.d/restart.conf >/dev/null
@@ -65,6 +68,11 @@ import socket, sys, time
 from urllib.parse import urlparse
 import psycopg2
 from dotenv import dotenv_values
+
+# The application's own behaviour: roll back before closing (PgBouncer then reuses the connection).
+sys.path.insert(0, '/home/ubuntu/AidJobs/apps/backend')
+from app import db_connect
+db_connect.install()
 
 u = urlparse(dotenv_values(sys.argv[1])["AIDJOBS_DB_URL"])
 direct_host = u.hostname
