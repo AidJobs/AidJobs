@@ -5,7 +5,7 @@
 ### Option A: Using Python Script (Recommended)
 
 ```bash
-# Make sure SUPABASE_DB_URL is set
+# Make sure AIDJOBS_DB_URL is set
 python apps/backend/scripts/apply_phase2_migration.py
 ```
 
@@ -13,7 +13,7 @@ python apps/backend/scripts/apply_phase2_migration.py
 
 ```bash
 # If you have psql installed
-psql $SUPABASE_DB_URL -f infra/migrations/phase2_observability.sql
+psql $AIDJOBS_DB_URL -f infra/migrations/phase2_observability.sql
 ```
 
 ### Option C: Via Supabase Dashboard

@@ -147,7 +147,7 @@ def _run(body):
     env = {k: os.environ[k] for k in _ENV_KEPT if k in os.environ}
     env.update(AIDJOBS_DISABLE_SCHEDULER="true", AIDJOBS_ENV="production",
                COOKIE_SECRET="test-secret-for-leak-checks", PYTHONIOENCODING="utf-8",
-               SUPABASE_DB_URL=WELL_FORMED_DB_URL)
+               AIDJOBS_DB_URL=WELL_FORMED_DB_URL)
     result = subprocess.run(
         [sys.executable, "-c", PREAMBLE + body + '\nprint(json.dumps({"calls": calls}))'],
         cwd=BACKEND_DIR, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300,
@@ -292,7 +292,7 @@ def test_a_job_that_cannot_be_scored_is_named_without_the_text(monkeypatch, capl
         def score_job(self, job):
             raise ValueError("bad value " + FRAGMENT)
 
-    monkeypatch.setenv("SUPABASE_DB_URL", WELL_FORMED_DB_URL)
+    monkeypatch.setenv("AIDJOBS_DB_URL", WELL_FORMED_DB_URL)
     monkeypatch.setattr(crawler_admin.psycopg2, "connect",
                         lambda url: _ScoringConnection([{"id": "job-1"}, {"id": "job-2"}]))
     monkeypatch.setattr(core.data_quality, "get_quality_scorer", lambda: FailingScorer())

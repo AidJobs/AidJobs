@@ -21,7 +21,7 @@ REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 def get_db_url():
     """Get database URL from environment."""
-    return os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    return os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
 
 
 def extract_sample_jobs(db_url: str, source_id: str, org_name: str, limit: int = 10):

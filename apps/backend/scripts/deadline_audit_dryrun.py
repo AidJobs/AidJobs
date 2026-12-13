@@ -39,7 +39,7 @@ BATCH_SIZE = 35
 def _get_db_url() -> str:
     url = (
         os.environ.get("AIDJOBS_READONLY_DB_URL")
-        or os.environ.get("SUPABASE_DB_URL")
+        or os.environ.get("AIDJOBS_DB_URL")
         or os.environ.get("DATABASE_URL")
         or ""
     )

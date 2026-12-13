@@ -155,7 +155,7 @@ def _failing_connect(message):
 @pytest.mark.parametrize("env", ["dev", "production"])
 def test_public_db_status_hides_driver_errors(monkeypatch, env, caplog):
     monkeypatch.setenv("AIDJOBS_ENV", env)
-    monkeypatch.setattr(search.db_config, "supabase_db_url", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setattr(search.db_config, "db_url", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(search.db_config, "get_connection_params", lambda: {"host": "test"})
     monkeypatch.setattr(search.psycopg2, "connect", _failing_connect(DRIVER_ERROR))
     monkeypatch.setattr(main_module, "db_check", DatabaseCheck())

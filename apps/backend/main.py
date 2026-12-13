@@ -34,11 +34,12 @@ from slowapi import _rate_limit_exceeded_handler
 from security.admin_auth import admin_required
 from security.admin_gate import AdminGateMiddleware
 import psycopg2
-from app.db_config import db_config
+from app.db_config import db_config, apply_legacy_db_url_name
 from app.query_parser import parse_query
 from app.autocomplete import get_suggestions
 
 load_dotenv()
+apply_legacy_db_url_name()  # a .env that still has the old name (remove with the alias)
 log_safety.refresh_secrets()
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,7 @@ async def lifespan(app: FastAPI):
     try:
         from orchestrator import start_scheduler, stop_scheduler
         # Only use PostgreSQL connection strings (not SUPABASE_URL which is HTTPS)
-        db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+        db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
         if db_url:
             from app.public_search_index import index_ready
 
@@ -94,7 +95,7 @@ async def lifespan(app: FastAPI):
 
             scheduler_start_task = asyncio.create_task(_start_scheduler_after_search_fill())
         else:
-            logger.warning("[orchestrator] No PostgreSQL database URL configured (need SUPABASE_DB_URL or DATABASE_URL), scheduler not started")
+            logger.warning("[orchestrator] No PostgreSQL database URL configured (need AIDJOBS_DB_URL or DATABASE_URL), scheduler not started")
     except Exception as e:
         log_failure(logger, "[orchestrator] Failed to start scheduler", e)
 

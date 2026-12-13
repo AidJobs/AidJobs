@@ -183,7 +183,7 @@ def test_the_route_refuses_a_blocked_url_through_the_real_validator(monkeypatch)
     from app import crawler_admin
 
     validator, events, _cached = _validator(monkeypatch, [_response(200)])
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", lambda db_url: validator)
     app = FastAPI()
     app.include_router(crawler_admin.link_validation_router)

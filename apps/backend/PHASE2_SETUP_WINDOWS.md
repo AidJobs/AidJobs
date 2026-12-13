@@ -13,7 +13,7 @@
 
 ```powershell
 # Set for current PowerShell session
-$env:SUPABASE_DB_URL = "postgresql://postgres.xxx:password@aws-0-region.pooler.supabase.com:6543/postgres"
+$env:AIDJOBS_DB_URL = "postgresql://postgres.xxx:password@aws-0-region.pooler.supabase.com:6543/postgres"
 ```
 
 ### Method B: Windows Environment Variables (Permanent)
@@ -21,7 +21,7 @@ $env:SUPABASE_DB_URL = "postgresql://postgres.xxx:password@aws-0-region.pooler.s
 1. Press `Win + R`, type `sysdm.cpl`, press Enter
 2. Click **Advanced** tab → **Environment Variables**
 3. Under **User variables**, click **New**
-4. Variable name: `SUPABASE_DB_URL`
+4. Variable name: `AIDJOBS_DB_URL`
 5. Variable value: Your connection string
 6. Click **OK** on all dialogs
 7. **Restart your terminal/IDE** for changes to take effect
@@ -31,7 +31,7 @@ $env:SUPABASE_DB_URL = "postgresql://postgres.xxx:password@aws-0-region.pooler.s
 Create or update `.env` file in project root:
 
 ```env
-SUPABASE_DB_URL=postgresql://postgres.xxx:password@aws-0-region.pooler.supabase.com:6543/postgres
+AIDJOBS_DB_URL=postgresql://postgres.xxx:password@aws-0-region.pooler.supabase.com:6543/postgres
 ```
 
 Then load it in PowerShell:
@@ -45,7 +45,7 @@ Then load it in PowerShell:
 ### Option A: Using Python Script
 
 ```powershell
-# Make sure SUPABASE_DB_URL is set (see Step 2)
+# Make sure AIDJOBS_DB_URL is set (see Step 2)
 python apps/backend/scripts/apply_phase2_migration.py
 ```
 
@@ -105,11 +105,11 @@ curl.exe -X GET "http://localhost:8000/api/admin/observability/coverage?hours=24
 
 ## Troubleshooting
 
-### "SUPABASE_DB_URL not set" Error
+### "AIDJOBS_DB_URL not set" Error
 
 - Make sure you set the environment variable (see Step 2)
 - **Restart your terminal/IDE** after setting environment variables
-- Verify with: `echo $env:SUPABASE_DB_URL` (PowerShell)
+- Verify with: `echo $env:AIDJOBS_DB_URL` (PowerShell)
 
 ### Migration Fails
 

@@ -10,7 +10,7 @@ the statement that sets it in Supabase. Prints nothing secret. Run it in your ow
    connection string from it (user <role>.<project-ref>, the same host, port 5432).
 3. Stores that connection string in the SecretStore vault: AIDJOBS_READONLY_DB_URL for the
    read-only login; AIDJOBS_APP_DB_URL for the application's, kept only until it is pasted
-   into Render's SUPABASE_DB_URL, then removed (Remove-Secret AIDJOBS_APP_DB_URL).
+   into Render's AIDJOBS_DB_URL, then removed (Remove-Secret AIDJOBS_APP_DB_URL).
 4. Puts on the clipboard the ALTER ROLE statement with the password's SCRAM-SHA-256 verifier
    (apps/backend/scripts/db_role_password.py), for Supabase's SQL editor. The plain password
    never goes there. After you press Enter, or if the script is stopped, the clipboard is

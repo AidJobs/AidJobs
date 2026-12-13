@@ -36,7 +36,7 @@ from contracts.countries import (  # noqa: E402
 )
 
 READONLY_URL_VAR = "AIDJOBS_READONLY_DB_URL"
-APPLY_URL_VARS = ("DATABASE_URL", "SUPABASE_DB_URL")
+APPLY_URL_VARS = ("DATABASE_URL", "AIDJOBS_DB_URL")
 READONLY_ROLE = "aidjobs_readonly"
 APPLY_ROLE = "aidjobs_app"
 
@@ -265,7 +265,7 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
     if args.apply:
         url = _resolve_apply_url(environ)
         if not url:
-            out("DATABASE_URL or SUPABASE_DB_URL is not set")
+            out("DATABASE_URL or AIDJOBS_DB_URL is not set")
             return 2
         app_name = "aidjobs-location-backfill-apply"
     else:

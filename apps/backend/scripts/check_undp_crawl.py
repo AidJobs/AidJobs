@@ -19,9 +19,9 @@ except ImportError:
 
 def get_db_connection():
     """Get database connection from environment variables"""
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
-        print("ERROR: SUPABASE_DB_URL or DATABASE_URL not set")
+        print("ERROR: AIDJOBS_DB_URL or DATABASE_URL not set")
         sys.exit(1)
     
     # Parse connection string

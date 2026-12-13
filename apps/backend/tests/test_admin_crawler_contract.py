@@ -14,7 +14,7 @@ from app import crawler_admin
 from app.errors import InternalError, internal_error_handler
 from tests.test_admin_crawler_errors import ALL_ROUTES, CONVERTED, SID
 
-NO_DB_URL = "No PostgreSQL database URL configured. Set SUPABASE_DB_URL or DATABASE_URL."
+NO_DB_URL = "No PostgreSQL database URL configured. Set AIDJOBS_DB_URL or DATABASE_URL."
 
 
 class FakeCursor:
@@ -77,6 +77,7 @@ def _send(client, method, path, body):
 
 @pytest.fixture
 def no_database_url(monkeypatch):
+    monkeypatch.delenv("AIDJOBS_DB_URL", raising=False)
     monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     for name in ("MEILISEARCH_URL", "MEILI_HOST", "MEILISEARCH_KEY", "MEILI_API_KEY",
@@ -116,7 +117,7 @@ def test_the_migration_route_stays_disabled():
     ("POST", f"/api/admin/link-validation/validate-job/{SID}", "Job not found"),
 ])
 def test_not_found_answers_are_unchanged(monkeypatch, method, path, detail):
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(crawler_admin.psycopg2, "connect", lambda url: FakeConnection(None))
     response = _app().request(method, path)
     assert response.status_code == 404
@@ -139,7 +140,7 @@ def test_link_validation_keeps_its_response_shape(monkeypatch):
     from core import link_validator
 
     fake = FakeValidator()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", lambda db_url: fake)
     urls = ["https://jobs.example/a", "https://jobs.example/b"]
     response = _app().post("/api/admin/link-validation/validate", json={"urls": urls})
@@ -151,7 +152,7 @@ def test_link_validation_keeps_its_response_shape(monkeypatch):
 
 
 def test_no_urls_still_answers_ok(monkeypatch):
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     response = _app().post("/api/admin/link-validation/validate", json={})
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "message": "No URLs to validate", "results": {}}
@@ -169,7 +170,7 @@ def test_oversized_requests_are_refused_before_any_work(monkeypatch, body):
     def fail(db_url):
         raise AssertionError("the validator must not be reached")
 
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", fail)
     response = _app().post("/api/admin/link-validation/validate", json=body)
     assert response.status_code == 422
@@ -201,7 +202,7 @@ def test_stats_refuses_too_many_or_too_long_job_ids(monkeypatch, job_ids, detail
     from core import link_validator
 
     fake = StatsValidator()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", lambda db_url: fake)
     response = _app().get("/api/admin/link-validation/stats", params={"job_ids": job_ids})
     assert response.status_code == 422
@@ -214,7 +215,7 @@ def test_stats_refuses_an_oversized_query_before_splitting_it(monkeypatch):
     from core import link_validator
 
     fake = StatsValidator()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", lambda db_url: fake)
     query = "," * (100 * 65) + "j"
     response = _app().get("/api/admin/link-validation/stats", params={"job_ids": query})
@@ -228,7 +229,7 @@ def test_stats_accepts_its_maximum(monkeypatch):
     from core import link_validator
 
     fake = StatsValidator()
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(link_validator, "get_link_validator", lambda db_url: fake)
     ids = ["j" * 64] * 100
     response = _app().get("/api/admin/link-validation/stats", params={"job_ids": ",".join(ids)})
@@ -254,7 +255,7 @@ class BrokenConnection(FakeConnection):
 
 
 def test_a_failed_rollback_still_answers_the_fixed_message(monkeypatch):
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://probe@127.0.0.1:1/postgres")
     monkeypatch.setattr(crawler_admin.psycopg2, "connect", lambda url: BrokenConnection())
     response = _app().post("/api/admin/crawl/delete-jobs-by-org", params={"org_name": "Probe"})
     assert response.status_code == 500

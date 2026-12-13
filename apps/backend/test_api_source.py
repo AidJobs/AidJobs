@@ -49,7 +49,7 @@ async def test_simple_public_api():
         "success_codes": [200]
     }
     
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
     crawler = APICrawler(db_url)
     
     try:
@@ -129,7 +129,7 @@ async def test_schema_validation():
     print("TEST 3: Schema Validation")
     print("="*60)
     
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
     crawler = APICrawler(db_url)
     
     # Test invalid schema version - currently falls back to legacy format
@@ -194,7 +194,7 @@ async def test_field_mapping():
     print("TEST 4: Field Mapping")
     print("="*60)
     
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
     crawler = APICrawler(db_url)
     
     # Test schema with nested field mapping
@@ -243,7 +243,7 @@ async def test_pagination():
     print("TEST 5: Pagination (Offset)")
     print("="*60)
     
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://test:test@localhost/test"
     crawler = APICrawler(db_url)
     
     # Test schema with offset pagination

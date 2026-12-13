@@ -16,11 +16,11 @@ except ImportError:
 
 
 def main():
-    # Check for SUPABASE_DB_URL
-    supabase_db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    # Check for AIDJOBS_DB_URL
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
-    if not supabase_db_url:
-        print("Error: SUPABASE_DB_URL or DATABASE_URL environment variable is not set")
+    if not db_url:
+        print("Error: AIDJOBS_DB_URL or DATABASE_URL environment variable is not set")
         print()
         print("To get your connection string:")
         print("  1. Go to Supabase Dashboard → Settings → Database")
@@ -29,7 +29,7 @@ def main():
         print("  4. Copy the connection string")
         print()
         print("Then set it as an environment variable:")
-        print("  export SUPABASE_DB_URL='postgresql://...'")
+        print("  export AIDJOBS_DB_URL='postgresql://...'")
         sys.exit(1)
     
     # Locate migration file
@@ -47,7 +47,7 @@ def main():
     
     # Connect to database
     try:
-        conn = psycopg2.connect(supabase_db_url)
+        conn = psycopg2.connect(db_url)
         conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
         cursor = conn.cursor()
         

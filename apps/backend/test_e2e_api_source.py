@@ -243,7 +243,7 @@ async def test_backend_direct():
     print("BACKEND DIRECT TEST (Unit Test)")
     print("="*60)
     
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://dummy:dummy@localhost/dummy"
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL") or "postgresql://dummy:dummy@localhost/dummy"
     crawler = APICrawler(db_url)
     
     schema = {

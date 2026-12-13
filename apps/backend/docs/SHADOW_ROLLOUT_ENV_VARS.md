@@ -179,7 +179,7 @@ If you see this log, the configuration is working correctly.
 
 ### Smoke test fails
 
-1. Ensure database URL is set (`SUPABASE_DB_URL` or `DATABASE_URL`)
+1. Ensure database URL is set (`AIDJOBS_DB_URL` or `DATABASE_URL`)
 2. Check domain allowlist matches your sources
 3. Check sources are active in database
 

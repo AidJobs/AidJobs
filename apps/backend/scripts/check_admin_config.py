@@ -65,7 +65,7 @@ def check_admin_config():
     
     # Check database connection
     print("4. Checking database configuration...")
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if db_url:
         print(f"   [PASS] Database URL is set")
         # Mask password in URL

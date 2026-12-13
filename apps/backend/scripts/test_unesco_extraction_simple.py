@@ -19,7 +19,7 @@ if os.path.exists(env_path):
 from crawler_v2.simple_crawler import SimpleCrawler
 
 async def test():
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
         print("ERROR: Database URL not set")
         return

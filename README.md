@@ -39,8 +39,8 @@ Local work and tests use PostgreSQL 17 on this machine (security plan, stage 6).
 3. Copy production's structure (no rows) through the read-only login, from a PowerShell prompt at the repository's root:
    `& .\scripts\with-readonly-db.ps1 -Libpq -- pg_dump --schema-only --schema=public --no-owner --no-privileges --exclude-table=public.users --exclude-table=public.payments --exclude-table=public.find_earn_submissions --exclude-table=public.findearn_submissions --file=$env:TEMP\aidjobs-schema.sql`,
    then `psql -U postgres -d aidjobs_dev -f $env:TEMP\aidjobs-schema.sql`. The four personal-data tables are outside the read-only login's reach; their structure is in `infra/supabase.sql`. Without the vault, `infra/supabase.sql` and then `infra/migrations/` in order give an older approximation.
-4. Point `SUPABASE_DB_URL` in `apps/backend/.env` at `aidjobs_dev` on `localhost`.
-5. Tests: from `apps/backend`, the CI lists (progress ledger, operating conventions). The crawl-ownership tests need `TEST_DATABASE_URL` set to `aidjobs_test` on `localhost` in that shell, and `SUPABASE_DB_URL` not set there.
+4. Point `AIDJOBS_DB_URL` in `apps/backend/.env` at `aidjobs_dev` on `localhost`. (Since 13 December 2026 the variable is called `AIDJOBS_DB_URL`; it was `SUPABASE_DB_URL` while the database was Supabase. The running app (server and `uvicorn main:app`) still accepts the old name, with a warning in the log, until the alias in `apps/backend/app/db_config.py` is removed; the maintenance scripts under `apps/backend/scripts` read only the new name. To rename the line in your own `.env` without showing it: `(Get-Content apps\backend\.env) -replace '^SUPABASE_DB_URL=','AIDJOBS_DB_URL=' | Set-Content apps\backend\.env`.)
+5. Tests: from `apps/backend`, the CI lists (progress ledger, operating conventions). The crawl-ownership tests need `TEST_DATABASE_URL` set to `aidjobs_test` on `localhost` in that shell, and `AIDJOBS_DB_URL` not set there.
 
 ## Secrets on this machine
 

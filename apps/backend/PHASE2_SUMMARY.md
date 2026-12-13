@@ -93,7 +93,7 @@ Phase 2 adds comprehensive observability infrastructure to track extraction perf
 
 ```bash
 # Option 1: Using psql
-psql $SUPABASE_DB_URL -f infra/migrations/phase2_observability.sql
+psql $AIDJOBS_DB_URL -f infra/migrations/phase2_observability.sql
 
 # Option 2: Using Python script (if you have one)
 python apps/backend/scripts/apply_sql.py infra/migrations/phase2_observability.sql

@@ -53,11 +53,11 @@ Examples:
     )
     args = parser.parse_args()
 
-    # Check for SUPABASE_DB_URL
-    supabase_db_url = os.getenv("SUPABASE_DB_URL")
+    # Check for AIDJOBS_DB_URL
+    db_url = os.getenv("AIDJOBS_DB_URL")
     
-    if not supabase_db_url:
-        print("Error: SUPABASE_DB_URL environment variable is not set")
+    if not db_url:
+        print("Error: AIDJOBS_DB_URL environment variable is not set")
         print()
         print("To get your connection string:")
         print("  1. Go to Supabase Dashboard → Settings → Database")
@@ -66,7 +66,7 @@ Examples:
         print("  4. Copy the connection string")
         print()
         print("Then add it to your Replit Secrets:")
-        print("  Key: SUPABASE_DB_URL")
+        print("  Key: AIDJOBS_DB_URL")
         print("  Value: postgresql://postgres.[project]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres")
         sys.exit(1)
 
@@ -84,7 +84,7 @@ Examples:
     print("=" * 60)
     
     # Parse and clean URL
-    cleaned_url = supabase_db_url.replace('[', '').replace(']', '')
+    cleaned_url = db_url.replace('[', '').replace(']', '')
     parsed = urlparse(cleaned_url)
     
     print(f"Connecting to: {parsed.hostname}:{parsed.port}")
@@ -106,7 +106,7 @@ Examples:
     except Exception as e:
         print(f"✗ Connection failed: {e}\n")
         print("Please verify:")
-        print("  - SUPABASE_DB_URL is correct")
+        print("  - AIDJOBS_DB_URL is correct")
         print("  - Password is URL-encoded if it contains special characters")
         print("  - Your Supabase project is active")
         sys.exit(1)

@@ -35,7 +35,7 @@ python scripts/apply_country_city_migration.py "postgresql://postgres.[PROJECT_I
 Create `apps/backend/.env.local` (this file is gitignored):
 
 ```
-SUPABASE_DB_URL=postgresql://postgres.[PROJECT_ID]:[PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+AIDJOBS_DB_URL=postgresql://postgres.[PROJECT_ID]:[PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
 ```
 
 Then the script will automatically use it.

@@ -19,7 +19,7 @@ from psycopg2.extras import RealDictCursor
 
 def get_db_conn():
     """Get database connection."""
-    db_url = os.getenv('SUPABASE_DB_URL') or os.getenv('DATABASE_URL')
+    db_url = os.getenv('AIDJOBS_DB_URL') or os.getenv('DATABASE_URL')
     if not db_url:
         raise ValueError("Database URL not set")
     return psycopg2.connect(db_url)

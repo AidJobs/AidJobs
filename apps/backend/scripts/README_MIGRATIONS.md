@@ -16,7 +16,7 @@ This directory contains database migration scripts for the AidJobs application.
 
 1. Set the environment variable:
    ```bash
-   export SUPABASE_DB_URL='postgresql://user:password@host:port/database'
+   export AIDJOBS_DB_URL='postgresql://user:password@host:port/database'
    ```
 
 2. Run the migration:
@@ -34,7 +34,7 @@ This directory contains database migration scripts for the AidJobs application.
 
 2. Edit `.env` and add your database URL:
    ```
-   SUPABASE_DB_URL=postgresql://user:password@host:port/database
+   AIDJOBS_DB_URL=postgresql://user:password@host:port/database
    ```
 
 3. Load environment variables and run:
@@ -100,7 +100,7 @@ AND indexname LIKE '%quality%';
 
 ### "No database URL found"
 
-Make sure you've set `SUPABASE_DB_URL` or `DATABASE_URL` environment variable, or created a `.env` file.
+Make sure you've set `AIDJOBS_DB_URL` or `DATABASE_URL` environment variable, or created a `.env` file.
 
 ### Connection Errors
 

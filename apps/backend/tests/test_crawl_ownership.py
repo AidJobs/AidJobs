@@ -7,7 +7,7 @@ Runs in its own pytest process, never with the rest of the suite:
 
 Without TEST_DATABASE_URL the file skips before changing anything (in CI that is an
 error). With it: only a local database whose name ends in _test is accepted, with no URL
-options; SUPABASE_DB_URL, DATABASE_URL, PGHOST, PGHOSTADDR and PGSERVICE must be unset;
+options; AIDJOBS_DB_URL, DATABASE_URL, PGHOST, PGHOSTADDR and PGSERVICE must be unset;
 every psycopg2 connection is checked against the test database (host, port, name, and no
 hostaddr, service or second host); and Python sockets may connect only to loopback.
 libpq's own sockets are not intercepted, which is why the connection check exists.
@@ -33,7 +33,9 @@ from urllib.parse import urlparse
 import pytest
 
 _ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1"})
-_PRODUCTION_VARIABLES = ("SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE")
+_PRODUCTION_VARIABLES = (
+    "AIDJOBS_DB_URL", "SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE",
+)
 _REFUSED_PARAMETERS = ("hostaddr", "service")
 
 

@@ -12,14 +12,14 @@ from psycopg2.extras import RealDictCursor
 # Get database URL from command line argument, environment, or prompt
 if len(sys.argv) > 1:
     DATABASE_URL = sys.argv[1]
-elif os.getenv('SUPABASE_DB_URL'):
-    DATABASE_URL = os.getenv('SUPABASE_DB_URL')
+elif os.getenv('AIDJOBS_DB_URL'):
+    DATABASE_URL = os.getenv('AIDJOBS_DB_URL')
 elif os.getenv('DATABASE_URL'):
     DATABASE_URL = os.getenv('DATABASE_URL')
 else:
     print("ERROR: Database URL not provided")
     print("Usage: python apply_country_city_migration.py <database_url>")
-    print("   OR: Set SUPABASE_DB_URL or DATABASE_URL environment variable")
+    print("   OR: Set AIDJOBS_DB_URL or DATABASE_URL environment variable")
     sys.exit(1)
 
 # Get migration file path

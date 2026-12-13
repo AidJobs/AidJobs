@@ -97,7 +97,7 @@ def _run(db_url, body):
     env.update(AIDJOBS_DISABLE_SCHEDULER="true", AIDJOBS_ENV="production",
                COOKIE_SECRET="test-secret-for-leak-checks", PYTHONIOENCODING="utf-8")
     if db_url is not None:
-        env["SUPABASE_DB_URL"] = db_url
+        env["AIDJOBS_DB_URL"] = db_url
     result = subprocess.run(
         [sys.executable, "-c", PREAMBLE + body + '\nprint(json.dumps({"calls": calls}))'],
         cwd=BACKEND_DIR, env=env, capture_output=True, text=True, encoding="utf-8", timeout=180,
@@ -248,7 +248,7 @@ def _diagnostic_client(monkeypatch, source_row):
     app.include_router(sources.router)
     app.add_middleware(RequestIdMiddleware)
     app.dependency_overrides[sources.admin_required] = lambda: "test-admin"
-    monkeypatch.setenv("SUPABASE_DB_URL", WELL_FORMED_DB_URL)
+    monkeypatch.setenv("AIDJOBS_DB_URL", WELL_FORMED_DB_URL)
     monkeypatch.setattr(sources.db_config, "get_connection_params", lambda: {"host": "unused"})
     monkeypatch.setattr(sources.psycopg2, "connect", lambda **kwargs: _FakeConnection(source_row))
     return TestClient(app)
@@ -289,7 +289,7 @@ def test_a_password_with_an_unencoded_separator_is_unreadable(monkeypatch, caplo
     from app.db_config import DBConfig
 
     url = f"postgresql://u:{port}{separator}{FRAGMENT}tail@127.0.0.1:5432/db"
-    monkeypatch.setenv("SUPABASE_DB_URL", url)
+    monkeypatch.setenv("AIDJOBS_DB_URL", url)
     with caplog.at_level(logging.DEBUG, logger="app.db_config"):
         config = DBConfig()
         assert config.get_connection_params() is None
@@ -303,13 +303,13 @@ def test_the_database_name_is_not_logged(monkeypatch, caplog):
     """Without "@" a URL cannot be told apart from host:port/db, so the path is never logged."""
     from app.db_config import DBConfig
 
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://pooler-probe:12/" + FRAGMENT)
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://pooler-probe:12/" + FRAGMENT)
     with caplog.at_level(logging.DEBUG, logger="app.db_config"):
         params = DBConfig().get_connection_params()
     assert params is not None and params["database"] == FRAGMENT
     messages = [r.getMessage() for r in caplog.records]
     assert any("Database connection params" in m for m in messages)
-    assert any("SUPABASE_DB_URL configured" in m for m in messages)
+    assert any("AIDJOBS_DB_URL configured" in m for m in messages)
     assert not any(FRAGMENT in m for m in messages), messages
 
 
@@ -358,7 +358,7 @@ def test_well_formed_urls_stay_readable(monkeypatch, url, readable):
     """Pooler names and IP addresses only: other host names would be resolved over DNS."""
     from app.db_config import DBConfig
 
-    monkeypatch.setenv("SUPABASE_DB_URL", url)
+    monkeypatch.setenv("AIDJOBS_DB_URL", url)
     config = DBConfig()
     assert config.settings_unreadable is (not readable)
     assert (config.get_connection_params() is not None) is readable

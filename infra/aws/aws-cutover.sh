@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # AidJobs: switch the backend from Supabase to the Lightsail database (plan step 5).
+# HISTORICAL: run once on 13 December 2026; never rerun (it would drop the live database).
+# It writes the old variable name SUPABASE_DB_URL; the application now reads AIDJOBS_DB_URL.
 # Plan: docs/architecture/supabase-to-aws-migration-plan.md. Runs ON THE LIGHTSAIL SERVER.
 #
 #   bash ~/aws-cutover.sh <database endpoint>

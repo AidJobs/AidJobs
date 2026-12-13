@@ -34,7 +34,7 @@ If crawler still doesn't work, the issue is NOT validation.
 
 ### 4. Check Database Connection
 The crawler might be failing at database connection. Check:
-- `SUPABASE_DB_URL` is set in Render
+- `AIDJOBS_DB_URL` is set in Render
 - Database is accessible
 - No connection timeout errors
 

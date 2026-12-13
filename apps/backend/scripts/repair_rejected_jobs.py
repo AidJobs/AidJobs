@@ -181,11 +181,11 @@ def repair_rejected_jobs(db_url: str, batch_size: int = 100, dry_run: bool = Fal
 
 
 if __name__ == "__main__":
-    db_url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     
     if not db_url:
         logger.error("❌ No database URL found in environment variables")
-        logger.error("Please set SUPABASE_DB_URL or DATABASE_URL")
+        logger.error("Please set AIDJOBS_DB_URL or DATABASE_URL")
         sys.exit(1)
     
     # Mask URL in logs
