@@ -56,7 +56,7 @@ else
 MASTER_PW=""
 while [ -z "$MASTER_PW" ]; do
   read -rsp "Lightsail database master password (user dbmasteruser): " MASTER_PW; echo
-  MASTER_PW="$(printf %s "$MASTER_PW" | tr -d '[:space:]')"
+  MASTER_PW="$(printf %s "$MASTER_PW" | tr -d '\r\n')"
 done
 echo "(password received, ${#MASTER_PW} characters). Now copy the read-only URL, then paste it at the next prompt."
 SRC_URL=""
@@ -119,6 +119,10 @@ NO_BYPASS=0
 if mpsql postgres -f "$REPO/infra/roles/01_create_roles.sql" >/dev/null 2>"$WORK/roles.err"; then
   echo "roles created with BYPASSRLS (the master user may grant it)"
 else
+  # Only a refusal of BYPASSRLS itself may take the fallback; any other error stops the copy.
+  if ! grep -qiE 'bypassrls|must be superuser|permission denied' "$WORK/roles.err"; then
+    echo "FAIL: creating the roles failed for another reason: $(head -c 300 "$WORK/roles.err" | tr '\n' ' ')"; exit 2
+  fi
   echo "NOTE: BYPASSRLS refused ($(head -c 200 "$WORK/roles.err" | tr '\n' ' ')); creating the roles without it and disabling Row-Level Security on the new private database instead."
   sed 's/ BYPASSRLS//g' "$REPO/infra/roles/01_create_roles.sql" > "$WORK/01_nobypass.sql"
   mpsql postgres -f "$WORK/01_nobypass.sql" >/dev/null
@@ -151,6 +155,11 @@ src pg_dump --format=custom --schema=public --no-owner --no-privileges \
   --exclude-table=public.find_earn_submissions --exclude-table=public.findearn_submissions \
   --file="$WORK/src.dump"
 ls -l "$WORK/src.dump" | awk '{print "dump size: " $5 " bytes"}'
+if [ -n "${KEEP_DUMP:-}" ]; then
+  cp "$WORK/src.dump" "$KEEP_DUMP"
+  chmod 600 "$KEEP_DUMP"
+  echo "kept a copy of the dump (mode 600): $KEEP_DUMP"
+fi
 
 step "7. Restore into $TARGET (one transaction; any error stops it)"
 # The dump creates the public schema itself, so the empty one a new database starts with goes first.
@@ -224,8 +233,9 @@ PY
 }
 APP_PW="$(openssl rand -hex 24)"
 RO_PW="$(openssl rand -hex 24)"
-mpsql postgres -c "ALTER ROLE aidjobs_app PASSWORD '$(scram "$APP_PW")'"
-mpsql postgres -c "ALTER ROLE aidjobs_readonly PASSWORD '$(scram "$RO_PW")'"
+# the verifiers go on stdin, not on a command line (the process list is visible to other users)
+printf "ALTER ROLE aidjobs_app PASSWORD '%s';\n" "$(scram "$APP_PW")" | mpsql postgres
+printf "ALTER ROLE aidjobs_readonly PASSWORD '%s';\n" "$(scram "$RO_PW")" | mpsql postgres
 ENVFILE="$HOME/.aidjobs-aws-$TARGET.env"
 {
   echo "SUPABASE_DB_URL=postgresql://aidjobs_app:$APP_PW@$ENDPOINT:5432/$TARGET"
@@ -247,9 +257,22 @@ done < "$WORK/src.counts"
 echo "tables compared: $(wc -l < "$WORK/src.counts"); differing: $BAD (small differences are normal if a crawl wrote during the copy)"
 
 echo
-APP_URL="$(grep '^SUPABASE_DB_URL=' "$ENVFILE" | cut -d= -f2-)"
-echo "as aidjobs_app (RLS test): $(PGSSLMODE=require "$PGBIN/psql" -X -tAc "select count(*) || ' rows in jobs' from public.jobs" "$APP_URL" 2>&1 | head -c 200)"
-echo "as aidjobs_app (extension functions): $(PGSSLMODE=require "$PGBIN/psql" -X -tAc "select extensions.uuid_generate_v4() is not null, similarity('abc','abd') > 0" "$APP_URL" 2>&1 | head -c 200)"
+apsql() { # apsql <psql args...> : the application login on the new database (password via PGPASSWORD, not the command line)
+  PGPASSWORD="$APP_PW" PGSSLMODE=require "$PGBIN/psql" -X -q -h "$ENDPOINT" -p 5432 -U aidjobs_app -d "$TARGET" "$@"
+}
+echo "as aidjobs_app (RLS test): $(apsql -tAc "select count(*) || ' rows in jobs' from public.jobs" 2>&1 | head -c 200)"
+echo "as aidjobs_app (extension functions): $(apsql -tAc "select extensions.uuid_generate_v4() is not null, similarity('abc','abd') > 0" 2>&1 | head -c 200)"
+# A write through the search trigger, rolled back: proves aidjobs_app may update jobs and that
+# jobs_tsv_update fills search_tsv (a plain read-only copy never exercises either).
+WT="$(apsql -tA <<'SQL' 2>&1 | tr '\n' ' ' | head -c 300
+BEGIN;
+UPDATE public.jobs SET title = 'zzqqwritecheck ' || title WHERE id = (SELECT id FROM public.jobs ORDER BY id LIMIT 1);
+SELECT count(*) FROM public.jobs WHERE search_tsv @@ plainto_tsquery('english', 'zzqqwritecheck');
+ROLLBACK;
+SQL
+)"
+echo "write test as aidjobs_app (rolled back; trigger must find exactly 1 row): $WT"
+[ "$(printf %s "$WT" | tr -d ' ')" = 1 ] || BAD=$((BAD+1))
 mpsql "$TARGET" -tAc "select 'max_connections=' || current_setting('max_connections') || ', server ' || current_setting('server_version') || ', search_path ' || current_setting('search_path')"
 echo
-if [ "$BAD" = 0 ]; then echo "RESULT: OK (see $LOG)"; else echo "RESULT: COPIED with $BAD differing tables (see $LOG)"; fi
+if [ "$BAD" = 0 ]; then echo "RESULT: OK (see $LOG)"; else echo "RESULT: COPIED with $BAD problems (differing tables or a failed check) (see $LOG)"; exit 1; fi

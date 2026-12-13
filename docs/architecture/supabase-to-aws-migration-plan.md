@@ -92,7 +92,17 @@ Approved by the user at about 14:00 IST; done by about 15:00. Nothing on the liv
 
 The cutover is scripted in `infra/aws/aws-cutover.sh` (run on the server by the agent over SSH with the user's go): it records fixed searches, backs up `.env` (mode 600), stops the backend, runs the final copy (must end `RESULT: OK`, so every table matches), clears crawl locks, replaces the `SUPABASE_DB_URL` line and adds `PGSSLMODE=require` plus a temporary `AIDJOBS_DISABLE_SCHEDULER=true` (the `.env` is never printed, only counted; the secret guard forbids reading it), starts the backend, checks `/api/healthz`, `/api/db/status` and that the fixed searches are identical to before, then removes the scheduler switch and restarts. **Any failure after the backup restores the old `.env` and restarts the backend on Supabase.**
 
-Still to do before the cutover: the independent review (step 4) and a recorded cutover go (step 5).
+### 3B. Independent review (step 4, 13 December 2026) and its fixes
+
+An independent reviewer read the plan, both scripts, the role scripts and the contract. It found three blockers and several smaller issues. All are fixed in the scripts (checked with `bash -n`; not yet run end to end):
+
+- **Rollback restarted nothing** (it used `start` on a running process, which keeps the old environment). Now `restart`, then it confirms `.env` is byte-identical to the backup.
+- **The before-snapshot was taken while the crawler could still write.** Now the cutover first turns the scheduler off and restarts, then records the searches, then stops and copies.
+- **The "1 to 2 weeks of rollback" is not real after 15 December** (Supabase returns HTTP 402 while the organisation is over quota; the user chose no Pro bridge on 13 December). So: URL rollback is valid only while Supabase still answers. The cutover keeps a mode-600 dump of the final Supabase data (`~/aidjobs-pre-cutover-<time>.dump`); copy it off the server after the cutover. Lightsail's 7-day point-in-time restore (to a new database) covers the time after.
+- Smaller fixes: the copy exits 1 unless every table matches and the write test passes; the cutover uses only that exit code; passwords no longer appear on any command line; the `.env` backup is checked; a second cutover run is refused unless `CUTOVER_RERUN=yes` (it would drop the crawls written since); the `BYPASSRLS` fallback runs only for a real refusal; a write as `aidjobs_app` through the search trigger (rolled back) and a job page check are part of the acceptance; the scheduler goes back on only after all checks pass.
+- Still to do on the day of the cutover: put the two scripts on the server from the head commit and compare their checksums; do not merge to `main` during the window (a deploy restarts the service); confirm `.deploy-env` does not set `SUPABASE_DB_URL`; weekly off-server dump and the CloudWatch alarm the same day; keep `~/.aws-db-copy-secrets` and `~/.aidjobs-aws-aidjobs.env` until the passwords are in the vault.
+
+Still to do before the cutover: a recorded cutover go (step 5) that names the time.
 
 ## 4. The date problem and the fallback
 
