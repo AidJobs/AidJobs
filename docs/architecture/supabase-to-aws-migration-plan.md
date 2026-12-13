@@ -88,7 +88,11 @@ Approved by the user at about 14:00 IST; done by about 15:00. Nothing on the liv
 | Load check | The app's own rate limiter returns HTTP 429 for about 80 of 200 requests from one address, so a 50-parallel test through the app cannot measure the database. The database's `max_connections` is **81**; the application login is limited to 15 connections, as on Supabase, so the limit is not close. |
 | Backups | Automatic backups on; point-in-time restore available. First `pg_dump` taken as a part of the copy only; the weekly dump routine is step 6. |
 
-Still to do before the cutover: the four counts (user), the independent review (step 4), and a recorded cutover go (step 5).
+**The four Supabase counts (read by the agent in the SQL editor, 13 December 2026, about 14:50 IST): `users` 0, `payments` 0, `find_earn_submissions` 2, `findearn_submissions` 0.** The two `find_earn_submissions` rows are pending "Find & Earn" submissions of 4 November 2025 (`unicef.org`, `who.int`; no notes; one 9-character submitter that is not an email), apparently tests. **Decision of the user, 13 December 2026: leave them in Supabase; the feature is not needed now** (it may return later). The new database gets the table empty. Nothing else is left behind.
+
+The cutover is scripted in `infra/aws/aws-cutover.sh` (run on the server by the agent over SSH with the user's go): it records fixed searches, backs up `.env` (mode 600), stops the backend, runs the final copy (must end `RESULT: OK`, so every table matches), clears crawl locks, replaces the `SUPABASE_DB_URL` line and adds `PGSSLMODE=require` plus a temporary `AIDJOBS_DISABLE_SCHEDULER=true` (the `.env` is never printed, only counted; the secret guard forbids reading it), starts the backend, checks `/api/healthz`, `/api/db/status` and that the fixed searches are identical to before, then removes the scheduler switch and restarts. **Any failure after the backup restores the old `.env` and restarts the backend on Supabase.**
+
+Still to do before the cutover: the independent review (step 4) and a recorded cutover go (step 5).
 
 ## 4. The date problem and the fallback
 
