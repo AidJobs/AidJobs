@@ -46,9 +46,22 @@ fi
 "$PGBIN/pg_dump" --version
 
 step "2. Passwords (hidden prompts)"
-read -rsp "Lightsail database master password (user dbmasteruser): " MASTER_PW; echo
-read -rsp "Supabase read-only URL (paste, hidden): " SRC_URL; echo
-case "$SRC_URL" in postgres://aidjobs_readonly[.:@]* | postgresql://aidjobs_readonly[.:@]*) ;; *) echo "FAIL: that is not the aidjobs_readonly URL"; exit 2 ;; esac
+MASTER_PW=""
+while [ -z "$MASTER_PW" ]; do
+  read -rsp "Lightsail database master password (user dbmasteruser): " MASTER_PW; echo
+  MASTER_PW="$(printf %s "$MASTER_PW" | tr -d '[:space:]')"
+done
+echo "(password received, ${#MASTER_PW} characters). Now copy the read-only URL, then paste it at the next prompt."
+SRC_URL=""
+for attempt in 1 2 3; do
+  read -rsp "Supabase read-only URL (paste, hidden): " SRC_URL; echo
+  SRC_URL="$(printf %s "$SRC_URL" | tr -d '[:space:]')"
+  case "$SRC_URL" in
+    postgres://aidjobs_readonly[.:@]* | postgresql://aidjobs_readonly[.:@]*) break ;;
+    *) echo "That is not the aidjobs_readonly URL (received ${#SRC_URL} characters). Try again ($attempt of 3)."; SRC_URL="" ;;
+  esac
+done
+[ -n "$SRC_URL" ] || { echo "FAIL: no read-only URL"; exit 2; }
 
 mpsql() { # mpsql <dbname> <psql args...> : the master login on the new database
   local db="$1"; shift
