@@ -109,3 +109,24 @@ def test_scheduler_tries_the_address_first_by_default(monkeypatch):
 
 def test_scheduler_uses_only_the_name_with_verify_full(monkeypatch):
     assert _orchestrator_urls(monkeypatch, "verify-full") == [URL_NAME]
+
+
+def test_sslmode_in_the_url_is_passed_on_and_beats_the_environment(monkeypatch):
+    # The loopback link to the connection pool: no TLS, whatever PGSSLMODE says.
+    url = "postgresql://user:secret@127.0.0.1:6432/db?sslmode=disable"
+    params = _params(monkeypatch, url, "verify-full")
+    assert params["sslmode"] == "disable"
+    assert params["host"] == "127.0.0.1" and "hostaddr" not in params
+
+
+def test_sslmode_in_the_url_decides_the_host_name_handling(monkeypatch):
+    _resolve_to(monkeypatch, "10.255.255.7")
+    off = _params(monkeypatch, URL_NAME + "?sslmode=disable", "verify-full")
+    assert off["host"] == "10.255.255.7" and "hostaddr" not in off
+    on = _params(monkeypatch, URL_NAME + "?sslmode=verify-full", None)
+    assert on["host"] == "db.example.test" and on["hostaddr"] == "10.255.255.7"
+    assert on["sslmode"] == "verify-full"
+
+
+def test_no_sslmode_in_the_url_adds_no_sslmode_parameter(monkeypatch):
+    assert "sslmode" not in _params(monkeypatch, URL, "verify-full")

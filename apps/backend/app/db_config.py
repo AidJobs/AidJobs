@@ -6,7 +6,7 @@ DATABASE_URL is ignored for application queries by design.
 
 import os
 import logging
-from urllib.parse import urlparse, unquote
+from urllib.parse import parse_qs, urlparse, unquote
 
 logger = logging.getLogger(__name__)
 
@@ -170,8 +170,13 @@ class DBConfig:
 
         # PGSSLMODE=verify-full checks the server certificate against the host name, so libpq
         # must be given the name; the IPv4 address it connects to goes in hostaddr instead.
-        if (os.getenv("PGSSLMODE", "").strip().lower() == "verify-full"
-                and resolved_host != hostname):
+        # An sslmode in the URL (for example sslmode=disable on the loopback link to the connection
+        # pool) takes the place of PGSSLMODE, as it does when the URL is given to libpq whole.
+        url_sslmode = (parse_qs(parsed.query).get("sslmode") or [""])[0].strip().lower()
+        if url_sslmode:
+            params["sslmode"] = url_sslmode
+        effective_sslmode = url_sslmode or os.getenv("PGSSLMODE", "").strip().lower()
+        if effective_sslmode == "verify-full" and resolved_host != hostname:
             params["host"] = hostname
             params["hostaddr"] = resolved_host
         
