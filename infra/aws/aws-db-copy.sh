@@ -155,6 +155,25 @@ ls -l "$WORK/src.dump" | awk '{print "dump size: " $5 " bytes"}'
 step "7. Restore into $TARGET (one transaction; any error stops it)"
 # The dump creates the public schema itself, so the empty one a new database starts with goes first.
 mpsql "$TARGET" -c "DROP SCHEMA public"
+# Supabase's Row-Level Security policies call its auth.role() (and friends). Plain PostgreSQL has no
+# auth schema, so stand-ins with the same behaviour are created; the policies stay inert here (no
+# Data API on this database) and the application logins bypass Row-Level Security anyway.
+mpsql "$TARGET" <<'SQL'
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $f$
+  SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+                  (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'))::text
+$f$;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $f$
+  SELECT coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                  (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid
+$f$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $f$
+  SELECT coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                  nullif(current_setting('request.jwt.claims', true), ''))::jsonb
+$f$;
+GRANT USAGE ON SCHEMA auth TO PUBLIC;
+SQL
 PGPASSWORD="$MASTER_PW" "$PGBIN/pg_restore" --no-owner --no-privileges --single-transaction --exit-on-error \
   -d "host=$ENDPOINT port=5432 user=dbmasteruser dbname=$TARGET sslmode=require" "$WORK/src.dump"
 echo "restore finished"
