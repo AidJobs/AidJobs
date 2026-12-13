@@ -195,8 +195,12 @@ class CrawlerOrchestrator:
         parsed = urlparse(self.db_url)
         hostname = parsed.hostname
         
+        # PGSSLMODE=verify-full checks the certificate against the host name, so an address-only
+        # URL would fail; libpq is given the name and finds an IPv4 or IPv6 address itself.
+        verify_full = os.getenv("PGSSLMODE", "").strip().lower() == "verify-full"
+
         # Skip IPv6 resolution if hostname is already an IP address or in brackets
-        if not hostname or hostname.startswith('[') or (hostname.replace('.', '').replace(':', '').isdigit() and ':' not in hostname.split('@')[-1]):
+        if verify_full or not hostname or hostname.startswith('[') or (hostname.replace('.', '').replace(':', '').isdigit() and ':' not in hostname.split('@')[-1]):
             # Already an IPv4 address or IPv6 in brackets, use as-is
             connection_urls = [self.db_url]
         else:

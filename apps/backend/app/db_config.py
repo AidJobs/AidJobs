@@ -167,6 +167,13 @@ class DBConfig:
             "database": parsed.path.lstrip('/') or 'postgres',
             "user": parsed.username or 'postgres',
         }
+
+        # PGSSLMODE=verify-full checks the server certificate against the host name, so libpq
+        # must be given the name; the IPv4 address it connects to goes in hostaddr instead.
+        if (os.getenv("PGSSLMODE", "").strip().lower() == "verify-full"
+                and resolved_host != hostname):
+            params["host"] = hostname
+            params["hostaddr"] = resolved_host
         
         # Add password if present (URL-decode it to handle special characters)
         if parsed.password:
