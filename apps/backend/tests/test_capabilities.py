@@ -12,8 +12,6 @@ def client():
 @pytest.fixture(autouse=True)
 def clear_env():
     env_vars = [
-        "SUPABASE_URL",
-        "SUPABASE_ANON_KEY",
         "MEILI_HOST",
         "MEILI_MASTER_KEY",
         "OPENROUTER_API_KEY",

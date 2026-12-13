@@ -1,7 +1,6 @@
 """
 Database configuration module.
-Prefers Supabase when SUPABASE_URL is present.
-DATABASE_URL is ignored for application queries by design.
+The application connects with AIDJOBS_DB_URL; DATABASE_URL is ignored for application queries by design.
 """
 
 import os
@@ -31,33 +30,17 @@ def _parse_url(url: str):
 
 
 class DBConfig:
-    """Database configuration with Supabase-first logic"""
-    
+    """Database configuration: the application reads AIDJOBS_DB_URL (a PostgreSQL URL)."""
+
     def __init__(self):
-        self.supabase_url = os.getenv("SUPABASE_URL")  # REST API endpoint
-        self.supabase_service_key = os.getenv("SUPABASE_SERVICE_KEY")
-        self.db_url = os.getenv("AIDJOBS_DB_URL")  # Direct PostgreSQL connection string
+        self.db_url = os.getenv("AIDJOBS_DB_URL")  # PostgreSQL connection string
         self.database_url = os.getenv("DATABASE_URL")
-        
-        # Log if DATABASE_URL is set but will be ignored
-        if self.database_url and self.supabase_url:
-            logger.info(
-                "DATABASE_URL is set but ignored by design. Using Supabase for application queries."
-            )
-        elif self.database_url and not self.supabase_url:
-            logger.warning(
-                "DATABASE_URL is set but SUPABASE_URL is not configured. "
-                "Database queries will not work. Please configure SUPABASE_URL and SUPABASE_SERVICE_KEY."
-            )
-        
-        # Warn if SUPABASE_URL is set but AIDJOBS_DB_URL is missing
-        if self.supabase_url and not self.db_url:
-            logger.warning(
-                "SUPABASE_URL is set but AIDJOBS_DB_URL is missing. "
-                "Direct database queries will not work. "
-                "Please provide AIDJOBS_DB_URL for PostgreSQL connection pooler access."
-            )
-        
+
+        # DATABASE_URL is never read for application queries (by design); say so once, so a
+        # setting left in the environment by mistake is not taken for the live one.
+        if self.database_url:
+            logger.info("DATABASE_URL is set but ignored by design; the application uses AIDJOBS_DB_URL.")
+
         # Log the configured database URL (mask password for security)
         if self.db_url:
             # Mask password in log for security
@@ -82,15 +65,9 @@ class DBConfig:
         else:
             logger.warning("[db_config] AIDJOBS_DB_URL not set - database connections will fail")
         
-        # Set DB driver
-        if self.db_url or (self.supabase_url and self.supabase_service_key):
-            self.db_driver = "supabase"
-        else:
-            self.db_driver = None
-    
     @property
     def is_db_enabled(self) -> bool:
-        """Check if database is available via Supabase (requires AIDJOBS_DB_URL for direct connections)"""
+        """True when AIDJOBS_DB_URL is set."""
         return bool(self.db_url)
 
     @property
@@ -106,9 +83,8 @@ class DBConfig:
     
     def get_connection_params(self) -> dict | None:
         """
-        Get database connection parameters for Supabase.
+        Get database connection parameters from AIDJOBS_DB_URL.
         Returns dict with host, port, database, user, password.
-        Requires AIDJOBS_DB_URL (PostgreSQL connection string).
         Automatically resolves hostname to IPv4 if needed.
         """
         if not self.db_url:
@@ -133,8 +109,8 @@ class DBConfig:
         resolved_host = hostname
         
         # Only try IPv4 resolution if hostname is not already an IP address and not a pooler hostname
-        # Pooler hostnames (like *.pooler.supabase.com) are already IPv4 compatible
-        is_pooler = '.pooler.supabase.com' in hostname or 'pooler' in hostname.lower()
+        # (a host with "pooler" in its name is used as given).
+        is_pooler = 'pooler' in hostname.lower()
         is_ip_address = hostname.replace('.', '').isdigit()  # Simple check for IPv4
         
         if not is_ip_address and not is_pooler:
@@ -156,9 +132,9 @@ class DBConfig:
                     "[db_config] Could not resolve the database host to IPv4, using it as given (%s)",
                     type(e).__name__,
                 )
-                # Continue with original hostname (pooler should work anyway)
+                # Continue with the original hostname
         elif is_pooler:
-            logger.debug("[db_config] Using the pooler host as given (IPv4 compatible)")
+            logger.debug("[db_config] Using the pooler host as given")
         
         # Extract all parameters from the parsed URL
         params = {

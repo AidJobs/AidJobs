@@ -118,7 +118,7 @@ _STEP_TIMEOUTS_SQL = (
 
 
 def blank_desc_enrich_autopilot_enabled() -> bool:
-    """Render env BLANK_DESC_ENRICH_AUTOPILOT; off unless explicitly enabled."""
+    """Server env BLANK_DESC_ENRICH_AUTOPILOT; off unless explicitly enabled."""
     return os.getenv("BLANK_DESC_ENRICH_AUTOPILOT", "").strip().lower() in {
         "1", "true", "yes", "on",
     }
@@ -276,7 +276,7 @@ class CrawlerOrchestrator:
                             # Last URL and last attempt - this is the final failure
                             logger.error(f"[orchestrator] Database connection failed (IPv6 unreachable). Tried {len(connection_urls)} URL(s) with {retries} attempt(s) each.")
                             logger.error(f"[orchestrator] Error: {redact_exception(e)}")
-                            logger.error(f"[orchestrator] Suggestion: Use Supabase connection pooler URL or ensure IPv4 connectivity.")
+                            logger.error(f"[orchestrator] Suggestion: Check that AIDJOBS_DB_URL points at the database (the local connection pool) and that the pool and database are up.")
                         elif attempt < retries - 1:
                             wait_time = (attempt + 1) * 2
                             logger.warning(f"[orchestrator] Connection attempt {attempt + 1}/{retries} failed (IPv6 issue): {redact_exception(e)}. Retrying in {wait_time}s...")

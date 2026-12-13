@@ -4,7 +4,7 @@
 The detail is for the admin only, at `GET /api/admin/db/status`.
 
 The check runs `SELECT 1` on its own worker thread, so the event loop (and `/api/healthz`, which
-Render checks every 5 seconds) keeps answering while it waits. Limits: 3 seconds to connect,
+the uptime monitor checks) keeps answering while it waits. Limits: 3 seconds to connect,
 2 seconds for the statement, 5 seconds overall, and TCP keepalives so a silent connection fails
 within seconds. Its answer, success or failure, is kept for 30 seconds, and callers that arrive
 while a check runs wait for that check instead of starting their own. A worker still stuck after

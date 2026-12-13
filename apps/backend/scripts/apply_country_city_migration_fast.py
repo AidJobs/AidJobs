@@ -13,7 +13,7 @@ import signal
 def timeout_handler(signum, frame):
     print("\n❌ ERROR: Script timed out after 30 seconds")
     print("This usually means the database connection failed.")
-    print("\n💡 RECOMMENDATION: Use Option 1 - Run SQL directly in Supabase Dashboard")
+    print("\n💡 RECOMMENDATION: Use Option 1 - run the SQL directly on the database through the Lightsail server")
     sys.exit(1)
 
 signal.signal(signal.SIGALRM, timeout_handler)
@@ -102,8 +102,8 @@ except psycopg2.OperationalError as e:
     print(f"   Error: {str(e)[:200]}")
     print("\n💡 TROUBLESHOOTING:")
     print("   1. Check if the database URL is correct")
-    print("   2. Check if your IP is allowed in Supabase (Settings → Database → Connection Pooling)")
-    print("   3. Try running the SQL directly in Supabase Dashboard (recommended)")
+    print("   2. The database is private: connect through the Lightsail server or an SSH tunnel")
+    print("   3. Try running the SQL directly through the Lightsail server (recommended)")
     if conn:
         conn.close()
     sys.exit(1)

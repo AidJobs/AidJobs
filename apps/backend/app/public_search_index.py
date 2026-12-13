@@ -68,7 +68,7 @@ MENTION_KINDS = frozenset(
 DEADLINE_BUCKETS = frozenset({"soon", "month", "later", "rolling", "none"})
 DISCOVERY_SORTS = frozenset({"recommended", "closing"})
 
-# Fire-and-forget on start-up: do not hold lifespan (Render health is 5s).
+# Fire-and-forget on start-up: do not hold lifespan (the old Render health check allowed 5s; keep start-up quick).
 STARTUP_REBUILD_TIMEOUT_S = 0.0
 # Bound discovery filter abuse (in-memory scan over the whole catalogue).
 MAX_Q_LEN = 200
@@ -107,7 +107,7 @@ def begin_rebuild_generation() -> int:
 
 
 def _server_today() -> date:
-    """UTC calendar day — matches public_job / production Render clock."""
+    """UTC calendar day — matches public_job / the production server clock."""
     return datetime.now(timezone.utc).date()
 
 
@@ -1206,7 +1206,7 @@ def schedule_rebuild_after_finish(
 
 
 async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -> None:
-    """Kick a single-flight rebuild; do not hold lifespan for Render's 5s health window."""
+    """Kick a single-flight rebuild; do not hold lifespan open for it."""
     with _cv:
         if _built:
             return

@@ -1,9 +1,9 @@
 """The statement that sets a database role's password from its SCRAM-SHA-256 verifier.
 
 Security plan, stage 6. PostgreSQL stores a password given in this form as it is, so the plain
-password never reaches the database, its logs, or the Supabase SQL editor's history.
+password never reaches the database, its logs, or any SQL editor's history.
 
-The password is read from standard input (scripts/set-db-role-password.ps1 pipes it in), or
+The password is read from standard input (it can be piped in), or
 from a prompt that does not echo. Only the statement is printed:
 
     ALTER ROLE aidjobs_readonly WITH PASSWORD 'SCRAM-SHA-256$4096:...';

@@ -53,12 +53,6 @@ class LoginRequest(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application lifecycle events."""
-    database_url = os.getenv("DATABASE_URL")
-    supabase_url = os.getenv("SUPABASE_URL")
-    
-    if database_url and supabase_url:
-        logger.info("[aidjobs] Ignoring DATABASE_URL; using Supabase as primary DB.")
-    
     stop_scheduler = None
     scheduler_start_task = None
     aidjobs_env = os.getenv("AIDJOBS_ENV", "production").lower()
@@ -81,7 +75,7 @@ async def lifespan(app: FastAPI):
     # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
     try:
         from orchestrator import start_scheduler, stop_scheduler
-        # Only use PostgreSQL connection strings (not SUPABASE_URL which is HTTPS)
+        # AIDJOBS_DB_URL is the PostgreSQL connection string the scheduler uses
         db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
         if db_url:
             from app.public_search_index import index_ready
@@ -548,7 +542,7 @@ async def admin_setup_status(admin: str = Depends(admin_required)):
     from datetime import datetime
 
     status = {
-        "supabase": "fail",
+        "database": "fail",
         "meili": "fail",
         "ai": bool(os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")),
         "timestamp": datetime.utcnow().isoformat() + "Z",
@@ -557,16 +551,18 @@ async def admin_setup_status(admin: str = Depends(admin_required)):
         conn_params = db_config.get_connection_params()
         if conn_params and psycopg2:
             conn = psycopg2.connect(**conn_params, connect_timeout=5)
-            cursor = conn.cursor()
-            cursor.execute("SELECT 1")
-            cursor.fetchone()
-            cursor.close()
-            conn.close()
-            status["supabase"] = "ok"
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+                cursor.close()
+            finally:
+                conn.close()
+            status["database"] = "ok"
         else:
-            status["supabase"] = "warn"
+            status["database"] = "warn"
     except Exception:
-        status["supabase"] = "fail"
+        status["database"] = "fail"
     try:
         if search_service and search_service.meili_enabled and search_service.meili_client:
             health = search_service.meili_client.health()

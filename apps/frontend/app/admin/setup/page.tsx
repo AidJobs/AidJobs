@@ -8,7 +8,7 @@ import { adminDateTime } from '@/lib/dates';
 type ProviderStatus = 'ok' | 'warn' | 'fail';
 
 type SetupStatus = {
-  supabase: ProviderStatus;
+  database: ProviderStatus;
   meili: ProviderStatus;
   ai: boolean;
   timestamp: string;
@@ -119,7 +119,7 @@ export default function AdminSetupPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {[
-          { name: 'Database (Supabase)', ...databaseStatus(status.supabase) },
+          { name: 'Database (AWS)', ...databaseStatus(status.database) },
           { name: 'Meilisearch', ...meiliSetupStatus(status.meili, searchStatus) },
           { name: 'AI', ...aiKeyStatus(status.ai) },
         ].map((card) => (

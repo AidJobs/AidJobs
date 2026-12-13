@@ -10,7 +10,7 @@
 -- observed, expired and returned stay empty until the later pull requests of step 4.6 fill them.
 -- Only crawl_logs is altered, so only it is locked, briefly. jobs.expired_at, which step 4.6
 -- uses later, already exists in production (read-only check, 10 November 2026, empty on every
--- row); it is recorded in infra/supabase.sql, not here, so jobs is not locked for nothing.
+-- row); it is recorded in infra/schema.sql (formerly supabase.sql), not here, so jobs is not locked for nothing.
 -- The roles' grants are per table (infra/roles/02_grants.sql), so they cover the new columns.
 -- Undo, only before anything depends on them: w06_crawl_run_lifecycle_rollback.sql.
 

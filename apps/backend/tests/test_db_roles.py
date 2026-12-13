@@ -46,13 +46,13 @@ PERSONAL_TABLES = frozenset({
 NOT_FOR_THE_APP = PERSONAL_TABLES | {"takedowns", "rewards", "job_deletion_audit"}
 # The migrations before the roles existed; every later one grants its new tables itself.
 BASELINE_MIGRATIONS = frozenset({
-    "supabase.sql", "migration_fix_sources_table.sql", "add_country_city_columns.sql",
+    "schema.sql", "migration_fix_sources_table.sql", "add_country_city_columns.sql",
     "add_job_deletion_audit.sql", "add_operation_index.sql", "gate8_organisations.sql",
     "gate8_organisation_foreign_keys.sql", "phase2_observability.sql", "phase4_geocoding.sql",
     "phase4_quality_scoring.sql",
 })
 # SQL whose table is a variable: pipeline/db_insert.py writes self.jobs_table (JOBS_TABLE,
-# default jobs; Render does not set it); app/pipeline_api.py reads jobs or, in shadow mode,
+# default jobs; the server does not set it); app/pipeline_api.py reads jobs or, in shadow mode,
 # jobs_side.
 DYNAMIC_TABLES = {
     "pipeline/db_insert.py": {"jobs": {"SELECT", "INSERT", "UPDATE"}},
@@ -159,7 +159,7 @@ def _source_has_variable_table(source):
 
 
 def _migration_files():
-    return [INFRA / "supabase.sql", INFRA / "migration_fix_sources_table.sql",
+    return [INFRA / "schema.sql", INFRA / "migration_fix_sources_table.sql",
             *sorted((INFRA / "migrations").glob("*.sql"))]
 
 
@@ -435,7 +435,7 @@ def test_the_rollback_refuses_while_a_role_has_sessions():
     code = re.sub(r"--[^\n]*", "", (ROLES_DIR / "04_rollback.sql").read_text(encoding="utf-8"))
     check = code.index("FROM pg_stat_activity WHERE usename = name")
     assert check < code.index("RAISE EXCEPTION") < code.index("DROP ROLE")
-    # The roles own nothing, and Supabase's postgres could not run these on them.
+    # The roles own nothing, and a managed database's admin login could not run these on them.
     assert not re.search(r"REASSIGN\s+OWNED|DROP\s+OWNED", code)
 
 

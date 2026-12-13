@@ -141,7 +141,7 @@ def _b64url(data: bytes) -> str:
 
 
 def _rsa_sha256_sign(private_key_pem: str, message: bytes) -> bytes:
-    """Sign with OpenSSL (available on Render); avoids adding google-auth to the lock.
+    """Sign with OpenSSL (available on the server); avoids adding google-auth to the lock.
 
     The PEM is written mode 0600 and overwritten before unlink so a crash leaves less residue.
     """

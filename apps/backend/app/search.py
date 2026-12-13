@@ -425,6 +425,7 @@ class SearchService:
         if not conn_params:
             return None
         
+        conn = None
         try:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
             cursor = conn.cursor()
@@ -434,10 +435,12 @@ class SearchService:
             )
             result = cursor.fetchone()
             cursor.close()
-            conn.close()
             return result[0] if result else None
         except Exception:
             return None
+        finally:
+            if conn:
+                conn.close()
 
     async def search_query(
         self,
@@ -1357,6 +1360,7 @@ class SearchService:
         if self.db_enabled and psycopg2:
             conn_params = db_config.get_connection_params()
             if conn_params:
+                conn = None
                 try:
                     conn = psycopg2.connect(**conn_params, connect_timeout=1)
                     cursor = conn.cursor(cursor_factory=RealDictCursor)
@@ -1371,6 +1375,7 @@ class SearchService:
                     row = cursor.fetchone()
                     cursor.close()
                     conn.close()
+                    conn = None
                     if row:
                         job = self._serialize_job_row(row)
                         if not is_open_job(job):
@@ -1387,6 +1392,9 @@ class SearchService:
                     # Do not fall through to Meilisearch after a DB failure (stale index
                     # may lack deleted_at). Fail closed for the public surface.
                     return None
+                finally:
+                    if conn:
+                        conn.close()
 
         if self.meili_enabled and self.meili_client:
             try:
@@ -1440,6 +1448,7 @@ class SearchService:
         conn_params = db_config.get_connection_params()
         if not conn_params:
             return None
+        conn = None
         try:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
             cursor = conn.cursor(cursor_factory=RealDictCursor)
@@ -1453,10 +1462,12 @@ class SearchService:
             )
             row = cursor.fetchone()
             cursor.close()
-            conn.close()
         except Exception as e:
             logger.error(f"Public job lookup error: {redact_exception(e)}")
             return None
+        finally:
+            if conn:
+                conn.close()
 
         if not row:
             return None

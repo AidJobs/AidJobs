@@ -1,6 +1,6 @@
 -- AidJobs database roles (security plan, stage 6). Run as postgres, in the Supabase SQL editor.
 -- No passwords here: each role's password is set separately from a SCRAM verifier
--- (scripts/set-db-role-password.ps1), so the plain password never reaches the database or
+-- (apps/backend/scripts/db_role_password.py), so the plain password never reaches the database or
 -- the editor's history. Until then neither role can sign in.
 --
 -- Safe to run again: an existing role is brought back to these attributes and settings.

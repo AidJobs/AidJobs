@@ -27,7 +27,7 @@ OPEN_JOBS_SQL = (
     "AND (deadline IS NULL OR deadline >= CURRENT_DATE)"
 )
 
-# Bound the catalogue scan so a cold Supabase wake cannot hang Render forever.
+# Bound the catalogue scan so a slow database read cannot hang the service forever.
 REBUILD_STATEMENT_TIMEOUT_MS = 15_000
 STARTUP_REBUILD_TIMEOUT_S = 30.0
 # Fetch open-job rows in chunks so descriptions are not all held at once.

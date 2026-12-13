@@ -81,9 +81,9 @@ except psycopg2.OperationalError as e:
     print(f"   Error: {str(e)[:200]}")
     print("\n💡 TROUBLESHOOTING:")
     print("   1. Check if the database URL is correct")
-    print("   2. Check Supabase IP allowlist (Settings → Database)")
-    print("   3. Try running SQL directly in Supabase Dashboard (FASTEST)")
-    print("\n📋 SQL to run in Supabase:")
+    print("   2. The database is private: connect through the Lightsail server or an SSH tunnel")
+    print("   3. Try running the SQL directly through the Lightsail server (FASTEST)")
+    print("\n📋 SQL to run on the database:")
     print("   ALTER TABLE jobs ADD COLUMN IF NOT EXISTS country TEXT, country_iso TEXT, city TEXT;")
     sys.exit(1)
 except Exception as e:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Apply SQL schema and seed data to Supabase database.
+Apply SQL schema and seed data to the AidJobs PostgreSQL database.
 Idempotent - safe to run multiple times.
 """
 import os
@@ -38,7 +38,7 @@ def get_table_summary(cursor) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Apply SQL schema and seed data to Supabase",
+        description="Apply SQL schema and seed data to the AidJobs database",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -59,20 +59,15 @@ Examples:
     if not db_url:
         print("Error: AIDJOBS_DB_URL environment variable is not set")
         print()
-        print("To get your connection string:")
-        print("  1. Go to Supabase Dashboard → Settings → Database")
-        print("  2. Under 'Connection string', select 'Connection pooling'")
-        print("  3. Choose 'Transaction' mode")
-        print("  4. Copy the connection string")
+        print("The database is on AWS Lightsail and is private. Set AIDJOBS_DB_URL to its")
+        print("PostgreSQL URL, or run this on the Lightsail server (where it is already set)")
+        print("or through an SSH tunnel.")
         print()
-        print("Then add it to your Replit Secrets:")
-        print("  Key: AIDJOBS_DB_URL")
-        print("  Value: postgresql://postgres.[project]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres")
         sys.exit(1)
 
     # Locate SQL files
     project_root = Path(__file__).parent.parent.parent.parent
-    schema_file = project_root / "infra" / "supabase.sql"
+    schema_file = project_root / "infra" / "schema.sql"
     taxonomy_file = project_root / "infra" / "seed_taxonomy.sql"
     seed_file = project_root / "infra" / "seed.sql"
 
@@ -108,7 +103,7 @@ Examples:
         print("Please verify:")
         print("  - AIDJOBS_DB_URL is correct")
         print("  - Password is URL-encoded if it contains special characters")
-        print("  - Your Supabase project is active")
+        print("  - The database is reachable (it is private: use the Lightsail server or an SSH tunnel)")
         sys.exit(1)
 
     try:
@@ -119,7 +114,7 @@ Examples:
         print(f"  Found {initial_count} existing table(s)\n")
 
         # Apply schema
-        print("Applying schema (infra/supabase.sql)...")
+        print("Applying schema (infra/schema.sql)...")
         with open(schema_file, 'r') as f:
             schema_sql = f.read()
         
