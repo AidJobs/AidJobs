@@ -47,6 +47,14 @@ def test_new_name_wins_over_the_legacy_one(monkeypatch):
     assert DBConfig().db_url == NEW
 
 
+def test_empty_new_name_counts_as_unset(monkeypatch):
+    _clear(monkeypatch)
+    monkeypatch.setenv("AIDJOBS_DB_URL", "")
+    monkeypatch.setenv("SUPABASE_DB_URL", OLD)
+    assert db_config_module.apply_legacy_db_url_name() is True
+    assert DBConfig().db_url == OLD
+
+
 def test_neither_name_set_means_no_database(monkeypatch):
     _clear(monkeypatch)
     cfg = DBConfig()

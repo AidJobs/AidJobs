@@ -78,6 +78,7 @@ def _send(client, method, path, body):
 @pytest.fixture
 def no_database_url(monkeypatch):
     monkeypatch.delenv("AIDJOBS_DB_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     for name in ("MEILISEARCH_URL", "MEILI_HOST", "MEILISEARCH_KEY", "MEILI_API_KEY",
                  "MEILI_MASTER_KEY"):
