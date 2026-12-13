@@ -33,7 +33,9 @@ from urllib.parse import urlparse
 import pytest
 
 _ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1"})
-_PRODUCTION_VARIABLES = ("AIDJOBS_DB_URL", "SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE")
+_PRODUCTION_VARIABLES = (
+    "AIDJOBS_DB_URL", "SUPABASE_DB_URL", "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE",
+)
 _REFUSED_PARAMETERS = ("hostaddr", "service")
 
 
