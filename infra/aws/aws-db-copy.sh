@@ -11,7 +11,7 @@
 # aidjobs_rehearsal is dropped and rebuilt on every run. aidjobs (the real one) is refused
 # if it already exists, unless RESET_FINAL=yes is set (the cutover rerun, backend stopped).
 # --personal-tables creates users, payments and find_earn_submissions empty from
-# infra/supabase.sql (only after the Supabase counts were checked and are zero).
+# infra/schema.sql (only after the Supabase counts were checked and are zero).
 #
 # Secrets: asked for on a hidden prompt (the Lightsail master password and the Supabase
 # read-only URL); never printed, never put on a command line. The two new logins' passwords are
@@ -190,15 +190,15 @@ PGPASSWORD="$MASTER_PW" "$PGBIN/pg_restore" --no-owner --no-privileges --single-
 echo "restore finished"
 
 if [ "$PERSONAL" = "--personal-tables" ]; then
-  step "8. The personal-data tables, created empty from infra/supabase.sql"
-  python3 - "$REPO/infra/supabase.sql" > "$WORK/personal.sql" <<'PY'
+  step "8. The personal-data tables, created empty from infra/schema.sql"
+  python3 - "$REPO/infra/schema.sql" > "$WORK/personal.sql" <<'PY'
 import re, sys
 sql = open(sys.argv[1], encoding="utf-8").read()
 out = []
 for t in ("users", "find_earn_submissions", "payments"):
     m = re.search(r"CREATE TABLE IF NOT EXISTS %s \(.*?\n\);" % t, sql, re.S)
     if not m:
-        sys.exit("table %s not found in infra/supabase.sql" % t)
+        sys.exit("table %s not found in infra/schema.sql" % t)
     out.append(m.group(0))
     out.append("ALTER TABLE %s ENABLE ROW LEVEL SECURITY;" % t)
 print("\n".join(out))
