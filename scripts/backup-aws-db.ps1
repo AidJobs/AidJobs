@@ -56,10 +56,14 @@ try {
 
     # Verified TLS: the certificate is checked against the database's real name, through the tunnel.
     if (-not (Test-Path $CaFile)) {
-        Invoke-WebRequest -Uri $CaUrl -OutFile $CaFile -UseBasicParsing
-        if ((Select-String -Path $CaFile -Pattern 'BEGIN CERTIFICATE' | Measure-Object).Count -lt 2) {
+        try {
+            Invoke-WebRequest -Uri $CaUrl -OutFile $CaFile -UseBasicParsing
+            if ((Select-String -Path $CaFile -Pattern 'BEGIN CERTIFICATE' | Measure-Object).Count -lt 2) {
+                throw "the downloaded CA bundle from $CaUrl is not a certificate bundle"
+            }
+        } catch {
             Remove-Item $CaFile -ErrorAction SilentlyContinue
-            throw "the downloaded CA bundle from $CaUrl is not a certificate bundle"
+            throw
         }
         Log "downloaded the RDS CA bundle to $CaFile"
     }

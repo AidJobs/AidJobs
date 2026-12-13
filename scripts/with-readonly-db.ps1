@@ -65,6 +65,10 @@ if ($Libpq) {
     # the server's name becomes PGHOST, and libpq checks the certificate against that name.
     $tlsHost = [Environment]::GetEnvironmentVariable('AIDJOBS_DB_TLS_HOST', 'Process')
     $caFile = [Environment]::GetEnvironmentVariable('AIDJOBS_DB_CA_FILE', 'Process')
+    if ([bool]$tlsHost -ne [bool]$caFile) {
+        Write-Host 'refused: set both AIDJOBS_DB_TLS_HOST and AIDJOBS_DB_CA_FILE, or neither.'
+        exit 2
+    }
     if ($tlsHost -and $caFile) {
         if (-not (Test-Path -LiteralPath $caFile)) {
             Write-Host "refused: the CA bundle $caFile does not exist."

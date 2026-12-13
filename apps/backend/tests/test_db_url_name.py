@@ -73,3 +73,39 @@ def test_verify_full_when_the_name_does_not_resolve_keeps_the_name(monkeypatch):
     params = _params(monkeypatch, URL_NAME, "verify-full")
     assert params["host"] == "db.example.test"
     assert "hostaddr" not in params
+
+
+def _orchestrator_urls(monkeypatch, sslmode):
+    """The URLs CrawlerOrchestrator._get_db_conn tries, in order (every attempt fails)."""
+    import psycopg2
+
+    from orchestrator import CrawlerOrchestrator
+
+    tried = []
+
+    def refuse(**kwargs):
+        tried.append(kwargs["dsn"])
+        raise psycopg2.errors.SyntaxError("stop")
+
+    _resolve_to(monkeypatch, "10.255.255.7")
+    if sslmode is None:
+        monkeypatch.delenv("PGSSLMODE", raising=False)
+    else:
+        monkeypatch.setenv("PGSSLMODE", sslmode)
+    monkeypatch.setattr(psycopg2, "connect", refuse)
+    orchestrator = object.__new__(CrawlerOrchestrator)
+    orchestrator.db_url = URL_NAME
+    try:
+        orchestrator._get_db_conn(retries=1)
+    except psycopg2.Error:
+        pass
+    return tried
+
+
+def test_scheduler_tries_the_address_first_by_default(monkeypatch):
+    tried = _orchestrator_urls(monkeypatch, None)
+    assert "10.255.255.7" in tried[0] and tried[-1] == URL_NAME
+
+
+def test_scheduler_uses_only_the_name_with_verify_full(monkeypatch):
+    assert _orchestrator_urls(monkeypatch, "verify-full") == [URL_NAME]
