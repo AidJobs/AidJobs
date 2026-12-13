@@ -43,31 +43,51 @@ def test_a_failing_rollback_never_raises():
     db_connect.end_open_transaction(FakeConnection(ext.TRANSACTION_STATUS_INTRANS, fail=True))
 
 
-def test_install_adds_the_connection_class_once(monkeypatch):
+def _fake_connect(monkeypatch, libpq=140000):
     seen = []
+    monkeypatch.setattr(psycopg2, "connect", lambda *a, **k: seen.append((a, k)) or "connection")
+    monkeypatch.setattr(psycopg2, "__libpq_version__", libpq)
+    return seen
 
-    def real(*args, **kwargs):
-        seen.append((args, kwargs))
-        return "connection"
 
-    monkeypatch.setattr(psycopg2, "connect", real)
+def test_install_adds_the_connection_class_once(monkeypatch):
+    seen = _fake_connect(monkeypatch)
     assert db_connect.install() is True
     assert db_connect.install() is False  # a second call changes nothing
-    wrapped = psycopg2.connect
 
-    assert wrapped("dsn", connect_timeout=5) == "connection"
-    assert seen[-1] == (("dsn",), {"connect_timeout": 5,
-                                   "connection_factory": db_connect.RollbackOnCloseConnection})
-    wrapped(host="h", port=5432)
+    assert psycopg2.connect("dsn", connect_timeout=5) == "connection"
+    assert seen[-1] == (("dsn",), {
+        "connect_timeout": 5,
+        "connection_factory": db_connect.RollbackOnCloseConnection,
+        "tcp_user_timeout": db_connect.TCP_USER_TIMEOUT_MS,
+    })
+    psycopg2.connect(host="h", port=5432)
     assert seen[-1][1]["connection_factory"] is db_connect.RollbackOnCloseConnection
 
 
 def test_install_respects_a_connection_class_chosen_by_the_caller(monkeypatch):
-    seen = []
-    monkeypatch.setattr(psycopg2, "connect", lambda *a, **k: seen.append((a, k)))
+    seen = _fake_connect(monkeypatch)
     db_connect.install()
     other = object()
     psycopg2.connect("dsn", connection_factory=other)
     psycopg2.connect("dsn", other)
     assert seen[0][1]["connection_factory"] is other
-    assert seen[1] == (("dsn", other), {})
+    assert seen[1][0] == ("dsn", other)
+    assert "connection_factory" not in seen[1][1]
+
+
+def test_install_keeps_a_timeout_the_caller_gave(monkeypatch):
+    seen = _fake_connect(monkeypatch)
+    db_connect.install()
+    psycopg2.connect("dsn", tcp_user_timeout=1000)
+    psycopg2.connect("host=h tcp_user_timeout=2000 dbname=d")
+    assert seen[0][1]["tcp_user_timeout"] == 1000
+    assert "tcp_user_timeout" not in seen[1][1]
+
+
+def test_install_adds_no_timeout_for_an_old_libpq(monkeypatch):
+    seen = _fake_connect(monkeypatch, libpq=110000)
+    db_connect.install()
+    psycopg2.connect("dsn")
+    assert "tcp_user_timeout" not in seen[0][1]
+    assert seen[0][1]["connection_factory"] is db_connect.RollbackOnCloseConnection
