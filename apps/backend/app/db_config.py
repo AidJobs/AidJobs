@@ -30,32 +30,10 @@ def _parse_url(url: str):
     return parsed
 
 
-LEGACY_DB_URL_NAME = "SUPABASE_DB_URL"
-DB_URL_NAME = "AIDJOBS_DB_URL"
-
-
-def apply_legacy_db_url_name() -> bool:
-    """Honour the old variable name until the host's .env is renamed (13 December 2026 move to AWS).
-
-    The database is no longer Supabase, so the application's connection string is AIDJOBS_DB_URL.
-    If only SUPABASE_DB_URL is set, its value is used under the new name (the value is never
-    logged). Returns True when the old name was used. Remove this function, its call, and its
-    tests once the server's .env and every local .env use the new name.
-    """
-    if os.getenv(DB_URL_NAME) or not os.getenv(LEGACY_DB_URL_NAME):
-        return False
-    os.environ[DB_URL_NAME] = os.environ[LEGACY_DB_URL_NAME]
-    logger.warning(
-        "[db_config] %s is the old name; rename it to %s in the .env", LEGACY_DB_URL_NAME, DB_URL_NAME
-    )
-    return True
-
-
 class DBConfig:
     """Database configuration with Supabase-first logic"""
     
     def __init__(self):
-        apply_legacy_db_url_name()
         self.supabase_url = os.getenv("SUPABASE_URL")  # REST API endpoint
         self.supabase_service_key = os.getenv("SUPABASE_SERVICE_KEY")
         self.db_url = os.getenv("AIDJOBS_DB_URL")  # Direct PostgreSQL connection string

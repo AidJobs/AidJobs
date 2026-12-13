@@ -34,12 +34,11 @@ from slowapi import _rate_limit_exceeded_handler
 from security.admin_auth import admin_required
 from security.admin_gate import AdminGateMiddleware
 import psycopg2
-from app.db_config import db_config, apply_legacy_db_url_name
+from app.db_config import db_config
 from app.query_parser import parse_query
 from app.autocomplete import get_suggestions
 
 load_dotenv()
-apply_legacy_db_url_name()  # a .env that still has the old name (remove with the alias)
 log_safety.refresh_secrets()
 
 logger = logging.getLogger(__name__)
