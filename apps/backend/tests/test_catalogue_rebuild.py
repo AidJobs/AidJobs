@@ -126,7 +126,7 @@ def test_finish_during_pass_queues_one_follow_up(monkeypatch):
         release.wait(timeout=5)
 
     monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0)
-    # The 5-minute gap is tested in test_supabase_egress.
+    # The 5-minute gap is tested in test_db_egress.
     monkeypatch.setattr(rebuild, "CHANGE_GAP_S", 0)
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", slow)
 

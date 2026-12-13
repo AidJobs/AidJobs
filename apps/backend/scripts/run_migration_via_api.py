@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Run database migration via the backend API endpoint.
-This uses the backend's AIDJOBS_DB_URL from Render environment variables.
+This uses the backend's AIDJOBS_DB_URL from the server environment.
 """
 import os
 import sys
@@ -62,7 +62,7 @@ def main():
             print("  - AIDJOBS_ENV=dev, OR")
             print("  - Admin authentication")
             print()
-            print("To run in dev mode, set AIDJOBS_ENV=dev in Render environment variables.")
+            print("To run in dev mode, set AIDJOBS_ENV=dev in the server environment (the Lightsail .env).")
             sys.exit(1)
         else:
             print(f"✗ Request failed with status {response.status_code}")

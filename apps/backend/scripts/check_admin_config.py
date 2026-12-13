@@ -109,7 +109,7 @@ def check_admin_config():
         print("3. Test admin login at /admin/login")
     else:
         print("\n1. Test admin login at /admin/login")
-        print("2. If login fails, check Render logs for errors")
+        print("2. If login fails, check the backend logs on the server for errors")
         print("3. Verify password is correct (no extra spaces)")
     
     print()

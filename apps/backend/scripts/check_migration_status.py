@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Check if enrichment tables have been migrated to Supabase.
+Check if enrichment tables have been migrated to the AidJobs database.
 """
 import os
 import sys
@@ -44,11 +44,9 @@ def main():
     if not db_url:
         print("Error: AIDJOBS_DB_URL environment variable is not set")
         print()
-        print("To get your connection string:")
-        print("  1. Go to Supabase Dashboard → Settings → Database")
-        print("  2. Under 'Connection string', select 'Connection pooling'")
-        print("  3. Choose 'Transaction' mode")
-        print("  4. Copy the connection string")
+        print("The database is on AWS Lightsail and is private. Set AIDJOBS_DB_URL to its")
+        print("PostgreSQL URL, or run this on the Lightsail server (where it is already set)")
+        print("or through an SSH tunnel.")
         print()
         print("Then set it as an environment variable:")
         print("  export AIDJOBS_DB_URL='postgresql://...'")
@@ -96,7 +94,7 @@ def main():
             print("To apply the migration, run:")
             print("  python apps/backend/scripts/apply_sql.py")
             print()
-            print("Or manually apply the SQL from infra/supabase.sql")
+            print("Or manually apply the SQL from infra/schema.sql")
             print("(The script is idempotent - safe to run multiple times)")
             sys.exit(1)
         else:

@@ -45,7 +45,7 @@ observability_router = APIRouter(prefix="/api/admin/observability", tags=["obser
 def get_db_url():
     """Get database URL from environment (PostgreSQL connection string only)"""
     # AIDJOBS_DB_URL is the PostgreSQL connection string
-    # SUPABASE_URL is the HTTPS REST endpoint and cannot be used with psycopg2
+    # Only a PostgreSQL URL works with psycopg2
     db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
     if not db_url:
         raise HTTPException(status_code=500, detail="No PostgreSQL database URL configured. Set AIDJOBS_DB_URL or DATABASE_URL.")
