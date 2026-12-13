@@ -197,7 +197,9 @@ class CrawlerOrchestrator:
         
         # PGSSLMODE=verify-full checks the certificate against the host name, so an address-only
         # URL would fail; libpq is given the name and finds an IPv4 or IPv6 address itself.
-        verify_full = os.getenv("PGSSLMODE", "").strip().lower() == "verify-full"
+        from urllib.parse import parse_qs
+        url_sslmode = (parse_qs(parsed.query).get("sslmode") or [""])[0].strip().lower()
+        verify_full = (url_sslmode or os.getenv("PGSSLMODE", "").strip().lower()) == "verify-full"
 
         # Skip IPv6 resolution if hostname is already an IP address or in brackets
         if verify_full or not hostname or hostname.startswith('[') or (hostname.replace('.', '').replace(':', '').isdigit() and ':' not in hostname.split('@')[-1]):
