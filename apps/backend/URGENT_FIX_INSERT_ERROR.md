@@ -1,5 +1,7 @@
 # Urgent Fix: INSERT Error - Missing Columns
 
+> **Historical note (14 December 2026):** written when the backend ran on Render and the database was Supabase. Production is now AWS Lightsail (server and PostgreSQL, through PgBouncer); Render is suspended and Supabase is paused. Where this page names Render, Supabase, or their dashboards, read it as history; the current setup is in the repository README.md and docs/architecture/progress-ledger.md.
+
 ## Problem
 The error `INSERT has more target columns than expressions` occurs because the code tries to INSERT `country`, `country_iso`, and `city` columns that **don't exist** in your database.
 

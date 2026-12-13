@@ -1,5 +1,7 @@
 # How to Check Debug Logs in Render
 
+> **Historical note (14 December 2026):** written when the backend ran on Render and the database was Supabase. Production is now AWS Lightsail (server and PostgreSQL, through PgBouncer); Render is suspended and Supabase is paused. Where this page names Render, Supabase, or their dashboards, read it as history; the current setup is in the repository README.md and docs/architecture/progress-ledger.md.
+
 ## Quick Steps
 
 1. **Go to Render Dashboard**: https://dashboard.render.com
