@@ -70,6 +70,26 @@ A review by a separate agent of this plan, the rehearsal evidence and the cutove
 - CloudWatch alarm on database CPU and storage, and the existing AWS Budgets alert. Check the January invoice to confirm the credit pays the database line and GST applies only to the remainder (ledger item).
 - Update `supabase-egress-plan.md`: the egress problem ends with the move. Optional later tidy-up: rename `SUPABASE_DB_URL` to a generic name, as a normal small step with tests.
 
+## 3A. Result of steps 1 to 3 (13 December 2026, IST afternoon)
+
+Approved by the user at about 14:00 IST; done by about 15:00. Nothing on the live site or in Supabase was changed.
+
+| Item | Result |
+| --- | --- |
+| Step 1 | Created `aidjobs-db`: Lightsail managed PostgreSQL 17.12, 1 GB, Singapore Zone A, private mode, automatic backups on. The account **can** create a database without a payment method. Master login `dbmasteruser`, default database `dbmaster`; endpoint `ls-54cbf1d3608c2ae5829190f181501f1dae569057.clegusigcxl7.ap-southeast-1.rds.amazonaws.com` (not a secret; reachable only from the server). Cost $15 a month from the credit. |
+| Step 2 (secrets) | The user typed the master password and pasted the read-only URL on hidden prompts in their own terminal. Both are kept, mode 600, in `~/.aws-db-copy-secrets` on the server so a rerun needs no typing. **Delete after the move: `shred -u ~/.aws-db-copy-secrets`.** The new logins' passwords were generated on the server into `~/.aidjobs-aws-<database>.env` (mode 600). Nothing secret reached the chat or the repository. |
+| Server changes | The PostgreSQL project's package repository and `postgresql-client-17` (17.12) were added to the server; no service restarted. The user's key file's inherited permission for the group `CodexSandboxUsers` was removed (user-approved) so OpenSSH would accept it. |
+| Rehearsal copy | Script `infra/aws/aws-db-copy.sh` (branch `aws-db-rehearsal`): dump 7.3 MB, restore in one transaction into `aidjobs_rehearsal`. **35 of 35 tables matched Supabase row for row** (4,616 jobs, 143 sources, 1,319 crawl logs, 1,190 extraction logs, and so on), no differences. |
+| RLS | The Lightsail master user **may grant `BYPASSRLS`**: both logins were created with it, as on Supabase. As `aidjobs_app`, `select count(*) from jobs` returns 4,616. The fallback (disable RLS) is not needed. `infra/roles/03_verify.sql` output matches the intended grants exactly (the application login has the planned privileges on 26 tables, the read-only login SELECT on 35, neither any on `users`, `payments` and `find_earn_submissions`). |
+| Fixes the rehearsal found | (1) the Supabase URL's query part is not accepted by `psql`, so the script splits it into host, port, user and password; (2) the dump creates the `public` schema, so the empty one is dropped first; (3) 10 policies call Supabase's `auth.role()`, so a stand-in `auth` schema with `role()`, `uid()`, `jwt()` is created before the restore (inert on this private database). These are in the script. |
+| Extensions | `uuid-ossp 1.1`, `pgcrypto 1.3`, `pg_trgm 1.6`, in schema `extensions`; database search path `"$user", public, extensions` as on Supabase. `extensions.uuid_generate_v4()` and `similarity()` work as `aidjobs_app`. |
+| Personal-data tables | `users`, `payments`, `find_earn_submissions` created empty from `infra/supabase.sql`; `findearn_submissions` (not used by any code) is not created. **The four Supabase counts are still to be confirmed before the real cutover** (step 3.1). |
+| Live comparison | A second backend (port 8001, scheduler off, Meilisearch variables unset, pointing at `aidjobs_rehearsal`) was compared with the live backend. 9 of 10 search queries gave the same total and the same first 20 ids; the facets and three job detail pages were identical. The tenth (the empty query) differs only in the first item: the row "Pitch a Role / General Opportunities" changed on the live database after the copy (its row hash differs), which moves it in the default order. The final comparison at cutover, with the crawler stopped, will be exact. The second backend was stopped afterwards. |
+| Load check | The app's own rate limiter returns HTTP 429 for about 80 of 200 requests from one address, so a 50-parallel test through the app cannot measure the database. The database's `max_connections` is **81**; the application login is limited to 15 connections, as on Supabase, so the limit is not close. |
+| Backups | Automatic backups on; point-in-time restore available. First `pg_dump` taken as a part of the copy only; the weekly dump routine is step 6. |
+
+Still to do before the cutover: the four counts (user), the independent review (step 4), and a recorded cutover go (step 5).
+
 ## 4. The date problem and the fallback
 
 Supabase's dashboard (read 13 December 2026) says the project will be restricted from **15 December 2026**, which would return HTTP 402 to the backend. The ledger said 9 January 2027; the dashboard is the later reading. The moves above can finish by the evening of **14 December 2026 (IST)** if approvals come quickly. **Recommendation:** if the cutover is not complete by the morning of 15 December, upgrade the Supabase project to Pro ($25 a month, prorated; cancel after the cutover) so the site is never down. This is the user's decision; it is not taken yet.
