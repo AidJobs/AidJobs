@@ -29,9 +29,12 @@ function employmentType(job: PublicJob): string | undefined {
 
 /** Work-arrangement words that are never part of a place name. */
 const MODALITY_WORDS =
-  /\b(?:fully\s+|100\s?%\s+)?(?:remote(?:\s+work(?:ing)?)?|hybrid|telework(?:ing)?|virtual|work from home|home[- ]based|anywhere|global|worldwide)\b/gi;
+  /\b(?:fully\s+|100\s?%\s+)?(?:remote(?:\s+work(?:ing)?)?|hybrid|telework(?:ing)?|work from home|home[- ]based)\b/gi;
+/** Left over after the work-arrangement words are removed: not a place. */
+const NO_PLACE_LEFT = /^(?:global|worldwide|anywhere|virtual|international)$/i;
 const US_ONLY = /^(?:u\.?s\.?a?\.?|united states(?: of america)?)$/i;
 const MAX_PLACE_LENGTH = 120;
+const MARK = '\u0001';
 
 /**
  * The physical place in a location string, or null when there is none. A work-arrangement
@@ -44,13 +47,23 @@ const MAX_PLACE_LENGTH = 120;
 export function physicalPlace(name: string): string | null {
   const collapsed = name.replace(/\s+/g, ' ').trim();
   if (!collapsed || collapsed.length > MAX_PLACE_LENGTH) return null;
-  const stripped = collapsed
-    .replace(MODALITY_WORDS, ' ')
-    .replace(/^(?:[\s\-\u2013\u2014,:;/()|]+|(?:within|in|the|from)\b)+/i, '')
-    .replace(/[\s\-\u2013\u2014,:;/()|]+$/, '')
-    .replace(/\s{2,}/g, ' ');
-  if (!stripped) return null;
-  if (stripped !== collapsed && US_ONLY.test(stripped)) return null;
+  const marked = collapsed.replace(MODALITY_WORDS, MARK);
+  // A real place name ("The Hague", "In Salah") is left alone unless a work-arrangement
+  // word was in it.
+  if (marked === collapsed) return NO_PLACE_LEFT.test(collapsed) ? null : collapsed;
+  // Words like "in" or "the" are dropped only when they directly follow a removed word
+  // ("Remote in the U.S.", "Remote (in the U.S.)").
+  let stripped = marked
+    .replace(/\u0001(?:[\s(]+(?:within|in|the|from)\b)*/gi, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/^[\s\-\u2013\u2014,:;/)|]+/, '')
+    .replace(/[\s\-\u2013\u2014,:;/(|]+$/, '');
+  const wrapped = /^\(([^()]*)\)$/.exec(stripped);
+  if (wrapped) stripped = wrapped[1];
+  if (!stripped.includes(')')) stripped = stripped.replace(/^\(+/, '');
+  if (!stripped.includes('(')) stripped = stripped.replace(/\)+$/, '');
+  stripped = stripped.replace(/\s{2,}/g, ' ').trim();
+  if (!stripped || NO_PLACE_LEFT.test(stripped) || US_ONLY.test(stripped)) return null;
   return stripped;
 }
 
@@ -91,7 +104,15 @@ const NOT_FULLY_REMOTE_SIGNS: RegExp[] = [
   /\bup\s+to\s+\d+\s?%\s+remote\b/i,
   // A set number of days in a place of work, an office, commuting or relocating.
   /\b(?:one|two|three|four|1|2|3|4)\s+days?\s+(?:a|per|each|every)\s+week\b/i,
-  /\b(?:in|at|to|from)\s+(?:our|the)\s+(?:\w+\s+){0,2}offices?\b/i,
+  /\b(?:in|at|to|from)\s+(?:our|the)\s+(?:\w+\s+){0,2}offices?\b(?!\s+of\b)/i,
+  /\b(?:based\s+(?:at|in)|visits?\s+to)\s+(?:our|the)\s+(?:\w+\s+){0,2}(?:headquarters|hq)\b/i,
+  /\bin\s+the\s+workplace\b/i,
+  /\bwithin\s+\d+\s+(?:miles|km|kilomet(?:er|re)s)\b/i,
+  // "Remote positions are not available", "Fully remote roles are not offered".
+  /\bremote\b[^.\n]{0,30}\b(?:is|are)\s+not\b/i,
+  // Negotiable or on request is not a promise.
+  /\bremote\b[^.\n]{0,40}\b(?:negotiable|(?:up)?on\s+request)\b/i,
+  /\b(?:negotiable|(?:up)?on\s+request)\b[^.\n]{0,40}\bremote\b/i,
   /\bcommut(?:e|ing)\b/i,
   /\b(?:must|required\s+to|need\s+to|willing\s+to|able\s+to)\s+relocate\b/i,
 ];
