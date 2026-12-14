@@ -40,9 +40,12 @@ describe('jsonForScriptTag', () => {
  */
 describe('dangerouslySetInnerHTML allow-list', () => {
   const root = path.resolve(__dirname, '..', '..');
-  const SKIP_DIRS = new Set(['node_modules', '.next', 'out', 'build', '__tests__']);
+  // Build output and packages are skipped only at the top level, so a source folder named uild
+  // or out deeper down is still scanned. Test folders are skipped at any depth.
+  const SKIP_TOP = new Set(['node_modules', '.next', 'out', 'build', 'coverage']);
   const ALLOWED = new Set([
     'app/layout.tsx', // static boot script, no data
+    'eslint.config.mjs', // names the attribute inside the lint rule's selector string
     'components/site/InitialJobsScript.tsx', // jsonForScriptTag
     'components/site/JsonLdScript.tsx', // jsonForScriptTag
   ]);
@@ -50,8 +53,10 @@ describe('dangerouslySetInnerHTML allow-list', () => {
   function walk(dir: string, out: string[]): string[] {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name), out);
-      } else if (/\.(tsx|jsx)$/.test(entry.name)) {
+        if (entry.name === '__tests__') continue;
+        if (dir === root && SKIP_TOP.has(entry.name)) continue;
+        walk(path.join(dir, entry.name), out);
+      } else if (/\.(tsx?|jsx?|mjs|cjs)$/.test(entry.name)) {
         out.push(path.join(dir, entry.name));
       }
     }
@@ -60,9 +65,14 @@ describe('dangerouslySetInnerHTML allow-list', () => {
 
   const files = walk(root, []).map((f) => ({
     rel: path.relative(root, f).split(path.sep).join('/'),
-    text: fs.readFileSync(f, 'utf8'),
+    // Comments are dropped, so a file that only mentions the name in a comment is not a use.
+    text: fs
+      .readFileSync(f, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, ''),
   }));
-  const users = files.filter((f) => /dangerouslySetInnerHTML\s*=/.test(f.text));
+  // The name anywhere (attribute, spread prop, createElement option), in any source file type.
+  const users = files.filter((f) => f.text.includes('dangerouslySetInnerHTML'));
 
   it('finds the known uses (the scan is working)', () => {
     expect(users.map((f) => f.rel).sort()).toEqual([...ALLOWED].sort());
