@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { buildJobPostingJsonLd, isConfirmedFullyRemote } from '../site/jobPostingJsonLd';
+import { buildJobPostingJsonLd, isConfirmedFullyRemote, physicalPlace } from '../site/jobPostingJsonLd';
 import { EMPTY_FACTS } from '../site/facts';
 import type { PublicJob } from '../site/loadPublicJob';
 
@@ -71,19 +71,25 @@ describe('buildJobPostingJsonLd', () => {
     expect(buildJobPostingJsonLd(job({ country_iso: '  ' }))).toBeNull();
   });
 
-  it('never emits the placeholder country ZZ or a country-less place', () => {
-    const inputs = [
-      remoteUs(),
-      remoteUs({ country_iso: null }),
-      job(),
-      job({ country_iso: null, location: 'Global - Remote Work', locations: [] }),
-    ];
-    for (const input of inputs) {
-      const json = JSON.stringify(buildJobPostingJsonLd(input));
-      expect(json).not.toContain('ZZ');
+  it('never emits the placeholder country ZZ or XX, or anything that is not a two-letter code', () => {
+    for (const country_iso of ['ZZ', 'zz', 'XX', 'USA', 'U', '1', 'U S']) {
+      expect(buildJobPostingJsonLd(remoteUs({ country_iso }))).toBeNull();
+      expect(buildJobPostingJsonLd(job({ country_iso }))).toBeNull();
     }
-    const ld = buildJobPostingJsonLd(job()) as { jobLocation: { address: Record<string, unknown> } };
-    expect(ld.jobLocation.address.addressCountry).toBe('ET');
+  });
+
+  it('upper-cases a stored country and keeps the dates and type on the remote path', () => {
+    const ld = buildJobPostingJsonLd(
+      remoteUs({ country_iso: ' us ', posted_on: '2026-12-01', deadline: '2026-12-31', contract_type: 'Permanent' }),
+    ) as Record<string, unknown>;
+    expect(ld.applicantLocationRequirements).toEqual({ '@type': 'Country', name: 'US' });
+    expect(ld.datePosted).toBe('2026-12-01');
+    expect(ld.validThrough).toBe('2026-12-31T23:59:59');
+    expect(ld.jobLocationType).toBe('TELECOMMUTE');
+    const located = buildJobPostingJsonLd(job({ country_iso: 'et' })) as {
+      jobLocation: { address: Record<string, unknown> };
+    };
+    expect(located.jobLocation.address.addressCountry).toBe('ET');
   });
 
   it('is_remote and facts.remote alone do not mark TELECOMMUTE (hybrid, home-based, benefits)', () => {
@@ -135,7 +141,37 @@ describe('buildJobPostingJsonLd', () => {
     expect(ld).toBeNull();
   });
 
+  it('keeps only the physical place when a location mixes a work arrangement with a place', () => {
+    const ld = buildJobPostingJsonLd(
+      job({
+        country_iso: 'US',
+        location: 'Remote',
+        locations: ['Remote', 'Hybrid - Washington, DC', 'Remote - Kenya', 'Nairobi, Kenya'],
+        description: 'On site role.',
+        facts: { ...EMPTY_FACTS, modality: 'Hybrid' },
+      }),
+    ) as { jobLocation: { address: { addressLocality: string } }[] };
+    expect(ld.jobLocation.map((l) => l.address.addressLocality)).toEqual([
+      'Washington, DC',
+      'Kenya',
+      'Nairobi, Kenya',
+    ]);
+  });
+
   it('does not say Remote in the fallback description unless the role is confirmed remote', () => {
+    const mixed = buildJobPostingJsonLd(
+      job({
+        description: null,
+        country_iso: 'US',
+        location: 'Remote (US)',
+        locations: ['Remote (US)', 'Chicago, IL'],
+        is_remote: true,
+        facts: { ...EMPTY_FACTS, remote: true, modality: 'Hybrid' },
+      }),
+    ) as Record<string, unknown>;
+    expect(String(mixed.description)).toContain('(Chicago, IL)');
+    expect(String(mixed.description)).not.toContain('Remote');
+
     const hybrid = buildJobPostingJsonLd(
       job({
         description: null,
@@ -211,8 +247,64 @@ describe('isConfirmedFullyRemote', () => {
     expect(check({ location: 'Hybrid within Washington D.C. Metro area' })).toBe(false);
   });
 
+  it('rejects negated, partial, conditional and office or relocation wording', () => {
+    const texts = [
+      'Remote work is not permitted for this position.',
+      'Remote work is not available.',
+      "Remote work isn't an option for this role.",
+      'Remote working is not possible.',
+      "This role isn't remote.",
+      'You cannot work remotely in this role.',
+      'This is a partially remote role.',
+      'Partly remote, with travel.',
+      'The team offers some remote days.',
+      'Remote work may be permitted up to two days a week.',
+      'This role is remote eligible after probation.',
+      'Staff are expected in our DC office three days a week.',
+      'Work from the office two days per week.',
+      'You must reside within commuting distance of Chicago.',
+      'Candidates must relocate to Geneva.',
+      'This is up to 100% remote.',
+    ];
+    for (const description of texts) {
+      expect(check({ location: 'Remote US', description })).toBe(false);
+    }
+  });
+
+  it('does not accept a remote monitoring or remote districts title as remote work', () => {
+    expect(check({ title: 'Remote Monitoring Officer', location: 'Juba, South Sudan' })).toBe(false);
+    expect(check({ title: 'Health Officer, Remote Districts', location: 'Kenya' })).toBe(false);
+  });
+
   it('does not treat remote sensing or remote areas as remote work', () => {
     expect(check({ title: 'Remote Sensing Analyst', location: 'United States' })).toBe(false);
     expect(check({ location: 'Remote locations in Kenya' })).toBe(false);
+  });
+});
+describe('physicalPlace', () => {
+  it('strips work-arrangement words and keeps the place', () => {
+    expect(physicalPlace('Hybrid - Washington, DC')).toBe('Washington, DC');
+    expect(physicalPlace('Remote - Kenya')).toBe('Kenya');
+    expect(physicalPlace('Remote (Kenya)')).toBe('Kenya');
+    expect(physicalPlace('Nairobi (Hybrid)')).toBe('Nairobi');
+    expect(physicalPlace('Remote, Canada')).toBe('Canada');
+    expect(physicalPlace('  Addis   Ababa,  Ethiopia ')).toBe('Addis Ababa, Ethiopia');
+    expect(physicalPlace('United States')).toBe('United States');
+  });
+  it('returns null when no place is left', () => {
+    for (const name of [
+      'Remote', 'Remote / Hybrid', 'Hybrid/Remote', 'Remote Work', 'Telework', 'Virtual', 'Global - Remote Work',
+      'Remote (in the U.S.)', 'Remote: US', 'Remote within the US', 'Remote, United States of America',
+      'United States (Remote)', 'US-Remote', '', '   ',
+    ]) {
+      expect(physicalPlace(name)).toBeNull();
+    }
+  });
+  it('stays fast on long or whitespace-heavy input', () => {
+    const started = Date.now();
+    physicalPlace(`Remote${' '.repeat(50_000)}x`);
+    physicalPlace(`Remote${' -'.repeat(50_000)}x`);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(physicalPlace('x'.repeat(500))).toBeNull();
   });
 });

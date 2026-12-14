@@ -27,18 +27,38 @@ function employmentType(job: PublicJob): string | undefined {
   return undefined;
 }
 
+/** Work-arrangement words that are never part of a place name. */
+const MODALITY_WORDS =
+  /\b(?:fully\s+|100\s?%\s+)?(?:remote(?:\s+work(?:ing)?)?|hybrid|telework(?:ing)?|virtual|work from home|home[- ]based|anywhere|global|worldwide)\b/gi;
+const US_ONLY = /^(?:u\.?s\.?a?\.?|united states(?: of america)?)$/i;
+const MAX_PLACE_LENGTH = 120;
+
 /**
- * A place string that only names a work arrangement ("Remote", "Remote (in the U.S.)", "Hybrid")
- * is not a place; it must never become an `addressLocality`.
+ * The physical place in a location string, or null when there is none. A work-arrangement
+ * word ("Remote", "Hybrid") is never part of the place: "Hybrid - Washington, DC" gives
+ * "Washington, DC", while "Remote", "Remote / Hybrid", "Remote (in the U.S.)" and
+ * "United States (Remote)" give null (the country is already sent as `addressCountry`).
+ * Whitespace is collapsed and the length capped before any pattern runs, so a crawled
+ * string cannot make the patterns slow.
  */
-const MODALITY_ONLY_PLACE =
-  /^\s*\(?\s*(?:fully\s+|100\s?%\s+)?(?:remote|hybrid|work from home|home[- ]based|anywhere)\s*\)?(?:\s*[-\u2013,(]?\s*(?:in\s+)?(?:the\s+)?(?:u\.?s\.?a?\.?|united states)\s*\)?)?\s*$/i;
+export function physicalPlace(name: string): string | null {
+  const collapsed = name.replace(/\s+/g, ' ').trim();
+  if (!collapsed || collapsed.length > MAX_PLACE_LENGTH) return null;
+  const stripped = collapsed
+    .replace(MODALITY_WORDS, ' ')
+    .replace(/^(?:[\s\-\u2013\u2014,:;/()|]+|(?:within|in|the|from)\b)+/i, '')
+    .replace(/[\s\-\u2013\u2014,:;/()|]+$/, '')
+    .replace(/\s{2,}/g, ' ');
+  if (!stripped) return null;
+  if (stripped !== collapsed && US_ONLY.test(stripped)) return null;
+  return stripped;
+}
 
 /** Physical places only. The country is required by the caller. */
 function jobLocations(job: PublicJob, country: string): object[] {
-  const places = (
-    job.locations.length ? job.locations : job.location ? [job.location] : []
-  ).filter((name) => !MODALITY_ONLY_PLACE.test(name));
+  const places = (job.locations.length ? job.locations : job.location ? [job.location] : [])
+    .map(physicalPlace)
+    .filter((name): name is string => name !== null);
   return places.map((name) => ({
     '@type': 'Place',
     address: {
@@ -61,10 +81,23 @@ const NOT_FULLY_REMOTE_SIGNS: RegExp[] = [
   // "not eligible for fully remote work", "is not a remote position", "not currently remote".
   /\bnot\s+(?:\w+\s+){0,3}(?:fully\s+)?remote\b/i,
   /\b(?:does|do|did)\s+not\s+(?:offer|allow|permit|provide|include|involve)\b[^.\n]{0,60}\bremote\b/i,
+  // "Remote work is not permitted / isn't an option", "isn't remote", "cannot work remotely".
+  /\bremote\s+(?:work(?:ing)?\s+)?(?:is\s+|are\s+)?(?:not|isn'?t|aren'?t|unavailable)\b/i,
+  /\b(?:isn'?t|aren'?t|cannot|can'?t|unable\s+to)\s+(?:\w+\s+){0,3}remote(?:ly)?\b/i,
+  // Partial or conditional remote work.
+  /\b(?:partial(?:ly)?|partly|occasional(?:ly)?|some|limited|flexible)\s+remote\b/i,
+  /\bremote\s+(?:work(?:ing)?\s+)?(?:may|might|is\s+(?:limited|occasional|possible|eligible))\b/i,
+  /\bremote[- ]eligible\b/i,
+  /\bup\s+to\s+\d+\s?%\s+remote\b/i,
+  // A set number of days in a place of work, an office, commuting or relocating.
+  /\b(?:one|two|three|four|1|2|3|4)\s+days?\s+(?:a|per|each|every)\s+week\b/i,
+  /\b(?:in|at|to|from)\s+(?:our|the)\s+(?:\w+\s+){0,2}offices?\b/i,
+  /\bcommut(?:e|ing)\b/i,
+  /\b(?:must|required\s+to|need\s+to|willing\s+to|able\s+to)\s+relocate\b/i,
 ];
 /** The title or a place field names remote work. */
 const REMOTE_IN_PLACE_OR_TITLE =
-  /\bremote\b(?!\s+(?:sensing|areas?|locations?|communit(?:y|ies)|villages?|field|settings?))/i;
+  /\bremote\b(?!\s+(?:sensing|monitoring|areas?|locations?|communit(?:y|ies)|villages?|districts?|regions?|provinces?|islands?|field|settings?))/i;
 /** The text says outright that the role is fully remote. */
 const EXPLICIT_FULLY_REMOTE = /\b(?:fully|100\s?%|entirely|completely)[\s-]+remote\b/i;
 
@@ -97,20 +130,27 @@ export function buildJobPostingJsonLd(job: PublicJob): object | null {
   // are not a fully-remote test. Only a confirmed 100% remote role is marked TELECOMMUTE, and the
   // short fallback description may only say "Remote" for such a role.
   const remote = isConfirmedFullyRemote(job);
-  const description = (
-    job.description?.trim() || factualDescription({ ...job, is_remote: remote })
-  ).trim();
-  const datePosted = job.posted_on?.slice(0, 10) || null;
-  if (!job.title.trim() || !description || !datePosted || !job.org.trim()) return null;
-
   // Google requires a country on every location, and a remote job needs the country its
   // applicants may live in. The country is never guessed here: it comes from the stored
-  // `country_iso` (the location reader). Without it the markup is omitted.
+  // `country_iso` (the location reader) and must be a two-letter code that is not the
+  // placeholder "ZZ" or "XX". Without it the markup is omitted.
   const country = job.country_iso?.trim().toUpperCase() || null;
-  if (!country) return null;
+  if (!country || !/^[A-Z]{2}$/.test(country) || country === 'ZZ' || country === 'XX') return null;
 
   const locations = remote ? [] : jobLocations(job, country);
   if (!remote && locations.length === 0) return null;
+
+  // The short fallback description names the first physical place, never the raw location
+  // string (which may say "Remote" or "Hybrid"), and says "Remote" only for a confirmed role.
+  const firstPlace = (job.locations.length ? job.locations : [job.location])
+    .map((name) => (name ? physicalPlace(name) : null))
+    .find((name): name is string => name !== null);
+  const description = (
+    job.description?.trim() ||
+    factualDescription({ ...job, location: firstPlace ?? null, is_remote: remote })
+  ).trim();
+  const datePosted = job.posted_on?.slice(0, 10) || null;
+  if (!job.title.trim() || !description || !datePosted || !job.org.trim()) return null;
 
   const url = `${SITE_URL}${jobPath(job.title, job.id)}`;
   const posting: Record<string, unknown> = {
