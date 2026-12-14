@@ -1,4 +1,4 @@
-"""Open-job parity, step 1 (technical-debt plan T2-01; ledger W-60): tests only, no change.
+"""Open-job parity, step 1 (technical-debt plan T2-01; ledger W-63): tests only, no change.
 
 "Is this job open?" is written many times: SQL in the search, facets, landing and title-facts
 queries, Python in the job page, the in-memory search index and the crawler's writer, and

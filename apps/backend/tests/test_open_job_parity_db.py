@@ -1,4 +1,4 @@
-"""Open-job parity, step 1, against real PostgreSQL (technical-debt plan T2-01; ledger W-60).
+"""Open-job parity, step 1, against real PostgreSQL (technical-debt plan T2-01; ledger W-63).
 
 The SQL half of tests/test_open_job_parity.py: the same fixture rows are inserted into the test
 database and every SQL copy of "is this job open" is run over them, under three database time
