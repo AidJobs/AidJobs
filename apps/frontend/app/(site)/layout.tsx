@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Manrope } from 'next/font/google';
 import type { ReactNode } from 'react';
+import JsonLdScript from '@/components/site/JsonLdScript';
 import SiteChrome from '@/components/site/SiteChrome';
 import { loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
@@ -99,14 +100,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
 
   return (
     <SiteChrome fontClasses={manrope.variable}>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
-      />
+      <JsonLdScript data={orgJsonLd} />
+      <JsonLdScript data={websiteJsonLd} />
       {children}
     </SiteChrome>
   );
