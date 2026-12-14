@@ -23,6 +23,16 @@ from app.text_match import (
 TODAY = date(2026, 12, 8)
 
 
+@pytest.fixture(autouse=True)
+def _pin_server_day(monkeypatch):
+    """The sample deadlines are fixed days after TODAY, so the server's day is TODAY too.
+
+    Without this the file compared answers over a set that shrank as the real date moved on, and
+    would have gone empty after 22 January 2027. Not run by CI until T1-06 (ledger W-61).
+    """
+    monkeypatch.setattr(psi, "_server_today", lambda: TODAY)
+
+
 def _legacy_matches_text_query(haystack: str, query: str) -> bool:
     """The matcher as it was before the speed-up, kept here as the reference."""
     q = (query or "").strip().lower()
@@ -41,7 +51,8 @@ def _legacy_matches_text_query(haystack: str, query: str) -> bool:
         ok = any(v in hay_folded or light_stem(v) in hay_folded for v in variants)
         if not ok and "-" in raw:
             escaped = re.escape(raw)
-            if re.search(rf"(?<![0-9a-z\u00c0-\u024f]){escaped}(?![0-9a-z\u00c0-\u024f])", hay, re.I):
+            pattern = rf"(?<![0-9a-z\u00c0-\u024f]){escaped}(?![0-9a-z\u00c0-\u024f])"
+            if re.search(pattern, hay, re.I):
                 ok = True
         if not ok:
             return False
@@ -104,7 +115,12 @@ def jobs():
     later = (TODAY + timedelta(days=45)).isoformat()
     rows = []
     titles = ["Programme Officer", "WASH Specialist", "Finance Manager", "Field Coordinator"]
-    places = [("Nairobi, Kenya", "KE"), ("Kampala, Uganda", "UG"), ("Remote", None), ("Geneva", "CH")]
+    places = [
+        ("Nairobi, Kenya", "KE"),
+        ("Kampala, Uganda", "UG"),
+        ("Remote", None),
+        ("Geneva", "CH"),
+    ]
     for i in range(40):
         loc, iso = places[i % 4]
         rows.append(
@@ -115,7 +131,10 @@ def jobs():
                 loc,
                 iso,
                 soon if i % 2 else later,
-                {"sectors": ["Education" if i % 3 else "Health"], "contract": "Fixed term" if i % 2 else None},
+                {
+                    "sectors": ["Education" if i % 3 else "Health"],
+                    "contract": "Fixed term" if i % 2 else None,
+                },
                 is_remote=(loc == "Remote"),
             )
         )
@@ -132,7 +151,10 @@ CASES = [
     dict(q="officer"),
     dict(q="programme officer", include_facets=True),
     dict(q="officer", countries=["KE"], include_facets=True),
-    dict(q="wash", orgs=["Org 1"], sectors=["Education"], include_facets=True, include_open_count=True),
+    dict(
+        q="wash", orgs=["Org 1"], sectors=["Education"], include_facets=True,
+        include_open_count=True,
+    ),
     dict(mentions=["country:KE"], include_facets=True),
     dict(q="manager", mentions=["org:Org 2"], include_facets=True),
     dict(q="officer", include_facets=True, facet_skip=["country", "org"]),
@@ -141,7 +163,10 @@ CASES = [
     # Several filters at once, so a job can fail more than one and a group's own filter is skipped.
     dict(countries=["KE", "UG"], orgs=["Org 1", "Org 3"], include_facets=True),
     dict(countries=["KE"], sectors=["Education"], contract=["Fixed term"], include_facets=True),
-    dict(orgs=["Org 0"], work=["Remote"], deadlines=["soon", "later"], q="specialist", include_facets=True),
+    dict(
+        orgs=["Org 0"], work=["Remote"], deadlines=["soon", "later"], q="specialist",
+        include_facets=True,
+    ),
     dict(day=(TODAY + timedelta(days=5)).isoformat(), countries=["KE"], include_facets=True),
     dict(open_to=["International"], level=["Entry"], language=["French"], include_facets=True),
 ]
@@ -189,7 +214,9 @@ class TestAnswerCache:
             return real(*a, **k)
 
         monkeypatch.setattr(psi, "search_index", counting)
-        f = lambda: psi.DiscoveryFilters(q="officer", today=TODAY.isoformat(), include_facets=True)
+        def f():
+            return psi.DiscoveryFilters(q="officer", today=TODAY.isoformat(), include_facets=True)
+
         first = psi.query_discovery(f(), page=1, size=30, view="card")
         second = psi.query_discovery(f(), page=1, size=30, view="card")
         assert calls["n"] == 1
@@ -197,15 +224,21 @@ class TestAnswerCache:
 
     def test_a_different_request_is_not_served_from_the_cache(self, monkeypatch, jobs):
         monkeypatch.setattr(psi, "get_live_index", lambda: jobs)
-        a = psi.query_discovery(psi.DiscoveryFilters(q="officer", today=TODAY.isoformat()), page=1, size=30)
-        b = psi.query_discovery(psi.DiscoveryFilters(q="wash", today=TODAY.isoformat()), page=1, size=30)
-        c = psi.query_discovery(psi.DiscoveryFilters(q="officer", today=TODAY.isoformat()), page=2, size=5)
+        def ask(q, page, size):
+            filters = psi.DiscoveryFilters(q=q, today=TODAY.isoformat())
+            return psi.query_discovery(filters, page=page, size=size)
+
+        a = ask("officer", 1, 30)
+        b = ask("wash", 1, 30)
+        c = ask("officer", 2, 5)
         assert a["total"] != b["total"] or a["items"] != b["items"]
         assert c["page"] == 2 and c["size"] == 5
 
     def test_changing_a_returned_answer_does_not_change_the_cached_one(self, monkeypatch, jobs):
         monkeypatch.setattr(psi, "get_live_index", lambda: jobs)
-        filters = lambda: psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+        def filters():
+            return psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+
         first = psi.query_discovery(filters(), page=1, size=30)
         first["items"].clear()
         first["total"] = -1
@@ -218,7 +251,9 @@ class TestAnswerCache:
             psi._built = True
             psi._tombstones.clear()
         try:
-            filters = lambda: psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+            def filters():
+                return psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+
             before = psi.query_discovery(filters(), page=1, size=100)
             victim = before["items"][0]["id"]
             psi.drop_ids([victim])
@@ -231,15 +266,19 @@ class TestAnswerCache:
                 psi._tombstones.clear()
 
     def test_a_rebuild_is_never_hidden_by_the_cache(self, jobs):
-        raw = lambda j: {
-            "id": j["id"], "title": j["title"], "org_name": j["org_name"],
-            "location_raw": j["location_raw"], "country_iso": j["country_iso"],
-            "deadline": j["deadline"], "facts": j["facts"], "org_type": "ingo",
-            "last_seen_at": "2026-12-01T00:00:00+00:00",
-        }
+        def raw(j):
+            return {
+                "id": j["id"], "title": j["title"], "org_name": j["org_name"],
+                "location_raw": j["location_raw"], "country_iso": j["country_iso"],
+                "deadline": j["deadline"], "facts": j["facts"], "org_type": "ingo",
+                "last_seen_at": "2026-12-01T00:00:00+00:00",
+            }
+
         try:
             psi.rebuild_from_jobs([raw(j) for j in jobs])
-            filters = lambda: psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+            def filters():
+                return psi.DiscoveryFilters(q="officer", today=TODAY.isoformat())
+
             before = psi.query_discovery(filters(), page=1, size=100)
             psi.rebuild_from_jobs([raw(j) for j in jobs[4:]])
             after = psi.query_discovery(filters(), page=1, size=100)

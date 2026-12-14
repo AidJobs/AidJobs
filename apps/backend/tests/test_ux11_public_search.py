@@ -40,6 +40,17 @@ def _job(
 TODAY = date(2026, 12, 8)
 
 
+@pytest.fixture(autouse=True)
+def _pin_server_day(monkeypatch):
+    """The sample jobs' deadlines are fixed days after TODAY, so the server's day is TODAY too.
+
+    Without this the file passed only while the real date was still inside the sample deadlines;
+    from 13 December 2026 the "soon" jobs counted as past and two tests failed. The file was not
+    run by CI, so nobody saw it (T1-06, ledger W-61).
+    """
+    monkeypatch.setattr(psi, "_server_today", lambda: TODAY)
+
+
 @pytest.fixture
 def sample_jobs() -> list[dict]:
     soon = (TODAY + timedelta(days=5)).isoformat()
