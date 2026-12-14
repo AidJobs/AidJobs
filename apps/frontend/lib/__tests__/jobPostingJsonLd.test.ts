@@ -272,6 +272,12 @@ describe('isConfirmedFullyRemote', () => {
       'Quarterly visits to our Nairobi headquarters are required.',
       'You must live within 50 miles of Denver.',
       'Mondays and Fridays in the workplace.',
+      'Quarterly visits to headquarters.',
+      'Travel to HQ is expected each quarter.',
+      'Meet at headquarters quarterly.',
+      'You must live within fifty miles of the site.',
+      'Visit our office monthly.',
+      'Report to the workplace weekly.',
     ];
     for (const description of texts) {
       expect(check({ location: 'Remote US', description })).toBe(false);
@@ -315,12 +321,17 @@ describe('physicalPlace', () => {
       expect(physicalPlace(name)).toBe(name);
     }
     expect(physicalPlace('The Hague, Netherlands (Remote)')).toBe('The Hague, Netherlands');
+    expect(physicalPlace('Remote (The Hague)')).toBe('The Hague');
+    expect(physicalPlace('Hybrid (The Gambia)')).toBe('The Gambia');
+    expect(physicalPlace('Remote in The Hague')).toBe('The Hague');
+    expect(physicalPlace('Remote - The Gambia')).toBe('The Gambia');
+    expect(physicalPlace('Remote in Kenya')).toBe('Kenya');
   });
   it('returns null when no place is left', () => {
     for (const name of [
       'Remote', 'Remote / Hybrid', 'Hybrid/Remote', 'Remote Work', 'Telework', 'Virtual', 'Global - Remote Work',
       'Remote (in the U.S.)', 'Remote: US', 'Remote within the US', 'Remote, United States of America',
-      'United States (Remote)', 'US-Remote', '', '   ',
+      'United States (Remote)', 'US-Remote', '', '   ', '()', 'Remote from home', 'Remote work from home',
     ]) {
       expect(physicalPlace(name)).toBeNull();
     }

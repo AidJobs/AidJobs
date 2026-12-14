@@ -31,8 +31,9 @@ function employmentType(job: PublicJob): string | undefined {
 const MODALITY_WORDS =
   /\b(?:fully\s+|100\s?%\s+)?(?:remote(?:\s+work(?:ing)?)?|hybrid|telework(?:ing)?|work from home|home[- ]based)\b/gi;
 /** Left over after the work-arrangement words are removed: not a place. */
-const NO_PLACE_LEFT = /^(?:global|worldwide|anywhere|virtual|international)$/i;
-const US_ONLY = /^(?:u\.?s\.?a?\.?|united states(?: of america)?)$/i;
+const NO_PLACE_LEFT =
+  /^(?:global|worldwide|anywhere|virtual|international|home|within|in|from|or|and)$/i;
+const US_ONLY = /^(?:the\s+)?(?:u\.?s\.?a?\.?|united states(?: of america)?)$/i;
 const MAX_PLACE_LENGTH = 120;
 const MARK = '\u0001';
 
@@ -46,15 +47,17 @@ const MARK = '\u0001';
  */
 export function physicalPlace(name: string): string | null {
   const collapsed = name.replace(/\s+/g, ' ').trim();
-  if (!collapsed || collapsed.length > MAX_PLACE_LENGTH) return null;
+  if (!collapsed || collapsed.length > MAX_PLACE_LENGTH || !/[\p{L}\p{N}]/u.test(collapsed)) {
+    return null;
+  }
   const marked = collapsed.replace(MODALITY_WORDS, MARK);
   // A real place name ("The Hague", "In Salah") is left alone unless a work-arrangement
   // word was in it.
   if (marked === collapsed) return NO_PLACE_LEFT.test(collapsed) ? null : collapsed;
-  // Words like "in" or "the" are dropped only when they directly follow a removed word
-  // ("Remote in the U.S.", "Remote (in the U.S.)").
+  // A preposition is dropped only when it directly follows a removed word
+  // ("Remote in Kenya", "Remote (in the U.S.)"). Articles stay: "Remote (The Hague)".
   let stripped = marked
-    .replace(/\u0001(?:[\s(]+(?:within|in|the|from)\b)*/gi, ' ')
+    .replace(/\u0001(?:[\s(]+(?:within|in|from)\b)*/gi, ' ')
     .replace(/\(\s*\)/g, ' ')
     .replace(/^[\s\-\u2013\u2014,:;/)|]+/, '')
     .replace(/[\s\-\u2013\u2014,:;/(|]+$/, '');
@@ -104,10 +107,10 @@ const NOT_FULLY_REMOTE_SIGNS: RegExp[] = [
   /\bup\s+to\s+\d+\s?%\s+remote\b/i,
   // A set number of days in a place of work, an office, commuting or relocating.
   /\b(?:one|two|three|four|1|2|3|4)\s+days?\s+(?:a|per|each|every)\s+week\b/i,
-  /\b(?:in|at|to|from)\s+(?:our|the)\s+(?:\w+\s+){0,2}offices?\b(?!\s+of\b)/i,
-  /\b(?:based\s+(?:at|in)|visits?\s+to)\s+(?:our|the)\s+(?:\w+\s+){0,2}(?:headquarters|hq)\b/i,
-  /\bin\s+the\s+workplace\b/i,
-  /\bwithin\s+\d+\s+(?:miles|km|kilomet(?:er|re)s)\b/i,
+  /\b(?:in|at|to|from|visit)\s+(?:our|the)\s+(?:\w+\s+){0,2}offices?\b(?!\s+of\b)/i,
+  /\b(?:based\s+(?:at|in)|visits?(?:\s+to)?|travel(?:l?ing)?\s+to|meet\s+at)\s+(?:(?:our|the)\s+)?(?:\w+\s+){0,2}(?:headquarters|hq)\b/i,
+  /\b(?:in|at|to)\s+the\s+workplace\b/i,
+  /\bwithin\s+\w+\s+(?:miles?|mi|km|kilomet(?:er|re)s)\b/i,
   // "Remote positions are not available", "Fully remote roles are not offered".
   /\bremote\b[^.\n]{0,30}\b(?:is|are)\s+not\b/i,
   // Negotiable or on request is not a promise.
