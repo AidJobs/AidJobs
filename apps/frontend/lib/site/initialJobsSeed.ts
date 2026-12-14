@@ -35,15 +35,8 @@ export function slimSeedFacetsForEmbed(facets: DiscoveryFacets): DiscoveryFacets
   return { ...rest };
 }
 
-/** Escape JSON embedded in a `<script type="application/json">` body. */
-export function jsonForScriptTag(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
+/** Escape JSON embedded in a `<script type="application/json">` body (moved to `safeJson.ts`, T8-01). */
+export { jsonForScriptTag } from './safeJson';
 
 function asSeed(parsed: unknown): InitialJobsSeed | null {
   if (Array.isArray(parsed)) {

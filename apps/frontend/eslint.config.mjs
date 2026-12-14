@@ -13,5 +13,21 @@ export default defineConfig([
       'react-hooks/immutability': 'warn',
     },
   },
+  {
+    // Technical-debt plan, T8-01: JSON written into a page with plain JSON.stringify can end its
+    // <script> early when employer text contains "</script>". Use jsonForScriptTag
+    // (lib/site/safeJson.ts) or the JsonLdScript component. An error, so it adds no warnings.
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "JSXAttribute[name.name='dangerouslySetInnerHTML'] CallExpression[callee.object.name='JSON'][callee.property.name='stringify']",
+          message:
+            'Do not put JSON.stringify output into dangerouslySetInnerHTML: "</script>" in the data would break out of the script. Use jsonForScriptTag from lib/site/safeJson.ts or the JsonLdScript component.',
+        },
+      ],
+    },
+  },
   globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
 ]);

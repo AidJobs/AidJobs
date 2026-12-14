@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactElement } from 'react';
 import JobPageView from '@/components/site/JobPageView';
+import JsonLdScript from '@/components/site/JsonLdScript';
 import { jobPath, parseJobSlugId, slugifyJobTitle } from '@/lib/site/jobPath';
 import { buildJobPostingJsonLd } from '@/lib/site/jobPostingJsonLd';
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
@@ -94,12 +95,7 @@ export default async function JobPage({ params }: PageProps): Promise<ReactEleme
 
   return (
     <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-      )}
+      {jsonLd && <JsonLdScript data={jsonLd} />}
       <div className="absolute inset-0 min-h-0 overflow-hidden overscroll-contain">
         <JobPageView job={result.job} lifecycle={result.lifecycle} />
       </div>

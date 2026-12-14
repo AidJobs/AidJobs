@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactElement } from 'react';
+import JsonLdScript from '@/components/site/JsonLdScript';
 import LandingPageView from '@/components/site/LandingPageView';
 import LandingUnavailableView from '@/components/site/LandingUnavailableView';
 import {
@@ -77,10 +78,7 @@ export function LandingPage(kind: LandingKind) {
     const jsonLd = buildLandingJsonLd(landing, SITE_URL);
     return (
       <>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
+        <JsonLdScript data={jsonLd} />
         <div className="absolute inset-0 overflow-hidden overscroll-contain">
           <LandingPageView landing={landing} />
         </div>
