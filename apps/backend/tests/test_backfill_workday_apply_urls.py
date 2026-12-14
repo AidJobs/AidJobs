@@ -1,13 +1,13 @@
 """Unit tests for Workday Apply URL backfill planning (no database)."""
 from __future__ import annotations
 
+from contracts.identity import both_keys
 from scripts.backfill_workday_apply_urls import (
     evaluate_rows,
     missing_site_shape,
     plan_row,
     reference_from_path,
 )
-from contracts.identity import both_keys
 
 
 def test_missing_site_shape():

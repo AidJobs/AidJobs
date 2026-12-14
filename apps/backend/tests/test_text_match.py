@@ -12,7 +12,8 @@ def test_accepts_wash_whole_word():
 
 
 def test_rejects_uk_inside_ukraine():
-    assert matches_text_query("Associate Programme Officer United Nations Ukraine KYIV", "uk") is False
+    haystack = "Associate Programme Officer United Nations Ukraine KYIV"
+    assert matches_text_query(haystack, "uk") is False
 
 
 def test_rejects_usa_inside_jerusalem_lusaka_usage():
@@ -46,7 +47,8 @@ def test_fold_token():
 
 
 def test_ignores_ampersand_in_query():
-    assert matches_text_query("Climate Resilience Specialist Brazil", "Climate & Resilience") is True
+    haystack = "Climate Resilience Specialist Brazil"
+    assert matches_text_query(haystack, "Climate & Resilience") is True
 
 
 def test_stems_monitoring():
