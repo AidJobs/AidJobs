@@ -194,6 +194,7 @@ def test_the_index_never_looks_at_status_or_hidden():
     that, so a change in either place is noticed."""
     source = (BACKEND / "app" / "public_search_index.py").read_text(encoding="utf-8")
     body = source[source.index("def is_still_open") : source.index("def facet_value")]
+    assert "deadline" in body, "the slice no longer holds is_still_open: fix this test"
     assert "status" not in body and "deleted_at" not in body
     catalogue = (BACKEND / "app" / "catalogue_rebuild.py").read_text(encoding="utf-8")
     assert "load_open_landing_jobs()" in catalogue
@@ -242,13 +243,18 @@ def _normalise(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def scan_status_active():
+def _scanned_files(directories=SCAN_DIRS, names=SCAN_FILES):
+    files = [BACKEND / name for name in names]
+    for directory in directories:
+        files.extend(sorted((BACKEND / directory).rglob("*.py")))
+    return files
+
+
+def scan_status_active(directories=SCAN_DIRS, names=SCAN_FILES):
     """{file: {'canonical': n, 'other_open': n, 'status_only': n}} for every  status = 'active'
     in the backend's non-test source. Adjacent string literals are joined first."""
     found = {}
-    files = [BACKEND / name for name in SCAN_FILES]
-    for directory in SCAN_DIRS:
-        files.extend(sorted((BACKEND / directory).rglob("*.py")))
+    files = _scanned_files(directories, names)
     for path in files:
         text = path.read_text(encoding="utf-8")
         text = re.sub(r"""(["'])\s*\n\s*f?\1""", "", text)
@@ -320,6 +326,53 @@ def test_every_open_set_sql_copy_in_the_code_is_known():
     assert status_only == STATUS_ONLY
 
 
+# Hand-run scripts that carry their own copy of the canonical text. They are not part of the
+# running service, so only copies of the open rule are pinned here (their status-only counts are
+# not). Step 2 either points them at the one module or retires them (TD-03).
+SCRIPT_COPIES = {
+    "scripts/check_apply_links.py": 1,
+    "scripts/evaluate_sector_classifier.py": 1,
+    "scripts/evaluate_sector_coverage.py": 1,
+    "scripts/measure_us_nonprofit_share.py": 1,
+    "scripts/set_source_org_types.py": 1,
+}
+
+
+def test_the_scripts_hold_only_the_known_copies_of_the_open_rule():
+    found = scan_status_active(directories=("scripts",), names=())
+    open_copies = {
+        f: c.get("canonical", 0) + c.get("other_open", 0)
+        for f, c in found.items()
+        if c.get("canonical") or c.get("other_open")
+    }
+    assert open_copies == SCRIPT_COPIES
+
+
+# A second net, for a copy written in a form the status scan does not recognise: every place
+# the code compares a deadline with the day, per file (running service only). It catches a new
+# copy whatever its status test looks like (status IN (...), LOWER(status), a parameter).
+DEADLINE_COMPARISONS = {
+    "app/landings.py": 1,
+    "app/public_search_index.py": 1,
+    "app/search.py": 12,
+    "app/title_facts_cache.py": 1,
+    "contracts/expiry.py": 4,
+    "core/apply_link_probe.py": 1,
+    "crawler_v2/simple_crawler.py": 1,
+    "orchestrator.py": 3,
+}
+
+
+def test_every_comparison_of_a_deadline_with_the_day_is_known():
+    pattern = re.compile(r"deadline\s*(?:>=|<=|<|>)\s*(?:CURRENT_DATE|now\(\)|today)", re.I)
+    found = {}
+    for path in _scanned_files():
+        count = len(pattern.findall(path.read_text(encoding="utf-8")))
+        if count:
+            found[path.relative_to(BACKEND).as_posix()] = count
+    assert found == DEADLINE_COMPARISONS
+
+
 def test_the_search_where_list_joins_to_the_canonical_text():
     """search.py builds its WHERE clause from a list; its three open-set items, joined with AND,
     are the canonical text."""
@@ -388,7 +441,9 @@ def test_frontend_open_rule_text_is_unchanged(name):
 
 def test_frontend_rule_equals_the_fixture_for_rows_in_the_open_set():
     """The website's rule re-stated: daysLeft = round((deadline - today) / day); open when null or
-    >= 0. For every row already in the open set it must give open_by_deadline."""
+    >= 0. For every row already in the open set it must give open_by_deadline. This is a
+    restatement, not an execution of the TypeScript; the real check is chat 2's Jest test over
+    the same fixture, and the text pin above fails when the function changes."""
     for case in IN_OPEN_SET:
         offset = case["deadline_offset_days"]
         days_left = None if offset is None else offset

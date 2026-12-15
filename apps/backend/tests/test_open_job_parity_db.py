@@ -1,8 +1,10 @@
 """Open-job parity, step 1, against real PostgreSQL (technical-debt plan T2-01; ledger W-63).
 
 The SQL half of tests/test_open_job_parity.py: the same fixture rows are inserted into the test
-database and every SQL copy of "is this job open" is run over them, under three database time
-zones, next to the Python copies given the database's own day. Runs where
+database and the shared SQL predicates (title facts, landings, and the canonical text that
+search, the orchestrator and the crawlers repeat, which the other file pins as text) are run
+over them, under three database time zones, next to the Python copies given the database's own
+day. Runs where
 tests/test_crawl_ownership.py runs, in the same pytest process and with the same guards,
 imported from it: only a local database whose name ends in _test, no production variable, Python
 sockets to loopback only. Tests only; nothing in the application changes.
@@ -33,11 +35,13 @@ TIME_ZONES = ("UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago")
 
 def _load(tz):
     """Insert every fixture row with deadlines counted from the database's own CURRENT_DATE in
-    this time zone. Returns that day and a connection (autocommit) still set to the zone."""
+    this time zone. Returns that day and the open transaction's connection."""
+    # One transaction, never committed: CURRENT_DATE is fixed for its whole life (so a midnight
+    # in the zone cannot fall between the inserts and the queries) and closing the connection
+    # rolls everything back, leaving no rows behind.
     conn = psycopg2.connect(ADMIN_URL)
-    conn.autocommit = True
     cur = conn.cursor()
-    cur.execute("SET timezone = %s", (tz,))
+    cur.execute("SET LOCAL timezone = %s", (tz,))
     cur.execute("TRUNCATE jobs, crawl_logs, crawl_locks, sources CASCADE")
     for case in CASES:
         cur.execute(
