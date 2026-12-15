@@ -17,6 +17,7 @@ log_safety.install()
 
 from app.errors import (  # noqa: E402
     InternalError,
+    JobLookupUnavailable,
     RequestIdMiddleware,
     REQUEST_ID_HEADER,
     internal_error_handler,
@@ -460,8 +461,14 @@ async def autocomplete_suggestions(
 
 @app.get("/api/jobs/{job_id}/public")
 async def get_public_job_by_id(job_id: str):
-    """Public job page (UX-24): open or recently closed only; 410 after the grace window."""
-    result = await search_service.get_public_job_by_id(job_id)
+    """Public job page (UX-24): open or recently closed only; 410 after the grace window.
+
+    DB/pool/timeout failures answer 503 (T6-01) so the site never caches a false 404.
+    """
+    try:
+        result = await search_service.get_public_job_by_id(job_id)
+    except JobLookupUnavailable:
+        raise HTTPException(status_code=503, detail="Job lookup temporarily unavailable")
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")
     if result.get("lifecycle") == "gone":
@@ -485,7 +492,7 @@ async def public_landings_catalog(request: Request):
             },
         }
     except Exception as e:
-        log_failure("public_landings_catalog", e, request=request)
+        log_failure(logger, "public_landings_catalog", e)
         raise InternalError("Landing catalog unavailable") from e
 
 
@@ -502,7 +509,7 @@ async def public_landing_detail(request: Request, kind: str, slug: str):
         entries = get_live_catalog()
         found = find_landing(entries, kind_l, slug)
     except Exception as e:
-        log_failure("public_landing_detail", e, request=request)
+        log_failure(logger, "public_landing_detail", e)
         raise InternalError("Landing unavailable") from e
     if found is None:
         raise HTTPException(status_code=404, detail="Landing not found")
@@ -511,8 +518,14 @@ async def public_landing_detail(request: Request, kind: str, slug: str):
 
 @app.get("/api/jobs/{job_id}")
 async def get_job_by_id(job_id: str):
-    """Open job by ID for the public surface (404 when missing, deleted, or closed)."""
-    result = await search_service.get_job_by_id(job_id)
+    """Open job by ID for the public surface (404 when missing, deleted, or closed).
+
+    DB/pool/timeout failures answer 503 (T6-01), never a false 404.
+    """
+    try:
+        result = await search_service.get_job_by_id(job_id)
+    except JobLookupUnavailable:
+        raise HTTPException(status_code=503, detail="Job lookup temporarily unavailable")
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return result

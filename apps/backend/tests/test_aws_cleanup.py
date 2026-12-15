@@ -117,9 +117,14 @@ def test_country_lookup_closes_the_connection_when_the_query_fails(failing_datab
 
 
 def test_job_lookups_close_the_connection_when_the_query_fails(failing_database):
+    from app.errors import JobLookupUnavailable
+
     service = search_module.SearchService()
     service.db_enabled = True
-    assert service._get_public_job_by_id_sync("job-1") is None
-    assert service._get_job_by_id_sync("job-1") is None
+    # T6-01: query failure raises unavailable (route → 503), but the connection still closes.
+    with pytest.raises(JobLookupUnavailable):
+        service._get_public_job_by_id_sync("job-1")
+    with pytest.raises(JobLookupUnavailable):
+        service._get_job_by_id_sync("job-1")
     assert len(failing_database) == 2
     assert all(conn.closed for conn in failing_database)

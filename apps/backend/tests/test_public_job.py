@@ -1,6 +1,8 @@
 """UX-24 public job lifecycle and payload."""
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
+
 from app.public_job import (
     CLOSED_GRACE_DAYS,
     closed_at,
@@ -185,3 +187,105 @@ def test_public_job_http_lifecycle(monkeypatch):
 
     gone_res = client.get(f"/api/jobs/{gone_job['id']}/public")
     assert gone_res.status_code == 410
+
+
+def test_public_job_http_db_failure_is_503_not_404(monkeypatch):
+    """T6-01: a database/pool failure must answer 503 so ISR never caches a false 404."""
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+    from app.errors import JobLookupUnavailable
+
+    async def unavailable(_job_id: str):
+        raise JobLookupUnavailable("simulated database failure")
+
+    monkeypatch.setattr(main_module.search_service, "get_public_job_by_id", unavailable)
+    client = TestClient(main_module.app)
+    res = client.get("/api/jobs/11111111-1111-1111-1111-111111111111/public")
+    assert res.status_code == 503
+    assert "unavailable" in res.json()["detail"].lower()
+
+
+def test_open_job_by_id_http_db_failure_is_503_not_404(monkeypatch):
+    """T6-01: GET /api/jobs/{id} also answers 503 on lookup failure."""
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+    from app.errors import JobLookupUnavailable
+
+    async def unavailable(_job_id: str):
+        raise JobLookupUnavailable("simulated database failure")
+
+    monkeypatch.setattr(main_module.search_service, "get_job_by_id", unavailable)
+    client = TestClient(main_module.app)
+    res = client.get("/api/jobs/11111111-1111-1111-1111-111111111111")
+    assert res.status_code == 503
+
+
+def test_public_job_sync_db_error_raises_unavailable(monkeypatch):
+    """T6-01: the sync public lookup raises JobLookupUnavailable on connect failure."""
+    import asyncio
+
+    import app.search as search
+    from app.errors import JobLookupUnavailable
+
+    def boom(**_kwargs):
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(search.psycopg2, "connect", boom)
+    monkeypatch.setattr(search.db_config, "get_connection_params", lambda: {"host": "test"})
+    service = search.SearchService.__new__(search.SearchService)
+    service.db_enabled = True
+    with pytest.raises(JobLookupUnavailable):
+        asyncio.run(service.get_public_job_by_id("11111111-1111-1111-1111-111111111111"))
+
+
+def test_landing_catalog_failure_logs_and_returns_5xx(monkeypatch):
+    """T6-07: log_failure gets (logger, message, error); InternalError still runs."""
+    from fastapi.testclient import TestClient
+
+    import app.landings as landings_pkg
+    import main as main_module
+
+    calls: list[tuple] = []
+
+    def fake_log(log, message, error):
+        calls.append((log, message, type(error).__name__))
+
+    monkeypatch.setattr(main_module, "log_failure", fake_log)
+    monkeypatch.setattr(
+        landings_pkg,
+        "get_live_catalog",
+        lambda: (_ for _ in ()).throw(RuntimeError("catalog boom")),
+    )
+    client = TestClient(main_module.app, raise_server_exceptions=False)
+    res = client.get("/api/public/landings")
+    assert res.status_code == 500
+    assert calls, "log_failure should have been called"
+    assert calls[0][1] == "public_landings_catalog"
+    assert calls[0][2] == "RuntimeError"
+
+
+def test_landing_detail_failure_logs_and_returns_5xx(monkeypatch):
+    """T6-07: the detail route also uses log_failure(logger, message, error)."""
+    from fastapi.testclient import TestClient
+
+    import app.landings as landings_pkg
+    import main as main_module
+
+    calls: list[tuple] = []
+
+    def fake_log(log, message, error):
+        calls.append((log, message, type(error).__name__))
+
+    monkeypatch.setattr(main_module, "log_failure", fake_log)
+    monkeypatch.setattr(
+        landings_pkg,
+        "get_live_catalog",
+        lambda: (_ for _ in ()).throw(RuntimeError("detail boom")),
+    )
+    client = TestClient(main_module.app, raise_server_exceptions=False)
+    res = client.get("/api/public/landings/country/us")
+    assert res.status_code == 500
+    assert calls and calls[0][1] == "public_landing_detail"
+    assert calls[0][2] == "RuntimeError"

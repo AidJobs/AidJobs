@@ -51,6 +51,13 @@ def log_failure(log: logging.Logger, message: str, error: BaseException) -> None
               exc_info=(type(error), error, error.__traceback__))
 
 
+class JobLookupUnavailable(Exception):
+    """Public job lookup could not ask the database (timeout, pool, connect).
+
+    Routes must answer HTTP 503 — never 404 — so ISR cannot cache a false "not found" (T6-01).
+    """
+
+
 class InternalError(Exception):
     """An unexpected failure. `message` is fixed text written by us; `cause` stays in the log."""
 
