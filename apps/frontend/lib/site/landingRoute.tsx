@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import type { ReactElement } from 'react';
 import JsonLdScript from '@/components/site/JsonLdScript';
 import LandingPageView from '@/components/site/LandingPageView';
-import LandingUnavailableView from '@/components/site/LandingUnavailableView';
 import {
   buildLandingJsonLd,
   landingDescription,
@@ -16,6 +15,14 @@ import { SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 
 type PageProps = { params: Promise<{ slug: string }> };
 
+/**
+ * Empty params so Next treats the dynamic segment as ISR (`revalidate`) instead of forcing every
+ * visit to render (T6-05). Unknown slugs still work on demand (`dynamicParams` stays true).
+ */
+export function generateEmptyStaticParams(): Array<Record<string, string>> {
+  return [];
+}
+
 async function loadFor(kind: LandingKind, slug: string) {
   return loadLanding(kind, slug, {
     origin: backendOrigin(),
@@ -27,9 +34,13 @@ export function landingGenerateMetadata(kind: LandingKind) {
   return async function generateMetadata({ params }: PageProps): Promise<Metadata> {
     const { slug } = await params;
     const result = await loadFor(kind, slug);
+    // Backend failure must throw (T6-02): a soft "unavailable" 200 would be cached once T6-05 lands.
+    if (result.kind === 'error') {
+      throw new Error(result.message);
+    }
     if (result.kind !== 'ok') {
       return {
-        title: 'Temporarily unavailable | AidJobs',
+        title: 'Landing | AidJobs',
         robots: { index: false, follow: false },
       };
     }
@@ -68,11 +79,7 @@ export function LandingPage(kind: LandingKind) {
     const result = await loadFor(kind, slug);
     if (result.kind === 'missing') notFound();
     if (result.kind === 'error') {
-      return (
-        <div className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <LandingUnavailableView kind={kind} slug={slug} />
-        </div>
-      );
+      throw new Error(result.message);
     }
     const { landing } = result;
     const jsonLd = buildLandingJsonLd(landing, SITE_URL);

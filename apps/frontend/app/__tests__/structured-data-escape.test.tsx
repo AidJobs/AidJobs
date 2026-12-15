@@ -23,8 +23,6 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/components/site/JobPageView', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/site/LandingPageView', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/site/LandingUnavailableView', () => ({ __esModule: true, default: () => null }));
-
 const loadPublicJob = jest.fn<Promise<PublicJobResult>, unknown[]>();
 jest.mock('@/lib/site/loadPublicJob', () => ({
   ...jest.requireActual('@/lib/site/loadPublicJob'),

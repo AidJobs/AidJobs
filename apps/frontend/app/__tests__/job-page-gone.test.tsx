@@ -52,4 +52,14 @@ describe('job page for a gone job', () => {
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toMatchObject({ index: false, follow: false });
   });
+
+  it('throws from the page on a backend failure (T6-02)', async () => {
+    loadPublicJob.mockResolvedValue({ kind: 'error', message: 'public job answered 500' });
+    await expect(JobPage({ params })).rejects.toThrow(/public job answered 500/);
+  });
+
+  it('throws from generateMetadata on a backend failure (T6-02)', async () => {
+    loadPublicJob.mockResolvedValue({ kind: 'error', message: 'public job answered 503' });
+    await expect(generateMetadata({ params })).rejects.toThrow(/public job answered 503/);
+  });
 });

@@ -12,6 +12,11 @@ import { SITE_INDEXABLE } from '@/lib/site/siteUrl';
 export const revalidate = 600;
 export const maxDuration = 60;
 
+/** Empty list: ISR on demand for unknown jobs (T6-05). See landingRoute.generateEmptyStaticParams. */
+export function generateStaticParams(): Array<{ slugId: string }> {
+  return [];
+}
+
 type PageProps = { params: Promise<{ slugId: string }> };
 
 /**
@@ -46,11 +51,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       robots: { index: false, follow: false, nocache: true },
     };
   }
+  // Backend failure must throw (T6-02): soft metadata would pair with a cached error page.
   if (result.kind !== 'ok') {
-    return {
-      title: 'Job | AidJobs',
-      robots: { index: false, follow: false },
-    };
+    throw new Error(result.message);
   }
   const { job, lifecycle } = result;
   const title = `${job.title} at ${job.org} | AidJobs`;

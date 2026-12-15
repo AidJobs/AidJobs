@@ -204,13 +204,14 @@ describe('landing load hardening', () => {
     expect(optionList).not.toContain('<Link');
   });
 
-  it('landing routes fail calmly instead of throwing', () => {
+  it('landing routes throw on backend failure so ISR never caches a 200 unavailable page (T6-02)', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const root = path.join(__dirname, '../..');
     const route = fs.readFileSync(path.join(root, 'lib/site/landingRoute.tsx'), 'utf8');
-    expect(route).toContain('LandingUnavailableView');
-    expect(route).not.toContain('throw new Error(result.message)');
+    expect(route).toContain('throw new Error(result.message)');
+    expect(route).not.toContain('LandingUnavailableView');
+    expect(fs.existsSync(path.join(root, 'components/site/LandingUnavailableView.tsx'))).toBe(false);
   });
 
   it('landing chrome is branded and shareable', () => {
