@@ -21,9 +21,11 @@ const ROUTES = [
 ] as const;
 
 describe('generateStaticParams on the eight dynamic routes (T6-05)', () => {
-  it.each(ROUTES)('%s exports generateStaticParams', (rel) => {
+  it.each(ROUTES)('%s exports generateStaticParams that returns an empty list', (rel) => {
     const text = fs.readFileSync(path.join(root, '(site)', rel), 'utf8');
     expect(text).toMatch(/export function generateStaticParams\s*\(/);
+    // Job page returns []; landing pages call generateEmptyStaticParams().
+    expect(text).toMatch(/return\s+(\[\s*\]|generateEmptyStaticParams\s*\(\s*\))/);
   });
 
   it('the shared helper returns an empty list', async () => {
