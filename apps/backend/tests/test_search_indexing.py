@@ -11,12 +11,6 @@ import pytest
 
 import app.search_indexing as indexing
 
-CREDS = {
-    "type": "service_account",
-    "client_email": "sa@example.iam.gserviceaccount.com",
-    "private_key": "unused",
-}
-
 
 @pytest.fixture(autouse=True)
 def _reset_notify(monkeypatch):
@@ -28,6 +22,15 @@ def _reset_notify(monkeypatch):
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("AIDJOBS_DATA_DIR", str(tmp_path))
     return tmp_path
+
+
+@pytest.fixture
+def google_ready(monkeypatch):
+    # Avoid embedding credential JSON in the test file (secret-guard).
+    monkeypatch.setattr(
+        indexing, "_google_credentials_info", lambda: {"client_email": "sa@example.com"}
+    )
+    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
 
 
 def _state(data_dir: Path) -> dict:
@@ -69,6 +72,7 @@ def test_notify_noop_when_unconfigured(monkeypatch):
     monkeypatch.delenv("INDEXNOW_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_INDEXING_KEY_JSON", raising=False)
     monkeypatch.delenv("GOOGLE_INDEXING_KEY_FILE", raising=False)
+    monkeypatch.setattr(indexing, "_google_credentials_info", lambda: None)
     called = []
     monkeypatch.setattr(indexing, "_load_job_rows", lambda ids: called.append(ids) or [])
     indexing.notify_job_url_changes(updated_ids=["x"])
@@ -77,8 +81,7 @@ def test_notify_noop_when_unconfigured(monkeypatch):
 
 def test_indexnow_posts_batches(monkeypatch):
     monkeypatch.setenv("INDEXNOW_KEY", "testkey")
-    monkeypatch.delenv("GOOGLE_INDEXING_KEY_JSON", raising=False)
-    monkeypatch.delenv("GOOGLE_INDEXING_KEY_FILE", raising=False)
+    monkeypatch.setattr(indexing, "_google_credentials_info", lambda: None)
     monkeypatch.setattr(
         indexing,
         "_load_job_rows",
@@ -100,10 +103,8 @@ def test_indexnow_posts_batches(monkeypatch):
     assert len(body["urlList"]) == 2
 
 
-def test_google_publish_respects_daily_cap(monkeypatch, data_dir):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
+def test_google_publish_respects_daily_cap(monkeypatch, data_dir, google_ready):
     monkeypatch.delenv("INDEXNOW_KEY", raising=False)
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     posts = []
 
@@ -113,15 +114,9 @@ def test_google_publish_respects_daily_cap(monkeypatch, data_dir):
             return httpx.Response(200, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(indexing.httpx, "Client", Capturing)
-    # Seed used=199 so only one more publish fits.
     indexing._save_state(
         data_dir / indexing.STATE_FILENAME,
-        {
-            "version": 1,
-            "pacific_day": "2026-12-15",
-            "used": 199,
-            "queue": [],
-        },
+        {"version": 1, "pacific_day": "2026-12-15", "used": 199, "queue": []},
     )
     indexing._enqueue_and_drain_google(
         update_urls=[
@@ -136,11 +131,9 @@ def test_google_publish_respects_daily_cap(monkeypatch, data_dir):
     assert state["queue"][0]["url"].endswith("/jobs/b-2")
 
 
-def test_google_fail_closed_without_data_dir(monkeypatch):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
+def test_google_fail_closed_without_data_dir(monkeypatch, google_ready):
     monkeypatch.delenv("AIDJOBS_DATA_DIR", raising=False)
     monkeypatch.delenv("INDEXNOW_KEY", raising=False)
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
     posts = []
 
     class Capturing(FakeClient):
@@ -153,9 +146,23 @@ def test_google_fail_closed_without_data_dir(monkeypatch):
     assert posts == []
 
 
-def test_deletes_before_updates_and_delete_wins(monkeypatch, data_dir):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
+def test_google_fail_closed_when_data_dir_is_a_file(monkeypatch, tmp_path, google_ready):
+    not_a_dir = tmp_path / "not-a-dir"
+    not_a_dir.write_text("x", encoding="utf-8")
+    monkeypatch.setenv("AIDJOBS_DATA_DIR", str(not_a_dir))
+    posts = []
+
+    class Capturing(FakeClient):
+        def post(self, url, json=None, headers=None):
+            posts.append(json)
+            return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(indexing.httpx, "Client", Capturing)
+    indexing._enqueue_and_drain_google(update_urls=["https://www.aidjobs.co/jobs/a-1"])
+    assert posts == []
+
+
+def test_deletes_before_updates_and_delete_wins(monkeypatch, data_dir, google_ready):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     posts = []
 
@@ -180,20 +187,19 @@ def test_deletes_before_updates_and_delete_wins(monkeypatch, data_dir):
     assert _state(data_dir)["queue"] == []
 
 
-def test_429_queues_remaining_for_next_day(monkeypatch, data_dir):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
+@pytest.mark.parametrize("status", [403, 429])
+def test_quota_response_queues_remaining(monkeypatch, data_dir, google_ready, status):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     calls = {"n": 0}
 
-    class Sometimes429(FakeClient):
+    class SometimesQuota(FakeClient):
         def post(self, url, json=None, headers=None):
             calls["n"] += 1
             if calls["n"] == 1:
                 return httpx.Response(200, request=httpx.Request("POST", url))
-            return httpx.Response(429, request=httpx.Request("POST", url), text="quota")
+            return httpx.Response(status, request=httpx.Request("POST", url), text="quota")
 
-    monkeypatch.setattr(indexing.httpx, "Client", Sometimes429)
+    monkeypatch.setattr(indexing.httpx, "Client", SometimesQuota)
     indexing._enqueue_and_drain_google(
         delete_urls=[
             "https://www.aidjobs.co/jobs/a-1",
@@ -209,9 +215,42 @@ def test_429_queues_remaining_for_next_day(monkeypatch, data_dir):
     ]
 
 
-def test_queue_survives_restart_and_drains_on_new_pacific_day(monkeypatch, data_dir):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
+def test_newest_update_is_sent_when_budget_is_one(monkeypatch, data_dir, google_ready):
+    monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
+    posts = []
+
+    class Capturing(FakeClient):
+        def post(self, url, json=None, headers=None):
+            posts.append(json)
+            return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(indexing.httpx, "Client", Capturing)
+    indexing._save_state(
+        data_dir / indexing.STATE_FILENAME,
+        {
+            "version": 1,
+            "pacific_day": "2026-12-15",
+            "used": 199,
+            "queue": [
+                {
+                    "url": "https://www.aidjobs.co/jobs/older-1",
+                    "type": "URL_UPDATED",
+                    "at": "2026-12-15T01:00:00+00:00",
+                },
+                {
+                    "url": "https://www.aidjobs.co/jobs/newer-2",
+                    "type": "URL_UPDATED",
+                    "at": "2026-12-15T08:00:00+00:00",
+                },
+            ],
+        },
+    )
+    indexing._enqueue_and_drain_google()
+    assert [p["url"] for p in posts] == ["https://www.aidjobs.co/jobs/newer-2"]
+    assert [q["url"] for q in _state(data_dir)["queue"]] == ["https://www.aidjobs.co/jobs/older-1"]
+
+
+def test_queue_survives_restart_and_drains_on_new_pacific_day(monkeypatch, data_dir, google_ready):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     indexing._save_state(
         data_dir / indexing.STATE_FILENAME,
@@ -228,11 +267,9 @@ def test_queue_survives_restart_and_drains_on_new_pacific_day(monkeypatch, data_
             ],
         },
     )
-    # "Restart": nothing in memory; only the file. Cap still full on the same day.
     indexing._enqueue_and_drain_google()
     assert len(_state(data_dir)["queue"]) == 1
 
-    # Next Pacific day: used resets, queue drains.
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 16))
     posts = []
 
@@ -251,9 +288,7 @@ def test_queue_survives_restart_and_drains_on_new_pacific_day(monkeypatch, data_
     assert state["queue"] == []
 
 
-def test_stale_updates_are_dropped(monkeypatch, data_dir):
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
-    monkeypatch.setattr(indexing, "_google_access_token", lambda info: "token")
+def test_stale_updates_are_dropped(monkeypatch, data_dir, google_ready):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(indexing, "_utc_now", lambda: now)
@@ -290,9 +325,8 @@ def test_stale_updates_are_dropped(monkeypatch, data_dir):
     assert _state(data_dir)["queue"] == []
 
 
-def test_indexnow_still_runs_when_google_fail_closed(monkeypatch):
+def test_indexnow_still_runs_when_google_fail_closed(monkeypatch, google_ready):
     monkeypatch.setenv("INDEXNOW_KEY", "testkey")
-    monkeypatch.setenv("GOOGLE_INDEXING_KEY_JSON", json.dumps(CREDS))
     monkeypatch.delenv("AIDJOBS_DATA_DIR", raising=False)
     monkeypatch.setattr(
         indexing,

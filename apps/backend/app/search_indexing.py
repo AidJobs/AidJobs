@@ -398,7 +398,6 @@ def _enqueue_and_drain_google(
 
     day = _pacific_today()
     now = _utc_now()
-    # One lock for the whole Google pass: schedule_notify already serialises callers.
     with _lock:
         state = _load_state(path, day)
         state["queue"] = _merge_queue(
@@ -407,13 +406,14 @@ def _enqueue_and_drain_google(
             delete_urls=delete_urls,
             now=now,
         )
+        try:
+            _save_state(path, state)
+        except OSError:
+            logger.exception("[search_indexing] could not write Google state file")
+            return
         budget = max(0, GOOGLE_DAILY_PUBLISH_CAP - int(state.get("used") or 0))
         ordered = _ordered_queue(list(state["queue"]))
         if budget <= 0:
-            try:
-                _save_state(path, state)
-            except OSError:
-                logger.exception("[search_indexing] could not write Google state file")
             logger.warning(
                 "[search_indexing] Google Pacific-day quota full (%s); %d notice(s) queued",
                 day.isoformat(),
@@ -421,77 +421,76 @@ def _enqueue_and_drain_google(
             )
             return
         if not ordered:
-            try:
-                _save_state(path, state)
-            except OSError:
-                logger.exception("[search_indexing] could not write Google state file")
             return
+        to_send = list(ordered)
 
-        token = _google_access_token(info)
-        if not token:
-            try:
-                _save_state(path, state)
-            except OSError:
-                logger.exception("[search_indexing] could not write Google state file")
-            return
+    token = _google_access_token(info)
+    if not token:
+        return
 
-        sent = 0
-        quota_hit = False
-        remaining: list[dict[str, Any]] = []
-        try:
-            with httpx.Client(timeout=20.0) as client:
-                for index, item in enumerate(ordered):
-                    if sent >= budget:
-                        remaining = ordered[index:]
-                        break
-                    response = client.post(
-                        GOOGLE_PUBLISH_URL,
-                        headers={
-                            "Authorization": f"Bearer {token}",
-                            "Content-Type": "application/json",
-                        },
-                        json={"url": item["url"], "type": item["type"]},
-                    )
-                    if response.status_code in (200, 201):
-                        sent += 1
-                        continue
-                    body = (response.text or "")[:200]
-                    if response.status_code in (403, 429) or "quota" in body.lower():
-                        logger.warning(
-                            "[search_indexing] Google quota/rate response %s; "
-                            "queueing remaining for next Pacific day",
-                            response.status_code,
-                        )
-                        remaining = ordered[index:]
-                        quota_hit = True
-                        break
-                    logger.warning(
-                        "[search_indexing] Google publish %s failed: HTTP %s %s",
-                        item["type"],
-                        response.status_code,
-                        body,
-                    )
-                    remaining = ordered[index:]
+    sent_keys: list[tuple[str, str]] = []
+    quota_hit = False
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            for item in to_send:
+                if len(sent_keys) >= budget:
                     break
-                else:
-                    remaining = []
-        except Exception:
-            logger.exception("[search_indexing] Google publish request failed")
-            remaining = ordered[sent:]
+                response = client.post(
+                    GOOGLE_PUBLISH_URL,
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"url": item["url"], "type": item["type"]},
+                )
+                if response.status_code in (200, 201):
+                    sent_keys.append((item["url"], item["type"]))
+                    continue
+                body = (response.text or "")[:200]
+                if response.status_code in (403, 429) or (
+                    response.status_code >= 400 and "quota" in body.lower()
+                ):
+                    logger.warning(
+                        "[search_indexing] Google quota/rate response %s; "
+                        "queueing remaining for next Pacific day",
+                        response.status_code,
+                    )
+                    quota_hit = True
+                    break
+                logger.warning(
+                    "[search_indexing] Google publish %s failed: HTTP %s %s",
+                    item["type"],
+                    response.status_code,
+                    body,
+                )
+                break
+    except Exception:
+        logger.exception("[search_indexing] Google publish request failed")
 
+    sent_set = set(sent_keys)
+    with _lock:
+        state = _load_state(path, day)
+        # Drop only what Google accepted; keep the rest (including a failed item).
+        remaining = [
+            item
+            for item in (state.get("queue") or [])
+            if (item.get("url"), item.get("type")) not in sent_set
+        ]
+        state["queue"] = remaining
         if quota_hit:
             state["used"] = GOOGLE_DAILY_PUBLISH_CAP
         else:
-            state["used"] = min(GOOGLE_DAILY_PUBLISH_CAP, int(state.get("used") or 0) + sent)
-        state["queue"] = remaining
+            state["used"] = min(
+                GOOGLE_DAILY_PUBLISH_CAP, int(state.get("used") or 0) + len(sent_keys)
+            )
         try:
             _save_state(path, state)
         except OSError:
             logger.exception("[search_indexing] could not write Google state file")
-        if sent or remaining:
+        if sent_keys or remaining:
             logger.info(
                 "[search_indexing] Google sent=%d used=%d/%d queued=%d pacific_day=%s",
-                sent,
+                len(sent_keys),
                 state["used"],
                 GOOGLE_DAILY_PUBLISH_CAP,
                 len(state["queue"]),
