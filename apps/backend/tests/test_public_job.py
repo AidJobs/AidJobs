@@ -244,8 +244,8 @@ def test_landing_catalog_failure_logs_and_returns_5xx(monkeypatch):
     """T6-07: log_failure gets (logger, message, error); InternalError still runs."""
     from fastapi.testclient import TestClient
 
-    import main as main_module
     import app.landings as landings_pkg
+    import main as main_module
 
     calls: list[tuple] = []
 
@@ -270,8 +270,8 @@ def test_landing_detail_failure_logs_and_returns_5xx(monkeypatch):
     """T6-07: the detail route also uses log_failure(logger, message, error)."""
     from fastapi.testclient import TestClient
 
-    import main as main_module
     import app.landings as landings_pkg
+    import main as main_module
 
     calls: list[tuple] = []
 
