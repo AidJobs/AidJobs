@@ -1341,20 +1341,28 @@ class SearchService:
         Never returns `raw_metadata` or internal `_` keys (W-22). Soft-deleted and
         closed/expired rows answer 404; admin inspection uses admin routes. DB/Meili
         work runs off the event loop (UX-11 / stage 7).
+
+        Raises JobLookupUnavailable on timeout or DB/pool failure (route → 503, T6-01).
+        Returns None when the job is missing or not open (route → 404).
         """
+        from app.errors import JobLookupUnavailable
+
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(self._get_job_by_id_sync, job_id),
                 timeout=PUBLIC_DB_TIMEOUT_SECONDS,
             )
+        except JobLookupUnavailable:
+            raise
         except asyncio.TimeoutError:
             logger.error("Single-job lookup timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
-            return None
+            raise JobLookupUnavailable("single-job lookup timed out") from None
         except Exception as e:
             logger.error("Single-job lookup worker failed: %s", redact_exception(e))
-            return None
+            raise JobLookupUnavailable("single-job lookup worker failed") from e
 
     def _get_job_by_id_sync(self, job_id: str) -> Optional[dict[str, Any]]:
+        from app.errors import JobLookupUnavailable
         from app.public_job import is_open_job
 
         if self.db_enabled and psycopg2:
@@ -1390,8 +1398,8 @@ class SearchService:
                 except Exception as e:
                     logger.error(f"Database job lookup error: {redact_exception(e)}")
                     # Do not fall through to Meilisearch after a DB failure (stale index
-                    # may lack deleted_at). Fail closed for the public surface.
-                    return None
+                    # may lack deleted_at). Fail closed for the public surface (503, T6-01).
+                    raise JobLookupUnavailable("database job lookup failed") from e
                 finally:
                     if conn:
                         conn.close()
@@ -1426,28 +1434,34 @@ class SearchService:
         Returns None when the id is unknown or soft-deleted (404).
         Returns lifecycle "gone" when the job closed more than 30 days ago (410).
         Open and recently closed jobs return lifecycle "open" or "closed" with data.
+        Raises JobLookupUnavailable on timeout or DB/pool failure (route → 503, T6-01).
         DB work runs off the event loop (UX-11 / stage 7).
         """
+        from app.errors import JobLookupUnavailable
+
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(self._get_public_job_by_id_sync, job_id),
                 timeout=PUBLIC_DB_TIMEOUT_SECONDS,
             )
+        except JobLookupUnavailable:
+            raise
         except asyncio.TimeoutError:
             logger.error("Public job lookup timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
-            return None
+            raise JobLookupUnavailable("public job lookup timed out") from None
         except Exception as e:
             logger.error("Public job lookup worker failed: %s", redact_exception(e))
-            return None
+            raise JobLookupUnavailable("public job lookup worker failed") from e
 
     def _get_public_job_by_id_sync(self, job_id: str) -> Optional[dict[str, Any]]:
+        from app.errors import JobLookupUnavailable
         from app.public_job import CLOSED_GRACE_DAYS, public_job_lifecycle, public_job_payload
 
         if not self.db_enabled or not psycopg2:
-            return None
+            raise JobLookupUnavailable("public job lookup: database not configured")
         conn_params = db_config.get_connection_params()
         if not conn_params:
-            return None
+            raise JobLookupUnavailable("public job lookup: database not configured")
         conn = None
         try:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
@@ -1464,7 +1478,7 @@ class SearchService:
             cursor.close()
         except Exception as e:
             logger.error(f"Public job lookup error: {redact_exception(e)}")
-            return None
+            raise JobLookupUnavailable("public job lookup database error") from e
         finally:
             if conn:
                 conn.close()
