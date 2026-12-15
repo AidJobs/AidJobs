@@ -240,6 +240,15 @@ The implementation is its own pull request (ledger W-06, W-36), with its own app
 
 Amended by the user on 11 November 2026, with the plan for step 4.6 (`growth-and-seo-plan.md`, section 4.3, amendment of that date; effective when the user explicitly approves merging that record): a complete crawl in which any job failed to save, or any listed row's sighting could not be recorded (an identity conflict, a row the writer refuses, or one the save step drops), does not count; expiry by absence and the half-matched test cover only jobs that are not suppressed, while expiry by a passed deadline applies to every row; only crawls whose completeness is recorded on their own crawl run count, with no backfill from `extraction_logs`.
 
+**Amendment (D-7), decided by the user on 15 December 2026 (technical-debt plan D-7 / T2-02; ledger W-69), effective when the user explicitly approves merging this record.** This sits beside the absence and deadline rules above; it does not replace them. Implementation is its own approved build (not this documents-only change).
+
+- **Working end (no deadline):** a job with no stored deadline gets a working end date of **60 days after first seen**. First seen is `first_seen_at` when that column exists and is filled; until then, `created_at`. The 60-day length is reviewed after **90 days of our own close history**.
+- **Re-check at working end:** through the normal outbound fetch policy, re-check the employer apply URL. Gone → **expire** (lifecycle only: `status` / `expired_at`). Still there → **keep** (and **reopen** if it had expired under this rule). Does not replace absence or deadline expiry.
+- **Unread source (N days):** if a source has had **no counting crawl for N days** (N = **7** unless a later approved decision changes it), **suppress** its open jobs (`deleted_at`, reversible system suppress). When the source is counted again, clear that system suppress. This is moderation (suppress), not expiry.
+- **Roster-like titles:** detected by title; **excluded from the 3,000 count only** — not closed or hidden by that alone.
+- **Search engines:** when a job is expired or D-7-suppressed, the finish / daily path schedules **`URL_DELETED`** (same notify path as today's expiry). Soft-hide that was silent before becomes notified for D-7 suppress. **Do not change closing rules only to chase Google quota.**
+- **Unchanged:** existing absence (≥2 counting runs / 24 hours) and deadline rules; expiry still never hard-deletes a row.
+
 Gate 6 without that approval may add explicit lifecycle state fields, record CrawlRun observations, and identify jobs that were not rediscovered. It must not expire currently active jobs. “Implement trusted reconciliation” is not permission to invent a trust ratio, an empty-catalogue rule, or a consecutive-missing threshold inside the implementation pull request.
 
 These results are never a complete trusted catalogue:
