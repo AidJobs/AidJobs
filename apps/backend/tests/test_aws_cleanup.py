@@ -71,8 +71,13 @@ def test_setup_status_key_is_database_in_backend_and_page():
     assert "status.database" in page and "supabase" not in page.lower()
 
 
-def test_schema_file_is_renamed():
-    assert (REPO / "infra" / "schema.sql").is_file()
+def test_schema_baseline_is_the_authority():
+    baseline = REPO / "infra" / "schema_baseline.sql"
+    assert baseline.is_file()
+    assert "CREATE TABLE" in baseline.read_text(encoding="utf-8")
+    stub = (REPO / "infra" / "schema.sql").read_text(encoding="utf-8")
+    assert "schema_baseline.sql" in stub
+    assert "CREATE TABLE" not in stub
     assert not (REPO / "infra" / "supabase.sql").exists()
 
 

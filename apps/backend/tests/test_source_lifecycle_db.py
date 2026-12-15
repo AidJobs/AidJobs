@@ -487,7 +487,7 @@ def _undo_all():
 
 
 def _as_production():
-    """Both rules back, as in production since 10 November 2026 (tests/sql/crawl_schema.sql)."""
+    """Both rules back, as in production since 10 November 2026 (infra/schema_baseline.sql)."""
     _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources CASCADE")
     _undo_all()
     for each in RULES.values():

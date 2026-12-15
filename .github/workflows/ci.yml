@@ -258,9 +258,10 @@ jobs:
       # Security plan, stage 6: the role files run as they will on the AWS database (01 and 02 twice,
       # 02 on an empty copy of production's public tables, 03 read), then the crawl runs as
       # aidjobs_app with only the grants in 02_grants.sql, so a missing grant fails here, and
-      # 04 removes the roles. CI's database trusts local connections, so no password is set or
-      # checked here; the SCRAM sign-in is rehearsed locally (security plan, stage 6 record).
-      # A skipped test fails the step.
+      # 04 removes the roles. Ownership tests load infra/schema_baseline.sql (T1-04 / W-67), not
+      # the retired 4-table crawl_schema.sql. CI's database trusts local connections, so no
+      # password is set or checked here; the SCRAM sign-in is rehearsed locally (security plan,
+      # stage 6 record). A skipped test fails the step.
       - name: Database roles and crawl ownership tests (PostgreSQL)
         shell: bash
         env:

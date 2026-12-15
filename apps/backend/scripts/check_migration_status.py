@@ -94,7 +94,7 @@ def main():
             print("To apply the migration, run:")
             print("  python apps/backend/scripts/apply_sql.py")
             print()
-            print("Or manually apply the SQL from infra/schema.sql")
+            print("Or manually apply the SQL from infra/schema_baseline.sql")
             print("(The script is idempotent - safe to run multiple times)")
             sys.exit(1)
         else:

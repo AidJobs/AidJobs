@@ -67,7 +67,7 @@ Examples:
 
     # Locate SQL files
     project_root = Path(__file__).parent.parent.parent.parent
-    schema_file = project_root / "infra" / "schema.sql"
+    schema_file = project_root / "infra" / "schema_baseline.sql"
     taxonomy_file = project_root / "infra" / "seed_taxonomy.sql"
     seed_file = project_root / "infra" / "seed.sql"
 
@@ -114,7 +114,7 @@ Examples:
         print(f"  Found {initial_count} existing table(s)\n")
 
         # Apply schema
-        print("Applying schema (infra/schema.sql)...")
+        print("Applying schema (infra/schema_baseline.sql)...")
         with open(schema_file, 'r') as f:
             schema_sql = f.read()
         
