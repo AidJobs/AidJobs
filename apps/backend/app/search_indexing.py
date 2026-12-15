@@ -1,9 +1,16 @@
-"""Notify search engines of new and closed job URLs (UX-24 PR 2).
+"""Notify search engines of new and closed job URLs (UX-24 PR 2; ledger W-66).
 
 IndexNow (Bing and others) and Google's Indexing API. Fire-and-forget after a
 successful crawl finish or daily pass; never blocks or fails a crawl. Feature
 stays off when the matching env vars are unset.
+
+Google's publish quota is 200 per America/Los_Angeles day (UPDATED + DELETED).
+The used count and a durable queue live in a state file under AIDJOBS_DATA_DIR
+(chat 1: /var/lib/aidjobs on the server). If that directory is missing or not
+writable, Google notify fails closed (IndexNow still runs). No new database
+table. Quota raise deferred; work within 200.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -11,9 +18,11 @@ import json
 import logging
 import os
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -26,12 +35,14 @@ GOOGLE_PUBLISH_URL = "https://indexing.googleapis.com/v3/urlNotifications:publis
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 GOOGLE_DAILY_PUBLISH_CAP = 200
 INDEXNOW_BATCH = 100
+PACIFIC = ZoneInfo("America/Los_Angeles")
+STATE_FILENAME = "search_indexing_google.json"
+STATE_VERSION = 1
+UPDATE_MAX_AGE = timedelta(days=7)
 
 _lock = threading.Lock()
 _notify_busy = False
 _notify_pending: list[tuple[list[str], list[str]]] = []
-_google_day: Optional[date] = None
-_google_used = 0
 
 
 def _indexnow_key() -> str:
@@ -64,6 +75,151 @@ def _google_credentials_info() -> Optional[dict[str, Any]]:
 
 def indexing_configured() -> bool:
     return bool(_indexnow_key() or _google_credentials_info())
+
+
+def _pacific_today() -> date:
+    """Google's publish quota day (midnight America/Los_Angeles). Overridable in tests."""
+    return datetime.now(PACIFIC).date()
+
+
+def _utc_now() -> datetime:
+    """Clock for queue ages. Overridable in tests."""
+    return datetime.now(timezone.utc)
+
+
+def _data_dir() -> Optional[Path]:
+    raw = (os.getenv("AIDJOBS_DATA_DIR") or "").strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    try:
+        if path.is_dir() and os.access(path, os.W_OK):
+            return path
+    except OSError:
+        return None
+    return None
+
+
+def _state_path() -> Optional[Path]:
+    base = _data_dir()
+    return None if base is None else base / STATE_FILENAME
+
+
+def _empty_state(day: date) -> dict[str, Any]:
+    return {
+        "version": STATE_VERSION,
+        "pacific_day": day.isoformat(),
+        "used": 0,
+        "queue": [],
+    }
+
+
+def _load_state(path: Path, day: date) -> dict[str, Any]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except FileNotFoundError:
+        return _empty_state(day)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("[search_indexing] state file unreadable (%s); starting empty", exc)
+        return _empty_state(day)
+    if not isinstance(data, dict):
+        return _empty_state(day)
+    stored_day = data.get("pacific_day")
+    used = data.get("used", 0)
+    queue = data.get("queue") or []
+    if not isinstance(queue, list):
+        queue = []
+    if stored_day != day.isoformat():
+        # New Pacific day: keep the durable queue, reset the count.
+        return {
+            "version": STATE_VERSION,
+            "pacific_day": day.isoformat(),
+            "used": 0,
+            "queue": [item for item in queue if isinstance(item, dict) and item.get("url")],
+        }
+    try:
+        used_n = int(used)
+    except (TypeError, ValueError):
+        used_n = 0
+    return {
+        "version": STATE_VERSION,
+        "pacific_day": day.isoformat(),
+        "used": max(0, used_n),
+        "queue": [item for item in queue if isinstance(item, dict) and item.get("url")],
+    }
+
+
+def _save_state(path: Path, state: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False)
+    tmp.write_text(payload, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _parse_at(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return _utc_now()
+
+
+def _merge_queue(
+    queue: list[dict[str, Any]],
+    *,
+    update_urls: Sequence[str],
+    delete_urls: Sequence[str],
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """Merge new notices. Delete wins over update for the same URL. Drop stale updates."""
+    by_url: dict[str, dict[str, Any]] = {}
+    for item in queue:
+        url = item.get("url")
+        kind = item.get("type")
+        if not url or kind not in ("URL_UPDATED", "URL_DELETED"):
+            continue
+        by_url[str(url)] = {
+            "url": str(url),
+            "type": kind,
+            "at": item.get("at") or now.isoformat(),
+        }
+    for url in delete_urls:
+        by_url[url] = {"url": url, "type": "URL_DELETED", "at": now.isoformat()}
+    for url in update_urls:
+        existing = by_url.get(url)
+        if existing and existing["type"] == "URL_DELETED":
+            continue
+        by_url[url] = {"url": url, "type": "URL_UPDATED", "at": now.isoformat()}
+
+    cutoff = now - UPDATE_MAX_AGE
+    kept: list[dict[str, Any]] = []
+    dropped = 0
+    for item in by_url.values():
+        if item["type"] == "URL_UPDATED" and _parse_at(item.get("at")) < cutoff:
+            dropped += 1
+            continue
+        kept.append(item)
+    if dropped:
+        logger.info(
+            "[search_indexing] dropped %d Google updates older than %d days (sitemap covers them)",
+            dropped,
+            UPDATE_MAX_AGE.days,
+        )
+    return kept
+
+
+def _ordered_queue(queue: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    deletes = [i for i in queue if i.get("type") == "URL_DELETED"]
+    updates = [i for i in queue if i.get("type") == "URL_UPDATED"]
+    deletes.sort(key=lambda i: _parse_at(i.get("at")))
+    updates.sort(key=lambda i: _parse_at(i.get("at")), reverse=True)
+    return deletes + updates
 
 
 def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
@@ -118,22 +274,6 @@ def _urls_for_delete(rows: Iterable[dict[str, Any]]) -> list[str]:
     return urls
 
 
-def _google_day_budget() -> int:
-    global _google_day, _google_used
-    today = datetime.now(timezone.utc).date()
-    with _lock:
-        if _google_day != today:
-            _google_day = today
-            _google_used = 0
-        return max(0, GOOGLE_DAILY_PUBLISH_CAP - _google_used)
-
-
-def _consume_google_budget(n: int) -> None:
-    global _google_used
-    with _lock:
-        _google_used += max(0, n)
-
-
 def _b64url(data: bytes) -> str:
     import base64
 
@@ -145,7 +285,6 @@ def _rsa_sha256_sign(private_key_pem: str, message: bytes) -> bytes:
 
     The PEM is written mode 0600 and overwritten before unlink so a crash leaves less residue.
     """
-    import os
     import subprocess
     import tempfile
 
@@ -235,57 +374,128 @@ def _google_access_token(info: dict[str, Any]) -> Optional[str]:
         return None
 
 
-def _publish_google(urls: Sequence[str], notification_type: str) -> None:
-    if not urls:
-        return
+def _enqueue_and_drain_google(
+    *,
+    update_urls: Sequence[str] = (),
+    delete_urls: Sequence[str] = (),
+) -> None:
+    """Persist notices under AIDJOBS_DATA_DIR and send within the Pacific-day quota.
+
+    Deletes first, then newest updates. Same URL with update then delete keeps delete only.
+    Updates older than seven days are dropped (sitemap covers them). On local cap or Google
+    403/429, remaining items stay queued for the next Pacific day.
+    """
     info = _google_credentials_info()
     if not info:
         return
-    budget = _google_day_budget()
-    if budget <= 0:
-        logger.warning(
-            "[search_indexing] Google daily publish quota reached; deferring %d %s",
-            len(urls),
-            notification_type,
+    path = _state_path()
+    if path is None:
+        logger.error(
+            "[search_indexing] AIDJOBS_DATA_DIR unset, missing, or not writable; "
+            "Google indexing skipped (fail closed; IndexNow still sent)"
         )
         return
-    batch = list(urls)[:budget]
+
+    day = _pacific_today()
+    now = _utc_now()
+    with _lock:
+        state = _load_state(path, day)
+        state["queue"] = _merge_queue(
+            list(state.get("queue") or []),
+            update_urls=update_urls,
+            delete_urls=delete_urls,
+            now=now,
+        )
+        try:
+            _save_state(path, state)
+        except OSError:
+            logger.exception("[search_indexing] could not write Google state file")
+            return
+        budget = max(0, GOOGLE_DAILY_PUBLISH_CAP - int(state.get("used") or 0))
+        ordered = _ordered_queue(list(state["queue"]))
+        if budget <= 0:
+            logger.warning(
+                "[search_indexing] Google Pacific-day quota full (%s); %d notice(s) queued",
+                day.isoformat(),
+                len(ordered),
+            )
+            return
+        if not ordered:
+            return
+        to_send = list(ordered)
+
     token = _google_access_token(info)
     if not token:
         return
-    sent = 0
+
+    sent_keys: list[tuple[str, str]] = []
+    quota_hit = False
     try:
         with httpx.Client(timeout=20.0) as client:
-            for url in batch:
+            for item in to_send:
+                if len(sent_keys) >= budget:
+                    break
                 response = client.post(
                     GOOGLE_PUBLISH_URL,
                     headers={
                         "Authorization": f"Bearer {token}",
                         "Content-Type": "application/json",
                     },
-                    json={"url": url, "type": notification_type},
+                    json={"url": item["url"], "type": item["type"]},
                 )
                 if response.status_code in (200, 201):
-                    sent += 1
+                    sent_keys.append((item["url"], item["type"]))
                     continue
                 body = (response.text or "")[:200]
-                if response.status_code in (403, 429) or "quota" in body.lower():
+                if response.status_code in (403, 429) or (
+                    response.status_code >= 400 and "quota" in body.lower()
+                ):
                     logger.warning(
-                        "[search_indexing] Google quota/rate response %s; stopping for today",
+                        "[search_indexing] Google quota/rate response %s; "
+                        "queueing remaining for next Pacific day",
                         response.status_code,
                     )
-                    _consume_google_budget(GOOGLE_DAILY_PUBLISH_CAP)
+                    quota_hit = True
                     break
                 logger.warning(
                     "[search_indexing] Google publish %s failed: HTTP %s %s",
-                    notification_type,
+                    item["type"],
                     response.status_code,
                     body,
                 )
+                break
     except Exception:
         logger.exception("[search_indexing] Google publish request failed")
-    finally:
-        _consume_google_budget(sent)
+
+    sent_set = set(sent_keys)
+    with _lock:
+        state = _load_state(path, day)
+        # Drop only what Google accepted; keep the rest (including a failed item).
+        remaining = [
+            item
+            for item in (state.get("queue") or [])
+            if (item.get("url"), item.get("type")) not in sent_set
+        ]
+        state["queue"] = remaining
+        if quota_hit:
+            state["used"] = GOOGLE_DAILY_PUBLISH_CAP
+        else:
+            state["used"] = min(
+                GOOGLE_DAILY_PUBLISH_CAP, int(state.get("used") or 0) + len(sent_keys)
+            )
+        try:
+            _save_state(path, state)
+        except OSError:
+            logger.exception("[search_indexing] could not write Google state file")
+        if sent_keys or remaining:
+            logger.info(
+                "[search_indexing] Google sent=%d used=%d/%d queued=%d pacific_day=%s",
+                len(sent_keys),
+                state["used"],
+                GOOGLE_DAILY_PUBLISH_CAP,
+                len(state["queue"]),
+                day.isoformat(),
+            )
 
 
 def _submit_indexnow(urls: Sequence[str]) -> None:
@@ -334,12 +544,14 @@ def notify_job_url_changes(
         delete_rows = _load_job_rows(deleted_ids)
         update_urls = _urls_for_update(update_rows)
         delete_urls = _urls_for_delete(delete_rows)
+        # IndexNow: everything, every time (no Google quota).
         if update_urls:
             _submit_indexnow(update_urls)
-            _publish_google(update_urls, "URL_UPDATED")
         if delete_urls:
             _submit_indexnow(delete_urls)
-            _publish_google(delete_urls, "URL_DELETED")
+        # Google: durable queue, deletes first, Pacific-day cap.
+        if _google_credentials_info():
+            _enqueue_and_drain_google(update_urls=update_urls, delete_urls=delete_urls)
         logger.info(
             "[search_indexing] notified updates=%d deletes=%d",
             len(update_urls),
@@ -413,9 +625,7 @@ def schedule_notify_after_finish(
         try:
             pending_updated, pending_deleted = updated, deleted
             while True:
-                notify_job_url_changes(
-                    updated_ids=pending_updated, deleted_ids=pending_deleted
-                )
+                notify_job_url_changes(updated_ids=pending_updated, deleted_ids=pending_deleted)
                 nxt = _finish_notify_locked_state()
                 if nxt is None:
                     return
