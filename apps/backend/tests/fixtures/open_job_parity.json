@@ -1,0 +1,1253 @@
+{
+ "rule": "open = status is exactly 'active' AND not hidden AND (no deadline OR deadline >= the day asked about). open_by_deadline is for rows already in the open set. open_for_visitor is keyed by the visitor's day minus the UTC day.",
+ "cases": [
+  {
+   "id": 1,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": true,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 2,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 3,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 4,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": true,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 5,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": true,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 6,
+   "status": "active",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": true,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 7,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 8,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 9,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 10,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 11,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 12,
+   "status": "active",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 13,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 14,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 15,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 16,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 17,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 18,
+   "status": "expired",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 19,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 20,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 21,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 22,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 23,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 24,
+   "status": "expired",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 25,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 26,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 27,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 28,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 29,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 30,
+   "status": "paused",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 31,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 32,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 33,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 34,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 35,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 36,
+   "status": "paused",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 37,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 38,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 39,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 40,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 41,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 42,
+   "status": "",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 43,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 44,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 45,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 46,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 47,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 48,
+   "status": "",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 49,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 50,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 51,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 52,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 53,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 54,
+   "status": null,
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 55,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 56,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 57,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 58,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 59,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 60,
+   "status": null,
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 61,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 62,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 63,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 64,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 65,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 66,
+   "status": "ACTIVE",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 67,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 68,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 69,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 70,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 71,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 72,
+   "status": "ACTIVE",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 73,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 74,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 75,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 76,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 77,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 78,
+   "status": "Active",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 79,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 80,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 81,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 82,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 83,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 84,
+   "status": "Active",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 85,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 86,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 87,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 88,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 89,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 90,
+   "status": " active",
+   "hidden": false,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 91,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": null,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 92,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": -400,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 93,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": -1,
+   "open": false,
+   "open_by_deadline": false,
+   "open_for_visitor": {
+    "-1": false,
+    "0": false,
+    "1": false
+   }
+  },
+  {
+   "id": 94,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": 0,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": false
+   }
+  },
+  {
+   "id": 95,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": 1,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  },
+  {
+   "id": 96,
+   "status": " active",
+   "hidden": true,
+   "deadline_offset_days": 400,
+   "open": false,
+   "open_by_deadline": true,
+   "open_for_visitor": {
+    "-1": true,
+    "0": true,
+    "1": true
+   }
+  }
+ ]
+}
