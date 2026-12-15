@@ -264,3 +264,28 @@ def test_landing_catalog_failure_logs_and_returns_5xx(monkeypatch):
     assert calls, "log_failure should have been called"
     assert calls[0][1] == "public_landings_catalog"
     assert calls[0][2] == "RuntimeError"
+
+
+def test_landing_detail_failure_logs_and_returns_5xx(monkeypatch):
+    """T6-07: the detail route also uses log_failure(logger, message, error)."""
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+    import app.landings as landings_pkg
+
+    calls: list[tuple] = []
+
+    def fake_log(log, message, error):
+        calls.append((log, message, type(error).__name__))
+
+    monkeypatch.setattr(main_module, "log_failure", fake_log)
+    monkeypatch.setattr(
+        landings_pkg,
+        "get_live_catalog",
+        lambda: (_ for _ in ()).throw(RuntimeError("detail boom")),
+    )
+    client = TestClient(main_module.app, raise_server_exceptions=False)
+    res = client.get("/api/public/landings/country/us")
+    assert res.status_code == 500
+    assert calls and calls[0][1] == "public_landing_detail"
+    assert calls[0][2] == "RuntimeError"

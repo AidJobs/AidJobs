@@ -176,7 +176,8 @@ def test_driver_errors_reach_no_response_or_log():
         "/api/healthz": 200,
         "/api/search/facets": 200,
         "/api/search/query": 200,
-        f"/api/jobs/{JOB_ID}": 404,
+        # T6-01: a driver/connect failure is 503, never a cacheable false 404.
+        f"/api/jobs/{JOB_ID}": 503,
         "/api/db/status": 200,
         "/api/capabilities": 200,
     }
