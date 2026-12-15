@@ -171,10 +171,12 @@ def _sql(query, params=None, url=None):
 @pytest.fixture(scope="module")
 def schema():
     # Fresh public schema each module: the baseline has no DROP (it is the authority dump).
+    # USAGE only for PUBLIC — GRANT ALL would restore CREATE and break the aidjobs_app
+    # privilege checks (production and 02_grants: create=f).
     _sql("DROP SCHEMA IF EXISTS public CASCADE")
     _sql("CREATE SCHEMA public")
     _sql("GRANT ALL ON SCHEMA public TO CURRENT_USER")
-    _sql("GRANT ALL ON SCHEMA public TO public")
+    _sql("GRANT USAGE ON SCHEMA public TO public")
     _sql(SCHEMA.read_text(encoding="utf-8"))
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since

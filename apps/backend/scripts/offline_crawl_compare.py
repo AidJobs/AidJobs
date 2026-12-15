@@ -210,7 +210,7 @@ def run(args) -> None:
             conn.close()
 
     sql("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; "
-        "GRANT ALL ON SCHEMA public TO CURRENT_USER; GRANT ALL ON SCHEMA public TO public;")
+        "GRANT ALL ON SCHEMA public TO CURRENT_USER; GRANT USAGE ON SCHEMA public TO public;")
     sql(SCHEMA.read_text(encoding="utf-8"))
     # extraction_logs / failed_inserts come from the baseline (T1-04); do not recreate them.
     # Each source falls due an hour apart, so the scheduler takes them in this order.
