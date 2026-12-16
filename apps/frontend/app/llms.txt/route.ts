@@ -25,7 +25,7 @@ export async function GET(): Promise<Response> {
     `- Nonprofit hub: ${base}/hubs/nonprofit`,
     `- United States: ${base}/country/us`,
     `- UN hub: ${base}/hubs/un`,
-    '- US state pages: /state/{postal-code} when enough open roles encode a state',
+    '- US state pages: /state/{postal-code} when enough open roles have a stored state',
     '',
     '## Notes',
     '',

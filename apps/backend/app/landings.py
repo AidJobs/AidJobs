@@ -1,7 +1,7 @@
 """Public landing-page catalog (UX-25 first landings).
 
 Kinds: organisation, country, hub, sector, function, role (role chips), state
-(US postal code from location_raw when country_iso is US).
+(US postal code from stored ``jobs.us_state`` after T2-04 backfill).
 Free-text job-title pages are deferred. Indexable when open-job count >= INDEX_ON.
 
 The nonprofit hub is the US-domestic cohort only (US location, not UN-system,
@@ -82,6 +82,7 @@ _LIST_FIELDS = (
     "title",
     "location_raw",
     "country_iso",
+    "us_state",
     "is_remote",
     "deadline",
     "apply_url",
@@ -198,7 +199,10 @@ def us_state_slug_from_location(
     location_raw: str | None,
     country_iso: str | None,
 ) -> str | None:
-    """Return lowercase US state postal slug when country is US and location encodes a state."""
+    """Legacy regex slug from location text (dry-run / comparison only).
+
+    Live catalog pages use ``us_state_slug_from_stored`` after T2-04 backfill.
+    """
     from contracts.places import US_STATE_CODES
 
     iso = (country_iso or "").strip().upper()
@@ -217,6 +221,17 @@ def us_state_slug_from_location(
         code = trail.group(1).upper()
         if code in US_STATE_CODES:
             return code.lower()
+    return None
+
+
+def us_state_slug_from_stored(us_state: str | None) -> str | None:
+    """Lowercase postal slug from stored ``jobs.us_state``, or None."""
+    code = (us_state or "").strip().upper()
+    if not code:
+        return None
+    slug = code.lower()
+    if slug in US_STATE_LABELS:
+        return slug
     return None
 
 
@@ -435,20 +450,15 @@ def build_catalog_from_jobs(
         if len(iso) == 2 and iso.isalpha():
             _touch(country_buckets[country_slug(iso)], label=iso)
 
-        # US state pages = US-domestic nonprofit cohort with a parseable state
+        # US state pages = US-domestic nonprofit cohort with a stored state
         # (same predicate as /hubs/nonprofit — titles say nonprofit jobs).
-        state_slug = us_state_slug_from_location(
-            str(job.get("location_raw") or "") or None,
-            iso or None,
+        state_slug = us_state_slug_from_stored(
+            str(job.get("us_state") or "") or None,
         )
-        if (
-            state_slug
-            and state_slug in US_STATE_LABELS
-            and is_us_domestic_nonprofit(
-                country_iso=iso or None,
-                org_type=str(job.get("org_type") or ""),
-                org_name=org_name,
-            )
+        if state_slug and is_us_domestic_nonprofit(
+            country_iso=iso or None,
+            org_type=str(job.get("org_type") or ""),
+            org_name=org_name,
         ):
             _touch(state_buckets[state_slug], label=US_STATE_LABELS[state_slug])
 
@@ -583,6 +593,7 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
                         j.org_name,
                         j.location_raw,
                         j.country_iso,
+                        j.us_state,
                         j.is_remote,
                         j.deadline,
                         j.apply_url,

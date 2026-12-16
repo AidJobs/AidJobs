@@ -119,12 +119,16 @@ def test_hub_membership_un_and_humanitarian():
 
 
 def test_us_state_slug_and_catalog():
-    from app.landings import us_state_slug_from_location
+    from app.landings import us_state_slug_from_location, us_state_slug_from_stored
 
     assert us_state_slug_from_location("US-CA-Oakland", "US") == "ca"
     assert us_state_slug_from_location("Austin, TX", "US") == "tx"
     assert us_state_slug_from_location("Berlin, DE", "DE") is None
     assert us_state_slug_from_location("Remote", "US") is None
+    assert us_state_slug_from_stored("CA") == "ca"
+    assert us_state_slug_from_stored("tx") == "tx"
+    assert us_state_slug_from_stored(None) is None
+    assert us_state_slug_from_stored("XX") is None
 
     jobs = [
         _job(
@@ -139,6 +143,19 @@ def test_us_state_slug_and_catalog():
     ]
     for j in jobs:
         j["location_raw"] = "San Francisco, CA"
+        j["us_state"] = "CA"
+    # Location text alone must not put a job on a state page after T2-04.
+    location_only = _job(
+        job_id="00000000-0000-0000-0000-000000000188",
+        title="Location Only",
+        org="MidPen Housing",
+        iso="US",
+        org_type="ingo",
+        sectors=["Housing"],
+    )
+    location_only["location_raw"] = "San Francisco, CA"
+    location_only["us_state"] = None
+    jobs.append(location_only)
     # US UN role in CA must not enter state or nonprofit hubs.
     un_job = _job(
         job_id="00000000-0000-0000-0000-000000000199",
@@ -149,6 +166,7 @@ def test_us_state_slug_and_catalog():
         sectors=["Humanitarian"],
     )
     un_job["location_raw"] = "San Francisco, CA"
+    un_job["us_state"] = "CA"
     jobs.append(un_job)
 
     catalog = build_catalog_from_jobs(jobs)
@@ -159,7 +177,7 @@ def test_us_state_slug_and_catalog():
     assert state["label"] == "California"
     assert all(j["org_name"] != "United Nations" for j in state["_jobs"])
     nonprofit = next(e for e in catalog if e["kind"] == "hub" and e["slug"] == "nonprofit")
-    assert nonprofit["count"] == 5
+    assert nonprofit["count"] == 6
     assert nonprofit["org_count"] == 1
     # Two cohort jobs in a state stay below INDEX_ON (3).
     thin = build_catalog_from_jobs(jobs[:2])
