@@ -1,4 +1,17 @@
 /** @type {import('next').NextConfig} */
+
+/** Baseline browser security headers (T8-02 / W-71). Full CSP report-only comes later. */
+const SECURITY_HEADERS = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+  },
+  // Framing only — no script/style CSP yet (nonce / report-only is a later step).
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+];
+
 const nextConfig = {
   experimental: {
     agentUpgrade: 'security',
@@ -7,8 +20,11 @@ const nextConfig = {
   async headers() {
     // When SITE_INDEXABLE is not true, block indexing on every host.
     // When it is true, middleware applies host-scoped X-Robots-Tag (canonical www only).
-    if (process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true') return [];
-    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
+    const robots =
+      process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true'
+        ? []
+        : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    return [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
   },
   async redirects() {
     return [
@@ -58,3 +74,5 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
+// Exported for unit tests (T8-02).
+module.exports.SECURITY_HEADERS = SECURITY_HEADERS;
