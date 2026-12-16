@@ -1,10 +1,20 @@
 """
+DEPRECATED — use: python scripts/migrate.py check
+(docs/runbooks/schema-migrations.md).
+
 Check if all required migrations have been applied.
 """
 import os
 import sys
+import warnings
 import psycopg2
 from pathlib import Path
+
+warnings.warn(
+    "check_migrations.py is deprecated; use scripts/migrate.py check",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))

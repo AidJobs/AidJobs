@@ -42,8 +42,24 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 4. PR + merge; deploy **applies then checks** when migrate URL is set — or run `apply` once with approval.
 5. **After apply of DDL that writers gate on:** restart the backend (deploy already restarts) so in-process readiness caches (e.g. `d7_columns_ready`) refresh.
 
+## Deprecated hand-migration scripts
+
+Do **not** use these for production increments. Canonical path is `migrate.py` (above). Legacy one-offs remain for archaeology only:
+
+- `apps/backend/scripts/apply_phase2_migration.py`
+- `apps/backend/scripts/apply_phase4_migration.py`
+- `apps/backend/scripts/apply_phase4_quality_migration.py`
+- `apps/backend/scripts/apply_country_city_migration.py`
+- `apps/backend/scripts/apply_country_city_migration_fast.py`
+- `apps/backend/scripts/check_migrations.py`
+- `apps/backend/scripts/check_migration_status.py`
+
+`apply_sql.py` stays for **local greenfield** (baseline + seeds), not production ALTER.
+
 ## Constraints
 
 - Application must not run migrations.
 - Phase B restore drill not approved here.
 - Do not re-run absorbed files on a database built from the baseline.
+- **Schema baseline refresh after W-72** (include `first_seen_at` / `working_end_at`, absorb `w69_d7_first_seen` in manifest) needs a separate owner-approved read-only dump — not done yet.
+- **Dedicated `aidjobs_migrate` role:** optional later; production still uses direct RDS master URL for migrate (W-72).

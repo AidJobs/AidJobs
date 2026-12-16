@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 """
+DEPRECATED — use: python scripts/migrate.py check
+(docs/runbooks/schema-migrations.md).
+
 Check if enrichment tables have been migrated to the AidJobs database.
 """
 import os
 import sys
+import warnings
 from urllib.parse import urlparse
+
+warnings.warn(
+    "check_migration_status.py is deprecated; use scripts/migrate.py check",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 try:
     import psycopg2

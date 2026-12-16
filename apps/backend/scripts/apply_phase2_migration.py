@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """
+DEPRECATED — do not use for production. Canonical migrations: scripts/migrate.py
+(T1-05 / W-70). See docs/runbooks/schema-migrations.md.
+
 Apply Phase 2 observability migration to database.
 Idempotent - safe to run multiple times.
 """
 import os
 import sys
+import warnings
 from pathlib import Path
+
+warnings.warn(
+    "apply_phase2_migration.py is deprecated; use scripts/migrate.py",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 try:
     import psycopg2
