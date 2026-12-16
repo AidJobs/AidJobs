@@ -52,6 +52,7 @@ from contracts.detail_reader import (
     posting_locations,
     read_detail_fields,
 )
+from contracts.open_job import open_jobs_sql
 from contracts.outbound import (
     POLITENESS_STOPS,
     current_budget,
@@ -2321,15 +2322,13 @@ class SimpleCrawler:
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL statement_timeout = '30s'")
                 cur.execute(
-                    """
+                    f"""
                     SELECT id, title, apply_url, description, source_id,
                            deadline, location_raw, locations, country, country_iso,
                            city, is_remote
                     FROM jobs
                     WHERE source_id = %s
-                      AND status = 'active'
-                      AND deleted_at IS NULL
-                      AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                      AND {open_jobs_sql()}
                       AND apply_url IS NOT NULL
                       AND btrim(apply_url) <> ''
                       AND (description IS NULL OR btrim(description) = '')

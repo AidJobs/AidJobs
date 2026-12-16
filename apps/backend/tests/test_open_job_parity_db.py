@@ -15,9 +15,10 @@ from datetime import datetime, timedelta, timezone
 import psycopg2
 import pytest
 
-from app import landings, public_job, title_facts_cache
+from app import public_job, title_facts_cache
 from app import public_search_index as psi
 from contracts import expiry, persist
+from contracts.open_job import open_jobs_sql
 
 # `db` and `schema` are its fixtures; pytest finds them by these names.
 from tests.test_crawl_ownership import ADMIN_URL, db, schema  # noqa: F401
@@ -83,14 +84,13 @@ def test_every_sql_copy_returns_the_rule(db, tz):  # noqa: F811
         rule = _expected(lambda c: c["open"])
         sql_copies = {
             "title_facts_cache.OPEN_JOBS_SQL": title_facts_cache.OPEN_JOBS_SQL,
-            "landings._OPEN_JOBS_PRED": landings._OPEN_JOBS_PRED,
-            "canonical text (search.py, orchestrator, simple_crawler, apply_link_probe)": (
-                CANONICAL_SQL
-            ),
+            "open_jobs_sql()": open_jobs_sql(),
+            "open_jobs_sql('j')": open_jobs_sql("j"),
+            "canonical text": CANONICAL_SQL,
         }
         for name, where in sql_copies.items():
             assert _ids(conn, where) == rule, name
-        assert _normalise(landings._OPEN_JOBS_PRED) == CANONICAL_SQL
+        assert _normalise(open_jobs_sql("j")) == CANONICAL_SQL
     finally:
         conn.close()
 
@@ -111,12 +111,7 @@ def test_every_python_copy_agrees_with_sql_when_given_the_databases_day(db, tz):
                 "deadline": deadline.isoformat() if deadline else None,
             }
             want = case["id"] in sql_open
-            if case["status"] in ("ACTIVE", "Active") and not case["hidden"]:
-                # Known difference 1 (see test_open_job_parity.py): the job page lower-cases the
-                # status, so it follows the deadline alone for these rows.
-                assert public_job.is_open_job(job, today=day) == case["open_by_deadline"], case
-            else:
-                assert public_job.is_open_job(job, today=day) == want, case
+            assert public_job.is_open_job(job, today=day) == want, case
             prior = {
                 "id": "j",
                 "source_id": "s",
@@ -165,11 +160,10 @@ def test_the_deadline_pass_and_the_open_set_partition_the_active_rows(db, tz):  
 
 
 def test_the_sql_day_is_the_databases_day_not_the_utc_day(db):  # noqa: F811
-    """Known difference 2 (the clock): SQL's CURRENT_DATE follows the database's time zone; the
-    search index and the website read the UTC day. Production's database and host are UTC (read-
-    only check, 14 December 2026), so the two agree there; if either were not UTC, a job whose
-    deadline is today or yesterday would be open in one place and closed in the other for
-    hours each day. Step 2 gives the rule one day source."""
+    """SQL's CURRENT_DATE follows the database's time zone; Python uses the UTC day
+    (server_today). Production's database and host are UTC (read-only check, 14 December
+    2026), so the two agree there. A database whose zone is not UTC can still put a job
+    whose deadline is today or yesterday on different sides of the rule for hours each day."""
     utc_day = psi._server_today()
     differing = None
     for tz in TIME_ZONES[1:]:

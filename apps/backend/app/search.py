@@ -15,6 +15,7 @@ from app.analytics import analytics_tracker
 from app.rerank import rerank_results
 from core import normalize
 from app.search_projection import compose_public_page, stale_document_ids
+from contracts.open_job import open_jobs_sql, server_today
 
 if TYPE_CHECKING:
     import psycopg2
@@ -949,13 +950,8 @@ class SearchService:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
             cursor = conn.cursor(cursor_factory=RealDictCursor)
 
-            # Build WHERE clause
-            # Filter by active status, exclude deleted jobs, and exclude expired jobs (deadline < CURRENT_DATE)
-            where_conditions = [
-                "status = 'active'",
-                "deleted_at IS NULL",  # Exclude soft-deleted jobs
-                "(deadline IS NULL OR deadline >= CURRENT_DATE)"
-            ]
+            # Public open set (status, not hidden, deadline still open).
+            where_conditions = [open_jobs_sql()]
             params = []
 
             # Search query using ILIKE
@@ -1165,12 +1161,10 @@ class SearchService:
             cursor = conn.cursor(cursor_factory=RealDictCursor)
 
             # Get country_iso facets (limit 50)
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT country_iso, COUNT(*) as count
                 FROM jobs
-                WHERE status = 'active' 
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
                 AND country_iso IS NOT NULL
                 GROUP BY country_iso
                 ORDER BY count DESC
@@ -1179,12 +1173,10 @@ class SearchService:
             country_facets = {row["country_iso"]: row["count"] for row in cursor.fetchall()}
 
             # Get level_norm facets (limit 50)
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT level_norm, COUNT(*) as count
                 FROM jobs
-                WHERE status = 'active' 
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
                 AND level_norm IS NOT NULL
                 GROUP BY level_norm
                 ORDER BY count DESC
@@ -1193,12 +1185,10 @@ class SearchService:
             level_facets = {row["level_norm"]: row["count"] for row in cursor.fetchall()}
 
             # Get international_eligible facets
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT international_eligible, COUNT(*) as count
                 FROM jobs
-                WHERE status = 'active' 
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
                 AND international_eligible IS NOT NULL
                 GROUP BY international_eligible
                 ORDER BY count DESC
@@ -1209,12 +1199,10 @@ class SearchService:
             }
 
             # Get mission_tags facets using UNNEST (top 10)
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT tag, COUNT(*) as count
                 FROM jobs, UNNEST(mission_tags) as tag
-                WHERE status = 'active' 
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
                 GROUP BY tag
                 ORDER BY count DESC
                 LIMIT 10
@@ -1400,7 +1388,7 @@ class SearchService:
                     conn = None
                     if row:
                         job = self._serialize_job_row(row)
-                        if not is_open_job(job):
+                        if not is_open_job(job, today=server_today()):
                             return None
                         self._attach_facts_safe(job, job_id)
                         return {
@@ -1429,7 +1417,7 @@ class SearchService:
                             for k, v in doc.items()
                             if not k.startswith("_") and k != "raw_metadata"
                         }
-                    if not is_open_job(doc):
+                    if not is_open_job(doc, today=server_today()):
                         return None
                     self._attach_facts_safe(doc, job_id)
                     return {
@@ -1579,12 +1567,10 @@ class SearchService:
             jobs_count = cursor.fetchone()['count']
             
             # Get count of active jobs (what's visible on frontend) - exclude expired
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*) as count 
                 FROM jobs 
-                WHERE status = 'active' 
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
             """)
             active_jobs_count = cursor.fetchone()['count']
             
@@ -1592,16 +1578,14 @@ class SearchService:
             sources_count = cursor.fetchone()['count']
             
             # Get job counts by source for breakdown (only active, non-expired jobs, what's visible on frontend)
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT 
                     s.id::text as source_id,
                     s.org_name,
                     COUNT(j.id) as job_count
                 FROM sources s
                 LEFT JOIN jobs j ON j.source_id = s.id 
-                    AND j.status = 'active' 
-                    AND j.deleted_at IS NULL
-                    AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+                    AND {open_jobs_sql("j")}
                 GROUP BY s.id, s.org_name
                 ORDER BY job_count DESC, s.org_name
             """)
@@ -1769,12 +1753,10 @@ class SearchService:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
             cursor = conn.cursor()
             cursor.execute(
-                """
+                f"""
                 SELECT id::text FROM jobs
                 WHERE id::text = ANY(%s)
-                AND status = 'active'
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                AND {open_jobs_sql()}
                 """,
                 ([str(job_id) for job_id in hit_ids],),
             )
@@ -1808,7 +1790,7 @@ class SearchService:
             conn = psycopg2.connect(**conn_params, connect_timeout=5)
             cursor = conn.cursor(cursor_factory=RealDictCursor)
             cursor.execute(
-                """
+                f"""
                 SELECT
                     id, org_name, title, location_raw, country, country_iso,
                     level_norm, deadline, apply_url, last_seen_at,
@@ -1826,9 +1808,7 @@ class SearchService:
                     confidence_overall, low_confidence, low_confidence_reason
                 FROM jobs
                 WHERE id::text = ANY(%s)
-                AND status = 'active'
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                AND {open_jobs_sql()}
                 """,
                 (ids,),
             )
@@ -2036,7 +2016,7 @@ class SearchService:
             conn = psycopg2.connect(**conn_params, connect_timeout=5)
             cursor = conn.cursor(cursor_factory=RealDictCursor)
             
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT 
                     id, org_name, title, location_raw, country, country_iso,
                     level_norm, deadline, apply_url, last_seen_at, 
@@ -2053,9 +2033,7 @@ class SearchService:
                     sdgs, sdg_confidences, sdg_explanation, matched_keywords,
                     confidence_overall, low_confidence, low_confidence_reason
                 FROM jobs
-                WHERE status = 'active'
-                AND deleted_at IS NULL
-                AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql()}
                 ORDER BY created_at DESC
             """)
             

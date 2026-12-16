@@ -4,6 +4,12 @@ from __future__ import annotations
 
 import os
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from contracts.open_job import open_jobs_sql  # noqa: E402
 
 NONPROFIT_RE = re.compile(r"nonprofit|non-profit|not-for-profit|\bnpo\b", re.I)
 CHARITY_RE = re.compile(r"\bcharit", re.I)
@@ -28,14 +34,12 @@ def main() -> int:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("SET TRANSACTION READ ONLY")
             cur.execute(
-                """
+                f"""
                 SELECT j.id::text, j.country_iso, j.org_name,
                        COALESCE(s.org_type, '') AS org_type
                 FROM jobs j
                 JOIN sources s ON s.id = j.source_id
-                WHERE j.status = 'active'
-                  AND j.deleted_at IS NULL
-                  AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+                WHERE {open_jobs_sql("j")}
                   AND s.status IS DISTINCT FROM 'deleted'
                 """
             )
