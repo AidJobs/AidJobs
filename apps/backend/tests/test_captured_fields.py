@@ -17,6 +17,7 @@ from contracts.captured import (
     present_contact_placeholder,
     remove_contacts,
 )
+from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.detail_reader import (
     apply_captured_fields,
     apply_detail_reading,
@@ -28,6 +29,14 @@ from contracts.persist import LOAD_COLUMNS, persist_candidate
 
 SEEN = date(2026, 11, 9)
 WHEN = datetime(2026, 11, 9, 8, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _d7_columns_off_for_persist_fakes():
+    """Persist unit fakes have no information_schema; pin D-7 columns off."""
+    set_d7_columns_ready_for_tests(False)
+    yield
+    set_d7_columns_ready_for_tests(None)
 
 
 # --- Description cleaning -------------------------------------------------------------------

@@ -76,7 +76,10 @@ class _Conn:
 
 @pytest.mark.parametrize("env", ["dev", "production"])
 def test_single_job_lookup_never_reads_raw_metadata(monkeypatch, env):
+    from contracts.d7 import set_d7_columns_ready_for_tests
+
     monkeypatch.setenv("AIDJOBS_ENV", env)
+    set_d7_columns_ready_for_tests(False)
     sql_log: list[str] = []
     monkeypatch.setattr(search.psycopg2, "connect", lambda **kwargs: _Conn(sql_log))
     monkeypatch.setattr(search.db_config, "get_connection_params", lambda: {"host": "test"})
@@ -85,7 +88,10 @@ def test_single_job_lookup_never_reads_raw_metadata(monkeypatch, env):
     service.meili_enabled = False
     service.meili_client = None
 
-    result = asyncio.run(service.get_job_by_id("job-1"))
+    try:
+        result = asyncio.run(service.get_job_by_id("job-1"))
+    finally:
+        set_d7_columns_ready_for_tests(None)
 
     assert result["data"]["id"] == "job-1"
     assert len(sql_log) == 1

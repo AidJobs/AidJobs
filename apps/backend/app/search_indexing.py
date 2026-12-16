@@ -37,6 +37,10 @@ GOOGLE_DAILY_PUBLISH_CAP = 200
 INDEXNOW_BATCH = 100
 PACIFIC = ZoneInfo("America/Los_Angeles")
 STATE_FILENAME = "search_indexing_google.json"
+
+# Callers (orchestrator crawl finish + daily pass) pass lifecycle expiry ids and D-7
+# unread-suppress ids as deleted_ids → Google/IndexNow URL_DELETED. Do not change
+# closing rules only to chase the Pacific-day Google quota (D-7 / W-69).
 STATE_VERSION = 1
 UPDATE_MAX_AGE = timedelta(days=7)
 
@@ -177,7 +181,12 @@ def _merge_queue(
     delete_urls: Sequence[str],
     now: datetime,
 ) -> list[dict[str, Any]]:
-    """Merge new notices. Delete wins over update for the same URL. Drop stale updates."""
+    """Merge new notices. A newer notice replaces an older one for the same URL.
+
+    Last write in this merge wins: deletes are applied first, then updates, so a
+    reopen (URL_UPDATED) after an unsent URL_DELETED restores the live URL.
+    Drop stale updates older than UPDATE_MAX_AGE.
+    """
     by_url: dict[str, dict[str, Any]] = {}
     for item in queue:
         url = item.get("url")
@@ -192,9 +201,6 @@ def _merge_queue(
     for url in delete_urls:
         by_url[url] = {"url": url, "type": "URL_DELETED", "at": now.isoformat()}
     for url in update_urls:
-        existing = by_url.get(url)
-        if existing and existing["type"] == "URL_DELETED":
-            continue
         by_url[url] = {"url": url, "type": "URL_UPDATED", "at": now.isoformat()}
 
     cutoff = now - UPDATE_MAX_AGE
@@ -229,6 +235,7 @@ def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
     from psycopg2.extras import RealDictCursor
 
     from app.db_config import db_config
+    from contracts.d7 import d7_columns_ready
 
     conn_params = db_config.get_connection_params()
     if not conn_params:
@@ -237,23 +244,38 @@ def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
     conn = psycopg2.connect(**conn_params, connect_timeout=5)
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(
-                """
-                SELECT id::text AS id, title, posted_on
-                FROM jobs
-                WHERE id = ANY(%s::uuid[])
-                """,
-                (list(job_ids),),
-            )
+            if d7_columns_ready(cur):
+                cur.execute(
+                    """
+                    SELECT id::text AS id, title, posted_on, first_seen_at, created_at
+                    FROM jobs
+                    WHERE id = ANY(%s::uuid[])
+                    """,
+                    (list(job_ids),),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id::text AS id, title, posted_on, created_at
+                    FROM jobs
+                    WHERE id = ANY(%s::uuid[])
+                    """,
+                    (list(job_ids),),
+                )
             return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
 
 
 def _urls_for_update(rows: Iterable[dict[str, Any]]) -> list[str]:
+    """URL_UPDATED when the job has a date for markup (posted_on, else first_seen/created)."""
     urls: list[str] = []
     for row in rows:
-        if row.get("posted_on") is None:
+        if (
+            row.get("posted_on") is None
+            and row.get("first_seen_at") is None
+            and row.get("created_at") is None
+        ):
             continue
         title = row.get("title") or ""
         job_id = row.get("id")

@@ -3,6 +3,9 @@ import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import pytest
+
+from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.identity import algorithm_a, algorithm_b, write_key
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
@@ -11,6 +14,13 @@ TITLE = "Programme Officer"
 URL = "https://example.org/jobs/1?utm_source=newsletter"
 REFERENCE = "REF-1"
 WHEN = datetime(2026, 10, 5, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _d7_columns_off():
+    set_d7_columns_ready_for_tests(False)
+    yield
+    set_d7_columns_ready_for_tests(None)
 
 
 class FakeCursor:
@@ -27,6 +37,9 @@ class FakeCursor:
         if self._sql.lstrip().upper().startswith("SELECT"):
             return list(self.rows)
         return []
+
+    def fetchone(self):
+        return None
 
 
 def _stored(**overrides):

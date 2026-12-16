@@ -108,7 +108,12 @@ def classify_sources(
     return buckets
 
 
-def compose_message(buckets: Dict[str, List[str]], *, day: date) -> str:
+def compose_message(
+    buckets: Dict[str, List[str]],
+    *,
+    day: date,
+    d7_lines: Optional[List[str]] = None,
+) -> str:
     """Plain-text crawl-health body. Empty categories are stated so silence is not ambiguous."""
     sections = [
         ("Failed", buckets.get("failed") or []),
@@ -130,6 +135,10 @@ def compose_message(buckets: Dict[str, List[str]], *, day: date) -> str:
         lines.append("")
     if not any_issue:
         lines.append("No crawl-health issues for active sources today.")
+        lines.append("")
+    if d7_lines:
+        lines.extend(d7_lines)
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -230,16 +239,34 @@ def send_resend(*, api_key: str, to_addr: str, from_addr: str, subject: str, tex
     return status
 
 
-def run_crawl_health_once(conn) -> Optional[Dict[str, Any]]:
+def run_crawl_health_once(
+    conn, *, d7_counts: Optional[Dict[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
     """One attempt per UTC day. Returns a summary, or None when today's attempt already exists.
 
     The day claim is committed as `pending` before any HTTP call, so a restart after a
     successful send cannot double-mail. Never raises for mail failures: the claim is
     finished as failed/log_only and the scheduler continues. Database errors still
     propagate so the caller can log them.
+
+    d7_counts (optional): closing/hide volume from the daily pass so over-closing stays
+    visible in the mail (D-7 / W-69).
     """
     day = utc_today()
     from psycopg2.extras import RealDictCursor  # local import keeps module import light
+
+    d7_lines = None
+    if d7_counts:
+        from contracts.d7 import format_d7_mail_lines
+
+        d7_lines = format_d7_mail_lines(
+            expired_today=int(d7_counts.get("expired_today") or 0),
+            unread_suppressed_today=int(d7_counts.get("unread_suppressed_today") or 0),
+            unread_suppressed_open=int(d7_counts.get("unread_suppressed_open") or 0),
+            shelf_expired=int(d7_counts.get("shelf_expired") or 0),
+            shelf_extended=int(d7_counts.get("shelf_extended") or 0),
+            shelf_inconclusive=int(d7_counts.get("shelf_inconclusive") or 0),
+        )
 
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         if not claim_utc_day(cur, day):
@@ -247,7 +274,7 @@ def run_crawl_health_once(conn) -> Optional[Dict[str, Any]]:
             return None
         rows = load_source_health_rows(cur)
         buckets = classify_sources(rows)
-        body = compose_message(buckets, day=day)
+        body = compose_message(buckets, day=day, d7_lines=d7_lines)
         # Commit the claim before any provider call (survives kill/restart).
         conn.commit()
 

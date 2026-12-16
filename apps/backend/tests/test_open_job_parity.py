@@ -279,6 +279,7 @@ CANONICAL_COPIES = {
     "app/landings.py": 1,
     "app/search.py": 9,
     "app/title_facts_cache.py": 1,
+    "contracts/d7.py": 1,
     "contracts/expiry.py": 1,
     "core/apply_link_probe.py": 1,
     "crawler_v2/simple_crawler.py": 1,
@@ -291,6 +292,11 @@ OTHER_OPEN_COPIES = {
         3,
         "two Meilisearch filters (dead path, key unset in production) that have no hidden test, "
         "and the SQL search's WHERE list, whose three items are tested below",
+    ),
+    "contracts/d7.py": (
+        1,
+        "SHELF_DUE_WHERE also allows D-7 unread-suppressed rows (deleted_at set) so shelf "
+        "can still expire or extend them; not the public open set",
     ),
     "contracts/expiry.py": (
         2,
@@ -311,6 +317,7 @@ STATUS_ONLY = {
     "app/source_health.py": 1,
     "app/sources.py": 1,
     "app/landings.py": 1,  # the drift guard that looks for the text in the shared predicate
+    "contracts/d7.py": 2,  # expire/extend shelf UPDATE … status = 'active' guards
     "core/coverage_monitor.py": 1,
     "orchestrator.py": 3,  # due sources, a boolean in a select, sources.status
 }
@@ -356,6 +363,7 @@ DEADLINE_COMPARISONS = {
     "app/public_search_index.py": 1,
     "app/search.py": 12,
     "app/title_facts_cache.py": 1,
+    "contracts/d7.py": 1,  # suppress only open/future-deadline jobs
     "contracts/expiry.py": 4,
     "core/apply_link_probe.py": 1,
     "crawler_v2/simple_crawler.py": 1,

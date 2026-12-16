@@ -462,10 +462,13 @@ def test_crawlers_persist_through_the_single_helper():
         for line in text.splitlines()
         if line.strip().startswith(("from contracts", "import contracts"))
     ]
-    assert imports == [
-        "from contracts.expiry import daily_pass, expire_absent",
-        "from contracts.lifecycle import run_lifecycle",
-    ]
+    assert "from contracts.expiry import daily_pass, expire_absent" in imports
+    assert "from contracts.lifecycle import run_lifecycle" in imports
+    assert any("contracts.d7" in line for line in imports)
+    assert all(
+        line.startswith("from contracts.") and "persist" not in line and "upsert" not in line
+        for line in imports
+    )
 
 
 def test_package_does_not_mention_a_key_version():
