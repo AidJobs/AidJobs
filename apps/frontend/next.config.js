@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const { SECURITY_HEADERS } = require('./lib/site/securityHeaders');
+
 const nextConfig = {
   experimental: {
     agentUpgrade: 'security',
@@ -7,8 +9,11 @@ const nextConfig = {
   async headers() {
     // When SITE_INDEXABLE is not true, block indexing on every host.
     // When it is true, middleware applies host-scoped X-Robots-Tag (canonical www only).
-    if (process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true') return [];
-    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
+    const robots =
+      process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true'
+        ? []
+        : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    return [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
   },
   async redirects() {
     return [
