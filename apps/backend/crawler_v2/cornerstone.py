@@ -301,6 +301,17 @@ def cornerstone_detail_places(detail: Dict[str, Any]) -> List[str]:
     return names
 
 
+def _one_state(items: Any) -> Optional[str]:
+    """State from exactly one Cornerstone location, before city/state/country are joined."""
+    if not isinstance(items, list):
+        return None
+    dicts = [item for item in items if isinstance(item, dict)]
+    if len(dicts) != 1:
+        return None
+    text = str(dicts[0].get("state") or "").strip()
+    return text or None
+
+
 def _set_places(job: Dict[str, Any], places: List[str]) -> None:
     if not places:
         return
@@ -323,7 +334,11 @@ def cornerstone_job_from_row(
         "record_class": "api",
         "advert_language": context["cultureName"],
     }
-    _set_places(job, cornerstone_places(row.get("locations")))
+    locations = row.get("locations")
+    _set_places(job, cornerstone_places(locations))
+    state = _one_state(locations)
+    if state:
+        job["structured_region"] = state
     posted = cornerstone_day(row.get("postingEffectiveDate"))
     if posted:
         job["posted_on"] = posted
@@ -356,7 +371,17 @@ def cornerstone_apply_detail(job: Dict[str, Any], detail: Dict[str, Any]) -> str
     if title:
         job["title"] = title
     if not job.get("location_raw"):
+        sources: List[Any] = []
+        primary = detail.get("primaryLocation")
+        if isinstance(primary, dict):
+            sources.append(primary)
+        extra = detail.get("additionalLocations")
+        if isinstance(extra, list):
+            sources.extend(item for item in extra if isinstance(item, dict))
         _set_places(job, cornerstone_detail_places(detail))
+        state = _one_state(sources)
+        if state:
+            job["structured_region"] = state
     description = detail.get("externalDescription")
     if cornerstone_description_missing(description):
         return ""

@@ -14,7 +14,8 @@ from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.open_job import is_open
 from contracts.remote_modality import apply_remote_modality
-from contracts.upsert import VALIDATED_FIELDS, calendar_day, upsert
+from contracts.upsert import calendar_day, compared_fields, upsert
+from contracts.us_state import us_state_columns_ready
 from contracts.validate import rejection_reason
 from core.extraction_heuristics import normalize_url
 
@@ -52,6 +53,9 @@ LOAD_COLUMNS = (
 
 # Present only after w69_d7_first_seen.sql is applied (see d7.d7_columns_ready).
 _D7_LOAD_COLUMNS = ("first_seen_at", "working_end_at")
+
+# Present only after held t204_us_state.sql is applied (see us_state.us_state_columns_ready).
+_US_STATE_LOAD_COLUMNS = ("us_state", "us_state_basis")
 
 # Written on create and on a real field update only. Never on an unchanged crawl.
 SUPPLEMENTARY_FIELDS = (
@@ -140,6 +144,7 @@ def persist_candidate(
         for key in both_keys(title, original_url, reference):
             if key not in keys:
                 keys.append(key)
+    state_ready = us_state_columns_ready(cursor)
     load_cols = _load_columns(cursor)
     cursor.execute(
         f"SELECT {', '.join(load_cols)} FROM jobs WHERE canonical_hash = ANY(%s)",
@@ -159,6 +164,7 @@ def persist_candidate(
                 )
     before = {row.get("id"): dict(row) for row in catalog}
     crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
+    state_fields = compared_fields(include_us_state=state_ready)
     decision = upsert(
         catalog,
         payload,
@@ -166,6 +172,7 @@ def persist_candidate(
         observed_at=observed_at,
         heuristics=heuristics,
         reference=reference,
+        fields=state_fields,
     )
 
     if decision == "identity_conflict":
@@ -175,7 +182,7 @@ def persist_candidate(
             # upsert appended a provisional row; drop it and write nothing.
             catalog.pop()
             return "skipped_create"
-        _insert(cursor, catalog[-1], payload)
+        _insert(cursor, catalog[-1], payload, state_fields)
         _remember(recorded, decision, catalog[-1].get("id"))
         return decision
 
@@ -225,7 +232,7 @@ def persist_candidate(
     _note_seen(seen, not_open, prior, payload.get("source_id"), _open_on(open_on, observed_at))
     assignments = {
         name: row.get(name)
-        for name in VALIDATED_FIELDS
+        for name in state_fields
         if row.get(name) != prior.get(name)
     }
     assignments["last_seen_at"] = observed_at
@@ -391,10 +398,12 @@ def _load_columns(cursor) -> list[str]:
     cols = list(LOAD_COLUMNS)
     if d7_columns_ready(cursor):
         cols.extend(_D7_LOAD_COLUMNS)
+    if us_state_columns_ready(cursor):
+        cols.extend(_US_STATE_LOAD_COLUMNS)
     return cols
 
 
-def _insert(cursor, row: dict, candidate: dict) -> None:
+def _insert(cursor, row: dict, candidate: dict, fields: tuple[str, ...]) -> None:
     from contracts.d7 import d7_columns_ready
 
     columns = [
@@ -411,7 +420,7 @@ def _insert(cursor, row: dict, candidate: dict) -> None:
     if d7_columns_ready(cursor):
         columns.extend(_D7_LOAD_COLUMNS)
     values = [row.get(name) for name in columns]
-    for name in VALIDATED_FIELDS:
+    for name in fields:
         columns.append(name)
         values.append(row.get(name))
     for name in SUPPLEMENTARY_FIELDS:

@@ -155,6 +155,7 @@ def _posting_fields(data: dict, row: dict) -> dict:
         "remote": _REMOTE_TYPE in _texts(data.get("jobLocationType")),
         "locations": list(row["locations"]),
         "place": _published_place(data.get("jobLocation")),
+        "region": _structured_region(data.get("jobLocation")),
     }
 
 
@@ -191,6 +192,21 @@ def _language(value) -> str | None:
         value = value.get("alternateName") or value.get("name")
     text = _plain(value)
     return text if text and len(text) <= 35 else None
+
+
+def _structured_region(value) -> str | None:
+    """addressRegion from exactly one JSON-LD jobLocation, before the address is joined."""
+    if isinstance(value, list):
+        items = [item for item in value if isinstance(item, dict) and item]
+        if len(items) != 1:
+            return None
+        value = items[0]
+    if not isinstance(value, dict):
+        return None
+    address = value.get("address")
+    if not isinstance(address, dict):
+        return None
+    return _plain(address.get("addressRegion"))
 
 
 def _published_place(value) -> dict | None:
@@ -266,6 +282,7 @@ def _visible_fields(soup: BeautifulSoup, row: dict) -> dict:
         "remote": remote,
         "locations": list(row["locations"]),
         "place": None,
+        "region": None,
     }
 
 
@@ -479,6 +496,9 @@ def apply_captured_fields(job: dict, captured: list) -> dict:
         updated["is_remote"] = True
     if isinstance(row.get("place"), dict) and "published_place" not in updated:
         updated["published_place"] = dict(row["place"])
+    region = row.get("region")
+    if isinstance(region, str) and region.strip() and "structured_region" not in updated:
+        updated["structured_region"] = region.strip()
     return updated
 
 

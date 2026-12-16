@@ -43,6 +43,7 @@ from contracts.countries import (
     read_city,
     read_location,
     read_location_fallback,
+    read_us_state,
     validate_published_city,
 )
 from contracts.deadline_text import fill_deadline
@@ -113,8 +114,21 @@ def _first_row_per_link(jobs: List[Dict]) -> List[Dict]:
     return kept
 
 
+def _employer_region(job: Dict) -> str | None:
+    """Structured state/region captured before the location string was flattened."""
+    region = job.get("structured_region")
+    if isinstance(region, str) and region.strip():
+        return region.strip()
+    place = job.get("published_place")
+    if isinstance(place, dict):
+        extra = place.get("region")
+        if isinstance(extra, str) and extra.strip():
+            return extra.strip()
+    return None
+
+
 def place_job(job: Dict) -> None:
-    """Fill country, code, city and remote from the job's location, offline (no network call).
+    """Fill country, code, city and the US state pair from the job's location, offline.
 
     A job without a location keeps whatever is stored. A country or city its reader supplied
     is kept. For single-location jobs with one resolved country, city is filled in two tiers:
@@ -122,6 +136,8 @@ def place_job(job: Dict) -> None:
        resolves to the job's country.
     2. A verified city from `location_raw` (`read_city`), never guessed from title or
        description.
+    After the country is known, `read_us_state` stores `us_state` and `us_state_basis`.
+    A remote job with no state named stays empty. The employer's organisation state is not read.
     """
     normalized = job.get('location_normalized')
     normalized = normalized if isinstance(normalized, dict) else {}
@@ -167,6 +183,14 @@ def place_job(job: Dict) -> None:
                     locations if isinstance(locations, list) else None,
                 )
         job['city'] = city
+    code, basis = read_us_state(
+        job.get("country_iso"),
+        raw_text if isinstance(raw_text, str) else None,
+        structured_region=_employer_region(job),
+        multi_location=multi_location,
+    )
+    job["us_state"] = code
+    job["us_state_basis"] = basis
     # Package R: do not set is_remote here. Location/title/full JD modality is
     # owned by contracts.remote_modality.apply_remote_modality at persist (one
     # detector; location_raw is scanned there). Avoid sticky True from broad
@@ -1317,6 +1341,10 @@ class SimpleCrawler:
                 if 'address' in location:
                     address = location['address']
                     if isinstance(address, dict):
+                        # Keep the employer's region before it is flattened into location_raw.
+                        region = address.get('addressRegion')
+                        if isinstance(region, str) and region.strip():
+                            job['structured_region'] = region.strip()
                         # Build location string from address components
                         parts = []
                         if address.get('addressLocality'):
@@ -1336,7 +1364,14 @@ class SimpleCrawler:
                 else:
                     job['location_raw'] = str(location)
             elif isinstance(location, list):
-                # Multiple locations
+                # Multiple locations. One address may still carry a region; several may not.
+                items = [loc for loc in location if loc not in (None, "")]
+                if len(items) == 1 and isinstance(items[0], dict):
+                    address = items[0].get("address")
+                    if isinstance(address, dict):
+                        region = address.get("addressRegion")
+                        if isinstance(region, str) and region.strip():
+                            job["structured_region"] = region.strip()
                 locations = [str(loc.get('name', loc) if isinstance(loc, dict) else loc) for loc in location]
                 job['location_raw'] = '; '.join(locations)
             else:

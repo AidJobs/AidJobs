@@ -217,6 +217,7 @@ def test_place_job_fills_the_fields_from_the_location():
     assert job == {
         "location_raw": "Democratic Republic of Congo",
         "country": "DR Congo", "country_iso": "CD", "city": None,
+        "us_state": None, "us_state_basis": None,
     }
     assert "is_remote" not in job
 

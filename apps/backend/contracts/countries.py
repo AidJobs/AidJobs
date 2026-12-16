@@ -1112,6 +1112,201 @@ def read_location(location: str | None) -> dict | None:
     }
 
 
+# Spelled US state names. Bare "washington" is omitted: in free text it is also D.C.
+_US_STATE_NAME_TO_CODE = {
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington state": "WA",
+    "state of washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
+    "district of columbia": "DC",
+}
+
+_US_POSTAL_TAIL = re.compile(
+    r",\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?(?=\s*(?:,|$))"
+)
+_US_POSTAL_PREFIX = re.compile(r"^US-([A-Za-z]{2})(?:-|$)", re.I)
+_US_POSTAL_ZIP_ONLY = re.compile(r"^([A-Za-z]{2})\s+\d{5}(?:-\d{4})?$")
+_US_NAME_SPLIT = re.compile(r",|\s[-–—]\s")
+
+
+def _us_compact(text: str) -> str:
+    collapsed = text.lower().replace(".", " ").replace(",", " ")
+    return re.sub(r"\s+", " ", collapsed).strip()
+
+
+def _is_dc_form(text: str) -> bool:
+    """Washington, D.C. and the district's spelled forms. Not the state of Washington."""
+    compact = _us_compact(text)
+    if compact in {
+        "dc",
+        "d c",
+        "district of columbia",
+        "washington dc",
+        "washington d c",
+    }:
+        return True
+    return compact.endswith(
+        (" district of columbia", " washington dc", " washington d c")
+    )
+
+
+def _postal_code(token: str) -> str | None:
+    code = token.upper()
+    if code in US_STATE_CODES:
+        return code
+    return None
+
+
+def _location_postal(location: str) -> str | None:
+    """US-ST prefix or a postal tail. Two different tails stay unresolved."""
+    text = location.strip()
+    prefix_match = _US_POSTAL_PREFIX.match(text)
+    prefix = _postal_code(prefix_match.group(1)) if prefix_match else None
+    tails = []
+    for match in _US_POSTAL_TAIL.finditer(text):
+        code = _postal_code(match.group(1))
+        if code:
+            tails.append(code)
+    # Two tails are two places, even when both name the same state.
+    if len(tails) > 1:
+        return None
+    if prefix and tails and prefix != tails[0]:
+        return None
+    if tails:
+        return tails[0]
+    if prefix:
+        return prefix
+    whole = _postal_code(text) if re.fullmatch(r"[A-Za-z]{2}", text) else None
+    if whole:
+        return whole
+    zipped = _US_POSTAL_ZIP_ONLY.match(text)
+    if zipped:
+        return _postal_code(zipped.group(1))
+    return None
+
+
+def _location_name(location: str) -> str | None:
+    """A spelled state or a D.C. form. City names that contain a state word do not count."""
+    if _is_dc_form(location):
+        return "DC"
+    parts = [
+        re.sub(r"\s+", " ", part).strip()
+        for part in _US_NAME_SPLIT.split(location.lower().replace(".", " "))
+        if part.strip()
+    ]
+    found: list[str] = []
+    for part in parts:
+        if part == "washington":
+            # Beside another segment this is the state. Alone it is also D.C.
+            if len(parts) > 1 and "WA" not in found:
+                found.append("WA")
+            continue
+        code = _US_STATE_NAME_TO_CODE.get(part)
+        if code and code not in found:
+            found.append(code)
+    if len(found) == 1:
+        return found[0]
+    return None
+
+
+def _structured_region_code(region: str) -> str | None:
+    """A state field the employer published. Bare Washington here is the state, not D.C."""
+    if _is_dc_form(region):
+        return "DC"
+    compact = _us_compact(region)
+    if compact in {"washington", "washington state", "state of washington"}:
+        return "WA"
+    named = _US_STATE_NAME_TO_CODE.get(compact)
+    if named:
+        return named
+    return _location_postal(region)
+
+
+def read_us_state(
+    country_iso: str | None,
+    location_raw: str | None,
+    structured_region: str | None = None,
+    multi_location: bool = False,
+) -> tuple[str | None, str | None]:
+    """(postal code, basis) for one US place, or (None, None).
+
+    Order: country must already be US; a multi-place job stays empty; an employer
+    region wins over a conflicting tail; then a postal tail or US-ST code; then a
+    spelled state or D.C. form. Remote with no state named stays empty. Never
+    invents a country and never reads an employer, EIN, or organisation state.
+    """
+    iso = country_iso.strip().upper() if isinstance(country_iso, str) else ""
+    if iso != "US":
+        return (None, None)
+    if multi_location:
+        return (None, None)
+    if isinstance(location_raw, str) and any(sep in location_raw for sep in ";/|"):
+        return (None, None)
+    region = structured_region.strip() if isinstance(structured_region, str) else ""
+    if region:
+        code = _structured_region_code(region)
+        if code:
+            return (code, "employer_region")
+        return (None, None)
+    text = location_raw.strip() if isinstance(location_raw, str) else ""
+    if not text:
+        return (None, None)
+    postal = _location_postal(text)
+    if postal:
+        return (postal, "location_postal")
+    named = _location_name(text)
+    if named:
+        return (named, "location_name")
+    return (None, None)
+
+
 def _plain_text_prefix(html_or_text: str, limit: int = 3000) -> str:
     text = _DESC_BLOCK_TAG.sub("\n", html_or_text)
     text = _DESC_TAG.sub(" ", text)
