@@ -3,11 +3,21 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 from contracts.apply_url_heal import heal_apply_url, is_healable
+from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.identity import algorithm_a, write_key
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
 WHEN = datetime(2026, 12, 5, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _d7_columns_off():
+    set_d7_columns_ready_for_tests(False)
+    yield
+    set_d7_columns_ready_for_tests(None)
 NATURE_BOARD = "https://nature.wd108.myworkdayjobs.com/ExternalCareers"
 BAD_NATURE = "https://nature.wd108.myworkdayjobs.com/job/City/Role_JR1"
 GOOD_NATURE = (
