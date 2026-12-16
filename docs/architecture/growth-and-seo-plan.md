@@ -2,7 +2,9 @@
 
 **Status:** Recorded on 30 October 2026 from the user's decisions and delegations of 29 and 30 October 2026, after a read-only investigation of how UNjobs.org collects jobs, a scale analysis of the current crawler, and an independent review of the plan (29 October 2026). Where the user delegated a choice to the agent ("you decide", "do what is the best correct way to move forward"), this record says so; those choices are approved when the user explicitly approves merging this record (PR #67), and the merge request names them. This is approval of the direction and the order. Every step below still needs the user's explicit approval to plan, implement, and merge, and follows the working method in the ledger.
 
-**Authority:** the contract (`aidjobs-migration-contract.md`) and the crawler plan (`crawler-completion-plan.md`) still govern. The amendments this plan needs are listed in section 6 and recorded in those documents with this plan. Where this plan and an older plan's order disagree, this plan's order (section 7) applies from 30 October 2026.
+**Supersession during tech debt (16 December 2026):** decision D-1 (USA nonprofit first) puts this plan's **section 7 order on hold, not removed**. While the technical-debt plan is in execution, agents follow `technical-debt-plan.md` and the ledger / `AGENTS.md` current-order paragraph — not §7 as the sole next step. Design rules in sections 4.1 to 4.6 still apply.
+
+**Authority:** the contract (`aidjobs-migration-contract.md`) and the crawler plan (`crawler-completion-plan.md`) still govern. The amendments this plan needs are listed in section 6 and recorded in those documents with this plan. Where this plan and an older plan's order disagree, this plan's order (section 7) applies from 30 October 2026, except during the tech-debt / USA-first hold noted above.
 
 Evidence labels as in the ledger: **Verified**, **Repository**, **Not verified**.
 
