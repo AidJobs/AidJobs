@@ -17,6 +17,13 @@ export type PublicJob = {
   last_seen_at: string | null;
   posted_on: string | null;
   created_at: string | null;
+  /** Present once D-7 columns are live; gate for first-seen markup (T2-20). */
+  first_seen_at: string | null;
+  working_end_at: string | null;
+  /** Backend datePosted candidate (posted_on else first_seen / created_at). */
+  date_posted: string | null;
+  /** Backend validThrough candidate (deadline else working end). */
+  valid_through: string | null;
   description: string | null;
   contract_type: string | null;
   work_modality: string | null;
@@ -60,6 +67,10 @@ function mapJob(data: Record<string, unknown>): PublicJob | null {
     last_seen_at: text(data.last_seen_at),
     posted_on: text(data.posted_on)?.slice(0, 10) ?? null,
     created_at: text(data.created_at),
+    first_seen_at: text(data.first_seen_at),
+    working_end_at: text(data.working_end_at)?.slice(0, 10) ?? null,
+    date_posted: text(data.date_posted)?.slice(0, 10) ?? null,
+    valid_through: text(data.valid_through)?.slice(0, 10) ?? null,
     description: (() => {
       const d = text(data.description);
       return d ? presentContactPlaceholder(d) : null;

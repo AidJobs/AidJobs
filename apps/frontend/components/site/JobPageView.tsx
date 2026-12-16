@@ -6,6 +6,7 @@ import { formatLongDate } from '@/lib/site/jobs';
 import { jobPath } from '@/lib/site/jobPath';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 import type { PublicJob, PublicJobLifecycle } from '@/lib/site/loadPublicJob';
+import { resolveJobPostingDates } from '@/lib/site/jobPostingDates';
 import { RecordRecentJob } from './RecordRecent';
 import JobActions from './job/JobActions';
 import JobDescription from './job/JobDescription';
@@ -36,6 +37,22 @@ export default function JobPageView({
   const f = job.facts;
   const leafHref = jobPath(job.title, job.id);
   const placeLabel = [place, modality && modality !== place ? modality : null].filter(Boolean).join(', ');
+  const postingDates = resolveJobPostingDates(job);
+  const postingLabel =
+    postingDates.visiblePosting?.kind === 'posted'
+      ? 'Posted'
+      : postingDates.visiblePosting?.kind === 'first_seen'
+        ? 'First seen'
+        : null;
+  const postingDay = postingDates.visiblePosting?.iso ?? null;
+  const postingShown =
+    postingDay && postingLabel
+      ? formatLongDate(postingDay) || formatDate(postingDay)
+      : null;
+  const workingEndShown =
+    postingDates.validThroughFromWorkingEnd && postingDates.validThroughDate
+      ? formatLongDate(postingDates.validThroughDate) || formatDate(postingDates.validThroughDate)
+      : null;
 
   const recentRecorder = <RecordRecentJob id={job.id} title={job.title} org={job.org} />;
 
@@ -65,12 +82,25 @@ export default function JobPageView({
             <span>
               {closed ? 'Closed' : 'Closes'} {formatLongDate(job.deadline) || formatDate(job.deadline)}
             </span>
+          ) : workingEndShown ? (
+            <span>
+              {closed ? 'Closed' : 'Open until'} {workingEndShown}
+            </span>
           ) : f.rolling ? (
             <span>Rolling · Open until filled</span>
           ) : (
             <span className="aj-muted">No deadline listed</span>
           )}
         </JobMetaRow>
+      }
+      extraMeta={
+        postingShown && postingLabel ? (
+          <JobMetaRow icon="posted">
+            <span>
+              {postingLabel} {postingShown}
+            </span>
+          </JobMetaRow>
+        ) : undefined
       }
     />
   );
