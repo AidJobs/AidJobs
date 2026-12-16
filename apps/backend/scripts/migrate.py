@@ -211,6 +211,10 @@ def apply_one(conn, url: str, name: str) -> None:
     path = resolve_active(name)
     checksum = _sha256(path)
     # File may contain its own BEGIN/COMMIT; run outside an outer transaction.
+    # psycopg2 refuses set_session/autocommit changes while a transaction is open
+    # (e.g. after applied_rows SELECT). End it before toggling.
+    if not conn.autocommit:
+        conn.commit()
     was = conn.autocommit
     conn.autocommit = True
     try:
