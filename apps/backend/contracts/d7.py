@@ -10,7 +10,6 @@ these closing rules only to chase Google quota.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Any
 
 WORKING_END_DAYS = 60
 UNREAD_SOURCE_DAYS = 7

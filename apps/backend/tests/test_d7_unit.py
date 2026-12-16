@@ -3,22 +3,21 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from contracts.d7 import (
-    UNREAD_SOURCE_DAYS,
-    UNREAD_SUPPRESS_REASON,
-    WORKING_END_DAYS,
-    format_d7_mail_lines,
-    working_end_from_first_seen,
-)
-from contracts.roster import is_roster_title, roster_title_sql
-from contracts.upsert import upsert
-from contracts.models import CrawlRun
+from app.crawl_health import compose_message
 from app.public_job import (
     date_posted_for_markup,
     public_job_payload,
     valid_through_for_markup,
 )
-from app.crawl_health import compose_message
+from contracts.d7 import (
+    UNREAD_SOURCE_DAYS,
+    WORKING_END_DAYS,
+    format_d7_mail_lines,
+    working_end_from_first_seen,
+)
+from contracts.models import CrawlRun
+from contracts.roster import is_roster_title, roster_title_sql
+from contracts.upsert import upsert
 
 
 def test_working_end_is_sixty_days():

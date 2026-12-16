@@ -2712,7 +2712,7 @@ def test_the_preview_selects_exactly_what_the_finish_would_expire(db):
     assert {state[0] for state in _lifecycle_states().values()} == {"active"}
 
 def test_d7_unread_suppress_and_unsuppress_on_counting_crawl(db, monkeypatch):
-    """Source older than 7 days with no counting crawl: open jobs are suppressed; counting crawl clears."""
+    """Unread source (>7d, no counting crawl): open jobs suppressed; counting clears."""
     from contracts.d7 import UNREAD_SUPPRESS_REASON
 
     monkeypatch.setattr(
