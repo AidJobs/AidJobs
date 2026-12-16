@@ -47,21 +47,27 @@ echo "Deploying $SHA"
 source "$BACKEND/.venv/bin/activate"
 bash "$BACKEND/scripts/render_build.sh"
 
-# T1-05 / W-70: apply only [active] migrations before restart. Held/ (Gate 8, W-69)
-# never applies here. migrate.py reads AIDJOBS_MIGRATE_DB_URL from the environment or
-# from apps/backend/.env (migrate role — separate owner approval; not created in this PR).
-echo "Running migrate check (+ apply when migrate URL is set)"
-(cd "$BACKEND" && python scripts/migrate.py check)
+# T1-05 / W-70 / W-72: apply [active] migrations before restart, then check.
+# Order matters: check fails closed when the tracking table is absent or active
+# work is still pending, so a pre-apply check aborts first-time bootstrap (hit on
+# W-72). Apply first (creates tracking + applies pending), then check must be clean.
+# Held/ (Gate 8) never applies here. migrate.py reads AIDJOBS_MIGRATE_DB_URL from
+# the environment or apps/backend/.env (owner approval to set; direct RDS :5432).
+echo "Running migrate apply (skipped if URL unset), then check"
 set +e
 (cd "$BACKEND" && python scripts/migrate.py apply)
 migrate_rc=$?
 set -e
 if [ "$migrate_rc" -eq 2 ]; then
-  echo "AIDJOBS_MIGRATE_DB_URL unset; skipped apply (migrate role not created yet)"
+  echo "AIDJOBS_MIGRATE_DB_URL unset; skipped apply (migrate role / URL not configured)"
 elif [ "$migrate_rc" -ne 0 ]; then
   echo "migrate apply failed (exit $migrate_rc)" >&2
   exit "$migrate_rc"
 fi
+# Post-apply (or URL-unset) integrity: fail deploy if active work remains pending,
+# held/manifest mismatch, or checksum drift. Without a URL and with non-empty
+# [active], check fails closed (do not ship code that needs DDL without Gate B).
+(cd "$BACKEND" && python scripts/migrate.py check)
 
 umask 077
 printf 'AIDJOBS_GIT_SHA=%s\n' "$SHA" >"$DEPLOY_ENV"

@@ -115,6 +115,16 @@ def test_checksum_stable():
     assert a == b and len(a) == 64
 
 
+def test_lightsail_deploy_applies_before_check():
+    """W-72 follow-up: first-time bootstrap must not abort on pre-apply check."""
+    deploy = REPO / "apps" / "backend" / "scripts" / "lightsail_deploy.sh"
+    text = deploy.read_text(encoding="utf-8")
+    apply_at = text.find("python scripts/migrate.py apply")
+    check_at = text.find("python scripts/migrate.py check")
+    assert apply_at != -1 and check_at != -1
+    assert apply_at < check_at, "deploy must apply then check (not check then apply)"
+
+
 @pytest.mark.parametrize(
     "bad",
     ["held/x.sql", "foo_rollback.sql", "../secret.sql"],

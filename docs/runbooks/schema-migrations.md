@@ -25,7 +25,7 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 
 ## Deploy
 
-`lightsail_deploy.sh` runs `check`, then `apply` when the URL is set, **before** `systemctl restart`. Held migrations cannot ride a deploy.
+`lightsail_deploy.sh` runs `apply` when the URL is set, then `check`, **before** `systemctl restart`. Apply-first is required: `check` fails closed when the tracking table is absent or `[active]` work is still pending, so a pre-apply check aborts first-time bootstrap (W-72 production hit). After apply, `check` must exit 0 or the deploy stops (no restart). Held migrations cannot ride a deploy. If the URL is unset, apply is skipped (exit 2); `check` still runs and fails closed when `[active]` is non-empty.
 
 ## Production: migrate URL / role (separate approvals)
 
@@ -34,13 +34,13 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 3. **First live applies of ALTER-on-existing-table DDL** (W-69, Gate 8): PostgreSQL requires table ownership. Until ownership is moved, put a **master/postgres** URL in `AIDJOBS_MIGRATE_DB_URL` for `migrate.py` only (not the app). Optional later: create `aidjobs_migrate` via `infra/roles/05_migrate_role.sql` and transfer ownership — still a separate approval.
 4. First `apply` with empty `[active]` only creates `aidjobs_schema_migrations` and records absorbed checksums (no held SQL). Confirm with the owner before that first live `apply` if they want it gated.
 
-## Promoting W-69 or Gate 8
+## Promoting a held migration (e.g. Gate 8)
 
-1. Explicit owner apply approval (this PR does **not** apply them).
+1. Explicit owner apply approval (Gate 8 is still held; W-69 / D-7 was applied under W-72 on 16 December 2026).
 2. Move file(s) from `held/` to `infra/migrations/`.
 3. Add name(s) under `[active]` (and remove from `[held]`).
-4. PR + merge; deploy applies when migrate URL is set — or run `apply` once with approval.
-5. **After `w69_d7_first_seen` apply:** restart the backend (deploy already restarts) so the in-process `d7_columns_ready` cache refreshes. Without a restart the process may keep treating D-7 as inert until it exits.
+4. PR + merge; deploy **applies then checks** when migrate URL is set — or run `apply` once with approval.
+5. **After apply of DDL that writers gate on:** restart the backend (deploy already restarts) so in-process readiness caches (e.g. `d7_columns_ready`) refresh.
 
 ## Constraints
 
