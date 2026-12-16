@@ -27,6 +27,10 @@ def test_manifest_has_held_gate8_and_w69_in_active():
     sections = mod.load_manifest()
     assert "gate8_organisations.sql" in sections["held"]
     assert "gate8_organisation_foreign_keys.sql" in sections["held"]
+    assert "t204_us_state.sql" in sections["held"]
+    assert "t204_us_state.sql" not in sections["active"]
+    assert "t204_us_state_rollback.sql" not in sections["held"]
+    assert "t204_us_state_rollback.sql" not in sections["active"]
     assert "w69_d7_first_seen.sql" not in sections["held"]
     assert "gate8_organisations.sql" not in sections["active"]
     assert sections["active"] == ["w69_d7_first_seen.sql"]
@@ -42,6 +46,9 @@ def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
     assert (MIGRATIONS / "w69_d7_first_seen.sql").is_file()
     assert not (HELD / "w69_d7_first_seen.sql").is_file()
     assert (HELD / "w69_d7_first_seen_rollback.sql").is_file()
+    assert (HELD / "t204_us_state.sql").is_file()
+    assert not (MIGRATIONS / "t204_us_state.sql").is_file()
+    assert (HELD / "t204_us_state_rollback.sql").is_file()
 
 
 def test_absorbed_list_matches_baseline_header_names():

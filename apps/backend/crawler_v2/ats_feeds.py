@@ -205,6 +205,9 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
                 job["locations"] = [place]
             if published_place:
                 job["published_place"] = published_place
+            region = _workable_structured_region(item)
+            if region:
+                job["structured_region"] = region
             grouped[shortcode] = job
             order.append(shortcode)
             continue
@@ -217,6 +220,7 @@ def jobs_from_workable(data: Dict, account: str) -> List[Dict]:
                 existing["location_raw"] = "; ".join(places)
                 if len(places) > 1:
                     existing.pop("published_place", None)
+                    existing.pop("structured_region", None)
                 elif published_place and "published_place" not in existing:
                     existing["published_place"] = published_place
     return [grouped[key] for key in order]
@@ -369,6 +373,26 @@ def _workable_place_info(item: Dict) -> Tuple[str, Optional[Dict[str, str]]]:
 
 def _workable_place(item: Dict) -> str:
     return _workable_place_info(item)[0]
+
+
+def _workable_structured_region(item: Dict) -> Optional[str]:
+    """Region or state from one Workable place, before city/region/country are joined.
+
+    Several visible places yield nothing: a multi-place job has no single state.
+    """
+    visible = [
+        entry
+        for entry in (item.get("locations") or [])
+        if isinstance(entry, dict) and entry.get("hidden") is not True
+    ]
+    if len(visible) > 1:
+        return None
+    source = visible[0] if len(visible) == 1 else item
+    raw = source.get("region")
+    if raw in (None, ""):
+        raw = source.get("state")
+    text = str(raw or "").strip()
+    return text or None
 
 
 def _place_label(*parts: Any) -> str:

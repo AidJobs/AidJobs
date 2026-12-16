@@ -14,6 +14,7 @@ import socket
 import pytest
 
 from contracts import outbound
+from contracts.us_state import set_us_state_columns_ready_for_tests
 
 
 def _numeric(name):
@@ -30,6 +31,14 @@ def _clear_policy_state():
     outbound._last_answer.clear()
     outbound._host_locks.clear()
     outbound._robots_flights.clear()
+
+
+@pytest.fixture(autouse=True)
+def _us_state_columns_off_unless_a_test_opts_in():
+    """Held T2-04 columns are absent until a test pins the probe or clears it."""
+    set_us_state_columns_ready_for_tests(False)
+    yield
+    set_us_state_columns_ready_for_tests(None)
 
 
 @pytest.fixture(autouse=True)
