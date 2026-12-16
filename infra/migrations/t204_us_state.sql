@@ -1,6 +1,6 @@
--- T2-04 PR1: us_state and us_state_basis on jobs. Held until a separate apply approval.
--- The application must not execute this file. No backfill. Rollback: t204_us_state_rollback.sql
--- (not listed in the manifest).
+-- T2-04 PR2: us_state and us_state_basis on jobs. Promoted to [active] for deploy apply.
+-- Empty columns only (no row writes / backfill). Rollback stays held/t204_us_state_rollback.sql
+-- (not listed in the manifest). Landings/readers switch is a later PR.
 
 BEGIN;
 
