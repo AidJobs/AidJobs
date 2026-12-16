@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """
+DEPRECATED — do not use for production. Canonical: scripts/migrate.py
+(docs/runbooks/schema-migrations.md).
+
 Fast migration script with immediate feedback and timeouts.
 Apply migration to add country, country_iso, and city columns to jobs table.
 """
 
 import os
 import sys
+import warnings
 from pathlib import Path
 import signal
+
+warnings.warn(
+    "apply_country_city_migration_fast.py is deprecated; use scripts/migrate.py",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 # Set timeout handler
 def timeout_handler(signum, frame):

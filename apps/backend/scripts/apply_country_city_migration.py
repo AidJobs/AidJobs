@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """
+DEPRECATED — do not use for production. Canonical: scripts/migrate.py
+(docs/runbooks/schema-migrations.md).
+
 Apply migration to add country, country_iso, and city columns to jobs table.
 """
 
 import os
 import sys
+import warnings
 from pathlib import Path
 import psycopg2
 from psycopg2.extras import RealDictCursor
+
+warnings.warn(
+    "apply_country_city_migration.py is deprecated; use scripts/migrate.py",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 # Get database URL from command line argument, environment, or prompt
 if len(sys.argv) > 1:

@@ -1,11 +1,21 @@
 """
+DEPRECATED — do not use for production. Canonical: scripts/migrate.py
+(docs/runbooks/schema-migrations.md).
+
 Apply Phase 4 Quality Scoring database migration.
 """
 
 import os
 import sys
+import warnings
 import psycopg2
 from pathlib import Path
+
+warnings.warn(
+    "apply_phase4_quality_migration.py is deprecated; use scripts/migrate.py",
+    DeprecationWarning,
+    stacklevel=1,
+)
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))

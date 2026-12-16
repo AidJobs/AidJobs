@@ -743,7 +743,7 @@ Rule, agreed 19 October 2026: do not edit a source's URL to work around one site
 | T7-02: docs hygiene for tech-debt / USA-first state | [PR #546](https://github.com/AidJobs/AidJobs/pull/546), `b9c7b6d8` | 16 Dec 2026 | Docs catch-up; AGENTS current order; plan/ledger/contract/README |
 | W-73: T2-20 visible posting/first-seen dates + JsonLd | [PR #547](https://github.com/AidJobs/AidJobs/pull/547), `9f9f1fec` | 16 Dec 2026 | Frontend dates / JsonLd parity |
 | W-72: promote w69_d7_first_seen (+ D-7 mail honesty) | [PR #545](https://github.com/AidJobs/AidJobs/pull/545), `ca85af7b` | 16 Dec 2026 | Promoted to active; production apply + columns live (gates B/D/E) |
-| W-72 follow-up: deploy apply-then-check + D-7 records | this pull request | 16 Dec 2026 | `lightsail_deploy.sh` apply then check; plan/runbook/AGENTS/ledger catch-up |
+| W-72 follow-up: deploy apply-then-check + D-7 records | [PR #548](https://github.com/AidJobs/AidJobs/pull/548), `19451e90` | 16 Dec 2026 | `lightsail_deploy.sh` apply then check; plan/runbook/AGENTS/ledger catch-up |
 
 PR #7 introduced a regression: from 15 October, every UNICEF job was rejected as `thin_vacancy`, and three crawls (15, 17, 18 October) saved nothing. PR #11 fixed it. The C3 analysis had not been checked against the live UNICEF source.
 
@@ -814,7 +814,7 @@ Backlog sweep on 30 October 2026, read-only, at the user's request, after PR #67
 
 ### Now
 
-**Technical-debt plan — in execution (from 15 December 2026; see W-58 and `technical-debt-plan.md`).** Plan approved and merged as PR #525. USA-first (D-1) holds the growth plan §7 order; agents follow the plan + ledger + `AGENTS.md` current order. **Orchestration (D-17 amendment 16 December 2026):** one control-room chat. **On `main` tip `ca85af7b` (16 December 2026):** W-59 through W-73 code/docs items above are merged as recorded; W-72 production apply Done (migrate URL on direct RDS :5432; `w69_d7_first_seen` applied; healthz `git_sha=ca85af7b`; `first_seen_at` / `working_end_at` present; shelf_due=0; Gate 8 still held). T1-02 Phase B not approved. **Next:** deferred items as before (T1-01, T6-06, Gate 8 apply, Phase B) and any follow-on integrity work the control room queues; do not crawl / reindex / mass-close unless asked.
+**Technical-debt plan — in execution (from 15 December 2026; see W-58 and `technical-debt-plan.md`).** Plan approved and merged as PR #525. USA-first (D-1) holds the growth plan §7 order; agents follow the plan + ledger + `AGENTS.md` current order. **Orchestration (D-17 amendment 16 December 2026):** one control-room chat. **On `main` tip `19451e90` (PR #548, 16 December 2026):** W-59 through W-73 merged; W-72 D-7 columns applied (`w69_d7_first_seen`; `first_seen_at` / `working_end_at` live; shelf_due=0); W-73 T2-20 frontend (`9f9f1fec`); deploy order **apply then check**. Live healthz `git_sha=19451e90`. Gate 8 held. T1-02 Phase B not approved. **Next (control room):** T2-04 US state or T2-01 step 2 (plans in flight); integrity follow-ons — schema baseline refresh after W-72 (needs read-only dump approval), hand-migration script deprecation. **Deferred:** T1-01, T6-06, Gate 8 apply, Phase B. No crawl / reindex / mass-close unless asked.
 
 **UX-17 homepage TBT cut — Done, 9 December 2026.** Merged [PR #452](https://github.com/AidJobs/AidJobs/pull/452) at approved head `716f6ba2` as `c1055450`. Live curl ~184 `/jobs/` hrefs; lab TBT **8.2 s** (was ~14.7 s); further TBT/LCP optional.
 
