@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { buildJobPostingJsonLd, isConfirmedFullyRemote, physicalPlace } from '../site/jobPostingJsonLd';
+import { resolveJobPostingDates } from '../site/jobPostingDates';
 import { EMPTY_FACTS } from '../site/facts';
 import type { PublicJob } from '../site/loadPublicJob';
 
@@ -19,6 +20,10 @@ function job(over: Partial<PublicJob> = {}): PublicJob {
     last_seen_at: null,
     posted_on: '2026-11-01',
     created_at: '2026-11-02T00:00:00+00:00',
+    first_seen_at: null,
+    working_end_at: null,
+    date_posted: '2026-11-01',
+    valid_through: '2026-12-31',
     description: 'Lead child protection programmes.',
     contract_type: null,
     work_modality: null,
@@ -53,8 +58,39 @@ describe('buildJobPostingJsonLd', () => {
     expect(ld.validThrough).toContain('2026-12-31');
   });
 
-  it('omits schema without posted_on', () => {
-    expect(buildJobPostingJsonLd(job({ posted_on: null }))).toBeNull();
+  it('omits schema without posted_on when D7 is not ready', () => {
+    expect(
+      buildJobPostingJsonLd(
+        job({
+          posted_on: null,
+          first_seen_at: null,
+          date_posted: '2026-11-02',
+          created_at: '2026-11-02T00:00:00+00:00',
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('emits datePosted from date_posted when posted_on is missing and D7 is ready', () => {
+    const ld = buildJobPostingJsonLd(
+      job({
+        posted_on: null,
+        first_seen_at: '2026-11-02T00:00:00+00:00',
+        date_posted: '2026-11-02',
+        deadline: null,
+        valid_through: '2027-01-01',
+        working_end_at: '2027-01-01',
+      }),
+    ) as Record<string, unknown>;
+    expect(ld.datePosted).toBe('2026-11-02');
+    expect(ld.validThrough).toBe('2027-01-01T23:59:59');
+  });
+
+  it('keeps visible/JsonLd datePosted ISO parity for employer posted_on', () => {
+    const j = job({ posted_on: '2026-11-01', date_posted: '2026-11-01' });
+    const ld = buildJobPostingJsonLd(j) as Record<string, unknown>;
+    expect(resolveJobPostingDates(j).datePosted).toBe(ld.datePosted);
+    expect(resolveJobPostingDates(j).visiblePosting?.iso).toBe(ld.datePosted);
   });
 
   it('marks a confirmed fully remote role TELECOMMUTE with the applicant country and no place', () => {

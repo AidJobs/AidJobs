@@ -1,4 +1,4 @@
-import { Clock, MapPin } from 'lucide-react';
+import { CalendarDays, Clock, MapPin } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /**
@@ -50,10 +50,10 @@ export function JobMetaRow({
   icon,
   children,
 }: {
-  icon: 'place' | 'deadline';
+  icon: 'place' | 'deadline' | 'posted';
   children: ReactNode;
 }) {
-  const Icon = icon === 'place' ? MapPin : Clock;
+  const Icon = icon === 'place' ? MapPin : icon === 'posted' ? CalendarDays : Clock;
   return (
     <div className="flex items-center gap-2">
       <Icon size={14} strokeWidth={1.8} className="aj-faint shrink-0" aria-hidden />

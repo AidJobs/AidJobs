@@ -1,5 +1,6 @@
 import type { PublicJob } from './loadPublicJob';
 import { factualDescription } from './loadPublicJob';
+import { resolveJobPostingDates } from './jobPostingDates';
 import { SITE_URL } from './siteUrl';
 import { jobPath } from './jobPath';
 
@@ -146,8 +147,8 @@ export function isConfirmedFullyRemote(
 
 /**
  * JobPosting JSON-LD when required fields exist.
- * datePosted: employer posted_on only in this step (growth 4.4 first-seen rule needs crawl
- * join data; omit schema rather than guess from created_at alone).
+ * datePosted / validThrough follow resolveJobPostingDates (T2-20): employer posted_on,
+ * or first-seen via date_posted only when first_seen_at is present (fail closed).
  */
 export function buildJobPostingJsonLd(job: PublicJob): object | null {
   // `is_remote` and `facts.remote` are the site's one "remote, hybrid or home-based" bucket and
@@ -173,7 +174,8 @@ export function buildJobPostingJsonLd(job: PublicJob): object | null {
     job.description?.trim() ||
     factualDescription({ ...job, location: firstPlace ?? null, is_remote: remote })
   ).trim();
-  const datePosted = job.posted_on?.slice(0, 10) || null;
+  const dates = resolveJobPostingDates(job);
+  const datePosted = dates.datePosted;
   if (!job.title.trim() || !description || !datePosted || !job.org.trim()) return null;
 
   const url = `${SITE_URL}${jobPath(job.title, job.id)}`;
@@ -196,7 +198,7 @@ export function buildJobPostingJsonLd(job: PublicJob): object | null {
     directApply: false,
   };
 
-  if (job.deadline) posting.validThrough = `${job.deadline.slice(0, 10)}T23:59:59`;
+  if (dates.validThroughDate) posting.validThrough = `${dates.validThroughDate}T23:59:59`;
 
   const emp = employmentType(job);
   if (emp) posting.employmentType = emp;
