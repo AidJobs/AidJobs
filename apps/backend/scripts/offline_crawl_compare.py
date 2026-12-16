@@ -3,7 +3,7 @@
 Never run by CI and never against production. It runs the real scheduler path (due sources,
 lock, run row, crawler, save, finish) for twelve saved listing pages, with every fetch served
 from the saved files and Python sockets closed to anything but loopback, on a local database
-whose name ends in _test, which it empties and rebuilds from tests/sql/crawl_schema.sql.
+whose name ends in _test, which it empties and rebuilds from infra/schema_baseline.sql.
 
 Scenarios: "normal" crawls the pages. The others inject an error whose text carries fake
 secrets, at the places that store a crawl outcome or log a database failure:
@@ -48,7 +48,7 @@ LEAK = (f"connect to postgresql://probe:{FAKE_PASSWORD}@db.example.invalid:5432/
         f"key {FAKE_KEY}")
 VALUE_MARK = "<redacted>"
 SCENARIOS = ("normal", "crawl-error", "source-error", "run-error", "save-error", "connect-error")
-SCHEMA = Path(__file__).resolve().parents[1] / "tests" / "sql" / "crawl_schema.sql"
+SCHEMA = Path(__file__).resolve().parents[3] / "infra" / "schema_baseline.sql"
 
 # (organisation, saved file relative to the pages folder, careers URL, saved status)
 SOURCES = [
@@ -209,16 +209,10 @@ def run(args) -> None:
         finally:
             conn.close()
 
-    sql("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
+    sql("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; "
+        "GRANT ALL ON SCHEMA public TO CURRENT_USER; GRANT USAGE ON SCHEMA public TO public;")
     sql(SCHEMA.read_text(encoding="utf-8"))
-    sql("""
-        CREATE TABLE extraction_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), url text,
-            raw_page_id uuid, status text, reason text, extracted_fields jsonb, source_id uuid,
-            created_at timestamptz);
-        CREATE TABLE failed_inserts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-            source_url text, error text, payload jsonb, raw_page_id uuid, source_id uuid,
-            attempt_at timestamptz, operation text);
-    """)
+    # extraction_logs / failed_inserts come from the baseline (T1-04); do not recreate them.
     # Each source falls due an hour apart, so the scheduler takes them in this order.
     for hours, (name, _pattern, url, _status) in enumerate(SOURCES[::-1], start=1):
         sql("""INSERT INTO sources (org_name, careers_url, source_type, status, org_type,

@@ -36,8 +36,9 @@ PRODUCTION_TABLES = frozenset("""
     payments policy_flags raw_pages response_phases rewards robots_cache shortlists sources
     synonyms tags takedowns users work_modalities
 """.split())
-# Created in production before the schema was kept in infra/ (verified there, 5 November 2026).
-TABLES_OUTSIDE_MIGRATIONS = frozenset({"jobs_side", "findearn_submissions"})
+# Listed in role stubs / grants history but not present on the AWS public schema dump
+# (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
+TABLES_OUTSIDE_MIGRATIONS = frozenset({"findearn_submissions"})
 # Decided by the user, 5 November 2026: the read-only login never reads these.
 PERSONAL_TABLES = frozenset({
     "users", "payments", "find_earn_submissions", "findearn_submissions",
@@ -45,11 +46,16 @@ PERSONAL_TABLES = frozenset({
 # The application never uses these.
 NOT_FOR_THE_APP = PERSONAL_TABLES | {"takedowns", "rewards", "job_deletion_audit"}
 # The migrations before the roles existed; every later one grants its new tables itself.
+# Migrations that predate the "new table grants itself" rule, plus Gate 8 (unapplied).
+# Absorbed applied files are also listed so the grant-self check does not re-litigate them.
 BASELINE_MIGRATIONS = frozenset({
-    "schema.sql", "migration_fix_sources_table.sql", "add_country_city_columns.sql",
-    "add_job_deletion_audit.sql", "add_operation_index.sql", "gate8_organisations.sql",
-    "gate8_organisation_foreign_keys.sql", "phase2_observability.sql", "phase4_geocoding.sql",
-    "phase4_quality_scoring.sql",
+    "schema.sql", "schema_baseline.sql", "migration_fix_sources_table.sql",
+    "add_country_city_columns.sql", "add_job_deletion_audit.sql", "add_operation_index.sql",
+    "gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", "phase2_observability.sql",
+    "phase4_geocoding.sql", "phase4_quality_scoring.sql",
+    "unicef_blank_desc_enrich_run_kind.sql", "w06_crawl_run_lifecycle.sql",
+    "w37_captured_fields.sql", "w39_crawl_health_mail.sql", "w39_listing_ids_hash.sql",
+    "w52_sources_status_check.sql", "w53_sources_type_check.sql",
 })
 # SQL whose table is a variable: pipeline/db_insert.py writes self.jobs_table (JOBS_TABLE,
 # default jobs; the server does not set it); app/pipeline_api.py reads jobs or, in shadow mode,
@@ -159,7 +165,7 @@ def _source_has_variable_table(source):
 
 
 def _migration_files():
-    return [INFRA / "schema.sql", INFRA / "migration_fix_sources_table.sql",
+    return [INFRA / "schema_baseline.sql",
             *sorted((INFRA / "migrations").glob("*.sql"))]
 
 

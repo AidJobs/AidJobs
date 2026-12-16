@@ -143,7 +143,8 @@ from orchestrator import (  # noqa: E402
 )
 from tests.role_grants import statements_for_tables  # noqa: E402
 
-SCHEMA = Path(__file__).parent / "sql" / "crawl_schema.sql"
+# Production-shaped public schema (T1-04 / W-67). Replaces the old 4-table crawl_schema.sql.
+SCHEMA = Path(__file__).resolve().parents[3] / "infra" / "schema_baseline.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -169,6 +170,13 @@ def _sql(query, params=None, url=None):
 
 @pytest.fixture(scope="module")
 def schema():
+    # Fresh public schema each module: the baseline has no DROP (it is the authority dump).
+    # USAGE only for PUBLIC — GRANT ALL would restore CREATE and break the aidjobs_app
+    # privilege checks (production and 02_grants: create=f).
+    _sql("DROP SCHEMA IF EXISTS public CASCADE")
+    _sql("CREATE SCHEMA public")
+    _sql("GRANT ALL ON SCHEMA public TO CURRENT_USER")
+    _sql("GRANT USAGE ON SCHEMA public TO public")
     _sql(SCHEMA.read_text(encoding="utf-8"))
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
