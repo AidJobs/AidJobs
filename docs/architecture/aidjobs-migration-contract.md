@@ -4,6 +4,8 @@
 **Repository:** https://github.com/AidJobs/AidJobs  
 **Purpose:** Controlled consolidation of the existing AidJobs repository into one secure, testable, production-trustworthy architecture.
 
+**Production status note (16 December 2026; does not rewrite historical gates):** Public search is served from PostgreSQL / the in-memory open-job index. **Meilisearch is not serving traffic** (client code may remain; search keys are unset / empty in `.env.sample` and are not used in production). **Render is suspended and unused**; the backend deploys on **AWS Lightsail**. The **database is AWS Lightsail PostgreSQL** (private, via PgBouncer on the server) **since 13 December 2026**; the former Supabase project is paused and kept aside. Body text below that still names Meilisearch, Render, or Supabase as the live path is historical contract wording pending later TD-07 / T3-04 clean-up — follow this status note and the ledger for current production.
+
 This file is the single text of the contract. It replaces earlier drafts. Do not keep a second copy of these rules in an appendix that can disagree with the body.
 
 ---

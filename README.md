@@ -1,6 +1,6 @@
 # AidJobs
 
-A job site for NGO, humanitarian, and development work. A crawler reads organisations' career pages; the public site lists the open jobs.
+A hiring and talent **platform** for the nonprofit and global development ecosystem (NGOs, charities, foundations, humanitarian and international development careers). A crawler reads organisations' career pages; the public site surfaces open opportunities.
 
 **Start here:** `AGENTS.md`, then `docs/architecture/progress-ledger.md` (what is done, what is open, how the project is run). The rules are in `docs/architecture/aidjobs-migration-contract.md` and `docs/architecture/crawler-completion-plan.md`.
 
