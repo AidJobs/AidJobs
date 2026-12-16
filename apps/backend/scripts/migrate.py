@@ -3,10 +3,11 @@
 
 check  — report absorbed / applied / pending active / held; exit 1 if active pending
          (unless --allow-pending). Read-only against the migrate URL when the tracking
-         table exists; if AIDJOBS_MIGRATE_DB_URL is unset, exit 0 with a skip message
-         (role not created yet — separate owner approval).
+         table exists. If AIDJOBS_MIGRATE_DB_URL is unset: exit 0 when [active] is empty
+         (role not created yet); exit 1 when [active] is non-empty (fail closed until Gate B).
 apply  — ensure tracking table, bootstrap absorbed rows, apply [active] files in order.
          Refuses held/ paths and *_rollback.sql. Requires AIDJOBS_MIGRATE_DB_URL.
+         Deploy runs apply then check (pre-apply check aborts first-time bootstrap).
 
 The application must not import or call this module. Prints nothing secret.
 """
