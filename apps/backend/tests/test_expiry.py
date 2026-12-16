@@ -335,6 +335,9 @@ class PassCursor:
         # This fake has no D-7 columns; writers/pass skip until migration is applied.
         if "information_schema.columns" in self._last:
             return None
+        # day_counts returns three aggregates (expired / unread today / unread open).
+        if "expired_today" in self._last or "unread_suppressed_today" in self._last:
+            return (0, 0, 0)
         return (self.left,)
 
     def fetchall(self):

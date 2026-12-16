@@ -145,13 +145,12 @@ from tests.role_grants import statements_for_tables  # noqa: E402
 
 # Production-shaped public schema (T1-04 / W-67). Replaces the old 4-table crawl_schema.sql.
 SCHEMA = Path(__file__).resolve().parents[3] / "infra" / "schema_baseline.sql"
-# Unapplied in production until T1-05 / explicit apply; CI ownership DB applies it so D-7
-# tests can exercise the columns (production stays inert via d7_columns_ready until then).
+# Promoted to [active] (W-72); ownership DB applies the same file so D-7 tests can
+# exercise the columns (production applies via migrate.py after owner gate E).
 W69_D7_MIGRATION = (
     Path(__file__).resolve().parents[3]
     / "infra"
     / "migrations"
-    / "held"
     / "w69_d7_first_seen.sql"
 )
 STEP_SECONDS = 20
