@@ -509,9 +509,17 @@ def test_a_counting_run_expires_by_absence_inside_its_finish_before_its_lock_is_
     ownership = next(i for i, sql in enumerate(sqls) if "AND status = 'running' RETURNING" in sql)
     assert ownership < record < expire < lock
     assert cursor.statements[expire][1] == {"source_id": _source()["id"]}
-    assert cursor.statements[expire + 2] == (
-        "UPDATE crawl_logs SET expired = %s, returned = %s WHERE id = %s", (2, 1, "run-9")
+    # After expire: unsuppress (D-7), RELEASE savepoint, then crawl_logs expired/returned.
+    assert (
+        "UPDATE crawl_logs SET expired = %s, returned = %s WHERE id = %s",
+        (2, 1, "run-9"),
+    ) in cursor.statements
+    expire_log = next(
+        i
+        for i, (sql, _p) in enumerate(cursor.statements)
+        if sql.startswith("UPDATE crawl_logs SET expired")
     )
+    assert expire < expire_log < lock
 
 
 def test_a_failed_expiry_is_rolled_back_alone_and_the_run_still_finishes():

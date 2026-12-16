@@ -28,8 +28,8 @@ def d7_columns_ready(cursor) -> bool:
     Uses a savepoint so a failed probe does not abort the caller's transaction.
     """
     global _d7_columns_ready
-    if _d7_columns_ready is True:
-        return True
+    if _d7_columns_ready is not None:
+        return _d7_columns_ready
     try:
         cursor.execute("SAVEPOINT d7_columns_ready_check")
         try:
@@ -48,14 +48,19 @@ def d7_columns_ready(cursor) -> bool:
             ready = False
     except Exception:
         ready = False
-    if ready:
-        _d7_columns_ready = True
+    _d7_columns_ready = ready
     return ready
 
 
 def reset_d7_columns_ready_for_tests() -> None:
     global _d7_columns_ready
     _d7_columns_ready = None
+
+
+def set_d7_columns_ready_for_tests(ready: bool | None) -> None:
+    """Pin the column-ready cache in unit tests (avoids SAVEPOINT noise on fakes)."""
+    global _d7_columns_ready
+    _d7_columns_ready = ready
 
 # Working end: first_seen (+ migration backfill) or created_at; then + 60 days.
 WORKING_END_EXPR = (
