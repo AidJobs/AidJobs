@@ -29,12 +29,13 @@ CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py"]
 
 # Production's public tables, read only on 5 November 2026 (security plan, stage 6).
 PRODUCTION_TABLES = frozenset("""
-    benefits clusters contracts countries crawl_health_mail crawl_locks crawl_logs crisis_types
-    domain_policies donors enrichment_feedback enrichment_ground_truth enrichment_history
-    enrichment_reviews extraction_logs failed_inserts find_earn_submissions findearn_submissions
-    functional job_deletion_audit jobs jobs_side levels link_validations missions org_types
-    payments policy_flags raw_pages response_phases rewards robots_cache shortlists sources
-    synonyms tags takedowns users work_modalities
+    aidjobs_schema_migrations benefits clusters contracts countries crawl_health_mail
+    crawl_locks crawl_logs crisis_types domain_policies donors enrichment_feedback
+    enrichment_ground_truth enrichment_history enrichment_reviews extraction_logs
+    failed_inserts find_earn_submissions findearn_submissions functional job_deletion_audit
+    jobs jobs_side levels link_validations missions org_types payments policy_flags
+    raw_pages response_phases rewards robots_cache shortlists sources synonyms tags
+    takedowns users work_modalities
 """.split())
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
@@ -43,9 +44,10 @@ TABLES_OUTSIDE_MIGRATIONS = frozenset({"findearn_submissions"})
 PERSONAL_TABLES = frozenset({
     "users", "payments", "find_earn_submissions", "findearn_submissions",
 })
-# The application never uses these.
-NOT_FOR_THE_APP = PERSONAL_TABLES | {"takedowns", "rewards", "job_deletion_audit"}
-# The migrations before the roles existed; every later one grants its new tables itself.
+# The application never uses these. aidjobs_schema_migrations is migrate-runner only (W-70/W-72).
+NOT_FOR_THE_APP = PERSONAL_TABLES | {
+    "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations",
+}# The migrations before the roles existed; every later one grants its new tables itself.
 # Migrations that predate the "new table grants itself" rule, plus Gate 8 (unapplied).
 # Absorbed applied files are also listed so the grant-self check does not re-litigate them.
 BASELINE_MIGRATIONS = frozenset({
@@ -56,6 +58,7 @@ BASELINE_MIGRATIONS = frozenset({
     "unicef_blank_desc_enrich_run_kind.sql", "w06_crawl_run_lifecycle.sql",
     "w37_captured_fields.sql", "w39_crawl_health_mail.sql", "w39_listing_ids_hash.sql",
     "w52_sources_status_check.sql", "w53_sources_type_check.sql",
+    "w69_d7_first_seen.sql",
 })
 # SQL whose table is a variable: pipeline/db_insert.py writes self.jobs_table (JOBS_TABLE,
 # default jobs; the server does not set it); app/pipeline_api.py reads jobs or, in shadow mode,
