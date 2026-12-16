@@ -47,6 +47,22 @@ echo "Deploying $SHA"
 source "$BACKEND/.venv/bin/activate"
 bash "$BACKEND/scripts/render_build.sh"
 
+# T1-05 / W-70: apply only [active] migrations before restart. Held/ (Gate 8, W-69)
+# never applies here. migrate.py reads AIDJOBS_MIGRATE_DB_URL from the environment or
+# from apps/backend/.env (migrate role — separate owner approval; not created in this PR).
+echo "Running migrate check (+ apply when migrate URL is set)"
+(cd "$BACKEND" && python scripts/migrate.py check)
+set +e
+(cd "$BACKEND" && python scripts/migrate.py apply)
+migrate_rc=$?
+set -e
+if [ "$migrate_rc" -eq 2 ]; then
+  echo "AIDJOBS_MIGRATE_DB_URL unset; skipped apply (migrate role not created yet)"
+elif [ "$migrate_rc" -ne 0 ]; then
+  echo "migrate apply failed (exit $migrate_rc)" >&2
+  exit "$migrate_rc"
+fi
+
 umask 077
 printf 'AIDJOBS_GIT_SHA=%s\n' "$SHA" >"$DEPLOY_ENV"
 chmod 600 "$DEPLOY_ENV"

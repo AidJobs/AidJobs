@@ -148,7 +148,11 @@ SCHEMA = Path(__file__).resolve().parents[3] / "infra" / "schema_baseline.sql"
 # Unapplied in production until T1-05 / explicit apply; CI ownership DB applies it so D-7
 # tests can exercise the columns (production stays inert via d7_columns_ready until then).
 W69_D7_MIGRATION = (
-    Path(__file__).resolve().parents[3] / "infra" / "migrations" / "w69_d7_first_seen.sql"
+    Path(__file__).resolve().parents[3]
+    / "infra"
+    / "migrations"
+    / "held"
+    / "w69_d7_first_seen.sql"
 )
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (

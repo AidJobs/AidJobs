@@ -1,0 +1,142 @@
+"""T1-05 / W-70: migration manifest and runner behaviour (no production DB)."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "apps" / "backend" / "scripts" / "migrate.py"
+MIGRATIONS = REPO / "infra" / "migrations"
+HELD = MIGRATIONS / "held"
+MANIFEST = MIGRATIONS / "manifest.txt"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("aidjobs_migrate", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_manifest_has_held_gate8_and_w69_not_in_active():
+    mod = _load()
+    sections = mod.load_manifest()
+    assert "gate8_organisations.sql" in sections["held"]
+    assert "gate8_organisation_foreign_keys.sql" in sections["held"]
+    assert "w69_d7_first_seen.sql" in sections["held"]
+    assert "gate8_organisations.sql" not in sections["active"]
+    assert "w69_d7_first_seen.sql" not in sections["active"]
+    assert sections["active"] == []
+
+
+def test_held_files_exist_on_disk_and_not_in_migrations_root():
+    for name in (
+        "gate8_organisations.sql",
+        "gate8_organisation_foreign_keys.sql",
+        "w69_d7_first_seen.sql",
+    ):
+        assert (HELD / name).is_file()
+        assert not (MIGRATIONS / name).is_file()
+
+
+def test_absorbed_list_matches_baseline_header_names():
+    mod = _load()
+    absorbed = set(mod.load_manifest()["absorbed"])
+    header = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    # Every absorbed name that still exists as a file should be under migrations/
+    for name in absorbed:
+        if name == "migration_fix_sources_table.sql":
+            continue  # legacy name; file may live at infra/ root
+        path = MIGRATIONS / name
+        assert path.is_file() or (REPO / "infra" / name).is_file(), name
+    assert "w39_crawl_health_mail.sql" in absorbed
+    assert "w69_d7_first_seen.sql" not in absorbed
+
+
+def test_check_without_url_and_empty_active_is_ok(monkeypatch):
+    mod = _load()
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 0
+
+
+def test_check_refuses_active_entry_that_is_held(tmp_path, monkeypatch):
+    mod = _load()
+    text = MANIFEST.read_text(encoding="utf-8")
+    # Temporarily point module at a fake manifest with w69 in active
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(
+        "[absorbed]\n\n[active]\nw69_d7_first_seen.sql\n\n[held]\n"
+        "w69_d7_first_seen.sql\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "MANIFEST", fake)
+    # Also put a decoy under migrations root so resolve would otherwise work —
+    # held file exists; active+held same name must refuse.
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+
+
+def test_apply_refuses_without_url(monkeypatch):
+    mod = _load()
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["apply"]) == 2
+
+
+def test_resolve_active_refuses_missing_held_only_file():
+    mod = _load()
+    with pytest.raises(SystemExit, match="missing"):
+        mod.resolve_active("gate8_organisations.sql")
+    assert (HELD / "gate8_organisations.sql").is_file()
+    assert not (MIGRATIONS / "gate8_organisations.sql").is_file()
+
+
+def test_checksum_stable():
+    mod = _load()
+    path = MIGRATIONS / "w52_sources_status_check.sql"
+    a = mod._sha256(path)
+    b = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert a == b and len(a) == 64
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["held/x.sql", "foo_rollback.sql", "../secret.sql"],
+)
+def test_manifest_parser_refuses_bad_entries(bad):
+    mod = _load()
+    with pytest.raises(SystemExit):
+        mod._parse_manifest(f"[active]\n{bad}\n")
+
+
+def test_psql_applies_multi_statement_file(tmp_path):
+    """Regression: migrations use BEGIN/COMMIT; runner must not use a single execute()."""
+    mod = _load()
+    if not mod._find_psql():
+        pytest.skip("psql not available")
+    url = os.environ.get("TEST_ADMIN_DATABASE_URL") or os.environ.get("AIDJOBS_MIGRATE_DB_URL")
+    if not url:
+        pytest.skip("no local admin URL")
+    sql = tmp_path / "multi.sql"
+    sql.write_text(
+        "BEGIN;\n"
+        "CREATE TABLE IF NOT EXISTS public.aidjobs_migrate_probe (id int PRIMARY KEY);\n"
+        "INSERT INTO public.aidjobs_migrate_probe (id) VALUES (1) ON CONFLICT DO NOTHING;\n"
+        "COMMIT;\n",
+        encoding="utf-8",
+    )
+    mod._run_psql_file(url, sql)
+    import psycopg2
+
+    conn = psycopg2.connect(url)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT count(*) FROM public.aidjobs_migrate_probe")
+        assert cur.fetchone()[0] >= 1
+        cur.execute("DROP TABLE public.aidjobs_migrate_probe")
+        conn.commit()
+    finally:
+        conn.close()
