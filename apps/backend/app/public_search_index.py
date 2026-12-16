@@ -10,11 +10,11 @@ into discovery (filters, recommended/closing sort, facets, etc.).
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import threading
 import time
-import copy
 from collections import OrderedDict, defaultdict, deque
 from datetime import date, datetime, timezone
 from typing import Any, Iterable, Optional
@@ -34,8 +34,10 @@ from contracts.countries import (
     country_name,
     is_blank_or_junk_location,
 )
+
 # Package A: strip remote/hybrid/on-site before place classification (jobs.ts stripQualifiers).
 from contracts.countries import _strip_qualifiers as strip_work_qualifiers
+from contracts.open_job import deadline_on_or_after, server_today
 
 logger = logging.getLogger(__name__)
 
@@ -107,8 +109,8 @@ def begin_rebuild_generation() -> int:
 
 
 def _server_today() -> date:
-    """UTC calendar day — matches public_job / the production server clock."""
-    return datetime.now(timezone.utc).date()
+    """UTC calendar day — the shared open-job clock, not the host's local day."""
+    return server_today()
 
 
 def _cap_list(values: Optional[list[str]], *, limit: int = MAX_FILTER_VALUES) -> list[str]:
@@ -403,10 +405,7 @@ def matches_deadline_bucket(
 def is_still_open(job: dict[str, Any], *, server_today: Optional[date] = None) -> bool:
     """Open-set gate using the server UTC calendar (not the visitor ``today`` param)."""
     today = server_today or _server_today()
-    deadline = job.get("_deadline_date")
-    if deadline is not None and deadline < today:
-        return False
-    return True
+    return deadline_on_or_after(job.get("_deadline_date"), today)
 
 
 def is_open_for_visitor(

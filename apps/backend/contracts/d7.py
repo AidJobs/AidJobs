@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+from contracts.open_job import open_jobs_sql
+
 WORKING_END_DAYS = 60
 UNREAD_SOURCE_DAYS = 7
 SHELF_PROBE_LIMIT = 25
@@ -147,9 +149,7 @@ SUPPRESS_UNREAD_SQL = f"""
     SET deleted_at = NOW(),
         deleted_by = 'system',
         deletion_reason = '{UNREAD_SUPPRESS_REASON}'
-    WHERE j.status = 'active'
-      AND j.deleted_at IS NULL
-      AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+    WHERE {open_jobs_sql("j")}
       AND j.source_id IN ({UNREAD_SOURCES_SQL})
     RETURNING j.id::text
 """

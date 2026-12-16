@@ -25,7 +25,8 @@ from typing import Any, Iterable, Optional
 
 from app.job_url import slugify_job_title
 from app.title_facts import FUNCTIONS
-from app.title_facts_cache import attach_facts, open_jobs_sql_predicate
+from app.title_facts_cache import attach_facts
+from contracts.open_job import open_jobs_sql
 from core.browse_sectors import BROWSE_SECTORS
 from core.sector_classifier import _NON_PROGRAMMATIC_ROLES
 
@@ -40,12 +41,6 @@ _lock = threading.Lock()
 _catalog: Optional[list[dict[str, Any]]] = None
 _rebuilding = False
 _rebuild_pending = False
-
-# Keep landings open-job SQL aligned with title_facts_cache.OPEN_JOBS_SQL.
-_OPEN_JOBS_PRED = (
-    "j.status = 'active' AND j.deleted_at IS NULL "
-    "AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)"
-)
 
 KIND_ORG = "org"
 KIND_COUNTRY = "country"
@@ -566,9 +561,10 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
 
     from app.db_config import db_config
 
-    # Guard: landings must use the same open set as search / title-facts cache.
-    if "status = 'active'" not in open_jobs_sql_predicate():
-        raise RuntimeError("open_jobs_sql_predicate drifted; update landings SQL")
+    # The aliased predicate must stay the same rule as the bare one.
+    predicate = open_jobs_sql("j")
+    if predicate.replace("j.", "") != open_jobs_sql():
+        raise RuntimeError("open job SQL drifted; update landings")
 
     conn_params = db_config.get_connection_params()
     if not conn_params:
@@ -595,7 +591,7 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
                         s.org_type AS org_type
                     FROM jobs j
                     LEFT JOIN sources s ON s.id = j.source_id
-                    WHERE {_OPEN_JOBS_PRED}
+                    WHERE {predicate}
                     """
                 )
                 rows = [dict(r) for r in cur.fetchall()]

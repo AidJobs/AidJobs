@@ -24,6 +24,7 @@ _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
+from contracts.open_job import open_jobs_sql  # noqa: E402
 from core.sector_classifier import classify_job  # noqa: E402
 
 DEFAULT_PER_SOURCE = 4
@@ -69,7 +70,7 @@ def _connect_readonly():
 def _fetch_open_jobs(conn) -> List[Dict[str, Any]]:
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
-            """
+            f"""
             SELECT
                 j.id::text AS id,
                 j.title,
@@ -81,9 +82,7 @@ def _fetch_open_jobs(conn) -> List[Dict[str, Any]]:
                 END AS has_description
             FROM jobs j
             LEFT JOIN sources s ON s.id = j.source_id
-            WHERE j.status = 'active'
-              AND j.deleted_at IS NULL
-              AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+            WHERE {open_jobs_sql("j")}
             ORDER BY source_name, j.title, j.id
             """
         )

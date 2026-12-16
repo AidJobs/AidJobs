@@ -1,23 +1,19 @@
-"""Open-job parity, step 1 (technical-debt plan T2-01; ledger W-63): tests only, no change.
+"""Open-job parity (technical-debt plan T2-01).
 
-"Is this job open?" is written many times: SQL in the search, facets, landing and title-facts
-queries, Python in the job page, the in-memory search index and the crawler's writer, and
-TypeScript on the website. This file runs one fixture set through every copy and fails when a
-copy differs from the rule, or when a new copy appears that this file does not know about.
+"Is this job open?" is one module, contracts/open_job.py. This file runs one fixture set
+through every copy and fails when a copy differs from the rule, or when a new copy of the
+SQL literal appears outside that module.
 
 The rule (contract section 6, growth plan 4.3): a job is open when its status is exactly
 'active', it is not hidden (deleted_at is empty), and it has no deadline or its deadline is on
-or after the day being asked about. Three clocks exist today and are tested separately:
-the database's day (SQL CURRENT_DATE), the server's UTC day (the index) and the visitor's day.
-
-Known disagreements are recorded in KNOWN_DIFFERENCES and in the *_known_* tests below: each
-asserts that the disagreement still exists, so fixing one without updating this file fails the
-suite. T2-01 step 2 (the single module) removes them. The database-backed half is
-tests/test_open_job_parity_db.py.
+or after the day being asked about. The database's day (SQL CURRENT_DATE), the server's UTC
+day (server_today) and the visitor's day are tested separately. The visitor's day is an
+intentional second gate and is not part of the open-set predicate. The database-backed half
+is tests/test_open_job_parity_db.py.
 
 The fixture file tests/fixtures/open_job_parity.json is shared with the website's own test
-(apps/frontend, chat 2): `open_by_deadline` is the answer for rows that are already in the open
-set, which is all the website and the index ever see.
+(apps/frontend): `open_by_deadline` is the answer for rows that are already in the open set,
+which is all the website and the index ever see.
 """
 
 import json
@@ -128,25 +124,10 @@ def test_the_matrix_covers_every_edge():
 # ---------------------------------------------------------------------------
 
 
-def _public_job_differs(case):
-    """Known disagreement 1: public_job.is_open_job lower-cases the status, so 'ACTIVE' and
-    'Active' count as open where SQL and the writer (exact 'active') say closed. Production
-    writes only lowercase today and the column has no CHECK, so this is latent. It shows only
-    for rows that are otherwise open."""
-    return (
-        case["status"] in ("ACTIVE", "Active") and case["open_by_deadline"] and not case["hidden"]
-    )
-
-
 @pytest.mark.parametrize("case", CASES, ids=_id)
 def test_public_job_is_open_job(case):
     got = public_job.is_open_job(_job_dict(case), today=DAY)
-    if _public_job_differs(case):
-        assert (got, case["open"]) == (True, False), (
-            "the status-case difference is fixed: remove _public_job_differs"
-        )
-    else:
-        assert got == case["open"]
+    assert got == case["open"]
 
 
 @pytest.mark.parametrize("case", CASES, ids=_id)
@@ -205,25 +186,36 @@ def test_the_index_never_looks_at_status_or_hidden():
 # ---------------------------------------------------------------------------
 
 
-def test_is_open_job_without_a_day_uses_the_servers_local_day_not_the_utc_day(monkeypatch):
-    """public_job.is_open_job(job) with no day reads date.today(), the server's local day;
-    the lifecycle, the index and the website read the UTC day. They differ when the server's
-    time zone is not UTC. Production's host and database are UTC (read-only check, 14 December
-    2026), so this is a latent difference, recorded here until step 2 removes it."""
+def test_open_checks_ignore_the_servers_local_day(monkeypatch):
+    """is_open_job and the job lookup use an explicit day or server_today (UTC).
+    Patching date.today, the host's local calendar, must not change the answer."""
+    import contracts.open_job as open_job
 
     class AheadOfUtc(date):
         @classmethod
         def today(cls):
             return date(2026, 12, 16)  # the local day, one ahead of the UTC day
 
+    monkeypatch.setattr(open_job, "date", AheadOfUtc)
     monkeypatch.setattr(public_job, "date", AheadOfUtc)
     job = {"status": "active", "deleted_at": None, "deadline": "2026-12-15"}
-    assert public_job.is_open_job(job) is False  # local day says closed
-    assert public_job.is_open_job(job, today=DAY) is True  # the UTC day says open
+    with pytest.raises(TypeError):
+        public_job.is_open_job(job)  # today is required; there is no local-day default
+    assert public_job.is_open_job(job, today=DAY) is True
+    assert open_job.is_open(job, today=DAY) is True
+    fixed = datetime(2026, 12, 15, 23, 30, tzinfo=timezone.utc)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed
+
+    monkeypatch.setattr(open_job, "datetime", FrozenDateTime)
+    assert open_job.server_today() == DAY
     source = (BACKEND / "app" / "search.py").read_text(encoding="utf-8")
-    assert re.search(r"is_open_job\(job\)", source), (
-        "search.py now passes a day to is_open_job: remove this known difference"
-    )
+    assert "is_open_job(job, today=server_today())" in source
+    assert "is_open_job(doc, today=server_today())" in source
+    assert not re.search(r"is_open_job\((?:job|doc)\)", source)
 
 
 # ---------------------------------------------------------------------------
@@ -273,25 +265,17 @@ def scan_status_active(directories=SCAN_DIRS, names=SCAN_FILES):
     return found
 
 
-# Copies of the canonical text: file -> how many. A new copy, or one gone, fails the test, so
-# nobody adds a tenth copy without this file hearing about it. Step 2 replaces them all.
+# The open-set literal lives only in contracts/open_job.py. A new copy fails the test.
 CANONICAL_COPIES = {
-    "app/landings.py": 1,
-    "app/search.py": 9,
-    "app/title_facts_cache.py": 1,
-    "contracts/d7.py": 1,
-    "contracts/expiry.py": 1,
-    "core/apply_link_probe.py": 1,
-    "crawler_v2/simple_crawler.py": 1,
-    "orchestrator.py": 3,
+    "contracts/open_job.py": 1,
 }
 
 # Open-set tests that are not the canonical text, each with the reason it is allowed to differ.
 OTHER_OPEN_COPIES = {
     "app/search.py": (
-        3,
-        "two Meilisearch filters (dead path, key unset in production) that have no hidden test, "
-        "and the SQL search's WHERE list, whose three items are tested below",
+        2,
+        "two Meilisearch filters (dead path, key unset in production) that have no hidden test; "
+        "not rewritten in T2-01 step 2",
     ),
     "contracts/d7.py": (
         1,
@@ -316,7 +300,6 @@ STATUS_ONLY = {
     "app/pipeline_api.py": 3,
     "app/source_health.py": 1,
     "app/sources.py": 1,
-    "app/landings.py": 1,  # the drift guard that looks for the text in the shared predicate
     "contracts/d7.py": 2,  # expire/extend shelf UPDATE … status = 'active' guards
     "core/coverage_monitor.py": 1,
     "orchestrator.py": 3,  # due sources, a boolean in a select, sources.status
@@ -333,16 +316,9 @@ def test_every_open_set_sql_copy_in_the_code_is_known():
     assert status_only == STATUS_ONLY
 
 
-# Hand-run scripts that carry their own copy of the canonical text. They are not part of the
-# running service, so only copies of the open rule are pinned here (their status-only counts are
-# not). Step 2 either points them at the one module or retires them (TD-03).
-SCRIPT_COPIES = {
-    "scripts/check_apply_links.py": 1,
-    "scripts/evaluate_sector_classifier.py": 1,
-    "scripts/evaluate_sector_coverage.py": 1,
-    "scripts/measure_us_nonprofit_share.py": 1,
-    "scripts/set_source_org_types.py": 1,
-}
+# Hand-run scripts. They are not part of the running service. The five that used to embed the
+# open rule now call open_jobs_sql, so none of them may still contain the literal.
+SCRIPT_COPIES = {}
 
 
 def test_the_scripts_hold_only_the_known_copies_of_the_open_rule():
@@ -359,15 +335,9 @@ def test_the_scripts_hold_only_the_known_copies_of_the_open_rule():
 # the code compares a deadline with the day, per file (running service only). It catches a new
 # copy whatever its status test looks like (status IN (...), LOWER(status), a parameter).
 DEADLINE_COMPARISONS = {
-    "app/landings.py": 1,
-    "app/public_search_index.py": 1,
-    "app/search.py": 12,
-    "app/title_facts_cache.py": 1,
-    "contracts/d7.py": 1,  # suppress only open/future-deadline jobs
-    "contracts/expiry.py": 4,
-    "core/apply_link_probe.py": 1,
-    "crawler_v2/simple_crawler.py": 1,
-    "orchestrator.py": 3,
+    "app/search.py": 1,  # Meilisearch comment; the filters themselves stay (out of scope)
+    "contracts/expiry.py": 3,  # passed-deadline half, description drop, return on sight
+    "contracts/open_job.py": 1,
 }
 
 
@@ -381,25 +351,27 @@ def test_every_comparison_of_a_deadline_with_the_day_is_known():
     assert found == DEADLINE_COMPARISONS
 
 
-def test_the_search_where_list_joins_to_the_canonical_text():
-    """search.py builds its WHERE clause from a list; its three open-set items, joined with AND,
-    are the canonical text."""
+def test_the_search_where_list_uses_the_shared_predicate():
+    """The SQL search's WHERE list is the shared predicate, not three separate literals."""
+    from contracts.open_job import open_jobs_sql
+
     source = (BACKEND / "app" / "search.py").read_text(encoding="utf-8")
-    match = re.search(
-        r'where_conditions = \[\s*"(status = \'active\')",\s*"(deleted_at IS NULL)",[^\n]*\n\s*'
-        r'"(\(deadline IS NULL OR deadline >= CURRENT_DATE\))"',
-        source,
-    )
-    assert match, "the SQL search's where_conditions list changed"
-    assert " AND ".join(match.groups()) == CANONICAL_SQL
+    assert "where_conditions = [open_jobs_sql()]" in source
+    assert '"(deadline IS NULL OR deadline >= CURRENT_DATE)"' not in source
+    assert open_jobs_sql() == CANONICAL_SQL
+    assert _normalise(open_jobs_sql("j")) == CANONICAL_SQL
 
 
 def test_title_facts_cache_and_landings_use_the_canonical_text():
-    from app import landings
+    from contracts.open_job import open_jobs_sql
 
-    assert _normalise(title_facts_cache.OPEN_JOBS_SQL) == CANONICAL_SQL
-    assert title_facts_cache.open_jobs_sql_predicate() == title_facts_cache.OPEN_JOBS_SQL
-    assert _normalise(landings._OPEN_JOBS_PRED) == CANONICAL_SQL
+    assert title_facts_cache.OPEN_JOBS_SQL == CANONICAL_SQL
+    assert title_facts_cache.open_jobs_sql_predicate() == CANONICAL_SQL
+    assert open_jobs_sql() == CANONICAL_SQL
+    assert _normalise(open_jobs_sql("j")) == CANONICAL_SQL
+    landings = (BACKEND / "app" / "landings.py").read_text(encoding="utf-8")
+    assert "_OPEN_JOBS_PRED" not in landings
+    assert 'open_jobs_sql("j")' in landings
 
 
 def test_the_deadline_pass_text_is_the_complement_of_the_deadline_part():

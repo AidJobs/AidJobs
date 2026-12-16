@@ -8,6 +8,7 @@ Every date is the database's CURRENT_DATE, the rule public search applies.
 Expiry changes lifecycle only (status and expired_at): it never deletes, hides or unhides a row.
 This module does not open a connection, commit or roll back.
 """
+from contracts.open_job import open_jobs_sql
 from contracts.upsert import calendar_day
 
 ABSENCE_RUNS = 2
@@ -26,9 +27,7 @@ def absence_where(runs: int = ABSENCE_RUNS, span: str = ABSENCE_SPAN) -> str:
     other values."""
     return f"""
     j.source_id = %(source_id)s
-    AND j.status = 'active'
-    AND j.deleted_at IS NULL
-    AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+    AND {open_jobs_sql("j")}
     AND (
         SELECT COUNT(*) >= {int(runs)}
                AND MAX(c.ran_at) - MIN(c.ran_at) >= INTERVAL '{span}'

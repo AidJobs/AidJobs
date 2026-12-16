@@ -12,6 +12,7 @@ from contracts.apply_url_shape import has_error as apply_url_has_shape_error
 from contracts.expiry import return_on_sight
 from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
+from contracts.open_job import is_open
 from contracts.remote_modality import apply_remote_modality
 from contracts.upsert import calendar_day, compared_fields, upsert
 from contracts.us_state import us_state_columns_ready
@@ -376,13 +377,7 @@ def _note_seen(seen, not_open, prior, source_id, open_on: date) -> None:
         return
     # A stored deadline already passed makes the job expired under contract §6, so it is not
     # one of the open jobs the run's start counted.
-    deadline = calendar_day(prior.get("deadline"))
-    is_open = (
-        prior.get("status") == "active"
-        and prior.get("deleted_at") is None
-        and (deadline is None or deadline >= open_on.isoformat())
-    )
-    if is_open:
+    if is_open(prior, today=open_on):
         seen.append(str(prior["id"]))
     elif not_open is not None:
         not_open.append(str(prior["id"]))

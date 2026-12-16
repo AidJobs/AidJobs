@@ -6,7 +6,7 @@
 # them in aidjobs_schema_migrations without executing the SQL.
 # [active] — apply order for new migrations (empty until a numbered file is approved).
 # [held] — informational only; files live under infra/migrations/held/ and cannot
-# ride a deploy (Gate 8, W-69 until explicit apply approval).
+# ride a deploy (Gate 8 until explicit apply approval).
 
 [absorbed]
 migration_fix_sources_table.sql
@@ -23,9 +23,9 @@ w39_crawl_health_mail.sql
 w39_listing_ids_hash.sql
 w52_sources_status_check.sql
 w53_sources_type_check.sql
+w69_d7_first_seen.sql
 
 [active]
-w69_d7_first_seen.sql
 
 [held]
 gate8_organisations.sql
