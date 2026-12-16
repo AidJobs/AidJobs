@@ -50,6 +50,7 @@ GRANT SELECT ON TABLE public.work_modalities TO aidjobs_app;
 -- The checks: every public table except the personal-data ones (users, payments,
 -- find_earn_submissions, findearn_submissions).
 GRANT SELECT ON TABLE
+  public.aidjobs_schema_migrations,
   public.benefits,
   public.clusters,
   public.contracts,
