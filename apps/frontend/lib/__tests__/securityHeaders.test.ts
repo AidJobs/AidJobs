@@ -3,6 +3,7 @@
  *
  * T8-02: next.config always emits nosniff, frame-ancestors, Referrer-Policy, Permissions-Policy.
  */
+const { SECURITY_HEADERS } = require('../site/securityHeaders');
 const nextConfig = require('../../next.config.js');
 
 describe('security headers (T8-02)', () => {
@@ -16,7 +17,7 @@ describe('security headers (T8-02)', () => {
 
   it('exports the four baseline header values', () => {
     const map = Object.fromEntries(
-      nextConfig.SECURITY_HEADERS.map((h: { key: string; value: string }) => [h.key, h.value]),
+      SECURITY_HEADERS.map((h: { key: string; value: string }) => [h.key, h.value]),
     );
     expect(map).toEqual(expected);
   });
