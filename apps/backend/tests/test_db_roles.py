@@ -47,7 +47,8 @@ PERSONAL_TABLES = frozenset({
 # The application never uses these. aidjobs_schema_migrations is migrate-runner only (W-70/W-72).
 NOT_FOR_THE_APP = PERSONAL_TABLES | {
     "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations",
-}# The migrations before the roles existed; every later one grants its new tables itself.
+}
+# The migrations before the roles existed; every later one grants its new tables itself.
 # Migrations that predate the "new table grants itself" rule, plus Gate 8 (unapplied).
 # Absorbed applied files are also listed so the grant-self check does not re-litigate them.
 BASELINE_MIGRATIONS = frozenset({
