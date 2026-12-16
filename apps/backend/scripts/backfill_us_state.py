@@ -33,7 +33,7 @@ APPLY_URL_VARS = ("DATABASE_URL", "AIDJOBS_DB_URL", "AIDJOBS_APP_DB_URL")
 READONLY_ROLE = "aidjobs_readonly"
 APPLY_ROLE = "aidjobs_app"
 
-SELECT_SQL = f"""
+SELECT_SQL = """
     SELECT j.id,
            j.country_iso,
            j.location_raw,

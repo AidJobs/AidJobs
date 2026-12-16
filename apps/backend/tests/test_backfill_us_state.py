@@ -4,8 +4,6 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-import pytest
-
 REPO = Path(__file__).resolve().parents[3]
 BACKFILL = REPO / "apps" / "backend" / "scripts" / "backfill_us_state.py"
 
@@ -215,7 +213,8 @@ def test_main_dry_run_refuses_wrong_role_and_apply_refuses_readonly():
     assert good.committed == 0
     assert good.rolled == 1
     assert any("would_change: 1" in line for line in lines)
-    assert not any("UPDATE" in sql.upper() for sql, _ in good.cur.executed if "SET LOCAL" not in sql)
+    dry_sql = [sql for sql, _ in good.cur.executed if "SET LOCAL" not in sql]
+    assert not any("UPDATE" in sql.upper() for sql in dry_sql)
 
     # Happy apply: UPDATEs only us_state / us_state_basis / updated_at.
     apply_cur = _Cur(read_only="off", role="aidjobs_app", rows=rows)
