@@ -84,7 +84,7 @@ def _as_datetime(value: Any) -> Optional[datetime]:
 
 
 def is_open_job(job: dict[str, Any], *, today: date) -> bool:
-    """Open-set rule from contracts.open_job. ``today`` is required (no local clock)."""
+    """Open-set rule via open_job.is_open. ``today`` is required (no local clock)."""
     return is_open(job, today=today)
 
 
