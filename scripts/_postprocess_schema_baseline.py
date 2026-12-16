@@ -24,6 +24,7 @@ ABSORBED = [
     "w39_listing_ids_hash.sql",
     "w52_sources_status_check.sql",
     "w53_sources_type_check.sql",
+    "w69_d7_first_seen.sql",
 ]
 UNAPPLIED = [
     "gate8_organisations.sql",
