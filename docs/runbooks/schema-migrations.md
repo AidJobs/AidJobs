@@ -8,7 +8,7 @@ Runner: `apps/backend/scripts/migrate.py`. Authority for shape remains `infra/sc
 |---|---|
 | `infra/migrations/manifest.txt` | `[absorbed]` / `[active]` / `[held]` |
 | `infra/migrations/*.sql` | Historical + future active files |
-| `infra/migrations/held/` | **Never** auto-applied (Gate 8, W-69 until you approve) |
+| `infra/migrations/held/` | **Never** auto-applied (Gate 8; W-69 rollback companion may remain here) |
 | `infra/roles/05_migrate_role.sql` | Create `aidjobs_migrate` — **ask before production** |
 
 ## Commands
@@ -40,6 +40,7 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 2. Move file(s) from `held/` to `infra/migrations/`.
 3. Add name(s) under `[active]` (and remove from `[held]`).
 4. PR + merge; deploy applies when migrate URL is set — or run `apply` once with approval.
+5. **After `w69_d7_first_seen` apply:** restart the backend (deploy already restarts) so the in-process `d7_columns_ready` cache refreshes. Without a restart the process may keep treating D-7 as inert until it exits.
 
 ## Constraints
 

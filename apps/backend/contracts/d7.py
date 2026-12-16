@@ -286,8 +286,18 @@ def format_d7_mail_lines(
     shelf_expired: int = 0,
     shelf_extended: int = 0,
     shelf_inconclusive: int = 0,
+    d7_ready: bool = True,
 ) -> list[str]:
     """Plain-text lines for crawl-health mail (over-closing volume stays visible)."""
+    if not d7_ready:
+        # Do not report unread/shelf zeros as if D-7 ran while columns are absent.
+        return [
+            "D-7 / closing (today, database day):",
+            f"  - Expired (all reasons, expired_at today): {expired_today}",
+            "  - D-7 shelf-life and unread-source suppress: inactive "
+            "(first_seen_at / working_end_at not applied yet).",
+            "  - Search engines: deadline expiry still schedules URL_DELETED when jobs expire.",
+        ]
     return [
         "D-7 / closing (today, database day):",
         f"  - Expired (all reasons, expired_at today): {expired_today}",

@@ -25,8 +25,8 @@ w52_sources_status_check.sql
 w53_sources_type_check.sql
 
 [active]
+w69_d7_first_seen.sql
 
 [held]
 gate8_organisations.sql
 gate8_organisation_foreign_keys.sql
-w69_d7_first_seen.sql

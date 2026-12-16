@@ -139,6 +139,15 @@ def test_mail_includes_d7_volume():
     assert "do not change closing rules only for Google quota" in body
 
 
+def test_mail_labels_d7_inactive_when_columns_absent():
+    lines = format_d7_mail_lines(expired_today=12, d7_ready=False)
+    body = "\n".join(lines)
+    assert "12" in body
+    assert "inactive" in body
+    assert "Unread-source suppress (new today)" not in body
+    assert "Shelf-life re-check" not in body
+
+
 def test_daily_pass_notifies_deadline_before_shelf_probes(monkeypatch):
     """URL_DELETED for deadline/unread must schedule before outbound shelf probes."""
     import asyncio

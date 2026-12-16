@@ -266,6 +266,7 @@ def run_crawl_health_once(
             shelf_expired=int(d7_counts.get("shelf_expired") or 0),
             shelf_extended=int(d7_counts.get("shelf_extended") or 0),
             shelf_inconclusive=int(d7_counts.get("shelf_inconclusive") or 0),
+            d7_ready=bool(d7_counts.get("d7_ready", True)),
         )
 
     with conn.cursor(cursor_factory=RealDictCursor) as cur:

@@ -22,25 +22,26 @@ def _load():
     return mod
 
 
-def test_manifest_has_held_gate8_and_w69_not_in_active():
+def test_manifest_has_held_gate8_and_w69_in_active():
     mod = _load()
     sections = mod.load_manifest()
     assert "gate8_organisations.sql" in sections["held"]
     assert "gate8_organisation_foreign_keys.sql" in sections["held"]
-    assert "w69_d7_first_seen.sql" in sections["held"]
+    assert "w69_d7_first_seen.sql" not in sections["held"]
     assert "gate8_organisations.sql" not in sections["active"]
-    assert "w69_d7_first_seen.sql" not in sections["active"]
-    assert sections["active"] == []
+    assert sections["active"] == ["w69_d7_first_seen.sql"]
 
 
-def test_held_files_exist_on_disk_and_not_in_migrations_root():
+def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
     for name in (
         "gate8_organisations.sql",
         "gate8_organisation_foreign_keys.sql",
-        "w69_d7_first_seen.sql",
     ):
         assert (HELD / name).is_file()
         assert not (MIGRATIONS / name).is_file()
+    assert (MIGRATIONS / "w69_d7_first_seen.sql").is_file()
+    assert not (HELD / "w69_d7_first_seen.sql").is_file()
+    assert (HELD / "w69_d7_first_seen_rollback.sql").is_file()
 
 
 def test_absorbed_list_matches_baseline_header_names():
@@ -57,8 +58,21 @@ def test_absorbed_list_matches_baseline_header_names():
     assert "w69_d7_first_seen.sql" not in absorbed
 
 
-def test_check_without_url_and_empty_active_is_ok(monkeypatch):
+def test_check_without_url_and_pending_active_fails_closed(monkeypatch):
+    """W-72: pending [active] with no migrate URL must fail closed (do not merge before gate B)."""
     mod = _load()
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+
+
+def test_check_without_url_and_empty_active_is_ok(tmp_path, monkeypatch):
+    mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(
+        "[absorbed]\n\n[active]\n\n[held]\ngate8_organisations.sql\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "MANIFEST", fake)
     monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
     assert mod.main(["check"]) == 0
 

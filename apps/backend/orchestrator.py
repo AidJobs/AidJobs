@@ -1511,6 +1511,9 @@ class CrawlerOrchestrator:
                         return None
                     outcome = daily_pass(cur)
                     d7_ready = d7_columns_ready(cur)
+                    # Deadline expiry volume does not need D-7 columns; always measure
+                    # so mail is not a fake "closed nothing" while D-7 is still inert.
+                    counts = day_counts(cur)
                     if d7_ready:
                         cur.execute("SAVEPOINT d7_extra")
                         try:
@@ -1646,7 +1649,7 @@ class CrawlerOrchestrator:
         """Merge prepare + shelf apply into the outcome shape callers and mail expect."""
         outcome = dict(prepared)
         day = outcome.pop("day", None)
-        outcome.pop("d7_ready", None)
+        d7_ready = bool(outcome.pop("d7_ready", False))
         counts = outcome.pop("d7_day_counts", {}) or {}
         shelf_expired_ids = list(shelf.get("shelf_expired_ids") or [])
         immediate = list(outcome.get("immediate_deleted_ids") or [])
@@ -1658,6 +1661,7 @@ class CrawlerOrchestrator:
         outcome["expired_ids"] = immediate + shelf_expired_ids
         outcome["d7_counts"] = {
             **counts,
+            "d7_ready": d7_ready,
             "shelf_expired": outcome["shelf_expired"],
             "shelf_extended": outcome["shelf_extended"],
             "shelf_inconclusive": outcome["shelf_inconclusive"],
