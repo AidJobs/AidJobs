@@ -123,6 +123,9 @@ def test_lightsail_deploy_applies_before_check():
     check_at = text.find("python scripts/migrate.py check")
     assert apply_at != -1 and check_at != -1
     assert apply_at < check_at, "deploy must apply then check (not check then apply)"
+    # No resurrected pre-apply check: only one migrate check, after apply.
+    assert text.count("python scripts/migrate.py check") == 1
+    assert text.count("python scripts/migrate.py apply") == 1
 
 
 @pytest.mark.parametrize(
