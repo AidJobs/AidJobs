@@ -61,5 +61,5 @@ Do **not** use these for production increments. Canonical path is `migrate.py` (
 - Application must not run migrations.
 - Phase B restore drill not approved here.
 - Do not re-run absorbed files on a database built from the baseline.
-- **Schema baseline refresh after W-72** (include `first_seen_at` / `working_end_at`, absorb `w69_d7_first_seen` in manifest) needs a separate owner-approved read-only dump — not done yet.
+- **Schema baseline refresh after W-72** (include `first_seen_at` / `working_end_at`, absorb `w69_d7_first_seen` into `[absorbed]`) is this PR after an owner-approved read-only dump.
 - **Dedicated `aidjobs_migrate` role:** optional later; production still uses direct RDS master URL for migrate (W-72).

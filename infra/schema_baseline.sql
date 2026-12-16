@@ -8,9 +8,8 @@
 --
 -- Already-applied infra/migrations/*.sql absorbed into this file (do not re-run
 -- on a fresh DB built from this baseline):
---   migration_fix_sources_table.sql, add_country_city_columns.sql, add_job_deletion_audit.sql, add_operation_index.sql, phase2_observability.sql, phase4_geocoding.sql, phase4_quality_scoring.sql, unicef_blank_desc_enrich_run_kind.sql, w06_crawl_run_lifecycle.sql, w37_captured_fields.sql, w39_crawl_health_mail.sql, w39_listing_ids_hash.sql, w52_sources_status_check.sql, w53_sources_type_check.sql
--- Held (not auto-applied; see infra/migrations/held/ and manifest [held]): Gate 8,
--- w69_d7_first_seen.sql — need explicit apply approval after the T1-05 runner.
+--   migration_fix_sources_table.sql, add_country_city_columns.sql, add_job_deletion_audit.sql, add_operation_index.sql, phase2_observability.sql, phase4_geocoding.sql, phase4_quality_scoring.sql, unicef_blank_desc_enrich_run_kind.sql, w06_crawl_run_lifecycle.sql, w37_captured_fields.sql, w39_crawl_health_mail.sql, w39_listing_ids_hash.sql, w52_sources_status_check.sql, w53_sources_type_check.sql, w69_d7_first_seen.sql
+-- Unapplied (left for T1-05 / Gate 8): gate8_organisations.sql, gate8_organisation_foreign_keys.sql
 --
 
 --
@@ -546,7 +545,9 @@ CREATE TABLE public.jobs (
     description text,
     posted_on date,
     locations text[],
-    advert_language text
+    advert_language text,
+    first_seen_at timestamp with time zone,
+    working_end_at date
 );
 
 --
@@ -674,6 +675,18 @@ COMMENT ON COLUMN public.jobs.locations IS 'Every location the employer publishe
 --
 
 COMMENT ON COLUMN public.jobs.advert_language IS 'The language the advert itself declares, for example en-GB (W-37).';
+
+--
+-- Name: COLUMN jobs.first_seen_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.jobs.first_seen_at IS 'When AidJobs first stored this job (W-69 / D-7). Set once on insert; never moved.';
+
+--
+-- Name: COLUMN jobs.working_end_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.jobs.working_end_at IS 'Working end date for jobs with no employer deadline (first seen + 60 days, extended on a successful re-check). Null when a stored deadline exists (W-69 / D-7).';
 
 --
 -- Name: jobs_side; Type: TABLE; Schema: public; Owner: -
@@ -1678,6 +1691,16 @@ ALTER TABLE ONLY public.shortlists
 -- ---------------------------------------------------------------------------
 -- Tables without SELECT for aidjobs_app: DDL from pg_catalog (read-only).
 -- ---------------------------------------------------------------------------
+
+-- catalog DDL: public.aidjobs_schema_migrations
+CREATE TABLE public."aidjobs_schema_migrations" (
+    "filename" text NOT NULL,
+    "checksum" text NOT NULL,
+    "applied_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "kind" text NOT NULL,
+    CONSTRAINT "aidjobs_schema_migrations_kind_check" CHECK (kind = ANY (ARRAY['absorbed'::text, 'applied'::text])),
+    CONSTRAINT "aidjobs_schema_migrations_pkey" PRIMARY KEY (filename)
+);
 
 -- catalog DDL: public.clusters
 CREATE TABLE public."clusters" (

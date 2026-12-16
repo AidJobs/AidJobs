@@ -22,14 +22,15 @@ def _load():
     return mod
 
 
-def test_manifest_has_held_gate8_and_w69_in_active():
+def test_manifest_has_held_gate8_and_w69_absorbed():
     mod = _load()
     sections = mod.load_manifest()
     assert "gate8_organisations.sql" in sections["held"]
     assert "gate8_organisation_foreign_keys.sql" in sections["held"]
     assert "w69_d7_first_seen.sql" not in sections["held"]
+    assert "w69_d7_first_seen.sql" in sections["absorbed"]
     assert "gate8_organisations.sql" not in sections["active"]
-    assert sections["active"] == ["w69_d7_first_seen.sql"]
+    assert sections["active"] == []
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -55,12 +56,19 @@ def test_absorbed_list_matches_baseline_header_names():
         path = MIGRATIONS / name
         assert path.is_file() or (REPO / "infra" / name).is_file(), name
     assert "w39_crawl_health_mail.sql" in absorbed
-    assert "w69_d7_first_seen.sql" not in absorbed
+    assert "w69_d7_first_seen.sql" in absorbed
 
 
-def test_check_without_url_and_pending_active_fails_closed(monkeypatch):
-    """W-72: pending [active] with no migrate URL must fail closed (do not merge before gate B)."""
+def test_check_without_url_and_pending_active_fails_closed(tmp_path, monkeypatch):
+    """Pending [active] with no migrate URL must fail closed (do not merge before gate B)."""
     mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(
+        "[absorbed]\n\n[active]\nw69_d7_first_seen.sql\n\n[held]\n"
+        "gate8_organisations.sql\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "MANIFEST", fake)
     monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
     assert mod.main(["check"]) == 1
 
