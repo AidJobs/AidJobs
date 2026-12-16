@@ -49,6 +49,9 @@ LOAD_COLUMNS = (
     "updated_at",
 )
 
+# Present only after w69_d7_first_seen.sql is applied (see d7.d7_columns_ready).
+_D7_LOAD_COLUMNS = ("first_seen_at", "working_end_at")
+
 # Written on create and on a real field update only. Never on an unchanged crawl.
 SUPPLEMENTARY_FIELDS = (
     "latitude",
@@ -136,11 +139,12 @@ def persist_candidate(
         for key in both_keys(title, original_url, reference):
             if key not in keys:
                 keys.append(key)
+    load_cols = _load_columns(cursor)
     cursor.execute(
-        f"SELECT {', '.join(LOAD_COLUMNS)} FROM jobs WHERE canonical_hash = ANY(%s)",
+        f"SELECT {', '.join(load_cols)} FROM jobs WHERE canonical_hash = ANY(%s)",
         (keys,),
     )
-    catalog = [_as_row(record) for record in cursor.fetchall()]
+    catalog = [_as_row(record, load_cols) for record in cursor.fetchall()]
     # Upsert matches only healed keys; alias a sole legacy-hash row so it updates.
     if healed.action == "healed" and original_url and original_url != apply_url:
         original_keyset = set(both_keys(title, original_url, reference))
@@ -225,6 +229,24 @@ def persist_candidate(
     }
     assignments["last_seen_at"] = observed_at
     assignments["updated_at"] = observed_at
+    # D-7: keep working_end_at aligned when the stored deadline appears or clears.
+    if "deadline" in assignments:
+        from datetime import timedelta
+
+        from contracts.d7 import WORKING_END_DAYS, d7_columns_ready
+
+        if d7_columns_ready(cursor):
+            if assignments["deadline"] is not None:
+                assignments["working_end_at"] = None
+            else:
+                anchor = row.get("first_seen_at") or prior.get("first_seen_at") or prior.get(
+                    "created_at"
+                ) or observed_at
+                if hasattr(anchor, "date"):
+                    day = anchor.date()
+                else:
+                    day = anchor
+                assignments["working_end_at"] = day + timedelta(days=WORKING_END_DAYS)
     allow_hash = False
     if healed.action == "healed" and original_url != apply_url:
         assignments["apply_url"] = apply_url
@@ -368,7 +390,18 @@ def _remember(recorded, outcome: str, job_id) -> None:
     recorded.append({"outcome": outcome, "job_id": str(job_id)})
 
 
+def _load_columns(cursor) -> list[str]:
+    from contracts.d7 import d7_columns_ready
+
+    cols = list(LOAD_COLUMNS)
+    if d7_columns_ready(cursor):
+        cols.extend(_D7_LOAD_COLUMNS)
+    return cols
+
+
 def _insert(cursor, row: dict, candidate: dict) -> None:
+    from contracts.d7 import d7_columns_ready
+
     columns = [
         "id",
         "canonical_hash",
@@ -380,6 +413,8 @@ def _insert(cursor, row: dict, candidate: dict) -> None:
         "last_seen_at",
         "updated_at",
     ]
+    if d7_columns_ready(cursor):
+        columns.extend(_D7_LOAD_COLUMNS)
     values = [row.get(name) for name in columns]
     for name in VALIDATED_FIELDS:
         columns.append(name)
@@ -415,7 +450,8 @@ def _bind(name: str, value):
     return value
 
 
-def _as_row(record) -> dict:
+def _as_row(record, columns=None) -> dict:
     if isinstance(record, dict):
         return dict(record)
-    return dict(zip(LOAD_COLUMNS, record))
+    cols = columns or LOAD_COLUMNS
+    return dict(zip(cols, record))

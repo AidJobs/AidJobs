@@ -13,6 +13,18 @@ import psycopg2.errors
 from psycopg2.extras import RealDictCursor
 
 from app.log_safety import REQUEST_ID, redact_exception, redact_text, stored_text
+from contracts.d7 import (
+    SHELF_PROBE_BUDGET,
+    SHELF_PROBE_LIMIT,
+    day_counts,
+    d7_columns_ready,
+    expire_shelf_gone,
+    extend_shelf_kept,
+    list_shelf_due,
+    suppress_unread_sources,
+    unsuppress_source,
+)
+from contracts.d7_probe import is_gone, is_still_there, probe_apply_url
 from contracts.expiry import daily_pass, expire_absent
 from contracts.lifecycle import run_lifecycle
 from crawler_v2.job_pages import (
@@ -73,7 +85,13 @@ def crawl_concurrency() -> int:
     return max(1, min(3, value))
 
 
-CATALOGUE_CHANGE_KEYS = ("created_ids", "updated_ids", "returned_ids", "expired_ids")
+CATALOGUE_CHANGE_KEYS = (
+    "created_ids",
+    "updated_ids",
+    "returned_ids",
+    "expired_ids",
+    "unsuppressed_ids",
+)
 
 
 def crawl_changed_catalogue(result: dict) -> bool:
@@ -185,6 +203,11 @@ class CrawlerOrchestrator:
         self._enrich_autopilot_pause_logged: set = set()
         # The database's day of the last complete daily pass in this process.
         self._daily_pass_day = None
+        # Ids probed inconclusive (or otherwise) this database day so budgeted
+        # re-checks advance past sticky inconclusive heads across scheduler rounds.
+        self._shelf_skip_day = None
+        self._shelf_skip_ids: set = set()
+        self._last_d7_mail: dict = {}
     
     def _get_db_conn(self, retries=3, timeout=10):
         """Get database connection with retry logic and IPv4 preference"""
@@ -884,19 +907,22 @@ class CrawlerOrchestrator:
         )
         return record
 
-    def _record_expiry(self, cur, source_id, run_id, *, counted, returned: int) -> list:
+    def _record_expiry(self, cur, source_id, run_id, *, counted, returned: int):
         """Expire by absence when this run counts (contract §6), inside its finish, and record
         what it expired and returned. A failed expiry is rolled back alone and recorded empty:
         the run's own record still stands, and the next counting run expires what this missed.
-        Returns the job ids expired by absence (empty when none or when expiry failed).
+        Returns (expired_ids, unsuppressed_ids). Unsuppress ids go on the crawl result so
+        finish_run can notify URL_UPDATED without racing another run on self.
         """
         expired = 0
         expired_ids: list = []
+        unsuppressed_ids: list = []
         if counted is True:
             cur.execute("SAVEPOINT run_expiry")
             try:
                 expired_ids = expire_absent(cur, source_id)
                 expired = len(expired_ids)
+                unsuppressed_ids = unsuppress_source(cur, source_id)
                 cur.execute("RELEASE SAVEPOINT run_expiry")
             except Exception as exc:
                 cur.execute("ROLLBACK TO SAVEPOINT run_expiry")
@@ -906,11 +932,12 @@ class CrawlerOrchestrator:
                 )
                 expired = None
                 expired_ids = []
+                unsuppressed_ids = []
         cur.execute(
             "UPDATE crawl_logs SET expired = %s, returned = %s WHERE id = %s",
             (expired, returned, run_id),
         )
-        return expired_ids
+        return expired_ids, list(unsuppressed_ids)
 
     def _floor_next_run_for_enrich(self, cur, source_id, *, refused: bool) -> None:
         """On WAF refuse only: floor listing next_run by 24h.
@@ -990,10 +1017,12 @@ class CrawlerOrchestrator:
                     record = self._record_lifecycle(
                         cur, run_id, result, active_at_start=owned[1]
                     )
-                    result["expired_ids"] = self._record_expiry(
+                    expired_ids, unsuppressed_ids = self._record_expiry(
                         cur, source_id, run_id, counted=record["counted"],
                         returned=int(result.get("returned") or 0),
                     )
+                    result["expired_ids"] = expired_ids
+                    result["unsuppressed_ids"] = unsuppressed_ids
                     # Only this run's own lock: the one taken in the same transaction as its row.
                     cur.execute(
                         """
@@ -1063,10 +1092,13 @@ class CrawlerOrchestrator:
                         )
                     try:
                         from app.search_indexing import schedule_notify_after_finish
+                        # D-7: unsuppress after a counting crawl → URL_UPDATED;
+                        # expiry (absence) → URL_DELETED (same as before).
                         schedule_notify_after_finish(
                             updated_ids=list(result.get("created_ids") or ())
                             + list(result.get("updated_ids") or ())
-                            + list(result.get("returned_ids") or ()),
+                            + list(result.get("returned_ids") or ())
+                            + list(result.get("unsuppressed_ids") or ()),
                             deleted_ids=list(result.get("expired_ids") or ()),
                             succeeded=True,
                         )
@@ -1454,13 +1486,20 @@ class CrawlerOrchestrator:
             'message': 'Hard deletion of jobs past their deadline is disabled',
         }
 
-    def _daily_pass_once(self) -> Optional[Dict]:
-        """The daily pass (contract §6, growth plan, step 4.6): every source, crawled or not.
+    def _daily_pass_prepare(self) -> Optional[Dict]:
+        """Deadline expiry + D-7 unread suppress. No outbound shelf probes.
 
-        Runs once per day of the database's calendar; None when today's pass is already done.
+        Runs once per database calendar day; None when today's pass is already done.
         A pass that had to skip rows a crawl was holding is tried again on the next round.
         """
         conn = self._get_db_conn()
+        unread_suppressed: list = []
+        d7_ready = False
+        counts = {
+            "expired_today": 0,
+            "unread_suppressed_today": 0,
+            "unread_suppressed_open": 0,
+        }
         try:
             try:
                 with conn.cursor() as cur:
@@ -1471,34 +1510,229 @@ class CrawlerOrchestrator:
                         conn.rollback()
                         return None
                     outcome = daily_pass(cur)
+                    d7_ready = d7_columns_ready(cur)
+                    if d7_ready:
+                        cur.execute("SAVEPOINT d7_extra")
+                        try:
+                            unread_suppressed = suppress_unread_sources(cur)
+                            counts = day_counts(cur)
+                            cur.execute("RELEASE SAVEPOINT d7_extra")
+                        except Exception as exc:
+                            cur.execute("ROLLBACK TO SAVEPOINT d7_extra")
+                            logger.warning(
+                                "[orchestrator] D-7 unread suppress skipped: %s",
+                                redact_exception(exc),
+                            )
+                            unread_suppressed = []
+                    else:
+                        unread_suppressed = []
                 conn.commit()
             except Exception:
                 conn.rollback()
                 raise
         finally:
             conn.close()
-        if not outcome["left"]:
+
+        deadline_ids = list(outcome.get("expired_ids") or [])
+        unread_ids = list(unread_suppressed)
+        prepared = dict(outcome)
+        prepared["day"] = day
+        prepared["d7_ready"] = bool(d7_ready)
+        prepared["deadline_expired_ids"] = deadline_ids
+        prepared["unread_suppressed_ids"] = unread_ids
+        prepared["immediate_deleted_ids"] = deadline_ids + unread_ids
+        prepared["unread_suppressed"] = len(unread_ids)
+        prepared["d7_day_counts"] = counts
+        return prepared
+
+    def _daily_pass_apply_shelf(self, *, d7_ready: bool = True, day=None) -> Dict:
+        """Re-check apply URLs for shelf-due jobs; page past inconclusive with exclude_ids.
+
+        Stops when a page is short, the probe budget is hit (shelf_left so the next
+        scheduler round continues), or listing fails before any probe (shelf_left).
+        Skip-ids persist for the database day so sticky inconclusive heads do not
+        consume every budget forever.
+        """
+        shelf_expired: list = []
+        shelf_extended: list = []
+        shelf_inconclusive = 0
+        probed_this_call: list[str] = []
+        shelf_left = False
+        if not d7_ready:
+            return {
+                "shelf_expired_ids": shelf_expired,
+                "shelf_extended_ids": shelf_extended,
+                "shelf_expired": 0,
+                "shelf_extended": 0,
+                "shelf_inconclusive": 0,
+                "shelf_left": False,
+            }
+        if day is not None and day != self._shelf_skip_day:
+            self._shelf_skip_day = day
+            self._shelf_skip_ids = set()
+        while True:
+            exclude = list(self._shelf_skip_ids | set(probed_this_call))
+            conn = self._get_db_conn()
+            try:
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute(_STEP_TIMEOUTS_SQL)
+                        candidates = list_shelf_due(
+                            cur, limit=SHELF_PROBE_LIMIT, exclude_ids=exclude
+                        )
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    logger.exception("[orchestrator] D-7 shelf list failed")
+                    candidates = []
+                    if not probed_this_call:
+                        shelf_left = True
+            finally:
+                conn.close()
+            if not candidates:
+                break
+            gone_ids: list[str] = []
+            keep_ids: list[str] = []
+            batch_inconclusive = 0
+            for row in candidates:
+                probed_this_call.append(row["id"])
+                label = probe_apply_url(row.get("apply_url") or "")
+                if is_gone(label):
+                    gone_ids.append(row["id"])
+                elif is_still_there(label):
+                    keep_ids.append(row["id"])
+                else:
+                    batch_inconclusive += 1
+            shelf_inconclusive += batch_inconclusive
+            batch_expired: list = []
+            batch_extended: list = []
+            if gone_ids or keep_ids:
+                conn2 = self._get_db_conn()
+                try:
+                    try:
+                        with conn2.cursor() as cur:
+                            cur.execute(_STEP_TIMEOUTS_SQL)
+                            batch_expired = expire_shelf_gone(cur, gone_ids)
+                            batch_extended = extend_shelf_kept(cur, keep_ids)
+                        conn2.commit()
+                    except Exception:
+                        conn2.rollback()
+                        logger.exception("[orchestrator] D-7 shelf-life apply failed")
+                        batch_expired = []
+                        batch_extended = []
+                finally:
+                    conn2.close()
+            shelf_expired.extend(batch_expired)
+            shelf_extended.extend(batch_extended)
+            # Keep paging while a full page returned; exclude_ids advances past
+            # inconclusive heads so the rest of the due set is still reached.
+            if len(candidates) < SHELF_PROBE_LIMIT:
+                break
+            if len(probed_this_call) >= SHELF_PROBE_BUDGET:
+                # More due rows may remain; do not stamp the day so the next round continues.
+                shelf_left = True
+                break
+        self._shelf_skip_ids.update(probed_this_call)
+        return {
+            "shelf_expired_ids": list(shelf_expired),
+            "shelf_extended_ids": list(shelf_extended),
+            "shelf_expired": len(shelf_expired),
+            "shelf_extended": len(shelf_extended),
+            "shelf_inconclusive": shelf_inconclusive,
+            "shelf_left": shelf_left,
+        }
+
+    def _daily_pass_combine(self, prepared: Dict, shelf: Dict) -> Dict:
+        """Merge prepare + shelf apply into the outcome shape callers and mail expect."""
+        outcome = dict(prepared)
+        day = outcome.pop("day", None)
+        outcome.pop("d7_ready", None)
+        counts = outcome.pop("d7_day_counts", {}) or {}
+        shelf_expired_ids = list(shelf.get("shelf_expired_ids") or [])
+        immediate = list(outcome.get("immediate_deleted_ids") or [])
+        outcome["shelf_expired_ids"] = shelf_expired_ids
+        outcome["shelf_expired"] = int(shelf.get("shelf_expired") or 0)
+        outcome["shelf_extended"] = int(shelf.get("shelf_extended") or 0)
+        outcome["shelf_inconclusive"] = int(shelf.get("shelf_inconclusive") or 0)
+        outcome["shelf_left"] = bool(shelf.get("shelf_left") or False)
+        outcome["expired_ids"] = immediate + shelf_expired_ids
+        outcome["d7_counts"] = {
+            **counts,
+            "shelf_expired": outcome["shelf_expired"],
+            "shelf_extended": outcome["shelf_extended"],
+            "shelf_inconclusive": outcome["shelf_inconclusive"],
+        }
+        self._last_d7_mail = dict(outcome["d7_counts"])
+        # Stamp the day only when deadline leftovers and shelf drain are both clear.
+        if (
+            day is not None
+            and not outcome.get("left")
+            and not outcome.get("shelf_left")
+        ):
             self._daily_pass_day = day
+            self._shelf_skip_day = day
+            self._shelf_skip_ids = set()
         logger.info(
-            "[orchestrator] Daily pass for %s: %d expired by deadline, %d descriptions dropped,"
-            " %d left for the next round",
-            day, outcome["expired"], outcome["descriptions_dropped"], outcome["left"],
+            "[orchestrator] Daily pass for %s: %d expired by deadline, %d shelf-life, "
+            "%d unread-suppressed, %d descriptions dropped, %d left for the next round",
+            day,
+            outcome.get("expired") or 0,
+            outcome["shelf_expired"],
+            outcome.get("unread_suppressed") or 0,
+            outcome.get("descriptions_dropped") or 0,
+            outcome.get("left") or 0,
         )
         return outcome
 
+    def _notify_daily_deleted(self, deleted_ids: list) -> None:
+        """Meilisearch drop + Google/IndexNow URL_DELETED for hide/expire ids."""
+        ids = [str(x) for x in deleted_ids if x]
+        if not ids:
+            return
+        try:
+            from app.public_search_index import drop_ids_or_schedule_rebuild
+
+            drop_ids_or_schedule_rebuild(ids)
+        except Exception:
+            logger.exception(
+                "[orchestrator] search-index drop failed after daily pass deletes"
+            )
+        try:
+            from app.search_indexing import schedule_notify_after_finish
+
+            schedule_notify_after_finish(deleted_ids=ids, succeeded=True)
+        except Exception:
+            logger.exception(
+                "[orchestrator] search-indexing notify schedule failed after daily pass"
+            )
+
+    def _daily_pass_once(self) -> Optional[Dict]:
+        """Full daily pass in one thread (tests). Production uses daily_pass_once for notify order."""
+        prepared = self._daily_pass_prepare()
+        if prepared is None:
+            return None
+        d7_ready = bool(prepared.get("d7_ready"))
+        shelf = self._daily_pass_apply_shelf(
+            d7_ready=d7_ready, day=prepared.get("day")
+        )
+        return self._daily_pass_combine(prepared, shelf)
+
     async def daily_pass_once(self) -> Optional[Dict]:
-        outcome = await asyncio.to_thread(self._daily_pass_once)
-        if outcome and outcome.get("expired_ids"):
-            try:
-                from app.search_indexing import schedule_notify_after_finish
-                schedule_notify_after_finish(
-                    deleted_ids=list(outcome.get("expired_ids") or ()),
-                    succeeded=True,
-                )
-            except Exception:
-                logger.exception(
-                    "[orchestrator] search-indexing notify schedule failed after daily pass"
-                )
+        """Deadline + unread notify URL_DELETED before shelf probes; shelf expires notify after."""
+        prepared = await asyncio.to_thread(self._daily_pass_prepare)
+        if prepared is None:
+            return None
+        immediate = list(prepared.get("immediate_deleted_ids") or [])
+        # Before outbound shelf probes so indexing is not held behind fetch latency.
+        self._notify_daily_deleted(immediate)
+        d7_ready = bool(prepared.get("d7_ready"))
+        shelf = await asyncio.to_thread(
+            self._daily_pass_apply_shelf,
+            d7_ready=d7_ready,
+            day=prepared.get("day"),
+        )
+        outcome = self._daily_pass_combine(prepared, shelf)
+        self._notify_daily_deleted(list(outcome.get("shelf_expired_ids") or []))
         return outcome
 
     def _crawl_health_once(self) -> Optional[Dict]:
@@ -1507,7 +1741,9 @@ class CrawlerOrchestrator:
 
         conn = self._get_db_conn()
         try:
-            return run_crawl_health_once(conn)
+            return run_crawl_health_once(
+                conn, d7_counts=getattr(self, "_last_d7_mail", None) or None
+            )
         finally:
             conn.close()
 

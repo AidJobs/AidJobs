@@ -145,6 +145,11 @@ from tests.role_grants import statements_for_tables  # noqa: E402
 
 # Production-shaped public schema (T1-04 / W-67). Replaces the old 4-table crawl_schema.sql.
 SCHEMA = Path(__file__).resolve().parents[3] / "infra" / "schema_baseline.sql"
+# Unapplied in production until T1-05 / explicit apply; CI ownership DB applies it so D-7
+# tests can exercise the columns (production stays inert via d7_columns_ready until then).
+W69_D7_MIGRATION = (
+    Path(__file__).resolve().parents[3] / "infra" / "migrations" / "w69_d7_first_seen.sql"
+)
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -178,6 +183,11 @@ def schema():
     _sql("GRANT ALL ON SCHEMA public TO CURRENT_USER")
     _sql("GRANT USAGE ON SCHEMA public TO public")
     _sql(SCHEMA.read_text(encoding="utf-8"))
+    from contracts.d7 import reset_d7_columns_ready_for_tests
+
+    reset_d7_columns_ready_for_tests()
+    _sql(W69_D7_MIGRATION.read_text(encoding="utf-8"))
+    reset_d7_columns_ready_for_tests()
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
@@ -2700,3 +2710,121 @@ def test_the_preview_selects_exactly_what_the_finish_would_expire(db):
     assert "would expire by absence, all sources: 3" in text
     assert "Example: 1 (0)" in text, "job 8's passed deadline, for the daily pass"
     assert {state[0] for state in _lifecycle_states().values()} == {"active"}
+
+def test_d7_unread_suppress_and_unsuppress_on_counting_crawl(db, monkeypatch):
+    """Source older than 7 days with no counting crawl: open jobs are suppressed; counting crawl clears."""
+    from contracts.d7 import UNREAD_SUPPRESS_REASON
+
+    monkeypatch.setattr(
+        "orchestrator.probe_apply_url", lambda url: "inconclusive"
+    )
+    source = _add_source()
+    _sql(
+        "UPDATE sources SET created_at = NOW() - interval '10 days' WHERE id = %s",
+        (source["id"],),
+    )
+    _store_job(source["id"], 1, deadline=None)
+    _sql(
+        "UPDATE jobs SET first_seen_at = created_at, "
+        "working_end_at = CURRENT_DATE + 30 WHERE source_id = %s",
+        (source["id"],),
+    )
+    orch = _orch()
+    outcome = orch._daily_pass_once()
+    assert outcome["unread_suppressed"] == 1
+    assert _job_fields("Programme Officer 1")[2] is True  # deleted_at set
+    reason = _sql(
+        "SELECT deletion_reason FROM jobs WHERE title = %s",
+        ("Programme Officer 1",),
+    )[0][0]
+    assert reason == UNREAD_SUPPRESS_REASON
+
+    # Counting crawl finish clears D-7 suppress (same helper _record_expiry uses).
+    from contracts.d7 import unsuppress_source
+
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor() as cur:
+            cleared = unsuppress_source(cur, source["id"])
+            assert cleared
+        conn.commit()
+    finally:
+        conn.close()
+    assert _job_fields("Programme Officer 1")[2] is False
+
+
+def test_d7_shelf_life_gone_expires_still_there_extends(db, monkeypatch):
+    source = _add_source()
+    _store_job(source["id"], 1, deadline=None)
+    _sql(
+        "UPDATE jobs SET first_seen_at = NOW() - interval '70 days', "
+        "working_end_at = CURRENT_DATE - 1, apply_url = %s WHERE title = %s",
+        ("https://example.org/jobs/shelf-1", "Programme Officer 1"),
+    )
+    labels = {"https://example.org/jobs/shelf-1": "hard_404"}
+
+    def fake_probe(url):
+        return labels.get(url, "inconclusive")
+
+    monkeypatch.setattr("orchestrator.probe_apply_url", fake_probe)
+    orch = _orch()
+    outcome = orch._daily_pass_once()
+    assert outcome["shelf_expired"] == 1
+    assert _job_fields("Programme Officer 1")[0] == "expired"
+
+    # Second job: still there → extend
+    source2 = _add_source(name="Other")
+    _store_job(source2["id"], 2, deadline=None)
+    _sql(
+        "UPDATE jobs SET first_seen_at = NOW() - interval '70 days', "
+        "working_end_at = CURRENT_DATE - 1, apply_url = %s WHERE title = %s",
+        ("https://example.org/jobs/shelf-2", "Programme Officer 2"),
+    )
+    labels["https://example.org/jobs/shelf-2"] = "ok"
+    orch._daily_pass_day = None  # allow another pass in tests by resetting day stamp
+    # Force a new calendar day stamp bypass: set _daily_pass_day to yesterday
+    orch._daily_pass_day = _sql("SELECT CURRENT_DATE - 1")[0][0]
+    outcome2 = orch._daily_pass_once()
+    assert outcome2["shelf_extended"] >= 1
+    we = _sql(
+        "SELECT working_end_at FROM jobs WHERE title = %s",
+        ("Programme Officer 2",),
+    )[0][0]
+    assert we == _sql("SELECT CURRENT_DATE + 60")[0][0]
+
+
+def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db, monkeypatch):
+    """Paused source with recent counting history: jobs stay until unread N days (not absence)."""
+    monkeypatch.setattr("orchestrator.probe_apply_url", lambda url: "inconclusive")
+    source = _add_source(status="paused")
+    _sql(
+        "UPDATE sources SET created_at = NOW() - interval '30 days' WHERE id = %s",
+        (source["id"],),
+    )
+    _store_job(source["id"], 1, deadline=None)
+    _sql(
+        "UPDATE jobs SET first_seen_at = created_at, working_end_at = CURRENT_DATE + 30 "
+        "WHERE source_id = %s",
+        (source["id"],),
+    )
+    # Recent counting crawl → not unread yet
+    _sql(
+        "INSERT INTO crawl_logs (source_id, ran_at, found, inserted, updated, skipped,"
+        " status, message, counted) VALUES (%s, NOW() - interval '1 day',"
+        " 0, 0, 0, 0, 'ok', 'Found jobs', TRUE)",
+        (source["id"],),
+    )
+    orch = _orch()
+    outcome = orch._daily_pass_once()
+    assert outcome["unread_suppressed"] == 0
+    assert _job_fields("Programme Officer 1") == ("active", False, False, True)
+
+    # Counting crawl goes stale (>7 days)
+    _sql(
+        "UPDATE crawl_logs SET ran_at = NOW() - interval '10 days' WHERE source_id = %s",
+        (source["id"],),
+    )
+    orch._daily_pass_day = _sql("SELECT CURRENT_DATE - 1")[0][0]
+    outcome2 = orch._daily_pass_once()
+    assert outcome2["unread_suppressed"] == 1
+    assert _job_fields("Programme Officer 1")[2] is True

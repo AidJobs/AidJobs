@@ -171,7 +171,7 @@ def test_finish_enrich_stamps_refused_into_message(monkeypatch):
 
     orch._get_db_conn = lambda: _Conn()
     orch._record_lifecycle = lambda *a, **k: {"counted": False}
-    orch._record_expiry = lambda *a, **k: []
+    orch._record_expiry = lambda *a, **k: ([], [])
     orch._floor_next_run_for_enrich = lambda *a, **k: None
     ok = orch._finish(
         "sid",

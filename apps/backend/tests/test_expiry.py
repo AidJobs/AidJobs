@@ -332,10 +332,16 @@ class PassCursor:
     def fetchone(self):
         if self._last == "SELECT CURRENT_DATE":
             return (self.day,)
+        # This fake has no D-7 columns; writers/pass skip until migration is applied.
+        if "information_schema.columns" in self._last:
+            return None
         return (self.left,)
 
     def fetchall(self):
-        if "RETURNING" in self._last:
+        # Deadline expire RETURNING only; D-7 unread/shelf RETURNING stay empty in this fake.
+        if "RETURNING" in self._last and "deletion_reason" not in self._last:
+            if "working_end_at" in self._last:
+                return []
             return [(f"job-{i}",) for i in range(max(self.rowcount, 0))]
         return []
 

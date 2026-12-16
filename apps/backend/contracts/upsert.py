@@ -1,7 +1,8 @@
 """In-memory upsert. This is not a database writer."""
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
+from contracts.d7 import WORKING_END_DAYS
 from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 
@@ -35,6 +36,7 @@ UNCHANGED_ON_MATCH = (
     "status",
     "created_at",
     "fetched_at",
+    "first_seen_at",
 )
 
 
@@ -158,9 +160,16 @@ def _new_row(
             "deletion_reason": None,
             "status": "active",
             "created_at": observed_at,
+            "first_seen_at": observed_at,
             "fetched_at": observed_at,
             "last_seen_at": observed_at,
             "updated_at": observed_at,
         }
     )
+    # D-7: no-deadline jobs get a working end; deadline jobs leave it null.
+    if row.get("deadline") is None:
+        day = observed_at.date() if isinstance(observed_at, datetime) else observed_at
+        row["working_end_at"] = day + timedelta(days=WORKING_END_DAYS)
+    else:
+        row["working_end_at"] = None
     return row

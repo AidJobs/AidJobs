@@ -27,6 +27,8 @@ _PUBLIC_FIELDS = (
     "last_seen_at",
     "posted_on",
     "created_at",
+    "first_seen_at",
+    "working_end_at",
     "description",
     "contract_type",
     "work_modality",
@@ -124,6 +126,37 @@ def public_job_lifecycle(
     return "gone"
 
 
+def valid_through_for_markup(job: dict[str, Any]) -> Optional[date]:
+    """Date for JobPosting validThrough (T2-20 backend): employer deadline, else working end.
+
+    Frontend markup (chat 2) should show this date on the page when emitting it.
+    """
+    deadline = _as_date(job.get("deadline"))
+    if deadline is not None:
+        return deadline
+    working = _as_date(job.get("working_end_at"))
+    if working is not None:
+        return working
+    # Fallback before migration backfill: first_seen / created_at + 60 days.
+    from contracts.d7 import working_end_from_first_seen
+
+    anchor = _as_datetime(job.get("first_seen_at")) or _as_datetime(job.get("created_at"))
+    if anchor is None:
+        return None
+    return working_end_from_first_seen(anchor)
+
+
+def date_posted_for_markup(job: dict[str, Any]) -> Optional[date]:
+    """Date for JobPosting datePosted: employer posted_on, else first_seen / created_at."""
+    posted = _as_date(job.get("posted_on"))
+    if posted is not None:
+        return posted
+    first = _as_date(job.get("first_seen_at"))
+    if first is not None:
+        return first
+    return _as_date(job.get("created_at"))
+
+
 def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
     """Whitelist fields for the public job page (no admin-only enrichment)."""
     out: dict[str, Any] = {}
@@ -133,4 +166,9 @@ def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
             if key == "description" and isinstance(value, str):
                 value = present_contact_placeholder(value)
             out[key] = value
+    # T2-20 inputs for chat 2 markup (visible date + validThrough / datePosted).
+    vt = valid_through_for_markup(job)
+    dp = date_posted_for_markup(job)
+    out["valid_through"] = vt.isoformat() if vt else None
+    out["date_posted"] = dp.isoformat() if dp else None
     return out

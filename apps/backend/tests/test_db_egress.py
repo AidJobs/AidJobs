@@ -46,18 +46,23 @@ def test_crawl_with_only_observed_jobs_is_not_a_change():
         "updated_ids": [],
         "returned_ids": [],
         "expired_ids": [],
+        "unsuppressed_ids": [],
         "counts": {"observed": 8},
     }
     assert crawl_changed_catalogue(quiet) is False
 
 
-@pytest.mark.parametrize("key", ["created_ids", "updated_ids", "returned_ids", "expired_ids"])
+@pytest.mark.parametrize(
+    "key",
+    ["created_ids", "updated_ids", "returned_ids", "expired_ids", "unsuppressed_ids"],
+)
 def test_any_created_updated_returned_or_expired_job_is_a_change(key):
     result = {
         "created_ids": [],
         "updated_ids": [],
         "returned_ids": [],
         "expired_ids": [],
+        "unsuppressed_ids": [],
     }
     result[key] = ["j1"]
     assert crawl_changed_catalogue(result) is True

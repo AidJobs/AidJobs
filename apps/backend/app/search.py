@@ -1305,6 +1305,17 @@ class SearchService:
         advert_language, status, expired_at, deleted_at,
         source_id::text AS source_id
     """
+    _JOB_BY_ID_D7_COLUMNS = ", first_seen_at, working_end_at"
+
+    @staticmethod
+    def _job_by_id_select_list(cursor) -> str:
+        """Base job columns; D-7 dates only when the W-69 migration is applied."""
+        from contracts.d7 import d7_columns_ready
+
+        cols = SearchService._JOB_BY_ID_COLUMNS
+        if d7_columns_ready(cursor):
+            return cols.rstrip() + SearchService._JOB_BY_ID_D7_COLUMNS
+        return cols
 
     @staticmethod
     def _serialize_job_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -1315,6 +1326,8 @@ class SearchService:
             "last_seen_at",
             "posted_on",
             "created_at",
+            "first_seen_at",
+            "working_end_at",
             "expired_at",
             "deleted_at",
         ):
@@ -1372,9 +1385,10 @@ class SearchService:
                 try:
                     conn = psycopg2.connect(**conn_params, connect_timeout=1)
                     cursor = conn.cursor(cursor_factory=RealDictCursor)
+                    columns = self._job_by_id_select_list(cursor)
                     cursor.execute(
                         f"""
-                        SELECT {self._JOB_BY_ID_COLUMNS}
+                        SELECT {columns}
                         FROM jobs
                         WHERE id = %s
                         """,
@@ -1466,9 +1480,10 @@ class SearchService:
         try:
             conn = psycopg2.connect(**conn_params, connect_timeout=1)
             cursor = conn.cursor(cursor_factory=RealDictCursor)
+            columns = self._job_by_id_select_list(cursor)
             cursor.execute(
                 f"""
-                SELECT {self._JOB_BY_ID_COLUMNS}
+                SELECT {columns}
                 FROM jobs
                 WHERE id = %s
                 """,

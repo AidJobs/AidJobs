@@ -52,14 +52,37 @@ class FakeClient:
         return httpx.Response(200, request=httpx.Request("POST", url))
 
 
-def test_urls_for_update_require_posted_on():
+def test_urls_for_update_need_a_markup_date():
     rows = [
         {"id": "a", "title": "One", "posted_on": "2026-01-01"},
-        {"id": "b", "title": "Two", "posted_on": None},
+        {"id": "b", "title": "Two", "posted_on": None, "first_seen_at": None, "created_at": None},
+        {"id": "c", "title": "Three", "posted_on": None, "created_at": "2026-01-02"},
     ]
     urls = indexing._urls_for_update(rows)
-    assert len(urls) == 1
+    assert len(urls) == 2
     assert urls[0].endswith("/jobs/one-a")
+    assert urls[1].endswith("/jobs/three-c")
+
+
+def test_merge_queue_reopen_replaces_unsent_delete():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    queue = [
+        {
+            "url": "https://www.aidjobs.co/jobs/x-1",
+            "type": "URL_DELETED",
+            "at": now.isoformat(),
+        }
+    ]
+    merged = indexing._merge_queue(
+        queue,
+        update_urls=["https://www.aidjobs.co/jobs/x-1"],
+        delete_urls=[],
+        now=now,
+    )
+    assert len(merged) == 1
+    assert merged[0]["type"] == "URL_UPDATED"
 
 
 def test_urls_for_delete_include_closed_without_posted_on():
@@ -162,7 +185,9 @@ def test_google_fail_closed_when_data_dir_is_a_file(monkeypatch, tmp_path, googl
     assert posts == []
 
 
-def test_deletes_before_updates_and_delete_wins(monkeypatch, data_dir, google_ready):
+def test_deletes_before_updates_and_reopen_replaces_same_url_delete(
+    monkeypatch, data_dir, google_ready
+):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
     posts = []
 
@@ -179,10 +204,12 @@ def test_deletes_before_updates_and_delete_wins(monkeypatch, data_dir, google_re
     )
     types = [p["type"] for p in posts]
     urls = [p["url"] for p in posts]
+    # Deletes drain first; same-url update replaces the unsent delete (D-7 unsuppress).
     assert types[0] == "URL_DELETED"
-    assert types.count("URL_DELETED") == 2
+    assert types.count("URL_DELETED") == 1
+    assert "https://www.aidjobs.co/jobs/gone-3" in urls
+    assert types.count("URL_UPDATED") == 2
     assert same in urls
-    assert types.count("URL_UPDATED") == 1
     assert "https://www.aidjobs.co/jobs/new-2" in urls
     assert _state(data_dir)["queue"] == []
 
