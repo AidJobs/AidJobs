@@ -29,4 +29,4 @@ Committed authority for the production `public` schema shape: `infra/schema_base
 
 ## CI
 
-Backend CI ownership / lifecycle DB tests load `infra/schema_baseline.sql` into the PostgreSQL 17.6 service database (roles still from `infra/roles/`).
+Backend CI ownership / lifecycle DB tests load `infra/schema_baseline.sql` into the PostgreSQL 17.6 service database (roles still from `infra/roles/`). Migrations: see `docs/runbooks/schema-migrations.md` (T1-05).

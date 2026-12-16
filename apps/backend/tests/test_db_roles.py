@@ -165,8 +165,11 @@ def _source_has_variable_table(source):
 
 
 def _migration_files():
-    return [INFRA / "schema_baseline.sql",
-            *sorted((INFRA / "migrations").glob("*.sql"))]
+    held = INFRA / "migrations" / "held"
+    files = [INFRA / "schema_baseline.sql", *sorted((INFRA / "migrations").glob("*.sql"))]
+    if held.is_dir():
+        files.extend(sorted(held.glob("*.sql")))
+    return files
 
 
 def _created_tables(sql):
