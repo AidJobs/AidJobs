@@ -19,7 +19,7 @@ from contracts.us_state import (
 )
 
 REPO = Path(__file__).resolve().parents[3]
-HELD_SQL = REPO / "infra" / "migrations" / "held" / "t204_us_state.sql"
+FORWARD_SQL = REPO / "infra" / "migrations" / "t204_us_state.sql"
 ROLLBACK_SQL = REPO / "infra" / "migrations" / "held" / "t204_us_state_rollback.sql"
 DRY_RUN = REPO / "apps" / "backend" / "scripts" / "us_state_dry_run.py"
 
@@ -391,7 +391,7 @@ def test_observe_known_does_not_write_the_pair():
 
 
 def test_held_sql_has_no_data_change_and_names_the_constraint():
-    sql = HELD_SQL.read_text(encoding="utf-8")
+    sql = FORWARD_SQL.read_text(encoding="utf-8")
     assert "UPDATE" not in sql.upper()
     assert "jobs_us_state_basis_ck" in sql
     assert "idx_jobs_us_state" in sql
@@ -494,7 +494,7 @@ def test_held_sql_stores_the_pair_on_the_local_test_database():
         cur.execute("SELECT to_regclass('public.jobs')")
         if cur.fetchone()[0] is None:
             pytest.skip("public.jobs is not in the local test database")
-        for statement in _statements(HELD_SQL.read_text(encoding="utf-8")):
+        for statement in _statements(FORWARD_SQL.read_text(encoding="utf-8")):
             cur.execute(statement)
         cur.execute(
             """
