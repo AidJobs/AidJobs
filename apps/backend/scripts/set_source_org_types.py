@@ -10,8 +10,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from contracts.open_job import open_jobs_sql  # noqa: E402
 
 TARGETS: dict[str, str] = {
     "Clinton Foundation": "foundation",
@@ -55,13 +60,11 @@ def _connect(url: str, *, read_only: bool):
 
 def _fetch_rows(cur, names: list[str]) -> list[dict[str, Any]]:
     cur.execute(
-        """
+        f"""
         SELECT id::text AS id, org_name, org_type, status,
                (SELECT COUNT(*)::int FROM jobs j
                   WHERE j.source_id = s.id
-                    AND j.status = 'active'
-                    AND j.deleted_at IS NULL
-                    AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+                    AND {open_jobs_sql("j")}
                     AND UPPER(TRIM(COALESCE(j.country_iso, ''))) = 'US'
                ) AS us_open
         FROM sources s

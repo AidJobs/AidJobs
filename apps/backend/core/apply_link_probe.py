@@ -11,9 +11,10 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 from urllib.parse import urlparse
 
 from contracts.apply_url_probe import DEFINITIVE_LABELS, classify_probe
+from contracts.open_job import open_jobs_sql
 from contracts.outbound import FetchError, FetchResult, fetch_url
 
-OPEN_JOBS_SQL = """
+OPEN_JOBS_SQL = f"""
     SELECT
         j.id::text AS id,
         j.title,
@@ -21,9 +22,7 @@ OPEN_JOBS_SQL = """
         COALESCE(s.org_name, j.org_name, '(unknown)') AS org_name
     FROM jobs j
     LEFT JOIN sources s ON s.id = j.source_id
-    WHERE j.status = 'active'
-      AND j.deleted_at IS NULL
-      AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+    WHERE {open_jobs_sql("j")}
       AND j.apply_url IS NOT NULL
       AND j.apply_url <> ''
     ORDER BY org_name, j.title, j.id

@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from contracts.captured import present_contact_placeholder
+from contracts.open_job import is_open
 
 CLOSED_GRACE_DAYS = 30
 
@@ -82,17 +83,9 @@ def _as_datetime(value: Any) -> Optional[datetime]:
     return None
 
 
-def is_open_job(job: dict[str, Any], *, today: Optional[date] = None) -> bool:
-    """Same eligibility as OPEN_JOBS_SQL / public search."""
-    if job.get("deleted_at"):
-        return False
-    if (job.get("status") or "").lower() != "active":
-        return False
-    deadline = _as_date(job.get("deadline"))
-    day = today or date.today()
-    if deadline is not None and deadline < day:
-        return False
-    return True
+def is_open_job(job: dict[str, Any], *, today: date) -> bool:
+    """Open-set rule from contracts.open_job. ``today`` is required (no local clock)."""
+    return is_open(job, today=today)
 
 
 def closed_at(job: dict[str, Any]) -> Optional[datetime]:

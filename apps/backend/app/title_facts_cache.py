@@ -14,18 +14,13 @@ from typing import Any, Iterable, Optional
 
 from app.title_facts import facts_of
 from contracts.deadline_text import ROLLING_SQL_PREFILTER_REGEX
+from contracts.open_job import OPEN_JOBS_SQL, open_jobs_sql
 
 # Longer than title_facts.DESCRIPTION_PREFIX_LIMIT so sector_classifier sees
 # role-body text; facts_of still caps precision-gap fill at 500 chars.
 SECTOR_DESCRIPTION_LIMIT = 8_000
 
 logger = logging.getLogger(__name__)
-
-# Shared with search eligibility / list queries (plan should-fix).
-OPEN_JOBS_SQL = (
-    "status = 'active' AND deleted_at IS NULL "
-    "AND (deadline IS NULL OR deadline >= CURRENT_DATE)"
-)
 
 # Bound the catalogue scan so a slow database read cannot hang the service forever.
 REBUILD_STATEMENT_TIMEOUT_MS = 15_000
@@ -44,7 +39,7 @@ _rebuild_pending = False
 
 def open_jobs_sql_predicate() -> str:
     """SQL fragment matching the public open-job set."""
-    return OPEN_JOBS_SQL
+    return open_jobs_sql()
 
 
 def get_cached_facts(job_id: Optional[str]) -> Optional[dict[str, Any]]:

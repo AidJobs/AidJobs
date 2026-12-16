@@ -27,6 +27,7 @@ from contracts.d7 import (
 from contracts.d7_probe import is_gone, is_still_there, probe_apply_url
 from contracts.expiry import daily_pass, expire_absent
 from contracts.lifecycle import run_lifecycle
+from contracts.open_job import open_jobs_sql
 from crawler_v2.job_pages import (
     BLANK_DESC_ENRICH_RUN_KIND,
     SITES_WAF_ENRICH_QUIET_SECONDS,
@@ -625,15 +626,14 @@ class CrawlerOrchestrator:
                     # crawl's matches are measured against (contract §6). A passed deadline
                     # makes a job expired under that policy, whatever its stored status says.
                     cur.execute(
-                        """
+                        f"""
                         INSERT INTO crawl_logs (
                             source_id, ran_at, found, inserted, updated,
                             skipped, status, message, active_at_start
                         ) VALUES (
                             %s, NOW(), 0, 0, 0, 0, 'running', 'queued',
                             (SELECT COUNT(*) FROM jobs
-                             WHERE source_id = %s AND status = 'active' AND deleted_at IS NULL
-                               AND (deadline IS NULL OR deadline >= CURRENT_DATE))
+                             WHERE source_id = %s AND {open_jobs_sql()})
                         )
                         RETURNING id
                         """,
@@ -1288,15 +1288,14 @@ class CrawlerOrchestrator:
                             conn.rollback()
                             return None, False, "quiet"
                     cur.execute(
-                        """
+                        f"""
                         INSERT INTO crawl_logs (
                             source_id, ran_at, found, inserted, updated,
                             skipped, status, message, active_at_start, run_kind
                         ) VALUES (
                             %s, NOW(), 0, 0, 0, 0, 'running', 'queued',
                             (SELECT COUNT(*) FROM jobs
-                             WHERE source_id = %s AND status = 'active' AND deleted_at IS NULL
-                               AND (deadline IS NULL OR deadline >= CURRENT_DATE)),
+                             WHERE source_id = %s AND {open_jobs_sql()}),
                             %s
                         )
                         RETURNING id
@@ -1887,7 +1886,7 @@ class CrawlerOrchestrator:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(_STEP_TIMEOUTS_SQL)
                 cur.execute(
-                    """
+                    f"""
                     SELECT s.id, s.org_name, s.careers_url, s.source_type, s.org_type,
                            s.parser_hint, s.crawl_frequency_days, s.consecutive_failures,
                            s.consecutive_nochange, s.status, s.last_crawl_status,
@@ -1899,9 +1898,7 @@ class CrawlerOrchestrator:
                       AND EXISTS (
                           SELECT 1 FROM jobs j
                           WHERE j.source_id = s.id
-                            AND j.status = 'active'
-                            AND j.deleted_at IS NULL
-                            AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
+                            AND {open_jobs_sql("j")}
                             AND j.apply_url IS NOT NULL
                             AND btrim(j.apply_url) <> ''
                             AND (j.description IS NULL OR btrim(j.description) = '')
