@@ -17,13 +17,13 @@ from contracts.captured import (
     present_contact_placeholder,
     remove_contacts,
 )
+from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.detail_reader import (
     apply_captured_fields,
     apply_detail_reading,
     read_detail_fields,
     read_detail_page,
 )
-from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.identity import algorithm_a
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
