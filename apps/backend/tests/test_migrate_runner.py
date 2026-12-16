@@ -46,7 +46,7 @@ def test_held_files_exist_on_disk_and_not_in_migrations_root():
 def test_absorbed_list_matches_baseline_header_names():
     mod = _load()
     absorbed = set(mod.load_manifest()["absorbed"])
-    header = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    assert (REPO / "infra" / "schema_baseline.sql").is_file()
     # Every absorbed name that still exists as a file should be under migrations/
     for name in absorbed:
         if name == "migration_fix_sources_table.sql":
@@ -65,7 +65,6 @@ def test_check_without_url_and_empty_active_is_ok(monkeypatch):
 
 def test_check_refuses_active_entry_that_is_held(tmp_path, monkeypatch):
     mod = _load()
-    text = MANIFEST.read_text(encoding="utf-8")
     # Temporarily point module at a fake manifest with w69 in active
     fake = tmp_path / "manifest.txt"
     fake.write_text(
