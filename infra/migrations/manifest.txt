@@ -6,7 +6,7 @@
 # them in aidjobs_schema_migrations without executing the SQL.
 # [active] — apply order for new migrations (empty until a numbered file is approved).
 # [held] — informational only; files live under infra/migrations/held/ and cannot
-# ride a deploy (Gate 8 FK until after organisations apply + backfill counts).
+# ride a deploy. Rollback companions may remain under held/ without a [held] entry.
 
 [absorbed]
 migration_fix_sources_table.sql
@@ -28,6 +28,6 @@ w69_d7_first_seen.sql
 [active]
 t204_us_state.sql
 gate8_organisations.sql
+gate8_organisation_foreign_keys.sql
 
 [held]
-gate8_organisation_foreign_keys.sql

@@ -7,7 +7,7 @@ from contracts.organisations import plan_backfill
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent.parent
 FIRST = REPO / "infra" / "migrations" / "gate8_organisations.sql"
-SECOND = REPO / "infra" / "migrations" / "held" / "gate8_organisation_foreign_keys.sql"
+SECOND = REPO / "infra" / "migrations" / "gate8_organisation_foreign_keys.sql"
 
 
 def _sources():
@@ -128,6 +128,9 @@ def test_migrations_keep_names_and_delay_foreign_keys():
     assert "on delete cascade" not in second.lower()
     assert second.lower().count("on delete restrict") == 2
     assert "references organisations" in second.lower()
+    # FK promote keeps organisation_id nullable (null British Council / DZ job is OK).
+    assert "alter column" not in second.lower()
+    assert "set not null" not in second.lower()
 
 
 def test_held_gate8_sql_has_ein_columns_and_insert_leaves_them_null():

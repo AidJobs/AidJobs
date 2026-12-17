@@ -1,6 +1,7 @@
--- Gate 8 foreign keys. Unapplied.
--- Apply only after the organisation backfill counts have been checked.
--- The application must not execute this file.
+-- Gate 8 foreign keys (T2-05).
+-- Promoted to [active]; Lightsail deploy applies when AIDJOBS_MIGRATE_DB_URL is set.
+-- organisation_id columns stay nullable. Null referencing values are allowed by
+-- PostgreSQL FK semantics; do not invent org rows solely to satisfy this migration.
 
 ALTER TABLE sources
     ADD CONSTRAINT sources_organisation_id_fkey
