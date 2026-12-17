@@ -221,6 +221,7 @@ jobs:
           scripts/expiry_preview.py
           scripts/us_state_dry_run.py
           scripts/backfill_us_state.py
+          scripts/match_organisation_eins.py
           scripts/unsuppress_d7_unread.py
           scripts/backfill_locations.py
           scripts/deadline_audit_dryrun.py
@@ -293,7 +294,7 @@ jobs:
             'table|crawl_locks|aidjobs_app=rawd aidjobs_readonly=r' \
             'table|users|aidjobs_app=- aidjobs_readonly=-' \
             'table|takedowns|aidjobs_app=- aidjobs_readonly=r' \
-            'table|organisations|aidjobs_app=- aidjobs_readonly=r' \
+            'table|organisations|aidjobs_app=rw aidjobs_readonly=r' \
             'schema|aidjobs_app|public usage=t create=f, database create=f temporary=t'; do
             grep -qxF "$line" roles-verify.txt || { echo "03_verify.sql lacks: $line"; exit 1; }
           done

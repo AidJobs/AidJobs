@@ -45,9 +45,12 @@ PERSONAL_TABLES = frozenset({
     "users", "payments", "find_earn_submissions", "findearn_submissions",
 })
 # The application never uses these. aidjobs_schema_migrations is migrate-runner only (W-70/W-72).
-# organisations: Gate 8 table exists; app persist (T2-13) not yet writing it — no aidjobs_app grant.
 NOT_FOR_THE_APP = PERSONAL_TABLES | {
-    "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations", "organisations",
+    "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations",
+}
+# Grants used by ops scripts under apps/backend/scripts/ (not scanned by _code_needs).
+OPS_SCRIPT_GRANTS = {
+    "organisations": {"SELECT", "UPDATE"},  # match_organisation_eins.py (T2-05 Slice C)
 }
 # The migrations before the roles existed; every later one grants its new tables itself.
 # Migrations that predate the "new table grants itself" rule, plus Gate 8 (DDL applied 17 Dec
@@ -242,6 +245,8 @@ def test_the_code_scan_finds_the_tables_it_is_known_to_use():
 def test_the_application_role_holds_exactly_what_the_code_uses():
     granted = privileges_by_role()["aidjobs_app"]
     needs = _code_needs()
+    for table, privileges in OPS_SCRIPT_GRANTS.items():
+        needs.setdefault(table, set()).update(privileges)
     missing = {t: sorted(p - granted.get(t, set()))
                for t, p in needs.items() if p - granted.get(t, set())}
     extra = {t: sorted(p - needs.get(t, set()))
