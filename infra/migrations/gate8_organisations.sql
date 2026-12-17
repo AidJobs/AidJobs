@@ -1,6 +1,7 @@
--- Gate 8 organisation rows. Unapplied (held until named Gate 8 DDL apply approval).
--- Do not run until a read-only check has verified the production schema.
--- The application must not execute this file.
+-- Gate 8 organisation rows (T2-05 Slice B).
+-- Promoted from held/ into [active] for the deploy migrate apply path.
+-- Still needs named production-apply awareness: merge applies this file on Lightsail
+-- when AIDJOBS_MIGRATE_DB_URL is set. FK file stays held until after backfill counts.
 -- Group by the trimmed source name only. Do not fold case or merge spellings.
 -- sources.org_name and jobs.org_name stay.
 -- EIN / IRS columns are present from first create (T2-05 Slice A) but left NULL on INSERT.
