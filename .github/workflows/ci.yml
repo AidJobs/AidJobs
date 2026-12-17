@@ -220,6 +220,7 @@ jobs:
           scripts/expiry_preview.py
           scripts/us_state_dry_run.py
           scripts/backfill_us_state.py
+          scripts/unsuppress_d7_unread.py
           scripts/backfill_locations.py
           scripts/deadline_audit_dryrun.py
           scripts/backfill_deadlines.py

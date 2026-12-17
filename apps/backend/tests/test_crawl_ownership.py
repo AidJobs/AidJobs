@@ -2742,7 +2742,7 @@ def test_d7_unread_suppress_and_unsuppress_on_counting_crawl(db, monkeypatch):
     )[0][0]
     assert reason == UNREAD_SUPPRESS_REASON
 
-    # Counting crawl finish clears D-7 suppress (same helper _record_expiry uses).
+    # Successful-read / counting finish clears D-7 suppress (same helper _record_expiry uses).
     from contracts.d7 import unsuppress_source
 
     conn = psycopg2.connect(TEST_URL)

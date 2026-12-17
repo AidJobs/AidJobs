@@ -10,9 +10,12 @@ from app.public_job import (
     valid_through_for_markup,
 )
 from contracts.d7 import (
+    SUCCESSFUL_READ_CRAWL,
     UNREAD_SOURCE_DAYS,
+    UNREAD_SOURCES_SQL,
     WORKING_END_DAYS,
     format_d7_mail_lines,
+    is_successful_read,
     working_end_from_first_seen,
 )
 from contracts.models import CrawlRun
@@ -24,6 +27,18 @@ def test_working_end_is_sixty_days():
     assert WORKING_END_DAYS == 60
     assert UNREAD_SOURCE_DAYS == 7
     assert working_end_from_first_seen(date(2026, 1, 1)) == date(2026, 3, 2)
+
+
+def test_successful_read_not_counting_crawl():
+    assert is_successful_read(status="ok", valid=1, observed=0) is True
+    assert is_successful_read(status="warn", valid=0, observed=5) is True
+    assert is_successful_read(status="ok", valid=0, observed=0) is False
+    assert is_successful_read(status="fail", valid=10, observed=0) is False
+    assert is_successful_read(status="failed", valid=10, observed=0) is False
+    # Unread SQL keys off successful read, not counted.
+    assert "counted IS TRUE" not in UNREAD_SOURCES_SQL
+    assert "valid_count" in UNREAD_SOURCES_SQL
+    assert "ok" in SUCCESSFUL_READ_CRAWL and "warn" in SUCCESSFUL_READ_CRAWL
 
 
 def test_roster_titles():
