@@ -301,8 +301,8 @@ jobs:
           done
           test "$(grep -c '^table|' roles-verify.txt)" -eq 41
           run_sql "$TEST_ADMIN_DATABASE_URL" -c "DROP DATABASE aidjobs_roles_test"
-          # T1-05: load baseline so [active] DDL (W-69 / Gate 8 orgs) can ALTER/CREATE; then apply.
-          # Ownership DB suite recreates public afterward. Gate 8 FK stays in held/.
+          # T1-05: load baseline so [active] DDL (W-69 / Gate 8 orgs + FK) can ALTER/CREATE; then apply.
+          # Ownership DB suite recreates public afterward.
           run_sql "$TEST_ADMIN_DATABASE_URL" -f ../../infra/schema_baseline.sql
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py apply
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py check

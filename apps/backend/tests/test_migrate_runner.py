@@ -26,7 +26,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
     mod = _load()
     sections = mod.load_manifest()
     assert "gate8_organisations.sql" not in sections["held"]
-    assert "gate8_organisation_foreign_keys.sql" in sections["held"]
+    assert "gate8_organisation_foreign_keys.sql" not in sections["held"]
     assert "t204_us_state.sql" not in sections["held"]
     assert "t204_us_state.sql" in sections["active"]
     assert "t204_us_state_rollback.sql" not in sections["held"]
@@ -34,14 +34,20 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
     assert "w69_d7_first_seen.sql" not in sections["held"]
     assert "w69_d7_first_seen.sql" in sections["absorbed"]
     assert "gate8_organisations.sql" in sections["active"]
-    assert sections["active"] == ["t204_us_state.sql", "gate8_organisations.sql"]
+    assert "gate8_organisation_foreign_keys.sql" in sections["active"]
+    assert sections["active"] == [
+        "t204_us_state.sql",
+        "gate8_organisations.sql",
+        "gate8_organisation_foreign_keys.sql",
+    ]
+    assert sections["held"] == []
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
     assert (MIGRATIONS / "gate8_organisations.sql").is_file()
     assert not (HELD / "gate8_organisations.sql").is_file()
-    assert (HELD / "gate8_organisation_foreign_keys.sql").is_file()
-    assert not (MIGRATIONS / "gate8_organisation_foreign_keys.sql").is_file()
+    assert (MIGRATIONS / "gate8_organisation_foreign_keys.sql").is_file()
+    assert not (HELD / "gate8_organisation_foreign_keys.sql").is_file()
     assert (MIGRATIONS / "w69_d7_first_seen.sql").is_file()
     assert not (HELD / "w69_d7_first_seen.sql").is_file()
     assert (HELD / "w69_d7_first_seen_rollback.sql").is_file()
@@ -68,8 +74,7 @@ def test_check_without_url_and_pending_active_fails_closed(tmp_path, monkeypatch
     mod = _load()
     fake = tmp_path / "manifest.txt"
     fake.write_text(
-        "[absorbed]\n\n[active]\nw69_d7_first_seen.sql\n\n[held]\n"
-        "gate8_organisation_foreign_keys.sql\n",
+        "[absorbed]\n\n[active]\nw69_d7_first_seen.sql\n\n[held]\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(mod, "MANIFEST", fake)
@@ -81,7 +86,7 @@ def test_check_without_url_and_empty_active_is_ok(tmp_path, monkeypatch):
     mod = _load()
     fake = tmp_path / "manifest.txt"
     fake.write_text(
-        "[absorbed]\n\n[active]\n\n[held]\ngate8_organisation_foreign_keys.sql\n",
+        "[absorbed]\n\n[active]\n\n[held]\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(mod, "MANIFEST", fake)
@@ -111,13 +116,15 @@ def test_apply_refuses_without_url(monkeypatch):
     assert mod.main(["apply"]) == 2
 
 
-def test_resolve_active_refuses_missing_held_only_file():
+def test_resolve_active_refuses_missing_file_and_finds_promoted_fk():
     mod = _load()
     with pytest.raises(SystemExit, match="missing"):
-        mod.resolve_active("gate8_organisation_foreign_keys.sql")
-    assert (HELD / "gate8_organisation_foreign_keys.sql").is_file()
-    assert not (MIGRATIONS / "gate8_organisation_foreign_keys.sql").is_file()
+        mod.resolve_active("does_not_exist_gate8_fk.sql")
+    assert mod.resolve_active("gate8_organisation_foreign_keys.sql") == (
+        MIGRATIONS / "gate8_organisation_foreign_keys.sql"
+    )
     assert (MIGRATIONS / "gate8_organisations.sql").is_file()
+    assert not (HELD / "gate8_organisation_foreign_keys.sql").is_file()
 
 
 def test_checksum_stable():
