@@ -132,19 +132,9 @@ Consulting (e.g. MicroSave Consulting, Technopolis Group) correctly stay unmatch
 
 ---
 
-## Apply gate (do not run until the named phrase)
+## Apply (Done 17 December 2026)
 
-`--apply` is **not** approved by this report. When the owner is ready (after reviewing the United Nations row and the two ambiguous names at minimum):
-
-1. Take / confirm a recent backup that includes `organisations`.
-2. Merge #562 if not already on `main` (or run the merged script from tip).
-3. Run apply only after saying the exact phrase below (tunnel + `aidjobs_app`; tax fields only).
-
-**Exact apply phrase for the owner to use later:**
-
-> Apply T2-05 Slice C EIN match now: run `match_organisation_eins.py --apply` as `aidjobs_app` for organisation tax fields only; exclude United Nations from the write; leave Edify and Project Hope unmatched until separately resolved.
-
-(Adjust the exclude list in that phrase if the owner decides otherwise when approving.)
+Owner phrase used; tip `1c9a9537` live. Backup `C:\Users\DELL\aidjobs-backups\organisations-before-ein-match-20261217-232255.dump`. `--apply` as `aidjobs_app` with `--skip-name United Nations` (Edify / Project Hope already ambiguous). Readonly verify: **58** with EIN / **81** `unmatched` / **3** null basis (United Nations, Edify, Project Hope); jobs touched in window **0**; tunnel closed.
 
 ---
 

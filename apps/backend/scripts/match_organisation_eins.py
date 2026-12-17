@@ -248,6 +248,12 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
         default=15,
         help="How many samples per status bucket to print",
     )
+    parser.add_argument(
+        "--skip-name",
+        action="append",
+        default=[],
+        help="Organisation name to exclude from writes (repeatable; exact organisations.name).",
+    )
     args = parser.parse_args(argv)
     if args.samples < 0:
         out("samples must be >= 0")
@@ -255,6 +261,7 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
     if args.apply and args.names_file is not None:
         out("refused: --apply cannot be used with --names-file")
         return 2
+    skip_names = {name for name in (args.skip_name or []) if name}
 
     environ = os.environ if environ is None else environ
     connect = psycopg2.connect if connect is None else connect
@@ -323,6 +330,13 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
             cur.execute("SET LOCAL statement_timeout = '120s'")
             organisations = fetch_organisations(cur)
             results, changes, tally = evaluate(organisations, bmf_rows)
+            if skip_names:
+                skipped = [c for c in changes if c.get("name") in skip_names]
+                changes = [c for c in changes if c.get("name") not in skip_names]
+                tally["skipped_by_name"] = len(skipped)
+                tally["would_change"] = len(changes)
+                for row in skipped:
+                    out(f"skip-name: {row['name']!r} (no write)")
             print_report(results, changes, tally, out, samples=args.samples)
 
             if args.apply:

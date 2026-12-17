@@ -46,6 +46,8 @@ GRANT SELECT ON TABLE public.policy_flags TO aidjobs_app;
 GRANT SELECT ON TABLE public.synonyms TO aidjobs_app;
 GRANT SELECT ON TABLE public.tags TO aidjobs_app;
 GRANT SELECT ON TABLE public.work_modalities TO aidjobs_app;
+-- T2-05 Slice C: organisation tax-field writes (EIN match); not full persist (T2-13).
+GRANT SELECT, UPDATE ON TABLE public.organisations TO aidjobs_app;
 
 -- The checks: every public table except the personal-data ones (users, payments,
 -- find_earn_submissions, findearn_submissions).
