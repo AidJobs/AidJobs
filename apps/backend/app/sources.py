@@ -26,6 +26,7 @@ from app.db_config import db_config
 from app.errors import InternalError, log_failure
 from app.log_safety import current_request_id
 from contracts.models import SOURCE_TYPES
+from contracts.organisations import lookup_organisation_id
 from contracts.outbound import fetch_message
 from security.admin_auth import admin_required
 
@@ -384,13 +385,14 @@ def create_source(
                 raise HTTPException(status_code=409, detail="Source with this URL already exists")
         
         # Added as pending (W-40): not crawled until the Activate action queues its first crawl
+        organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
         cursor.execute("""
             INSERT INTO sources (
                 org_name, careers_url, source_type, org_type,
                 crawl_frequency_days, parser_hint, time_window,
-                status, next_run_at
+                status, next_run_at, organisation_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
             RETURNING id::text, org_name, careers_url, source_type, org_type, status,
                       crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
                       parser_hint, time_window, created_at, updated_at
@@ -401,7 +403,8 @@ def create_source(
             source.org_type,
             source.crawl_frequency_days,
             source.parser_hint,
-            source.time_window
+            source.time_window,
+            organisation_id,
         ))
         
         created = cursor.fetchone()
@@ -991,13 +994,14 @@ def import_source(
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         
         # Create source (same logic as create_source)
+        organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
         cursor.execute("""
             INSERT INTO sources (
                 org_name, careers_url, source_type, org_type,
                 crawl_frequency_days, parser_hint, time_window,
-                status, next_run_at
+                status, next_run_at, organisation_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
             RETURNING id::text, org_name, careers_url, source_type, org_type, status,
                       crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
                       parser_hint, time_window, created_at, updated_at
@@ -1008,7 +1012,8 @@ def import_source(
             source.org_type,
             source.crawl_frequency_days,
             source.parser_hint,
-            source.time_window
+            source.time_window,
+            organisation_id,
         ))
         
         created = cursor.fetchone()

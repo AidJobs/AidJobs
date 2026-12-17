@@ -107,3 +107,59 @@ def _trimmed(value):
 def _slug_base(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or "org"
+
+
+def _as_scalar(row, key: str | int = 0):
+    """First column from a tuple/list row, or named key from a mapping."""
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row.get(key if isinstance(key, str) else "id")
+    if isinstance(row, (list, tuple)):
+        idx = key if isinstance(key, int) else 0
+        return row[idx] if len(row) > idx else None
+    return None
+
+
+def _fetchall(cursor):
+    """Return rows from fetchall, or [] when the cursor stub omits it."""
+    fetchall = getattr(cursor, "fetchall", None)
+    if not callable(fetchall):
+        return []
+    return list(fetchall() or [])
+
+
+def lookup_organisation_id(cursor, *, source_id=None, org_name=None):
+    """Resolve an existing organisation id. Never invents a row.
+
+    Prefer ``sources.organisation_id`` when present; otherwise exact trimmed
+    name match against ``organisations.name`` (Gate 8 backfill semantics).
+    Ambiguous or missing names return None.
+
+    Uses ``fetchall`` only (some test cursors omit ``fetchone``).
+    """
+    if source_id is not None:
+        cursor.execute(
+            "SELECT organisation_id FROM sources WHERE id = %s LIMIT 1",
+            (source_id,),
+        )
+        rows = _fetchall(cursor)
+        if rows:
+            oid = _as_scalar(rows[0], "organisation_id")
+            if oid is not None and str(oid).strip():
+                return str(oid)
+
+    name = _trimmed(org_name)
+    if name is None:
+        return None
+    cursor.execute(
+        "SELECT id FROM organisations WHERE name = %s LIMIT 2",
+        (name,),
+    )
+    rows = _fetchall(cursor)
+    if len(rows) != 1:
+        return None
+    oid = _as_scalar(rows[0], "id")
+    if oid is None or not str(oid).strip():
+        return None
+    return str(oid)

@@ -41,6 +41,7 @@ LOAD_COLUMNS = (
     "advert_language",
     "source_id",
     "org_name",
+    "organisation_id",
     "deleted_at",
     "deleted_by",
     "deletion_reason",
@@ -83,6 +84,7 @@ def persist_candidate(
     reference: str | None = None,
     source_id: str | None = None,
     org_name: str | None = None,
+    organisation_id: str | None = None,
     careers_url: str | None = None,
     recorded: list | None = None,
     seen: list | None = None,
@@ -118,6 +120,8 @@ def persist_candidate(
         payload["source_id"] = source_id
     if org_name is not None and "org_name" not in payload:
         payload["org_name"] = org_name
+    if organisation_id is not None and "organisation_id" not in payload:
+        payload["organisation_id"] = organisation_id
     # Package R: one modality detector for every save path (full JD + title + location).
     apply_remote_modality(payload)
     # Package B2: one advert-language detector for every save path (never null).
@@ -192,6 +196,35 @@ def persist_candidate(
     row = matched[0]
 
     if decision in ("unchanged", "seen_again"):
+        # T2-13: still fill a NULL organisation_id on an otherwise unchanged match.
+        resolved_org = payload.get("organisation_id")
+        prior_org = before.get(row["id"], {}).get("organisation_id")
+        if (
+            resolved_org is not None
+            and str(resolved_org).strip()
+            and prior_org is None
+            and not (healed.action == "healed" and original_url != apply_url)
+        ):
+            _update(
+                cursor,
+                row["id"],
+                {
+                    "organisation_id": resolved_org,
+                    "last_seen_at": observed_at,
+                    "updated_at": observed_at,
+                },
+            )
+            row["organisation_id"] = resolved_org
+            _remember(recorded, "updated", row.get("id"))
+            _note_seen(
+                seen,
+                not_open,
+                before.get(row["id"]),
+                payload.get("source_id"),
+                _open_on(open_on, observed_at),
+            )
+            _return_if_expired(cursor, before.get(row["id"]), returned)
+            return "updated"
         if healed.action == "healed" and original_url != apply_url:
             # Upsert keeps canonical_hash stable on match; heal must rewrite both.
             _update(
@@ -235,6 +268,15 @@ def persist_candidate(
         for name in state_fields
         if row.get(name) != prior.get(name)
     }
+    # T2-13: fill a NULL organisation_id when the crawl resolved one (upsert keeps it frozen).
+    resolved_org = payload.get("organisation_id")
+    if (
+        resolved_org is not None
+        and str(resolved_org).strip()
+        and prior.get("organisation_id") is None
+    ):
+        assignments["organisation_id"] = resolved_org
+        row["organisation_id"] = resolved_org
     assignments["last_seen_at"] = observed_at
     assignments["updated_at"] = observed_at
     # D-7: keep working_end_at aligned when the stored deadline appears or clears.
@@ -411,6 +453,7 @@ def _insert(cursor, row: dict, candidate: dict, fields: tuple[str, ...]) -> None
         "canonical_hash",
         "source_id",
         "org_name",
+        "organisation_id",
         "status",
         "created_at",
         "fetched_at",

@@ -246,11 +246,43 @@ def test_create_omits_deleted_at_and_writes_supplementary_once():
     sql, params = _writes(cursor)[0]
     assert sql.startswith("INSERT INTO jobs ")
     assert "deleted_at" not in sql
-    assert "organisation_id" not in sql
+    assert "organisation_id" in sql
     assert "jobs_side" not in sql
     assert "latitude" in sql
     assert algorithm_a(TITLE, URL) in params
     assert algorithm_b(TITLE, URL, REFERENCE) not in params
+
+
+def test_create_writes_organisation_id_when_provided():
+    cursor = FakeCursor([])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(),
+        observed_at=WHEN,
+        heuristics=False,
+        reference=REFERENCE,
+        organisation_id="org-1",
+    )
+    assert outcome == "created"
+    sql, params = _writes(cursor)[0]
+    assert "organisation_id" in sql
+    assert "org-1" in params
+
+
+def test_update_fills_null_organisation_id():
+    cursor = FakeCursor([_stored(organisation_id=None, city="Nairobi")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(city="Mombasa"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        organisation_id="org-1",
+    )
+    assert outcome == "updated"
+    sql, params = _writes(cursor)[0]
+    assert "organisation_id = %s" in sql
+    assert "org-1" in params
 
 
 def test_real_update_stores_supplementary_and_not_the_hash():

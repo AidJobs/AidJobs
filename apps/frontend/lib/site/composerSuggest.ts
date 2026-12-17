@@ -22,6 +22,8 @@ export type ComposerJob = {
   org: string;
   iso: string | null;
   org_type?: string | null;
+  /** Verified EIN on the organisation (no excluded_reason). No public EIN value. */
+  ein_verified?: boolean;
   is_remote?: boolean;
   facts?: {
     contract?: string | null;
@@ -106,7 +108,6 @@ const TITLE_STOP = new Set([
   'within',
 ]);
 
-const NONPROFIT_RE = /\bnon[\s-]?profit\b|\bnot[\s-]?for[\s-]?profit\b|\bNPO\b/i;
 const CHARITY_RE = /\bcharit(?:y|ies)\b/i;
 const HUMANITARIAN_RE = /\bhumanitarian\b|\bemergency response\b/i;
 const INTL_DEV_RE =
@@ -135,16 +136,9 @@ export function hubMembership(job: ComposerJob): string[] {
   if (ot === 'un') add('un');
   if (ot === 'ngo' || ot === 'ingo') add('ngo');
   if (ot === 'foundation') add('foundation');
-  // Nonprofit hub = US-domestic cohort (parity with landings.is_us_domestic_nonprofit).
+  // Nonprofit hub = US-domestic + verified EIN (parity with landings.is_us_domestic_nonprofit).
   const iso = (job.iso || '').trim().toUpperCase();
-  const nonprofitClassified =
-    ot === 'ngo' ||
-    ot === 'ingo' ||
-    ot === 'foundation' ||
-    ot === 'charity' ||
-    NONPROFIT_RE.test(org) ||
-    CHARITY_RE.test(org);
-  const domestic = iso === 'US' && ot !== 'un' && nonprofitClassified;
+  const domestic = iso === 'US' && ot !== 'un' && job.ein_verified === true;
   if (domestic) add('nonprofit');
   if (domestic && (job.is_remote || job.facts?.remote)) add('remote-nonprofit');
   if (ot === 'charity' || CHARITY_RE.test(org)) add('charity');

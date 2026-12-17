@@ -23,6 +23,8 @@ export type RawJob = {
   last_seen_at?: string | null;
   /** Source org type (UN / NGO / …) for hub membership in the composer. */
   org_type?: string | null;
+  /** Verified EIN on the organisation (boolean only; no EIN value on the public card). */
+  ein_verified?: boolean;
   /** Server title facts (W-42); absent only if the payload skipped them. */
   facts?: Facts;
 };

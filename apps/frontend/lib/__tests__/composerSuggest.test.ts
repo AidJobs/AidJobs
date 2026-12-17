@@ -68,7 +68,7 @@ describe('hubMembership', () => {
     expect(hubs).not.toContain('nonprofit');
   });
 
-  it('adds nonprofit only for US-domestic classified roles', () => {
+  it('adds nonprofit only for US-domestic EIN-verified roles', () => {
     const us = hubMembership(
       job({
         id: '1',
@@ -76,10 +76,23 @@ describe('hubMembership', () => {
         org: 'Nature Conservancy',
         iso: 'US',
         org_type: 'ingo',
+        ein_verified: true,
         facts: { sectors: ['Environment'], functions: [], roles: [], sector_primary: [] },
       }),
     );
     expect(us).toContain('nonprofit');
+    const unverified = hubMembership(
+      job({
+        id: '1b',
+        title: 'Program Manager',
+        org: 'Nature Conservancy',
+        iso: 'US',
+        org_type: 'ingo',
+        facts: { sectors: ['Environment'], functions: [], roles: [], sector_primary: [] },
+      }),
+    );
+    expect(unverified).not.toContain('nonprofit');
+    expect(unverified).toContain('ngo');
     const overseas = hubMembership(
       job({
         id: '2',
@@ -87,6 +100,7 @@ describe('hubMembership', () => {
         org: 'Plan International',
         iso: 'KE',
         org_type: 'ingo',
+        ein_verified: true,
         facts: { sectors: ['Education'], functions: [], roles: [], sector_primary: [] },
       }),
     );

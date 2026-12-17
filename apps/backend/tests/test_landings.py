@@ -27,6 +27,8 @@ def _job(
     functions: list[str] | None = None,
     roles: list[str] | None = None,
     last_seen: str = "2026-12-01T12:00:00+00:00",
+    ein: str | None = None,
+    excluded_reason: str | None = None,
 ):
     browse = sectors or []
     return {
@@ -40,6 +42,8 @@ def _job(
         "apply_url": "https://example.org/apply",
         "last_seen_at": last_seen,
         "org_type": org_type,
+        "ein": ein,
+        "excluded_reason": excluded_reason,
         "facts": {
             "sectors": browse,
             "sector_primary": [{"browse": b, "label": b, "id": b} for b in browse],
@@ -99,10 +103,21 @@ def test_hub_membership_un_and_humanitarian():
         title="Program Manager",
         browse_sectors=["Environment"],
         country_iso="US",
+        ein="123456789",
     )
     assert "nonprofit" in hubs_us
     assert "ngo" in hubs_us
     assert "remote-nonprofit" not in hubs_us
+
+    hubs_unverified = hub_membership(
+        org_type="ingo",
+        org_name="Nature Conservancy",
+        title="Program Manager",
+        browse_sectors=["Environment"],
+        country_iso="US",
+    )
+    assert "nonprofit" not in hubs_unverified
+    assert "ngo" in hubs_unverified
 
     hubs_foundation = hub_membership(
         org_type="foundation",
@@ -111,6 +126,7 @@ def test_hub_membership_un_and_humanitarian():
         browse_sectors=["Education"],
         country_iso="US",
         is_remote=True,
+        ein="987654321",
     )
     assert "foundation" in hubs_foundation
     assert "nonprofit" in hubs_foundation
@@ -138,6 +154,7 @@ def test_us_state_slug_and_catalog():
             iso="US",
             org_type="ingo",
             sectors=["Housing"],
+            ein="555555555",
         )
         for i in range(5)
     ]
@@ -152,10 +169,23 @@ def test_us_state_slug_and_catalog():
         iso="US",
         org_type="ingo",
         sectors=["Housing"],
+        ein="555555555",
     )
     location_only["location_raw"] = "San Francisco, CA"
     location_only["us_state"] = None
     jobs.append(location_only)
+    # Soft-pattern US job without EIN stays off state / nonprofit hubs.
+    unverified = _job(
+        job_id="00000000-0000-0000-0000-000000000177",
+        title="Unverified Advisor",
+        org="MidPen Housing",
+        iso="US",
+        org_type="ingo",
+        sectors=["Housing"],
+    )
+    unverified["location_raw"] = "San Francisco, CA"
+    unverified["us_state"] = "CA"
+    jobs.append(unverified)
     # US UN role in CA must not enter state or nonprofit hubs.
     un_job = _job(
         job_id="00000000-0000-0000-0000-000000000199",
@@ -164,6 +194,7 @@ def test_us_state_slug_and_catalog():
         iso="US",
         org_type="un",
         sectors=["Humanitarian"],
+        ein="111111111",
     )
     un_job["location_raw"] = "San Francisco, CA"
     un_job["us_state"] = "CA"
@@ -177,6 +208,7 @@ def test_us_state_slug_and_catalog():
     assert state["label"] == "California"
     assert all(j["org_name"] != "United Nations" for j in state["_jobs"])
     nonprofit = next(e for e in catalog if e["kind"] == "hub" and e["slug"] == "nonprofit")
+    # 5 verified state jobs + location_only (no state) still counts for nonprofit hub.
     assert nonprofit["count"] == 6
     assert nonprofit["org_count"] == 1
     # Two cohort jobs in a state stay below INDEX_ON (3).

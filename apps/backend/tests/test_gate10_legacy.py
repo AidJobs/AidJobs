@@ -37,13 +37,12 @@ def test_orchestrator_imports_the_three_production_crawlers():
     assert "from crawler_v2.api_crawler import SimpleAPICrawler" in orchestrator
     html = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
     assert "persist_candidate" in html
-    assert "organisation_id" not in html
+    assert "organisation_id" in html
     for name in ("rss_crawler.py", "api_crawler.py"):
         text = (ROOT / "crawler_v2" / name).read_text(encoding="utf-8")
         assert "SimpleCrawler(self.db_url).save_jobs" in text
         assert "persist_candidate" not in text
-        assert "organisation_id" not in text
-    assert "organisation_id" not in (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
+    assert "organisation_id" in (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
 
 
 def test_shadow_catalogue_cannot_be_written():

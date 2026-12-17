@@ -68,8 +68,9 @@ describe('UX-32 discovery composer (Cursor model)', () => {
     expect(suggest).not.toMatch(/openrouter|trinity|openai|anthropic/i);
   });
 
-  it('keeps org_type on the public job whitelist for hub counts', () => {
+  it('keeps org_type and ein_verified on the public job whitelist for hub counts', () => {
     const load = fs.readFileSync(path.join(root, 'lib/site/loadJobs.ts'), 'utf8');
     expect(load).toContain('org_type: text(item.org_type)');
+    expect(load).toContain('ein_verified: item.ein_verified === true');
   });
 });
