@@ -7,6 +7,7 @@ import pytest
 
 from contracts.d7 import set_d7_columns_ready_for_tests
 from contracts.identity import algorithm_a, algorithm_b, write_key
+from contracts.organisations import set_organisation_id_columns_ready_for_tests
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +20,10 @@ WHEN = datetime(2026, 10, 5, tzinfo=timezone.utc)
 @pytest.fixture(autouse=True)
 def _d7_columns_off():
     set_d7_columns_ready_for_tests(False)
+    set_organisation_id_columns_ready_for_tests(False)
     yield
     set_d7_columns_ready_for_tests(None)
+    set_organisation_id_columns_ready_for_tests(None)
 
 
 class FakeCursor:
@@ -246,7 +249,7 @@ def test_create_omits_deleted_at_and_writes_supplementary_once():
     sql, params = _writes(cursor)[0]
     assert sql.startswith("INSERT INTO jobs ")
     assert "deleted_at" not in sql
-    assert "organisation_id" in sql
+    assert "organisation_id" not in sql  # Gate 8 columns off by default
     assert "jobs_side" not in sql
     assert "latitude" in sql
     assert algorithm_a(TITLE, URL) in params
@@ -254,6 +257,7 @@ def test_create_omits_deleted_at_and_writes_supplementary_once():
 
 
 def test_create_writes_organisation_id_when_provided():
+    set_organisation_id_columns_ready_for_tests(True)
     cursor = FakeCursor([])
     outcome = persist_candidate(
         cursor,
@@ -270,6 +274,7 @@ def test_create_writes_organisation_id_when_provided():
 
 
 def test_update_fills_null_organisation_id():
+    set_organisation_id_columns_ready_for_tests(True)
     cursor = FakeCursor([_stored(organisation_id=None, city="Nairobi")])
     outcome = persist_candidate(
         cursor,

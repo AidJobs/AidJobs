@@ -385,27 +385,50 @@ def create_source(
                 raise HTTPException(status_code=409, detail="Source with this URL already exists")
         
         # Added as pending (W-40): not crawled until the Activate action queues its first crawl
-        organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
-        cursor.execute("""
-            INSERT INTO sources (
-                org_name, careers_url, source_type, org_type,
-                crawl_frequency_days, parser_hint, time_window,
-                status, next_run_at, organisation_id
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
-            RETURNING id::text, org_name, careers_url, source_type, org_type, status,
-                      crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
-                      parser_hint, time_window, created_at, updated_at
-        """, (
-            source.org_name,
-            source.careers_url,
-            source.source_type,
-            source.org_type,
-            source.crawl_frequency_days,
-            source.parser_hint,
-            source.time_window,
-            organisation_id,
-        ))
+        from contracts.organisations import organisation_id_columns_ready
+
+        if organisation_id_columns_ready(cursor):
+            organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
+            cursor.execute("""
+                INSERT INTO sources (
+                    org_name, careers_url, source_type, org_type,
+                    crawl_frequency_days, parser_hint, time_window,
+                    status, next_run_at, organisation_id
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
+                RETURNING id::text, org_name, careers_url, source_type, org_type, status,
+                          crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                          parser_hint, time_window, created_at, updated_at
+            """, (
+                source.org_name,
+                source.careers_url,
+                source.source_type,
+                source.org_type,
+                source.crawl_frequency_days,
+                source.parser_hint,
+                source.time_window,
+                organisation_id,
+            ))
+        else:
+            cursor.execute("""
+                INSERT INTO sources (
+                    org_name, careers_url, source_type, org_type,
+                    crawl_frequency_days, parser_hint, time_window,
+                    status, next_run_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL)
+                RETURNING id::text, org_name, careers_url, source_type, org_type, status,
+                          crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                          parser_hint, time_window, created_at, updated_at
+            """, (
+                source.org_name,
+                source.careers_url,
+                source.source_type,
+                source.org_type,
+                source.crawl_frequency_days,
+                source.parser_hint,
+                source.time_window,
+            ))
         
         created = cursor.fetchone()
         conn.commit()
@@ -994,27 +1017,50 @@ def import_source(
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         
         # Create source (same logic as create_source)
-        organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
-        cursor.execute("""
-            INSERT INTO sources (
-                org_name, careers_url, source_type, org_type,
-                crawl_frequency_days, parser_hint, time_window,
-                status, next_run_at, organisation_id
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
-            RETURNING id::text, org_name, careers_url, source_type, org_type, status,
-                      crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
-                      parser_hint, time_window, created_at, updated_at
-        """, (
-            source.org_name,
-            source.careers_url,
-            source.source_type,
-            source.org_type,
-            source.crawl_frequency_days,
-            source.parser_hint,
-            source.time_window,
-            organisation_id,
-        ))
+        from contracts.organisations import organisation_id_columns_ready
+
+        if organisation_id_columns_ready(cursor):
+            organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
+            cursor.execute("""
+                INSERT INTO sources (
+                    org_name, careers_url, source_type, org_type,
+                    crawl_frequency_days, parser_hint, time_window,
+                    status, next_run_at, organisation_id
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL, %s)
+                RETURNING id::text, org_name, careers_url, source_type, org_type, status,
+                          crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                          parser_hint, time_window, created_at, updated_at
+            """, (
+                source.org_name,
+                source.careers_url,
+                source.source_type,
+                source.org_type,
+                source.crawl_frequency_days,
+                source.parser_hint,
+                source.time_window,
+                organisation_id,
+            ))
+        else:
+            cursor.execute("""
+                INSERT INTO sources (
+                    org_name, careers_url, source_type, org_type,
+                    crawl_frequency_days, parser_hint, time_window,
+                    status, next_run_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending_validation', NULL)
+                RETURNING id::text, org_name, careers_url, source_type, org_type, status,
+                          crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                          parser_hint, time_window, created_at, updated_at
+            """, (
+                source.org_name,
+                source.careers_url,
+                source.source_type,
+                source.org_type,
+                source.crawl_frequency_days,
+                source.parser_hint,
+                source.time_window,
+            ))
         
         created = cursor.fetchone()
         conn.commit()

@@ -13,6 +13,7 @@ from contracts.expiry import return_on_sight
 from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.open_job import is_open
+from contracts.organisations import organisation_id_columns_ready
 from contracts.remote_modality import apply_remote_modality
 from contracts.upsert import calendar_day, compared_fields, upsert
 from contracts.us_state import us_state_columns_ready
@@ -41,7 +42,6 @@ LOAD_COLUMNS = (
     "advert_language",
     "source_id",
     "org_name",
-    "organisation_id",
     "deleted_at",
     "deleted_by",
     "deletion_reason",
@@ -57,6 +57,9 @@ _D7_LOAD_COLUMNS = ("first_seen_at", "working_end_at")
 
 # Present only after held t204_us_state.sql is applied (see us_state.us_state_columns_ready).
 _US_STATE_LOAD_COLUMNS = ("us_state", "us_state_basis")
+
+# Present only after Gate 8 (see organisations.organisation_id_columns_ready).
+_ORG_ID_LOAD_COLUMNS = ("organisation_id",)
 
 # Written on create and on a real field update only. Never on an unchanged crawl.
 SUPPLEMENTARY_FIELDS = (
@@ -149,6 +152,7 @@ def persist_candidate(
             if key not in keys:
                 keys.append(key)
     state_ready = us_state_columns_ready(cursor)
+    org_id_ready = organisation_id_columns_ready(cursor)
     load_cols = _load_columns(cursor)
     cursor.execute(
         f"SELECT {', '.join(load_cols)} FROM jobs WHERE canonical_hash = ANY(%s)",
@@ -186,6 +190,8 @@ def persist_candidate(
             # upsert appended a provisional row; drop it and write nothing.
             catalog.pop()
             return "skipped_create"
+        if org_id_ready and payload.get("organisation_id") is not None:
+            catalog[-1]["organisation_id"] = payload.get("organisation_id")
         _insert(cursor, catalog[-1], payload, state_fields)
         _remember(recorded, decision, catalog[-1].get("id"))
         return decision
@@ -200,7 +206,8 @@ def persist_candidate(
         resolved_org = payload.get("organisation_id")
         prior_org = before.get(row["id"], {}).get("organisation_id")
         if (
-            resolved_org is not None
+            org_id_ready
+            and resolved_org is not None
             and str(resolved_org).strip()
             and prior_org is None
             and not (healed.action == "healed" and original_url != apply_url)
@@ -271,7 +278,8 @@ def persist_candidate(
     # T2-13: fill a NULL organisation_id when the crawl resolved one (upsert keeps it frozen).
     resolved_org = payload.get("organisation_id")
     if (
-        resolved_org is not None
+        org_id_ready
+        and resolved_org is not None
         and str(resolved_org).strip()
         and prior.get("organisation_id") is None
     ):
@@ -442,6 +450,8 @@ def _load_columns(cursor) -> list[str]:
         cols.extend(_D7_LOAD_COLUMNS)
     if us_state_columns_ready(cursor):
         cols.extend(_US_STATE_LOAD_COLUMNS)
+    if organisation_id_columns_ready(cursor):
+        cols.extend(_ORG_ID_LOAD_COLUMNS)
     return cols
 
 
@@ -453,7 +463,6 @@ def _insert(cursor, row: dict, candidate: dict, fields: tuple[str, ...]) -> None
         "canonical_hash",
         "source_id",
         "org_name",
-        "organisation_id",
         "status",
         "created_at",
         "fetched_at",
@@ -462,6 +471,8 @@ def _insert(cursor, row: dict, candidate: dict, fields: tuple[str, ...]) -> None
     ]
     if d7_columns_ready(cursor):
         columns.extend(_D7_LOAD_COLUMNS)
+    if organisation_id_columns_ready(cursor):
+        columns.append("organisation_id")
     values = [row.get(name) for name in columns]
     for name in fields:
         columns.append(name)
