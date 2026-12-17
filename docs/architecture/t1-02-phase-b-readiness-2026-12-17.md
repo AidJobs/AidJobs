@@ -132,3 +132,9 @@ Runbook currently gives an **outline**; full shell commands are written when cre
 | Soft | Runbook Phase B is outline-only; full `pg_restore` commands are produced after create approval. |
 
 **No AWS database was created in this readiness step.**
+
+---
+
+## Phase B create attempt (same day)
+
+Owner approved create with the exact phrase on 17 December 2026. **Create did not succeed** — Lightsail-capable credentials unavailable; console SPA blocked in automation. No throwaway DB left running; cost $0. Full record: `docs/architecture/t1-02-phase-b-result-2026-12-17.md`.
