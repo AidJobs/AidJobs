@@ -2742,7 +2742,7 @@ def test_d7_unread_suppress_and_unsuppress_on_counting_crawl(db, monkeypatch):
     )[0][0]
     assert reason == UNREAD_SUPPRESS_REASON
 
-    # Counting crawl finish clears D-7 suppress (same helper _record_expiry uses).
+    # Successful-read / counting finish clears D-7 suppress (same helper _record_expiry uses).
     from contracts.d7 import unsuppress_source
 
     conn = psycopg2.connect(TEST_URL)
@@ -2797,7 +2797,7 @@ def test_d7_shelf_life_gone_expires_still_there_extends(db, monkeypatch):
 
 
 def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db, monkeypatch):
-    """Paused source with recent counting history: jobs stay until unread N days (not absence)."""
+    """Paused source with recent successful read: jobs stay until unread N days (not absence)."""
     monkeypatch.setattr("orchestrator.probe_apply_url", lambda url: "inconclusive")
     source = _add_source(status="paused")
     _sql(
@@ -2810,11 +2810,12 @@ def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db,
         "WHERE source_id = %s",
         (source["id"],),
     )
-    # Recent counting crawl → not unread yet
+    # Recent successful read (ok + jobs seen) → not unread yet
     _sql(
         "INSERT INTO crawl_logs (source_id, ran_at, found, inserted, updated, skipped,"
-        " status, message, counted) VALUES (%s, NOW() - interval '1 day',"
-        " 0, 0, 0, 0, 'ok', 'Found jobs', TRUE)",
+        " status, message, counted, valid_count, observed) VALUES ("
+        "%s, NOW() - interval '1 day',"
+        " 1, 0, 0, 0, 'ok', 'Found jobs', TRUE, 1, 0)",
         (source["id"],),
     )
     orch = _orch()
@@ -2822,7 +2823,7 @@ def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db,
     assert outcome["unread_suppressed"] == 0
     assert _job_fields("Programme Officer 1") == ("active", False, False, True)
 
-    # Counting crawl goes stale (>7 days)
+    # Successful read goes stale (>7 days)
     _sql(
         "UPDATE crawl_logs SET ran_at = NOW() - interval '10 days' WHERE source_id = %s",
         (source["id"],),

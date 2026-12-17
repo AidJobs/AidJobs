@@ -3,6 +3,9 @@
 Beside contracts.expiry (absence + deadline). Expiry still changes lifecycle only;
 unread suppress uses deleted_at (moderation) and is reversible.
 
+Unread suppress keys off a **successful read** (ok/warn with jobs seen), not a
+counting crawl. Absence expiry still requires counting crawls (contract §6).
+
 Search indexing: callers must pass suppressed and shelf-expired ids as deleted_ids
 to schedule_notify_after_finish so Google/IndexNow get URL_DELETED. Do not change
 these closing rules only to chase Google quota.
@@ -124,9 +127,17 @@ EXTEND_SHELF_KEPT_SQL = f"""
     RETURNING id::text
 """
 
-# Sources with no counting crawl in N days (or never counted). Not deleted.
+# Successful read (D-7 unread only): we reached the board and saw at least one
+# listing row (admitted or observed). Not the same as a counting crawl (absence
+# evidence still requires listing_complete + half-match; contract §6).
+SUCCESSFUL_READ_CRAWL = """
+    c.status IN ('ok', 'warn')
+    AND (COALESCE(c.valid_count, 0) + COALESCE(c.observed, 0)) > 0
+"""
+
+# Sources with no successful read in N days (or never). Not deleted.
 # created_at must also be older than N days so a brand-new source is not suppressed
-# before its first counting crawl.
+# before its first successful read.
 UNREAD_SOURCES_SQL = f"""
     SELECT s.id
     FROM sources s
@@ -135,11 +146,13 @@ UNREAD_SOURCES_SQL = f"""
       AND (
         NOT EXISTS (
             SELECT 1 FROM crawl_logs c
-            WHERE c.source_id = s.id AND c.counted IS TRUE
+            WHERE c.source_id = s.id
+              AND {SUCCESSFUL_READ_CRAWL}
         )
         OR (
             SELECT MAX(c.ran_at) FROM crawl_logs c
-            WHERE c.source_id = s.id AND c.counted IS TRUE
+            WHERE c.source_id = s.id
+              AND {SUCCESSFUL_READ_CRAWL}
         ) < NOW() - INTERVAL '{UNREAD_SOURCE_DAYS} days'
       )
 """
@@ -245,14 +258,25 @@ def extend_shelf_kept(cursor, job_ids: list[str]) -> list[str]:
     return [str(_first(row)) for row in cursor.fetchall()]
 
 
+def is_successful_read(*, status: str | None, valid: int, observed: int) -> bool:
+    """True when a finished crawl counts as a D-7 'read' of the board.
+
+    ok/warn with at least one admitted or observed row. Failed or empty-of-evidence
+    crawls do not. Absence expiry still uses counting_crawl separately.
+    """
+    if status not in ("ok", "warn"):
+        return False
+    return int(valid or 0) + int(observed or 0) > 0
+
+
 def suppress_unread_sources(cursor) -> list[str]:
-    """Suppress open jobs on sources with no counting crawl for UNREAD_SOURCE_DAYS."""
+    """Suppress open jobs on sources with no successful read for UNREAD_SOURCE_DAYS."""
     cursor.execute(SUPPRESS_UNREAD_SQL)
     return [str(_first(row)) for row in cursor.fetchall()]
 
 
 def unsuppress_source(cursor, source_id) -> list[str]:
-    """Clear D-7 unread suppress for one source after a counting crawl."""
+    """Clear D-7 unread suppress for one source after a successful read."""
     cursor.execute(UNSUPPRESS_SOURCE_SQL, {"source_id": str(source_id)})
     return [str(_first(row)) for row in cursor.fetchall()]
 

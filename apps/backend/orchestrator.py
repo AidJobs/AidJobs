@@ -1,13 +1,14 @@
 """
 Autonomous crawler orchestrator with adaptive scheduling
 """
-import os
-import logging
 import asyncio
+import logging
+import os
 import random
 import time
-from typing import Dict, List, Optional
 from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Optional
+
 import psycopg2
 import psycopg2.errors
 from psycopg2.extras import RealDictCursor
@@ -16,10 +17,11 @@ from app.log_safety import REQUEST_ID, redact_exception, redact_text, stored_tex
 from contracts.d7 import (
     SHELF_PROBE_BUDGET,
     SHELF_PROBE_LIMIT,
-    day_counts,
     d7_columns_ready,
+    day_counts,
     expire_shelf_gone,
     extend_shelf_kept,
+    is_successful_read,
     list_shelf_due,
     suppress_unread_sources,
     unsuppress_source,
@@ -28,15 +30,15 @@ from contracts.d7_probe import is_gone, is_still_there, probe_apply_url
 from contracts.expiry import daily_pass, expire_absent
 from contracts.lifecycle import run_lifecycle
 from contracts.open_job import open_jobs_sql
+from crawler_v2.api_crawler import SimpleAPICrawler
 from crawler_v2.job_pages import (
     BLANK_DESC_ENRICH_RUN_KIND,
     SITES_WAF_ENRICH_QUIET_SECONDS,
     is_unicef_sites_careers_url,
 )
+from crawler_v2.rss_crawler import SimpleRSSCrawler
 from crawler_v2.run_handle import RunHandle, crawl_budget
 from crawler_v2.simple_crawler import SimpleCrawler
-from crawler_v2.rss_crawler import SimpleRSSCrawler
-from crawler_v2.api_crawler import SimpleAPICrawler
 
 logger = logging.getLogger(__name__)
 
@@ -907,10 +909,16 @@ class CrawlerOrchestrator:
         )
         return record
 
-    def _record_expiry(self, cur, source_id, run_id, *, counted, returned: int):
+    def _record_expiry(
+        self, cur, source_id, run_id, *, counted, successful_read, returned: int
+    ):
         """Expire by absence when this run counts (contract §6), inside its finish, and record
         what it expired and returned. A failed expiry is rolled back alone and recorded empty:
         the run's own record still stands, and the next counting run expires what this missed.
+
+        D-7 unread suppress clears on a successful read (ok/warn with jobs seen), not only on
+        a counting crawl — otherwise never-counting boards stay hidden forever.
+
         Returns (expired_ids, unsuppressed_ids). Unsuppress ids go on the crawl result so
         finish_run can notify URL_UPDATED without racing another run on self.
         """
@@ -922,7 +930,6 @@ class CrawlerOrchestrator:
             try:
                 expired_ids = expire_absent(cur, source_id)
                 expired = len(expired_ids)
-                unsuppressed_ids = unsuppress_source(cur, source_id)
                 cur.execute("RELEASE SAVEPOINT run_expiry")
             except Exception as exc:
                 cur.execute("ROLLBACK TO SAVEPOINT run_expiry")
@@ -932,6 +939,17 @@ class CrawlerOrchestrator:
                 )
                 expired = None
                 expired_ids = []
+        if counted is True or successful_read:
+            cur.execute("SAVEPOINT run_unsuppress")
+            try:
+                unsuppressed_ids = unsuppress_source(cur, source_id)
+                cur.execute("RELEASE SAVEPOINT run_unsuppress")
+            except Exception as exc:
+                cur.execute("ROLLBACK TO SAVEPOINT run_unsuppress")
+                logger.error(
+                    "[orchestrator] D-7 unsuppress failed for run %s: %s",
+                    run_id, redact_exception(exc),
+                )
                 unsuppressed_ids = []
         cur.execute(
             "UPDATE crawl_logs SET expired = %s, returned = %s WHERE id = %s",
@@ -1017,8 +1035,17 @@ class CrawlerOrchestrator:
                     record = self._record_lifecycle(
                         cur, run_id, result, active_at_start=owned[1]
                     )
+                    successful_read = is_successful_read(
+                        status=terminal_status,
+                        valid=int(record.get("valid_count") or 0),
+                        observed=int(record.get("observed") or 0),
+                    )
                     expired_ids, unsuppressed_ids = self._record_expiry(
-                        cur, source_id, run_id, counted=record["counted"],
+                        cur,
+                        source_id,
+                        run_id,
+                        counted=record["counted"],
+                        successful_read=successful_read,
                         returned=int(result.get("returned") or 0),
                     )
                     result["expired_ids"] = expired_ids
@@ -1092,7 +1119,7 @@ class CrawlerOrchestrator:
                         )
                     try:
                         from app.search_indexing import schedule_notify_after_finish
-                        # D-7: unsuppress after a counting crawl → URL_UPDATED;
+                        # D-7: unsuppress after a successful read → URL_UPDATED;
                         # expiry (absence) → URL_DELETED (same as before).
                         schedule_notify_after_finish(
                             updated_ids=list(result.get("created_ids") or ())
