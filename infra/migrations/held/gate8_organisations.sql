@@ -1,8 +1,10 @@
--- Gate 8 organisation rows. Unapplied.
+-- Gate 8 organisation rows. Unapplied (held until named Gate 8 DDL apply approval).
 -- Do not run until a read-only check has verified the production schema.
 -- The application must not execute this file.
 -- Group by the trimmed source name only. Do not fold case or merge spellings.
 -- sources.org_name and jobs.org_name stay.
+-- EIN / IRS columns are present from first create (T2-05 Slice A) but left NULL on INSERT.
+-- Matching and cohort cutover need separate approvals (EIN backfill apply; cohort merge).
 
 CREATE TABLE IF NOT EXISTS organisations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -11,9 +13,27 @@ CREATE TABLE IF NOT EXISTS organisations (
     type TEXT,
     website_url TEXT,
     status TEXT NOT NULL DEFAULT 'active',
+    -- Tax / D-5 fields (nullable until EIN match pipeline writes them).
+    ein TEXT NULL,
+    -- IRS EO subsection / status text as stored from the match source (e.g. 501(c)(3)).
+    irs_subsection TEXT NULL,
+    -- Allowed ein_match_basis values (document only; no DB CHECK in this held file):
+    --   irs_bmf_name  — matched via IRS EO BMF name lookup
+    --   manual        — owner / operator confirmed
+    --   unmatched     — reviewed, no EIN assigned (still not a public nonprofit claim)
+    -- NULL means not yet processed by the match pipeline.
+    ein_match_basis TEXT NULL,
+    ein_matched_at TIMESTAMPTZ NULL,
+    -- D-5 phase-1 exclusions when known (e.g. university, hospital, c6, c5).
+    excluded_reason TEXT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Unique when set; many orgs may remain without an EIN.
+CREATE UNIQUE INDEX IF NOT EXISTS organisations_ein_unique
+    ON organisations (ein)
+    WHERE ein IS NOT NULL;
 
 ALTER TABLE sources
     ADD COLUMN IF NOT EXISTS organisation_id UUID;
@@ -58,6 +78,7 @@ ranked AS (
         row_number() OVER (PARTITION BY base_slug ORDER BY name) AS slug_rank
     FROM slugged
 )
+-- INSERT leaves EIN / IRS / exclusion fields NULL (defaults); match pipeline fills later.
 INSERT INTO organisations (id, name, slug, type, website_url, status)
 SELECT
     gen_random_uuid(),

@@ -89,6 +89,20 @@ def test_disagreeing_types_stay_unset_and_slugs_do_not_merge_case():
     assert by_name["UNDP"]["id"] != by_name["Undp"]["id"]
 
 
+def test_planner_includes_ein_fields_as_null():
+    plan = plan_backfill(_sources(), [])
+    for row in plan["organisations"]:
+        for key in (
+            "ein",
+            "irs_subsection",
+            "ein_match_basis",
+            "ein_matched_at",
+            "excluded_reason",
+        ):
+            assert key in row
+            assert row[key] is None
+
+
 def test_planning_is_stable_and_has_no_database_access():
     first = plan_backfill(_sources(), _jobs())
     second = plan_backfill(_sources(), _jobs())
@@ -116,7 +130,27 @@ def test_migrations_keep_names_and_delay_foreign_keys():
     assert "references organisations" in second.lower()
 
 
+def test_held_gate8_sql_has_ein_columns_and_insert_leaves_them_null():
+    first = FIRST.read_text(encoding="utf-8")
+    folded = " ".join(first.lower().split())
+    for column in (
+        "ein text null",
+        "irs_subsection text null",
+        "ein_match_basis text null",
+        "ein_matched_at timestamptz null",
+        "excluded_reason text null",
+    ):
+        assert column in folded
+    assert "organisations_ein_unique" in folded
+    assert "where ein is not null" in folded
+    # INSERT names core columns only; EIN / IRS / exclusion stay NULL by default.
+    assert "insert into organisations (id, name, slug, type, website_url, status)" in folded
+    assert "insert into organisations (id, name, slug, type, website_url, status, ein" not in folded
+
+
 def test_live_crawler_and_persist_do_not_use_organisation_id():
+    # T2-13 follow-on: persist must write organisation_id after Gate 8 exists.
+    # This Slice A PR does not change live writers.
     persist = (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
     assert "organisation_id" not in persist
     orchestrator = (ROOT / "orchestrator.py").read_text(encoding="utf-8")
