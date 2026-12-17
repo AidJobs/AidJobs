@@ -33,9 +33,9 @@ PRODUCTION_TABLES = frozenset("""
     crawl_locks crawl_logs crisis_types domain_policies donors enrichment_feedback
     enrichment_ground_truth enrichment_history enrichment_reviews extraction_logs
     failed_inserts find_earn_submissions findearn_submissions functional job_deletion_audit
-    jobs jobs_side levels link_validations missions org_types payments policy_flags
-    raw_pages response_phases rewards robots_cache shortlists sources synonyms tags
-    takedowns users work_modalities
+    jobs jobs_side levels link_validations missions org_types organisations payments
+    policy_flags raw_pages response_phases rewards robots_cache shortlists sources
+    synonyms tags takedowns users work_modalities
 """.split())
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
@@ -45,12 +45,15 @@ PERSONAL_TABLES = frozenset({
     "users", "payments", "find_earn_submissions", "findearn_submissions",
 })
 # The application never uses these. aidjobs_schema_migrations is migrate-runner only (W-70/W-72).
+# organisations: Gate 8 table exists; app persist (T2-13) not yet writing it — no aidjobs_app grant.
 NOT_FOR_THE_APP = PERSONAL_TABLES | {
-    "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations",
+    "takedowns", "rewards", "job_deletion_audit", "aidjobs_schema_migrations", "organisations",
 }
 # The migrations before the roles existed; every later one grants its new tables itself.
-# Migrations that predate the "new table grants itself" rule, plus Gate 8 (unapplied).
-# Absorbed applied files are also listed so the grant-self check does not re-litigate them.
+# Migrations that predate the "new table grants itself" rule, plus Gate 8 (DDL applied 17 Dec
+# 2026; SELECT grant for aidjobs_readonly lives in 02_grants.sql — do not edit the applied
+# gate8_organisations.sql checksum). Absorbed applied files are also listed so the grant-self
+# check does not re-litigate them.
 BASELINE_MIGRATIONS = frozenset({
     "schema.sql", "schema_baseline.sql", "migration_fix_sources_table.sql",
     "add_country_city_columns.sql", "add_job_deletion_audit.sql", "add_operation_index.sql",
@@ -372,7 +375,7 @@ def test_production_tables_are_the_migrations_tables():
     migrations = _migration_tables()
     assert PRODUCTION_TABLES <= migrations | TABLES_OUTSIDE_MIGRATIONS
     assert not TABLES_OUTSIDE_MIGRATIONS & migrations  # once in a migration, drop it from the list
-    assert migrations - PRODUCTION_TABLES == {"organisations"}  # Gate 8, not applied in production
+    assert migrations - PRODUCTION_TABLES == set()  # Gate 8 organisations applied 17 Dec 2026
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():

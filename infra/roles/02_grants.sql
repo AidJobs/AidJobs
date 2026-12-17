@@ -75,6 +75,7 @@ GRANT SELECT ON TABLE
   public.link_validations,
   public.missions,
   public.org_types,
+  public.organisations,
   public.policy_flags,
   public.raw_pages,
   public.response_phases,
