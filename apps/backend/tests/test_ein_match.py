@@ -10,6 +10,7 @@ from contracts.ein_match import (
     STATUS_AMBIGUOUS,
     STATUS_MATCHED,
     STATUS_UNMATCHED,
+    BmfRecord,
     apply_payload,
     build_bmf_name_index,
     d5_excluded_reason,
@@ -17,7 +18,6 @@ from contracts.ein_match import (
     match_organisations,
     normalize_name,
     normalize_name_secondary,
-    BmfRecord,
 )
 
 REPO = Path(__file__).resolve().parents[3]
