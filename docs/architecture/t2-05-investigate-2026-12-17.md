@@ -216,6 +216,8 @@ Recommendation order — **do not apply anything until the owner approves this p
 
 **IRS EO BMF path (17 December 2026):** free regional CSVs `eo1`–`eo4`, refresh via `python tools/survey/us_state_counts.py download`, cache under gitignored `tools/survey/raw/`. Active STATUS `01`/`02`/`25`; 501(c)(3) is `SUBSECTION == '03'`; D-5 exclusions reuse the survey script patterns — not a paid API. Full note: `docs/architecture/t2-05-slice-c-irs-bmf-path-2026-12-17.md`.
 
+**Production dry-run (17 December 2026):** 59 matched / 81 unmatched / 2 ambiguous / 0 D-5 excluded — `docs/architecture/t2-05-slice-c-ein-dryrun-2026-12-17.md`. No `--apply` yet.
+
 ### Slice D — Cohort rule + surfaces (code PR; catalog rebuild after merge is ops, ask first)
 
 1. `is_us_domestic_nonprofit` (and frontend hub mirror) reads **verified EIN match** for any public “nonprofit” claim and for D-3 strategy counts.
