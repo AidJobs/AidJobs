@@ -21,6 +21,6 @@ One non-US job remains null: **British Council** (`country` DZ). The FK SQL only
 
 No Slice D cohort / hub code. No EIN re-apply. No crawl / reindex. No inventing org rows.
 
-## Owner merge phrase (fill SHA after push)
+## Owner merge phrase
 
-Merge the Gate 8 FK promote PR at approved head `<HEAD_SHA>` (merge-tied FK apply via Lightsail deploy because `AIDJOBS_MIGRATE_DB_URL` is set).
+Merge the Gate 8 FK promote PR at approved head `509c8d3841abeff9ae2027be81d68e6a2c56a5a6` (merge-tied FK apply via Lightsail deploy because `AIDJOBS_MIGRATE_DB_URL` is set). If a follow-up commit lands on the branch before merge, use that tip instead.
