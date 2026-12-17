@@ -43,6 +43,12 @@ def plan_backfill(sources, jobs) -> dict:
                 "type": org_type,
                 "website_url": None,
                 "status": "active",
+                # EIN / IRS fields stay NULL until a separate match pipeline writes them.
+                "ein": None,
+                "irs_subsection": None,
+                "ein_match_basis": None,
+                "ein_matched_at": None,
+                "excluded_reason": None,
             }
         )
         organisation_id_by_name[name] = organisation_id
