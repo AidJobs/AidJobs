@@ -1792,6 +1792,26 @@ class SimpleCrawler:
             conn = self._get_db_conn()
             with conn.cursor() as cur:
                 open_on = confirm_running(cur, run_token, source_id)
+                from contracts.organisations import (
+                    lookup_organisation_id,
+                    organisation_id_columns_ready,
+                )
+
+                organisation_id = None
+                if organisation_id_columns_ready(cur):
+                    organisation_id = lookup_organisation_id(
+                        cur, source_id=source_id, org_name=org_name
+                    )
+                    # When the source still lacks organisation_id but the name maps, fill it.
+                    if organisation_id is not None:
+                        cur.execute(
+                            """
+                            UPDATE sources
+                            SET organisation_id = %s
+                            WHERE id = %s AND organisation_id IS NULL
+                            """,
+                            (organisation_id, source_id),
+                        )
                 for job in jobs:
                     in_savepoint = False
                     recorded_mark = len(recorded)
@@ -1968,6 +1988,7 @@ class SimpleCrawler:
                             reference=job.get("reference"),
                             source_id=source_id,
                             org_name=org_name,
+                            organisation_id=organisation_id,
                             careers_url=base_url,
                             recorded=recorded,
                             seen=seen_active,

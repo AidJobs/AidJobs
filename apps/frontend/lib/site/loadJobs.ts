@@ -37,6 +37,7 @@ type SearchItem = {
   apply_url?: unknown;
   last_seen_at?: unknown;
   org_type?: unknown;
+  ein_verified?: unknown;
   facts?: unknown;
 };
 
@@ -63,8 +64,9 @@ function toRawJob(item: SearchItem): RawJob | null {
     deadline: text(item.deadline)?.slice(0, 10) ?? null,
     apply_url: applyUrl,
     last_seen_at: text(item.last_seen_at),
-    // Whitelist: org_type (hubs) + facts; strip every other enrichment field.
+    // Whitelist: org_type / ein_verified (hubs) + facts; strip every other field.
     org_type: text(item.org_type),
+    ein_verified: item.ein_verified === true,
     facts: parseFacts(item.facts) ?? EMPTY_FACTS,
   };
 }

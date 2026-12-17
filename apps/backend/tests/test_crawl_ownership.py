@@ -153,6 +153,13 @@ W69_D7_MIGRATION = (
     / "migrations"
     / "w69_d7_first_seen.sql"
 )
+# Gate 8 organisations + jobs/sources.organisation_id (T2-05 / T2-13).
+GATE8_ORGS_MIGRATION = (
+    Path(__file__).resolve().parents[3]
+    / "infra"
+    / "migrations"
+    / "gate8_organisations.sql"
+)
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -187,10 +194,14 @@ def schema():
     _sql("GRANT USAGE ON SCHEMA public TO public")
     _sql(SCHEMA.read_text(encoding="utf-8"))
     from contracts.d7 import reset_d7_columns_ready_for_tests
+    from contracts.organisations import reset_organisation_id_columns_ready_for_tests
 
     reset_d7_columns_ready_for_tests()
+    reset_organisation_id_columns_ready_for_tests()
     _sql(W69_D7_MIGRATION.read_text(encoding="utf-8"))
     reset_d7_columns_ready_for_tests()
+    _sql(GATE8_ORGS_MIGRATION.read_text(encoding="utf-8"))
+    reset_organisation_id_columns_ready_for_tests()
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.

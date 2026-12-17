@@ -148,13 +148,13 @@ def test_held_gate8_sql_has_ein_columns_and_insert_leaves_them_null():
     assert "insert into organisations (id, name, slug, type, website_url, status, ein" not in folded
 
 
-def test_live_crawler_and_persist_do_not_use_organisation_id():
-    # T2-13 follow-on: persist must write organisation_id after Gate 8 exists.
-    # This Slice A PR does not change live writers.
+def test_live_persist_and_crawler_write_organisation_id():
+    # T2-13: persist INSERT includes organisation_id; save_jobs resolves and passes it.
     persist = (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
-    assert "organisation_id" not in persist
-    orchestrator = (ROOT / "orchestrator.py").read_text(encoding="utf-8")
-    assert "organisation_id" not in orchestrator
-    for name in ("simple_crawler.py", "rss_crawler.py", "api_crawler.py"):
-        text = (ROOT / "crawler_v2" / name).read_text(encoding="utf-8")
-        assert "organisation_id" not in text
+    assert '"organisation_id"' in persist
+    assert "organisation_id: str | None = None" in persist
+    crawler = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
+    assert "lookup_organisation_id" in crawler
+    assert "organisation_id=organisation_id" in crawler
+    orgs = (ROOT / "contracts" / "organisations.py").read_text(encoding="utf-8")
+    assert "def lookup_organisation_id" in orgs

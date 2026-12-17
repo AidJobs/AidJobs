@@ -5,7 +5,8 @@ Kinds: organisation, country, hub, sector, function, role (role chips), state
 Free-text job-title pages are deferred. Indexable when open-job count >= INDEX_ON.
 
 The nonprofit hub is the US-domestic cohort only (US location, not UN-system,
-nonprofit/charity/foundation classified). See docs/architecture/us-domestic-nonprofit-cohort.md.
+verified EIN on the organisation with no excluded_reason). See
+docs/architecture/us-domestic-nonprofit-cohort.md.
 
 Detail payloads keep the true open-job ``count`` but return at most
 ``JOBS_ON_LANDING`` cards (newest ``last_seen_at`` first). An in-memory catalog
@@ -27,6 +28,7 @@ from app.job_url import slugify_job_title
 from app.title_facts import FUNCTIONS
 from app.title_facts_cache import attach_facts
 from contracts.open_job import open_jobs_sql
+from contracts.us_nonprofit_cohort import is_us_domestic_nonprofit, organisation_ein_verified
 from core.browse_sectors import BROWSE_SECTORS
 from core.sector_classifier import _NON_PROGRAMMATIC_ROLES
 
@@ -90,10 +92,6 @@ _LIST_FIELDS = (
     "facts",
 )
 
-_NONPROFIT_RE = re.compile(
-    r"\bnon[\s-]?profit\b|\bnot[\s-]?for[\s-]?profit\b|\bNPO\b",
-    re.I,
-)
 _CHARITY_RE = re.compile(r"\bcharit(?:y|ies)\b", re.I)
 _HUMANITARIAN_RE = re.compile(r"\bhumanitarian\b|\bemergency response\b", re.I)
 _INTL_DEV_RE = re.compile(
@@ -162,37 +160,6 @@ US_STATE_LABELS: dict[str, str] = {
     "wi": "Wisconsin",
     "wy": "Wyoming",
 }
-
-
-def _nonprofit_classified(org_type: str, org_name: str) -> bool:
-    """Mission-sector org types that can enter the nonprofit hub (before US filter)."""
-    ot = _norm_org_type(org_type)
-    if ot in {"ngo", "ingo", "foundation", "charity"}:
-        return True
-    if _NONPROFIT_RE.search(org_name or ""):
-        return True
-    if _CHARITY_RE.search(org_name or ""):
-        return True
-    return False
-
-
-def is_us_domestic_nonprofit(
-    *,
-    country_iso: str | None,
-    org_type: str,
-    org_name: str,
-) -> bool:
-    """US-located nonprofit/charity/foundation role; excludes UN-system org_type.
-
-    v1 uses job ``country_iso == US`` as the domestic signal. True IRS/HQ
-    domestic flags are a follow-on once org_type hygiene is complete.
-    """
-    iso = (country_iso or "").strip().upper()
-    if iso != "US":
-        return False
-    if _norm_org_type(org_type) == "un":
-        return False
-    return _nonprofit_classified(org_type, org_name or "")
 
 
 def us_state_slug_from_location(
@@ -340,6 +307,8 @@ def hub_membership(
     browse_sectors: Iterable[str],
     country_iso: str | None = None,
     is_remote: bool = False,
+    ein: str | None = None,
+    excluded_reason: str | None = None,
 ) -> set[str]:
     """Which hub slugs include this open job."""
     ot = _norm_org_type(org_type)
@@ -357,7 +326,8 @@ def hub_membership(
     domestic = is_us_domestic_nonprofit(
         country_iso=country_iso,
         org_type=org_type,
-        org_name=org,
+        ein=ein,
+        excluded_reason=excluded_reason,
     )
     if domestic:
         hubs.add("nonprofit")
@@ -455,10 +425,13 @@ def build_catalog_from_jobs(
         state_slug = us_state_slug_from_stored(
             str(job.get("us_state") or "") or None,
         )
+        ein = job.get("ein")
+        excluded_reason = job.get("excluded_reason")
         if state_slug and is_us_domestic_nonprofit(
             country_iso=iso or None,
             org_type=str(job.get("org_type") or ""),
-            org_name=org_name,
+            ein=str(ein) if ein else None,
+            excluded_reason=str(excluded_reason) if excluded_reason else None,
         ):
             _touch(state_buckets[state_slug], label=US_STATE_LABELS[state_slug])
 
@@ -471,6 +444,8 @@ def build_catalog_from_jobs(
             browse_sectors=browse,
             country_iso=iso or None,
             is_remote=remote,
+            ein=str(ein) if ein else None,
+            excluded_reason=str(excluded_reason) if excluded_reason else None,
         ):
             _touch(hub_buckets[hub], label=HUB_LABELS.get(hub, hub))
 
@@ -565,7 +540,7 @@ def find_landing(
 
 
 def load_open_landing_jobs() -> list[dict[str, Any]]:
-    """Read every open job + source.org_type; attach title facts. Raises on DB failure."""
+    """Read every open job + source.org_type + org EIN fields; attach title facts."""
     import psycopg2
     from psycopg2.extras import RealDictCursor
 
@@ -599,9 +574,12 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
                         j.apply_url,
                         j.last_seen_at,
                         j.source_id::text AS source_id,
-                        s.org_type AS org_type
+                        s.org_type AS org_type,
+                        o.ein AS ein,
+                        o.excluded_reason AS excluded_reason
                     FROM jobs j
                     LEFT JOIN sources s ON s.id = j.source_id
+                    LEFT JOIN organisations o ON o.id = j.organisation_id
                     WHERE {predicate}
                     """
                 )
@@ -610,6 +588,11 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
         conn.close()
 
     for row in rows:
+        # Public boolean only — never expose EIN / excluded_reason on cards.
+        row["ein_verified"] = organisation_ein_verified(
+            row.get("ein"),
+            row.get("excluded_reason"),
+        )
         attach_facts(row)
     return rows
 

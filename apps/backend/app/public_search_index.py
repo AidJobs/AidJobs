@@ -38,6 +38,7 @@ from contracts.countries import (
 # Package A: strip remote/hybrid/on-site before place classification (jobs.ts stripQualifiers).
 from contracts.countries import _strip_qualifiers as strip_work_qualifiers
 from contracts.open_job import deadline_on_or_after, server_today
+from contracts.us_nonprofit_cohort import organisation_ein_verified
 
 logger = logging.getLogger(__name__)
 
@@ -315,13 +316,23 @@ def enrich_index_row(raw: dict[str, Any]) -> dict[str, Any]:
     place = _build_place(location_s, iso, country)
     scope = classify_location_scope_public(location_s, title, iso)
     facts = raw.get("facts") if isinstance(raw.get("facts"), dict) else {}
+    ein = raw.get("ein")
+    excluded_reason = raw.get("excluded_reason")
     hubs = sorted(
         hub_membership(
             org_type=str(raw.get("org_type") or ""),
             org_name=org,
             title=title,
             browse_sectors=_browse_sectors(facts),
+            country_iso=_trusted_iso(raw.get("country_iso")) or iso,
+            is_remote=bool(raw.get("is_remote")),
+            ein=str(ein) if ein else None,
+            excluded_reason=str(excluded_reason) if excluded_reason else None,
         )
+    )
+    ein_verified = bool(raw.get("ein_verified")) or organisation_ein_verified(
+        str(ein) if ein else None,
+        str(excluded_reason) if excluded_reason else None,
     )
     modality = work_modality_label(
         {"is_remote": raw.get("is_remote"), "facts": facts}
@@ -346,6 +357,7 @@ def enrich_index_row(raw: dict[str, Any]) -> dict[str, Any]:
         "apply_url": raw.get("apply_url") or "",
         "last_seen_at": _last_seen_str(raw.get("last_seen_at")),
         "org_type": raw.get("org_type"),
+        "ein_verified": ein_verified,
         "facts": facts,
         # Derived (request path)
         "iso": iso,
@@ -923,6 +935,7 @@ def project_card(job: dict[str, Any]) -> dict[str, Any]:
         "apply_url": job.get("apply_url") or "",
         "last_seen_at": job.get("last_seen_at"),
         "org_type": job.get("org_type"),
+        "ein_verified": bool(job.get("ein_verified")),
         "facts": job.get("facts") or {},
     }
 

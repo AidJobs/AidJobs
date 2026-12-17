@@ -2,11 +2,72 @@
 
 Identical trimmed source names become one organisation. Other spellings stay
 separate. Stored source and job names are not rewritten.
+
+T2-13 writers also live here: ``lookup_organisation_id`` and a column-ready
+probe (same savepoint pattern as ``contracts.us_state``) so a schema without
+Gate 8 ``organisation_id`` columns does not abort crawls or ownership CI.
 """
+from __future__ import annotations
+
 import re
 import uuid
 
 _NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://aidjobs.local/organisation")
+
+_organisation_id_columns_ready: bool | None = None
+
+
+def organisation_id_columns_ready(cursor) -> bool:
+    """True when Gate 8 org id columns and the organisations table exist."""
+    global _organisation_id_columns_ready
+    if _organisation_id_columns_ready is not None:
+        return _organisation_id_columns_ready
+    try:
+        cursor.execute("SAVEPOINT organisation_id_columns_ready_check")
+        try:
+            cursor.execute(
+                """
+                SELECT
+                  (
+                    SELECT COUNT(*) FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND (
+                        (table_name = 'jobs' AND column_name = 'organisation_id')
+                        OR (table_name = 'sources' AND column_name = 'organisation_id')
+                      )
+                  ) AS col_count,
+                  EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_schema = 'public' AND table_name = 'organisations'
+                  ) AS has_orgs
+                """
+            )
+            row = cursor.fetchone()
+            if row is None:
+                ready = False
+            elif isinstance(row, dict):
+                ready = int(row.get("col_count") or 0) == 2 and bool(row.get("has_orgs"))
+            else:
+                ready = int(row[0] or 0) == 2 and bool(row[1])
+            cursor.execute("RELEASE SAVEPOINT organisation_id_columns_ready_check")
+        except Exception:
+            cursor.execute("ROLLBACK TO SAVEPOINT organisation_id_columns_ready_check")
+            ready = False
+    except Exception:
+        ready = False
+    _organisation_id_columns_ready = ready
+    return ready
+
+
+def reset_organisation_id_columns_ready_for_tests() -> None:
+    global _organisation_id_columns_ready
+    _organisation_id_columns_ready = None
+
+
+def set_organisation_id_columns_ready_for_tests(ready: bool | None) -> None:
+    """Pin the column-ready cache in unit tests (avoids SAVEPOINT noise on fakes)."""
+    global _organisation_id_columns_ready
+    _organisation_id_columns_ready = ready
 
 
 def plan_backfill(sources, jobs) -> dict:
@@ -107,3 +168,64 @@ def _trimmed(value):
 def _slug_base(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or "org"
+
+
+def _as_scalar(row, key: str | int = 0):
+    """First column from a tuple/list row, or named key from a mapping."""
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row.get(key if isinstance(key, str) else "id")
+    if isinstance(row, (list, tuple)):
+        idx = key if isinstance(key, int) else 0
+        return row[idx] if len(row) > idx else None
+    return None
+
+
+def _fetchall(cursor):
+    """Return rows from fetchall, or [] when the cursor stub omits it."""
+    fetchall = getattr(cursor, "fetchall", None)
+    if not callable(fetchall):
+        return []
+    return list(fetchall() or [])
+
+
+def lookup_organisation_id(cursor, *, source_id=None, org_name=None):
+    """Resolve an existing organisation id. Never invents a row.
+
+    Prefer ``sources.organisation_id`` when present; otherwise exact trimmed
+    name match against ``organisations.name`` (Gate 8 backfill semantics).
+    Ambiguous or missing names return None.
+
+    When Gate 8 columns are absent, returns None without querying them
+    (ownership CI / pre-Gate-8 schemas).
+
+    Uses ``fetchall`` only (some test cursors omit ``fetchone``).
+    """
+    if not organisation_id_columns_ready(cursor):
+        return None
+    if source_id is not None:
+        cursor.execute(
+            "SELECT organisation_id FROM sources WHERE id = %s LIMIT 1",
+            (source_id,),
+        )
+        rows = _fetchall(cursor)
+        if rows:
+            oid = _as_scalar(rows[0], "organisation_id")
+            if oid is not None and str(oid).strip():
+                return str(oid)
+
+    name = _trimmed(org_name)
+    if name is None:
+        return None
+    cursor.execute(
+        "SELECT id FROM organisations WHERE name = %s LIMIT 2",
+        (name,),
+    )
+    rows = _fetchall(cursor)
+    if len(rows) != 1:
+        return None
+    oid = _as_scalar(rows[0], "id")
+    if oid is None or not str(oid).strip():
+        return None
+    return str(oid)

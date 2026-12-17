@@ -13,15 +13,17 @@ REPO = ROOT.parent.parent
 
 
 def test_organisation_screen_does_not_touch_organisation_rows():
+    # list_organisations remains a sources.name rollup; it does not write organisations.
     source = inspect.getsource(list_organisations)
     assert "organisation_id" not in source
     assert "INSERT" not in source
     assert "UPDATE" not in source
     assert "gate8_" not in source
-    for name in ("simple_crawler.py", "rss_crawler.py", "api_crawler.py"):
-        text = (ROOT / "crawler_v2" / name).read_text(encoding="utf-8")
-        assert "organisation_id" not in text
-    assert "organisation_id" not in (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
+    # T2-13: persist / save_jobs write jobs.organisation_id; admin create may look up orgs.
+    persist = (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
+    assert "organisation_id" in persist
+    crawler = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
+    assert "organisation_id" in crawler
 
 
 def test_core_admin_routes_use_the_single_prefix():

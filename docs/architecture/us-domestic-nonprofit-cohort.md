@@ -1,33 +1,33 @@
 # US-domestic nonprofit cohort
 
-**Status:** Implemented with the US SEO website plan (8 December 2026).  
+**Status:** T2-05 Slice D — verified EIN rule (17 December 2026).  
 **Purpose:** Make `/hubs/nonprofit` match US-first SEO claims (independent review: do not retitle without membership truth).
 
-## Definition (v1)
+## Definition (Slice D)
 
 A job is in the **US-domestic nonprofit cohort** when all of:
 
 1. `country_iso == US`
 2. `org_type` is not `un`
-3. The employer is nonprofit-classified: `org_type` in `{ngo, ingo, foundation, charity}`, **or** the organisation name matches nonprofit/NPO/charity patterns
+3. The employer has a **verified EIN match**: stored `organisations.ein` present and `organisations.excluded_reason` is null (D-5 / 501(c)(3) eligible)
 
-Code: `is_us_domestic_nonprofit` in `apps/backend/app/landings.py` (mirrored in frontend `hubMembership`).
+Code: `organisation_ein_verified` / `is_us_domestic_nonprofit` in `contracts/us_nonprofit_cohort.py`, used by `app/landings.py` (mirrored in frontend `hubMembership` via public `ein_verified` boolean only — no EIN value on cards). Soft `org_type` / name patterns do **not** claim nonprofit for hubs or D-3 counts. Labelling: verified match or say nothing (no “unverified” / “not stated” strip).
 
 ## Consequences
 
 | Surface | Behaviour |
 |---------|-----------|
 | `/hubs/nonprofit` | Only cohort jobs |
-| `/state/{postal}` | Cohort jobs whose `location_raw` encodes that US state |
+| `/state/{postal}` | Cohort jobs whose stored `us_state` encodes that US state |
 | `/hubs/un` | UN-system (`org_type == un`), including US duty stations |
-| `/hubs/ngo` | Unchanged (ngo/ingo worldwide) |
+| `/hubs/ngo` | Unchanged (ngo/ingo worldwide; not an EIN claim) |
 | `/country/us` | All US-located open jobs (includes UN-in-US); title is not nonprofit-only |
 
 ## Known limits
 
-- Many California boards were stored as `ingo`; they still enter the cohort when the job is US-located.
+- Jobs with NULL `organisation_id` or unmatched EIN stay out of the nonprofit hub until T2-13 / further matching.
 - There is no IRS “domestic HQ” flag yet; overseas postings for a US employer that lack `country_iso=US` stay out.
-- Follow-on: org_type hygiene and optional HQ country once Gate 8 organisations are live.
+- Museums / media / institutes stay in when 501(c)(3) with no `excluded_reason`; universities / hospitals stay out via `excluded_reason`.
 
 ## Crawl / onboard rule (dual-track)
 
@@ -35,4 +35,4 @@ California / US state onboard and description fill beat any new UN source expans
 
 ## State landings
 
-Routes `/state/{postal}` (for example `/state/ca`) are built from `location_raw` when `country_iso` is US. Indexable at the usual UX-25 threshold (≥5 open roles). Marketing push for a state still waits on org density (California ~100 Live orgs target in the state-coverage strategy); thin states stay noindex until they pass the count gate.
+Routes `/state/{postal}` (for example `/state/ca`) are built from stored `jobs.us_state` when `country_iso` is US and the job is in the EIN-verified cohort. Indexable at the usual UX-25 threshold (≥5 open roles). Marketing push for a state still waits on org density (California ~100 Live orgs target in the state-coverage strategy); thin states stay noindex until they pass the count gate.
