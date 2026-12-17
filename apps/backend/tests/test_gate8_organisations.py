@@ -6,7 +6,7 @@ from contracts.organisations import plan_backfill
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent.parent
-FIRST = REPO / "infra" / "migrations" / "held" / "gate8_organisations.sql"
+FIRST = REPO / "infra" / "migrations" / "gate8_organisations.sql"
 SECOND = REPO / "infra" / "migrations" / "held" / "gate8_organisation_foreign_keys.sql"
 
 

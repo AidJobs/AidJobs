@@ -206,6 +206,8 @@ Recommendation order — **do not apply anything until the owner approves this p
 2. Production: migrate **check → apply** as `aidjobs` migrate role (existing T1-05 runner); prove org row count (~142), source/job `organisation_id` fill rates; **then** apply FK file.
 3. No cohort behaviour change in this slice.
 
+**Slice B readiness (17 Dec 2026):** organisations SQL promoted to `infra/migrations/` + `[active]`; FK stays `held/` + `[held]`. Merge of the promote PR applies organisations DDL on Lightsail (`AIDJOBS_MIGRATE_DB_URL` set). Do not apply FK in that PR.
+
 ### Slice C — EIN match pipeline (dry-run default; apply own approval)
 
 1. Read-only / dry-run matcher against a chosen IRS dataset (owner decision: EO BMF extract vs paid API vs manual CSV for the ~140 orgs first).
