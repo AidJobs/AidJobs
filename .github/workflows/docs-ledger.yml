@@ -1,0 +1,43 @@
+name: Docs ledger
+
+# Path-filtered: only when checker inputs or the checker itself change (T7-01b).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/architecture/progress-ledger.md'
+      - 'docs/architecture/current-state.md'
+      - 'docs/architecture/ledger-w-index.md'
+      - 'docs/architecture/ledger-archive/**'
+      - 'AGENTS.md'
+      - 'scripts/check_docs_ledger.mjs'
+      - 'scripts/build_ledger_w_index.mjs'
+      - '.github/workflows/docs-ledger.yml'
+  pull_request:
+    paths:
+      - 'docs/architecture/progress-ledger.md'
+      - 'docs/architecture/current-state.md'
+      - 'docs/architecture/ledger-w-index.md'
+      - 'docs/architecture/ledger-archive/**'
+      - 'AGENTS.md'
+      - 'scripts/check_docs_ledger.mjs'
+      - 'scripts/build_ledger_w_index.mjs'
+      - '.github/workflows/docs-ledger.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs-ledger:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check active ledger + W-index
+        run: node scripts/check_docs_ledger.mjs

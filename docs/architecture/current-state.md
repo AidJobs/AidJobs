@@ -1,8 +1,8 @@
 # AidJobs — current state
 
-**Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative stays in `progress-ledger.md` (full body until T7-01b).
+**Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 18 December 2026 (read-only healthz / public hub; repository tip from `origin/main`).
+**Last refreshed:** 18 December 2026 (after #572 sitemap index live-check; repository tip from `origin/main`).
 
 ---
 
@@ -10,10 +10,11 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `465649c1` — PR #568 (T1-07/08 PR1: typecheck, shared `toRawJob`, goldens, stub, behaviour tests) |
-| Prior backend-relevant tip | `87db391c` — PR #567 (T2-03: schedule catalogue rebuild after daily expiry) |
-| Healthz `git_sha` (checked 18 Dec 2026) | `87db391c` (Lightsail had not yet reported `465649c1`; #568 is frontend/docs CI scope) |
-| Active handover | `progress-ledger.md` → **Now** (do not treat the long historical body as the first read) |
+| Repository tip (`origin/main`) | `875fbae6` — PR #572 (T6-06: `/sitemap.xml` sitemap index) |
+| Prior tips | `c1e1bcda` #573 brand; `29cd6b5e` #570 T7-01a; `42c158db` #571 sitemap children |
+| Healthz `git_sha` | Frontend-only tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
+| Active handover | `progress-ledger.md` → **Now** only |
+| History / W-index | `ledger-archive/`; `ledger-w-index.md` |
 | Decisions index | `decisions.md` (D-1..D-18 pointers) |
 | Tech-debt order | `technical-debt-plan.md` |
 
@@ -70,15 +71,15 @@ UN / Edify / Project Hope are **absent** from the EIN-verified nonprofit hub coh
 
 ## Known gaps (short)
 
-- Ledger monolith (~700 KB) still holds history; **T7-01b** archives it; **T7-03** adds the debt register — both queued, not this PR.
+- Historical ledger body is under `ledger-archive/` (T7-01b); **T7-03** debt register still queued.
 - Growth plan §7 international-first order is **on hold** (D-1); USA-first / tech-debt plan governs.
-- Stale cells in the ledger’s long **Current state** section (e.g. source totals) are superseded by this page until T7-01b moves them.
+- Stale cells in `ledger-archive/current-state-legacy.md` (e.g. “86 live sources”) are superseded by this page.
 
 ---
 
 ## How to resume
 
 1. This file.
-2. `progress-ledger.md` → **### Now** only (then open W-IDs as needed).
+2. `progress-ledger.md` → **### Now** only (then open W-IDs via `ledger-w-index.md`).
 3. `technical-debt-plan.md` for package order; `decisions.md` for D-IDs.
 )
