@@ -164,7 +164,8 @@ export function landingStatsLine(count: number, orgCount: number): string {
   return `${roles} · ${orgs}`;
 }
 
-function mapLandingJob(item: Record<string, unknown>): LandingJobCard | null {
+/** Map a landing `_LIST_FIELDS` job card. Exported for T1-08 goldens. */
+export function mapLandingJob(item: Record<string, unknown>): LandingJobCard | null {
   const id = text(item.id);
   const title = text(item.title);
   const org = text(item.org_name);
@@ -184,7 +185,8 @@ function mapLandingJob(item: Record<string, unknown>): LandingJobCard | null {
   };
 }
 
-function mapCatalogItem(raw: Record<string, unknown>): LandingCatalogItem | null {
+/** Map a `catalog_public_view` row. Exported for T1-08 goldens. */
+export function mapCatalogItem(raw: Record<string, unknown>): LandingCatalogItem | null {
   const kindRaw = text(raw.kind);
   if (!kindRaw || !isLandingKind(kindRaw)) return null;
   const slug = text(raw.slug);

@@ -4,13 +4,13 @@
  */
 
 import type { RawJob } from './jobs';
-import { EMPTY_FACTS, parseFacts } from './facts';
 import {
   PAGE_SIZE,
   retryDelayMs,
   WARMING_MAX_ATTEMPTS,
   WARMING_RETRY_DELAY_MS,
 } from './loadJobs';
+import { toRawJob, type SearchCardItem } from './toRawJob';
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
@@ -55,21 +55,6 @@ export type DiscoveryPageResult = {
   open_count: number | null;
 };
 
-type SearchItem = {
-  id?: unknown;
-  title?: unknown;
-  org_name?: unknown;
-  location_raw?: unknown;
-  country_iso?: unknown;
-  is_remote?: unknown;
-  deadline?: unknown;
-  apply_url?: unknown;
-  last_seen_at?: unknown;
-  org_type?: unknown;
-  ein_verified?: unknown;
-  facts?: unknown;
-};
-
 type SearchBody = {
   status?: unknown;
   data?: {
@@ -83,30 +68,6 @@ type SearchBody = {
   } | null;
   error?: unknown;
 };
-
-const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
-
-function toRawJob(item: SearchItem): RawJob | null {
-  const id = text(item.id);
-  const title = text(item.title);
-  const org = text(item.org_name);
-  const applyUrl = text(item.apply_url);
-  if (!id || !title || !org || !applyUrl) return null;
-  return {
-    id,
-    title,
-    org,
-    location: text(item.location_raw),
-    country_iso: text(item.country_iso),
-    is_remote: item.is_remote === true,
-    deadline: text(item.deadline)?.slice(0, 10) ?? null,
-    apply_url: applyUrl,
-    last_seen_at: text(item.last_seen_at),
-    org_type: text(item.org_type),
-    ein_verified: item.ein_verified === true,
-    facts: parseFacts(item.facts) ?? EMPTY_FACTS,
-  };
-}
 
 /** Combine caller abort with a wall-clock timeout (Safari 16+ has AbortSignal.timeout). */
 function timeoutSignal(ms: number, external?: AbortSignal): AbortSignal {
@@ -282,7 +243,7 @@ export async function searchDiscoveryPage({
   }
   const total = typeof body.data.total === 'number' ? body.data.total : 0;
   const items: RawJob[] = [];
-  for (const raw of body.data.items as SearchItem[]) {
+  for (const raw of body.data.items as SearchCardItem[]) {
     const job = toRawJob(raw);
     if (job) items.push(job);
   }

@@ -3,8 +3,13 @@
  * a hand-built `NEXT_HTTP_ERROR_FALLBACK;410` error, which Next.js does not recognise (it accepts
  * only 404, 403 and 401), so the request answered 500. Reproduced on a production build of 16.4.6
  * before this change: gone -> 500, missing -> 404.
+ *
+ * T1-07 also covers the happy-path ok render (mocked JobPageView).
  */
-import type { PublicJobResult } from '@/lib/site/loadPublicJob';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { EMPTY_FACTS } from '@/lib/site/facts';
+import type { PublicJob, PublicJobResult } from '@/lib/site/loadPublicJob';
 
 const NOT_FOUND = 'NEXT_HTTP_ERROR_FALLBACK;404';
 
@@ -19,7 +24,10 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 
-jest.mock('@/components/site/JobPageView', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/site/JobPageView', () => ({
+  __esModule: true,
+  default: ({ job }: { job: PublicJob }) => <article data-job-id={job.id}>{job.title}</article>,
+}));
 
 const loadPublicJob = jest.fn<Promise<PublicJobResult>, unknown[]>();
 jest.mock('@/lib/site/loadPublicJob', () => ({
@@ -31,6 +39,32 @@ import JobPage, { generateMetadata } from '@/app/(site)/jobs/[slugId]/page';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const params = Promise.resolve({ slugId: `field-officer-${ID}` });
+
+function okJob(): PublicJob {
+  return {
+    id: ID,
+    title: 'Field Officer',
+    org: 'Example Nonprofit',
+    location: 'Nairobi',
+    country_iso: 'KE',
+    is_remote: false,
+    locations: ['Nairobi'],
+    deadline: '2027-01-01',
+    apply_url: 'https://example.org/apply',
+    last_seen_at: '2026-12-01T00:00:00+00:00',
+    posted_on: '2026-11-01',
+    created_at: '2026-11-01T00:00:00+00:00',
+    first_seen_at: '2026-11-01T00:00:00+00:00',
+    working_end_at: '2027-01-01',
+    date_posted: '2026-11-01',
+    valid_through: '2027-01-01',
+    description: 'A field officer role.',
+    contract_type: null,
+    work_modality: null,
+    salary_range_text: null,
+    facts: { ...EMPTY_FACTS },
+  };
+}
 
 describe('job page for a gone job', () => {
   beforeEach(() => loadPublicJob.mockReset());
@@ -61,5 +95,20 @@ describe('job page for a gone job', () => {
   it('throws from generateMetadata on a backend failure (T6-02)', async () => {
     loadPublicJob.mockResolvedValue({ kind: 'error', message: 'public job answered 503' });
     await expect(generateMetadata({ params })).rejects.toThrow(/public job answered 503/);
+  });
+
+  it('200: an open job renders JobPageView (T1-07)', async () => {
+    loadPublicJob.mockResolvedValue({ kind: 'ok', lifecycle: 'open', job: okJob() });
+    const element = (await JobPage({ params })) as ReactElement;
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain(`data-job-id="${ID}"`);
+    expect(html).toContain('Field Officer');
+    expect(html).toContain('application/ld+json');
+  });
+
+  it('200 metadata: an open job keeps its title', async () => {
+    loadPublicJob.mockResolvedValue({ kind: 'ok', lifecycle: 'open', job: okJob() });
+    const metadata = await generateMetadata({ params });
+    expect(String(metadata.title)).toMatch(/Field Officer/);
   });
 });
