@@ -4,6 +4,7 @@
  */
 
 import type { RawJob } from './jobs';
+import { edgeRateHeaders } from './edgeRateHeaders';
 import {
   PAGE_SIZE,
   retryDelayMs,
@@ -12,7 +13,8 @@ import {
 } from './loadJobs';
 import { toRawJob, type SearchCardItem } from './toRawJob';
 
-const RETRYABLE_STATUSES = new Set([429, 503]);
+/** Retry 503 (warming) only — never 429 (T6-04). */
+const RETRYABLE_STATUSES = new Set([503]);
 
 /** Interactive list page size (backend max 100; matches landings / SEO first-page cap). */
 export const DISCOVERY_PAGE_SIZE = PAGE_SIZE;
@@ -207,7 +209,7 @@ export async function searchDiscoveryPage({
     }
     const res = await fetchImpl(url, {
       signal,
-      headers: { accept: 'application/json' },
+      headers: await edgeRateHeaders({ accept: 'application/json' }),
     });
     if (!res.ok) {
       const retryable = RETRYABLE_STATUSES.has(res.status);

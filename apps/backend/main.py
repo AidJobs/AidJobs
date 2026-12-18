@@ -29,7 +29,7 @@ from app.search import search_service
 from app.sources import router as sources_router
 from app.analytics import analytics_tracker
 from app.admin_auth_routes import router as admin_auth_router
-from app.rate_limit import limiter, RATE_LIMIT_SEARCH, RATE_LIMIT_SUBMIT
+from app.rate_limit import limiter, RATE_LIMIT_SEARCH, RATE_LIMIT_SUBMIT, RATE_LIMIT_WEBSITE
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from security.admin_auth import admin_required
@@ -477,7 +477,7 @@ async def get_public_job_by_id(job_id: str):
 
 
 @app.get("/api/sitemap/jobs")
-@limiter.limit(RATE_LIMIT_SEARCH)
+@limiter.limit(RATE_LIMIT_WEBSITE)
 async def sitemap_jobs_feed(
     request: Request,
     offset: int = Query(0, ge=0),
@@ -502,7 +502,7 @@ async def sitemap_jobs_feed(
 
 
 @app.post("/api/sitemap/anomaly")
-@limiter.limit(RATE_LIMIT_SEARCH)
+@limiter.limit(RATE_LIMIT_WEBSITE)
 async def sitemap_anomaly(request: Request):
     """T6-06: record a ready-zero (or empty ready) sitemap anomaly and alert via Resend.
 

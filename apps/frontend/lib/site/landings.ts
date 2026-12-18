@@ -8,6 +8,7 @@ import {
   pathFor,
   type LandingKind,
 } from './landingPaths';
+import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
 
 export type { LandingKind } from './landingPaths';
@@ -228,7 +229,7 @@ export async function loadLandingsCatalog(
   const fetchImpl = options.fetchImpl ?? fetch;
   const res = await fetchImpl(`${origin}/api/public/landings`, {
     signal: timeoutSignal(timeoutMs),
-    headers: { accept: 'application/json' },
+    headers: await edgeRateHeaders({ accept: 'application/json' }),
   });
   if (!res.ok) throw new Error(`landings catalog answered ${res.status}`);
   const body = (await res.json()) as CatalogBody;
@@ -256,7 +257,7 @@ export async function loadLanding(
   try {
     const init: RequestInit & { next?: { revalidate: number } } = {
       signal: timeoutSignal(timeoutMs),
-      headers: { accept: 'application/json' },
+      headers: await edgeRateHeaders({ accept: 'application/json' }),
     };
     // Cache successful landing payloads like the home list (ISR); mocks omit `next`.
     if (fetchImpl === fetch) init.next = { revalidate: 600 };

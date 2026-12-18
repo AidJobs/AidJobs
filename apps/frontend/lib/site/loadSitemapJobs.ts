@@ -3,6 +3,7 @@
  * Does not use interactive `loadOpenJobs` / search paging (5k hard cap).
  */
 
+import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
 
 /** Max URLs per job sitemap file (debt T6-06; Google allows 50k). */
@@ -142,10 +143,11 @@ async function fetchFeedPage(
     const url = `${origin}/api/sitemap/jobs?offset=${offset}&limit=${limit}`;
     const res = await fetchImpl(url, {
       signal,
-      headers: { accept: 'application/json' },
+      headers: await edgeRateHeaders({ accept: 'application/json' }),
     });
     if (!res.ok) {
-      const retryable = res.status === 429 || res.status === 503;
+      // Retry 503 only — never 429 (T6-04 stampede).
+      const retryable = res.status === 503;
       if (!retryable || attempt >= maxRetries) {
         throw new Error(`sitemap feed answered ${res.status}`);
       }

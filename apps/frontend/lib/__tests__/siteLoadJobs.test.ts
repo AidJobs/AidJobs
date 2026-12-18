@@ -237,28 +237,22 @@ describe('loadOpenJobs', () => {
     await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow('502 on page 2');
   });
 
-  it('retries 429 then succeeds', async () => {
+  it('does not retry 429 (T6-04 stampede)', async () => {
     let calls = 0;
     const impl = (async () => {
       calls += 1;
-      if (calls === 1) return new Response('slow down', { status: 429, headers: { 'retry-after': '0' } });
-      return new Response(JSON.stringify(body(range(0, 2), 2)), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response('slow down', { status: 429, headers: { 'retry-after': '0' } });
     }) as unknown as typeof fetch;
-    const sleeps: number[] = [];
-    const jobs = await loadOpenJobs({
-      origin: '',
-      timeoutMs: 5000,
-      fetchImpl: impl,
-      sleepImpl: async (ms) => {
-        sleeps.push(ms);
-      },
-    });
-    expect(jobs).toHaveLength(2);
-    expect(calls).toBe(2);
-    expect(sleeps).toEqual([0]);
+    await expect(
+      loadOpenJobs({
+        origin: '',
+        timeoutMs: 5000,
+        fetchImpl: impl,
+        maxRetries: 3,
+        sleepImpl: async () => undefined,
+      }),
+    ).rejects.toThrow('429 on page 1');
+    expect(calls).toBe(1);
   });
 
   it('retries 503 then succeeds', async () => {
@@ -279,24 +273,6 @@ describe('loadOpenJobs', () => {
     });
     expect(jobs).toHaveLength(1);
     expect(calls).toBe(2);
-  });
-
-  it('exhausts retries on persistent 429', async () => {
-    let calls = 0;
-    const impl = (async () => {
-      calls += 1;
-      return new Response('slow down', { status: 429 });
-    }) as unknown as typeof fetch;
-    await expect(
-      loadOpenJobs({
-        origin: '',
-        timeoutMs: 5000,
-        fetchImpl: impl,
-        maxRetries: 2,
-        sleepImpl: async () => undefined,
-      }),
-    ).rejects.toThrow('429 on page 1');
-    expect(calls).toBe(3);
   });
 
   it('does not retry non-transient status codes', async () => {
