@@ -254,44 +254,6 @@ def _patch_duplicate_metrics(monkeypatch, lines=None):
     )
 
 
-def test_compose_message_appends_duplicate_lines_after_d7():
-    text = ch.compose_message(
-        {k: [] for k in ("failed", "partial", "refused_challenge", "overdue", "half_matched")},
-        day=date(2026, 12, 18),
-        d7_lines=["D-7 / closing (today, database day):", "  - Expired: 1"],
-        duplicate_lines=[
-            "Duplicate rate (org+title+place, open):",
-            "  (none above 3%)",
-        ],
-    )
-    d7_at = text.index("D-7 / closing")
-    dup_at = text.index("Duplicate rate (org+title+place, open):")
-    assert d7_at < dup_at
-    assert "(none above 3%)" in text
-
-
-def test_compose_message_duplicate_section_when_empty_alert_list():
-    text = ch.compose_message(
-        {k: [] for k in ("failed", "partial", "refused_challenge", "overdue", "half_matched")},
-        day=date(2026, 12, 18),
-        duplicate_lines=[
-            "Duplicate rate (org+title+place, open):",
-            "  (none above 3%)",
-        ],
-    )
-    assert "Duplicate rate (org+title+place, open):" in text
-    assert "(none above 3%)" in text
-
-
-def _patch_duplicate_metrics(monkeypatch, lines=None):
-    """Avoid MagicMock cursor hanging inside load_duplicate_mail_lines."""
-    monkeypatch.setattr(
-        "contracts.duplicate_metrics.load_duplicate_mail_lines",
-        lambda cur: lines
-        if lines is not None
-        else ["Duplicate rate (org+title+place, open):", "  (none above 3%)"],
-    )
-
 
 def test_run_crawl_health_skips_when_day_already_claimed(monkeypatch):
     cur = MagicMock()
