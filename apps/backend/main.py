@@ -476,6 +476,58 @@ async def get_public_job_by_id(job_id: str):
     return result
 
 
+@app.get("/api/sitemap/jobs")
+@limiter.limit(RATE_LIMIT_SEARCH)
+async def sitemap_jobs_feed(
+    request: Request,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(2000, ge=1, le=5000),
+):
+    """T6-06: light open-job feed for chunked sitemaps (id, title, last_seen_at).
+
+    Reads the in-memory search index only (W-57). While warming, ``source=warming``
+    with empty items — never a ready zero. Large ``limit`` (up to 5000) so 25k jobs
+    fit in a handful of requests.
+    """
+    from app.public_search_index import query_sitemap_jobs
+
+    try:
+        data = await asyncio.to_thread(
+            lambda: query_sitemap_jobs(offset=offset, limit=limit)
+        )
+        return {"status": "ok", "data": data}
+    except Exception as e:
+        log_failure(logger, "sitemap_jobs_feed", e)
+        raise InternalError("Sitemap feed unavailable") from e
+
+
+@app.post("/api/sitemap/anomaly")
+@limiter.limit(RATE_LIMIT_SEARCH)
+async def sitemap_anomaly(request: Request):
+    """T6-06: record a ready-zero (or empty ready) sitemap anomaly and alert via Resend.
+
+    Body optional JSON ``{"reason": "..."}``. Dedupe is process-local (~1 hour).
+    Never prints secrets. Missing Resend env → log only.
+    """
+    from app.sitemap_alert import record_sitemap_anomaly
+
+    reason = "ready_zero"
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and body.get("reason"):
+            reason = str(body.get("reason"))
+    except Exception:
+        pass
+    try:
+        summary = await asyncio.to_thread(
+            lambda: record_sitemap_anomaly(reason=reason)
+        )
+        return {"status": "ok", "data": summary}
+    except Exception as e:
+        log_failure(logger, "sitemap_anomaly", e)
+        raise InternalError("Sitemap anomaly record failed") from e
+
+
 @app.get("/api/public/landings")
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landings_catalog(request: Request):

@@ -1,0 +1,67 @@
+/**
+ * T6-06: notify the backend when the sitemap feed is ready with zero jobs.
+ * Resend stays on Lightsail; the frontend never prints secrets.
+ */
+
+import { backendOrigin } from './loadJobs';
+
+export type SitemapAlertResult = {
+  delivery: string;
+  http_status: number | null;
+  reason?: string;
+};
+
+export type AlertSitemapOptions = {
+  origin?: string;
+  reason?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+};
+
+/**
+ * Fire-and-forget style: errors are swallowed (caller still throws for last-good).
+ * Backend dedupes (~1 hour). Missing Resend env → log_only on the host.
+ */
+export async function alertSitemapZeroJobs(
+  options: AlertSitemapOptions = {},
+): Promise<SitemapAlertResult | null> {
+  const origin = (options.origin ?? backendOrigin()).replace(/\/+$/, '');
+  const reason = (options.reason || 'ready_zero').slice(0, 200);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${origin}/api/sitemap/anomaly`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) {
+      console.warn(`sitemap alert: backend answered ${res.status}`);
+      return null;
+    }
+    const body = (await res.json()) as {
+      status?: unknown;
+      data?: { delivery?: unknown; http_status?: unknown; reason?: unknown } | null;
+    };
+    if (body.status !== 'ok' || !body.data) return null;
+    return {
+      delivery: typeof body.data.delivery === 'string' ? body.data.delivery : 'unknown',
+      http_status:
+        typeof body.data.http_status === 'number' ? body.data.http_status : null,
+      reason: typeof body.data.reason === 'string' ? body.data.reason : reason,
+    };
+  } catch (error) {
+    console.warn(
+      `sitemap alert: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

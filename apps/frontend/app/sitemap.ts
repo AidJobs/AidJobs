@@ -1,53 +1,128 @@
 import type { MetadataRoute } from 'next';
 import { jobPath } from '@/lib/site/jobPath';
 import { loadLandingsCatalog } from '@/lib/site/landings';
-import { backendOrigin, loadOpenJobs, OPEN_JOBS_TIMEOUT_MS } from '@/lib/site/loadJobs';
+import { backendOrigin } from '@/lib/site/loadJobs';
+import {
+  jobsForSitemapId,
+  loadSitemapJobs,
+  SITEMAP_FEED_TIMEOUT_MS,
+  sitemapIdList,
+  type SitemapJob,
+} from '@/lib/site/loadSitemapJobs';
+import { alertSitemapZeroJobs } from '@/lib/site/sitemapAlert';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 
 export const revalidate = 600;
+/** Feed + landings under Vercel hobby/pro limits. */
+export const maxDuration = 60;
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const entries: MetadataRoute.Sitemap = [
-    { url: `${SITE_URL}${HOME_PATH}`, changeFrequency: 'hourly', priority: 1 },
-    { url: `${SITE_URL}/about`, changeFrequency: 'monthly', priority: 0.5 },
-    { url: `${SITE_URL}/privacy`, changeFrequency: 'monthly', priority: 0.4 },
-  ];
-
+function softFailMode(): boolean {
   const building = process.env.NEXT_PHASE === 'phase-production-build';
+  return building || process.env.NODE_ENV === 'development';
+}
+
+function timeoutMsForEnv(): number {
+  return process.env.NEXT_PHASE === 'phase-production-build' ? 40_000 : SITEMAP_FEED_TIMEOUT_MS;
+}
+
+function isReadyZero(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('ready with zero');
+}
+
+async function loadJobsOrThrow(origin: string): Promise<SitemapJob[]> {
+  try {
+    return await loadSitemapJobs({ origin, timeoutMs: timeoutMsForEnv() });
+  } catch (error) {
+    if (isReadyZero(error)) {
+      await alertSitemapZeroJobs({ origin, reason: 'ready_zero' });
+    }
+    if (softFailMode()) {
+      console.warn(
+        `sitemap: open jobs unavailable (${process.env.NEXT_PHASE === 'phase-production-build' ? 'build' : 'dev'}): ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return [];
+    }
+    // Production: throw so Next keeps the last good cached sitemap (index + children).
+    throw error;
+  }
+}
+
+export async function generateSitemaps(): Promise<Array<{ id: number }>> {
   const origin = backendOrigin();
-  const timeoutMs = building ? 40_000 : OPEN_JOBS_TIMEOUT_MS;
+  const jobs = await loadJobsOrThrow(origin);
+  if (jobs.length === 0 && softFailMode()) {
+    return [{ id: 0 }];
+  }
+  if (jobs.length === 0) {
+    // Defensive: production empty without throw should not publish a job-less index.
+    throw new Error('sitemap feed ready with zero open jobs');
+  }
+  return sitemapIdList(jobs.length);
+}
 
-  try {
-    // From the backend's in-memory index: a sitemap build reads nothing from the database (W-57).
-    const jobs = await loadOpenJobs({ origin, timeoutMs, discovery: true });
-    for (const job of jobs) {
-      const lastMod = job.last_seen_at ? new Date(job.last_seen_at) : undefined;
-      entries.push({
-        url: `${SITE_URL}${jobPath(job.title, job.id)}`,
-        lastModified: lastMod && !Number.isNaN(lastMod.getTime()) ? lastMod : undefined,
-        changeFrequency: 'daily',
-        priority: 0.8,
-      });
-    }
-  } catch (error) {
-    console.warn(`sitemap: open jobs unavailable: ${error instanceof Error ? error.message : String(error)}`);
+export default async function sitemap(props: {
+  id: Promise<string>;
+}): Promise<MetadataRoute.Sitemap> {
+  const idRaw = await props.id;
+  const id = Number(idRaw);
+  if (!Number.isFinite(id) || id < 0) {
+    throw new Error(`invalid sitemap id: ${idRaw}`);
   }
 
-  try {
-    const { items } = await loadLandingsCatalog({ origin, timeoutMs });
-    for (const item of items) {
-      if (!item.indexable) continue;
-      const lastMod = item.last_seen_at ? new Date(item.last_seen_at) : undefined;
-      entries.push({
-        url: `${SITE_URL}${item.path}`,
-        lastModified: lastMod && !Number.isNaN(lastMod.getTime()) ? lastMod : undefined,
-        changeFrequency: 'daily',
-        priority: 0.7,
+  const origin = backendOrigin();
+
+  if (id === 0) {
+    const entries: MetadataRoute.Sitemap = [
+      { url: `${SITE_URL}${HOME_PATH}`, changeFrequency: 'hourly', priority: 1 },
+      { url: `${SITE_URL}/about`, changeFrequency: 'monthly', priority: 0.5 },
+      { url: `${SITE_URL}/privacy`, changeFrequency: 'monthly', priority: 0.4 },
+    ];
+    try {
+      const { items } = await loadLandingsCatalog({
+        origin,
+        timeoutMs: timeoutMsForEnv(),
       });
+      for (const item of items) {
+        if (!item.indexable) continue;
+        const lastMod = item.last_seen_at ? new Date(item.last_seen_at) : undefined;
+        entries.push({
+          url: `${SITE_URL}${item.path}`,
+          lastModified: lastMod && !Number.isNaN(lastMod.getTime()) ? lastMod : undefined,
+          changeFrequency: 'daily',
+          priority: 0.7,
+        });
+      }
+    } catch (error) {
+      if (softFailMode()) {
+        console.warn(
+          `sitemap: landings unavailable (${process.env.NEXT_PHASE === 'phase-production-build' ? 'build' : 'dev'}): ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return entries;
+      }
+      throw error;
     }
-  } catch (error) {
-    console.warn(`sitemap: landings unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    return entries;
   }
 
-  return entries;
+  const jobs = await loadJobsOrThrow(origin);
+  if (jobs.length === 0) {
+    if (softFailMode()) return [];
+    throw new Error('sitemap feed ready with zero open jobs');
+  }
+
+  const chunk = jobsForSitemapId(jobs, id);
+  return chunk.map((job) => {
+    const lastMod = job.last_seen_at ? new Date(job.last_seen_at) : undefined;
+    return {
+      url: `${SITE_URL}${jobPath(job.title, job.id)}`,
+      lastModified: lastMod && !Number.isNaN(lastMod.getTime()) ? lastMod : undefined,
+      changeFrequency: 'daily' as const,
+      priority: 0.8,
+    };
+  });
 }

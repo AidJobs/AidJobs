@@ -1266,6 +1266,56 @@ def _warming_discovery_page(
     return result
 
 
+# T6-06: light sitemap feed (id / title / last_seen only). Large pages, stable id order.
+SITEMAP_FEED_MAX_LIMIT = 5000
+SITEMAP_FEED_DEFAULT_LIMIT = 2000
+
+
+def project_sitemap_item(job: dict[str, Any]) -> dict[str, Any]:
+    """Whitelist fields for the public sitemap feed (no descriptions)."""
+    return {
+        "id": job["id"],
+        "title": job.get("title") or "",
+        "last_seen_at": job.get("last_seen_at"),
+    }
+
+
+def query_sitemap_jobs(*, offset: int = 0, limit: int = SITEMAP_FEED_DEFAULT_LIMIT) -> dict[str, Any]:
+    """Page open jobs from the in-memory index for sitemap builds (W-57 / T6-06).
+
+    Warming returns ``source=warming`` with empty items (never a ready zero while cold).
+    Ready answers use ``source=index`` and stable order by id. ``total`` is always the
+    full open count so clients can assert completeness across pages.
+    """
+    offset = max(0, int(offset or 0))
+    limit = max(1, min(SITEMAP_FEED_MAX_LIMIT, int(limit or SITEMAP_FEED_DEFAULT_LIMIT)))
+    jobs = get_live_index()
+    if jobs is None:
+        return {
+            "items": [],
+            "total": 0,
+            "offset": offset,
+            "limit": limit,
+            "next_offset": None,
+            "source": "warming",
+        }
+    server_today = _server_today()
+    open_jobs = [j for j in jobs if is_still_open(j, server_today=server_today)]
+    open_jobs.sort(key=lambda j: str(j.get("id") or ""))
+    total = len(open_jobs)
+    page_items = open_jobs[offset : offset + limit]
+    items = [project_sitemap_item(j) for j in page_items]
+    next_offset = offset + len(items) if offset + len(items) < total else None
+    return {
+        "items": items,
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "next_offset": next_offset,
+        "source": "index",
+    }
+
+
 def query_discovery(
     filters: DiscoveryFilters,
     *,

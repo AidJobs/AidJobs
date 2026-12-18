@@ -5,10 +5,20 @@
 const JOB_ID = '59622800-1234-5678-9abc-def012345678';
 
 describe('search engine files', () => {
+  const previousEnv = process.env.NODE_ENV;
+  const previousPhase = process.env.NEXT_PHASE;
+
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_SITE_INDEXABLE;
+    if (previousPhase === undefined) delete process.env.NEXT_PHASE;
+    else process.env.NEXT_PHASE = previousPhase;
+    // @ts-expect-error test override
+    process.env.NODE_ENV = previousEnv;
     jest.resetModules();
     jest.dontMock('../site/loadJobs');
+    jest.dontMock('../site/loadSitemapJobs');
+    jest.dontMock('../site/sitemapAlert');
+    jest.dontMock('../site/landings');
   });
 
   it('blocks every crawler while the site is not indexable', async () => {
@@ -22,22 +32,28 @@ describe('search engine files', () => {
 
   it('when indexable, lets crawlers in except Bytespider, skips API and admin, and names the sitemap', async () => {
     process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    // @ts-expect-error test override
+    process.env.NODE_ENV = 'production';
+    delete process.env.NEXT_PHASE;
     jest.resetModules();
     jest.doMock('../site/loadJobs', () => ({
       backendOrigin: () => 'http://backend.test',
-      loadOpenJobs: async () => [
+    }));
+    jest.doMock('../site/loadSitemapJobs', () => ({
+      loadSitemapJobs: async () => [
         {
           id: JOB_ID,
           title: 'Child Protection Officer',
-          org: 'UNICEF',
-          location: null,
-          country_iso: null,
-          deadline: null,
-          apply_url: 'https://example.org/apply',
           last_seen_at: '2026-12-01T12:00:00+00:00',
         },
       ],
-      PAGE_SIZE: 100,
+      sitemapIdList: (n: number) => [{ id: 0 }, ...(n > 0 ? [{ id: 1 }] : [])],
+      jobsForSitemapId: (jobs: Array<{ id: string; title: string; last_seen_at: string | null }>, id: number) =>
+        id === 1 ? jobs : [],
+      SITEMAP_FEED_TIMEOUT_MS: 55_000,
+    }));
+    jest.doMock('../site/sitemapAlert', () => ({
+      alertSitemapZeroJobs: async () => null,
     }));
     jest.doMock('../site/landings', () => ({
       loadLandingsCatalog: async () => ({
@@ -65,7 +81,7 @@ describe('search engine files', () => {
       }),
     }));
     const robots = (await import('../../app/robots')).default;
-    const sitemap = (await import('../../app/sitemap')).default;
+    const sitemapMod = await import('../../app/sitemap');
     expect(robots()).toEqual({
       rules: [
         { userAgent: 'Bytespider', disallow: '/' },
@@ -73,25 +89,101 @@ describe('search engine files', () => {
       ],
       sitemap: 'https://aid-jobs-frontend.vercel.app/sitemap.xml',
     });
-    const entries = await sitemap();
-    expect(entries.map((e) => e.url)).toEqual([
+    const ids = await sitemapMod.generateSitemaps();
+    expect(ids).toEqual([{ id: 0 }, { id: 1 }]);
+    const staticEntries = await sitemapMod.default({ id: Promise.resolve('0') });
+    expect(staticEntries.map((e) => e.url)).toEqual([
       'https://aid-jobs-frontend.vercel.app/',
       'https://aid-jobs-frontend.vercel.app/about',
       'https://aid-jobs-frontend.vercel.app/privacy',
-      `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
       'https://aid-jobs-frontend.vercel.app/org/unicef',
+    ]);
+    const jobEntries = await sitemapMod.default({ id: Promise.resolve('1') });
+    expect(jobEntries.map((e) => e.url)).toEqual([
+      `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
     ]);
   });
 
-  it('keeps the homepage in the sitemap when open jobs cannot be loaded', async () => {
+  it('throws in production when open jobs cannot be loaded (keep last good)', async () => {
     process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    // @ts-expect-error test override
+    process.env.NODE_ENV = 'production';
+    delete process.env.NEXT_PHASE;
     jest.resetModules();
     jest.doMock('../site/loadJobs', () => ({
       backendOrigin: () => 'http://backend.test',
-      loadOpenJobs: async () => {
+    }));
+    jest.doMock('../site/loadSitemapJobs', () => ({
+      loadSitemapJobs: async () => {
         throw new Error('offline');
       },
-      PAGE_SIZE: 100,
+      sitemapIdList: () => [{ id: 0 }],
+      jobsForSitemapId: () => [],
+      SITEMAP_FEED_TIMEOUT_MS: 55_000,
+    }));
+    jest.doMock('../site/sitemapAlert', () => ({
+      alertSitemapZeroJobs: async () => null,
+    }));
+    jest.doMock('../site/landings', () => ({
+      loadLandingsCatalog: async () => {
+        throw new Error('offline');
+      },
+    }));
+    const sitemapMod = await import('../../app/sitemap');
+    await expect(sitemapMod.generateSitemaps()).rejects.toThrow(/offline/);
+    await expect(sitemapMod.default({ id: Promise.resolve('1') })).rejects.toThrow(/offline/);
+  });
+
+  it('alerts and throws in production on ready-zero', async () => {
+    process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    // @ts-expect-error test override
+    process.env.NODE_ENV = 'production';
+    delete process.env.NEXT_PHASE;
+    jest.resetModules();
+    const alert = jest.fn(async () => ({ delivery: 'log_only', http_status: null }));
+    jest.doMock('../site/loadJobs', () => ({
+      backendOrigin: () => 'http://backend.test',
+    }));
+    jest.doMock('../site/loadSitemapJobs', () => ({
+      loadSitemapJobs: async () => {
+        throw new Error('sitemap feed ready with zero open jobs');
+      },
+      sitemapIdList: () => [{ id: 0 }],
+      jobsForSitemapId: () => [],
+      SITEMAP_FEED_TIMEOUT_MS: 55_000,
+    }));
+    jest.doMock('../site/sitemapAlert', () => ({
+      alertSitemapZeroJobs: alert,
+    }));
+    jest.doMock('../site/landings', () => ({
+      loadLandingsCatalog: async () => ({ indexOn: 5, items: [] }),
+    }));
+    const sitemapMod = await import('../../app/sitemap');
+    await expect(sitemapMod.generateSitemaps()).rejects.toThrow(/ready with zero/);
+    expect(alert).toHaveBeenCalledWith(
+      expect.objectContaining({ origin: 'http://backend.test', reason: 'ready_zero' }),
+    );
+  });
+
+  it('soft-fails during production build without jobs (static id 0 only)', async () => {
+    process.env.NEXT_PUBLIC_SITE_INDEXABLE = 'true';
+    process.env.NEXT_PHASE = 'phase-production-build';
+    // @ts-expect-error test override
+    process.env.NODE_ENV = 'production';
+    jest.resetModules();
+    jest.doMock('../site/loadJobs', () => ({
+      backendOrigin: () => 'http://backend.test',
+    }));
+    jest.doMock('../site/loadSitemapJobs', () => ({
+      loadSitemapJobs: async () => {
+        throw new Error('offline');
+      },
+      sitemapIdList: () => [{ id: 0 }],
+      jobsForSitemapId: () => [],
+      SITEMAP_FEED_TIMEOUT_MS: 55_000,
+    }));
+    jest.doMock('../site/sitemapAlert', () => ({
+      alertSitemapZeroJobs: async () => null,
     }));
     jest.doMock('../site/landings', () => ({
       loadLandingsCatalog: async () => {
@@ -99,8 +191,9 @@ describe('search engine files', () => {
       },
     }));
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    const sitemap = (await import('../../app/sitemap')).default;
-    const entries = await sitemap();
+    const sitemapMod = await import('../../app/sitemap');
+    await expect(sitemapMod.generateSitemaps()).resolves.toEqual([{ id: 0 }]);
+    const entries = await sitemapMod.default({ id: Promise.resolve('0') });
     expect(entries.map((e) => e.url)).toEqual([
       'https://aid-jobs-frontend.vercel.app/',
       'https://aid-jobs-frontend.vercel.app/about',
