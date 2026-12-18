@@ -1,0 +1,29 @@
+# AidJobs — decisions index (D-1..D-18)
+
+**Purpose:** Short pointers to durable product/ops decisions. Authoritative wording and evidence live in `technical-debt-plan.md` (Part 1 decision table) and, where amended, `aidjobs-migration-contract.md`. Do not duplicate essay-length history here.
+
+**Last indexed:** 18 December 2026 (T7-01a stubs).
+
+| ID | Title | One-line summary | Where recorded |
+| --- | --- | --- | --- |
+| D-1 | Strategy | USA nonprofit first; growth plan §7 order **on hold**; beta when top-ten states reach ~3,000 open. | TD plan; AGENTS current order |
+| D-2 | Meaning of 3k / 10k / 25k | Marketing-launch **gates**; site stays live; “≥100 per state” is a goal. | TD plan |
+| D-3 | Open US nonprofit job | Open, US-located, verified 501(c)(3), UN out, seen recently, one count per real job; fully remote US counts. | TD plan |
+| D-4 | Phase-1 states | CA, DC, NY, IL, MA, TX, PA, FL, WA, CO, MN (then VA, MD, …). | TD plan |
+| D-5 | “Nonprofit” | IRS 501(c)(3) via stored EIN; not universities/hospitals/trade associations/unions in phase 1. | TD plan; Gate 8 / T2-05 |
+| D-6 | International sources | Keep existing crawls; stop new international onboard. | TD plan |
+| D-7 | No-deadline / unread sources | Working end **60 days** from first seen; hide unread source after **N=7** days (successful-read refine 17 Dec). Implemented W-69 / W-72 / recovery. | TD plan; contract |
+| D-8 | Job identity | Keep title + cleaned apply link; add count/de-dupe safeguards; revisit employer id if dupes >3%. | TD plan |
+| D-9 | 404 vs 410 | Keep **404**; true 410 deferred. | TD plan |
+| D-10 | Server/DB location | Not decided yet — measure from US after caching work. | TD plan |
+| D-11 | Lightsail snapshots | **On** (keep 7). | TD plan; ledger |
+| D-12 | Vercel plan | Stay Hobby for now; Hobby/Pro vs AWS ~mid-Feb 2027. | TD plan |
+| D-13 | Two protected files | Left untouched; not decided. | TD plan |
+| D-14 | Docs-only CI lane | Optional; unused unless owner asks. | TD plan |
+| D-15 | Brand name | “AidJobs” final for now. | TD plan; brand-positioning |
+| D-16 | Missing country | Strict location reader only; no employer-inferred country; backfill separate. | TD plan |
+| D-17 | Parallel work | One control-room chat + one execution chat (multi-agent inside execution OK); production one merge at a time. | TD plan; ledger Now |
+| D-18 | Remote on the site | Remote filter/badge = fully remote only; hybrid separate (after T2-09 labelled test). | TD plan |
+
+Settled “Decisions waiting” rows that are done should stay pointed here; still-open owner choices stay in the active ledger Now / open-work tables (after T7-01b).
+)
