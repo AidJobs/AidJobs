@@ -111,6 +111,19 @@ def crawl_changed_catalogue(result: dict) -> bool:
     return any(result.get(key) for key in CATALOGUE_CHANGE_KEYS)
 
 
+def daily_pass_changed_catalogue(outcome: dict) -> bool:
+    """True when a daily pass changed catalogue-visible state (T2-03).
+
+    ``expired_ids`` already includes deadline expiry, unread suppress, and shelf
+    expiry. Description drops also need a title-facts / landings refresh.
+    """
+    if not isinstance(outcome, dict):
+        return False
+    if outcome.get("expired_ids"):
+        return True
+    return int(outcome.get("descriptions_dropped") or 0) > 0
+
+
 GLOBAL_MAX_CONCURRENCY = crawl_concurrency()
 SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes
 MAX_SOURCES_PER_RUN = 20
@@ -1736,6 +1749,20 @@ class CrawlerOrchestrator:
                 "[orchestrator] search-indexing notify schedule failed after daily pass"
             )
 
+    def _schedule_catalogue_after_daily_pass(self, outcome: dict) -> None:
+        """Arm title-facts → landings → search rebuild when the daily pass changed caches."""
+        if not daily_pass_changed_catalogue(outcome):
+            return
+        try:
+            from app.catalogue_rebuild import schedule_catalogue_rebuild
+
+            schedule_catalogue_rebuild(True, changed=True)
+        except Exception as exc:
+            logger.error(
+                "[orchestrator] catalogue rebuild schedule failed after daily pass: %s",
+                redact_exception(exc),
+            )
+
     def _daily_pass_once(self) -> Optional[Dict]:
         """Full daily pass in one thread (tests). Production uses daily_pass_once for notify order."""
         prepared = self._daily_pass_prepare()
@@ -1763,6 +1790,7 @@ class CrawlerOrchestrator:
         )
         outcome = self._daily_pass_combine(prepared, shelf)
         self._notify_daily_deleted(list(outcome.get("shelf_expired_ids") or []))
+        self._schedule_catalogue_after_daily_pass(outcome)
         return outcome
 
     def _crawl_health_once(self) -> Optional[Dict]:

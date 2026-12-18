@@ -171,6 +171,7 @@ def test_daily_pass_notifies_deadline_before_shelf_probes(monkeypatch):
 
     orch = CrawlerOrchestrator("postgresql://example")
     order: list = []
+    rebuild_calls: list = []
 
     def prepare():
         return {
@@ -204,12 +205,74 @@ def test_daily_pass_notifies_deadline_before_shelf_probes(monkeypatch):
     def notify(ids):
         order.append(("notify", list(ids)))
 
+    def schedule_rebuild(*args, **kwargs):
+        rebuild_calls.append((args, kwargs))
+        order.append(("rebuild", kwargs.get("changed")))
+
     monkeypatch.setattr(orch, "_daily_pass_prepare", prepare)
     monkeypatch.setattr(orch, "_daily_pass_apply_shelf", apply_shelf)
     monkeypatch.setattr(orch, "_notify_daily_deleted", notify)
+    monkeypatch.setattr(
+        "app.catalogue_rebuild.schedule_catalogue_rebuild", schedule_rebuild
+    )
 
     outcome = asyncio.run(orch.daily_pass_once())
     assert order[0] == ("notify", ["dead-1", "hide-1"])
     assert order[1] == ("probe", True)
     assert order[2] == ("notify", ["shelf-1"])
+    assert order[3] == ("rebuild", True)
     assert outcome["expired_ids"] == ["dead-1", "hide-1", "shelf-1"]
+    assert len(rebuild_calls) == 1
+    assert rebuild_calls[0][0] == (True,)
+    assert rebuild_calls[0][1].get("changed") is True
+
+
+def test_daily_pass_noop_does_not_schedule_catalogue_rebuild(monkeypatch):
+    """A pass with no expired ids and no description drops must not arm a rebuild."""
+    import asyncio
+
+    from orchestrator import CrawlerOrchestrator
+
+    orch = CrawlerOrchestrator("postgresql://example")
+    rebuild_calls: list = []
+
+    def prepare():
+        return {
+            "expired": 0,
+            "descriptions_dropped": 0,
+            "left": 0,
+            "day": date(2026, 12, 15),
+            "d7_ready": True,
+            "deadline_expired_ids": [],
+            "unread_suppressed_ids": [],
+            "immediate_deleted_ids": [],
+            "unread_suppressed": 0,
+            "d7_day_counts": {
+                "expired_today": 0,
+                "unread_suppressed_today": 0,
+                "unread_suppressed_open": 0,
+            },
+        }
+
+    def apply_shelf(*, d7_ready=True, day=None):
+        return {
+            "shelf_expired_ids": [],
+            "shelf_extended_ids": [],
+            "shelf_expired": 0,
+            "shelf_extended": 0,
+            "shelf_inconclusive": 0,
+            "shelf_left": False,
+        }
+
+    monkeypatch.setattr(orch, "_daily_pass_prepare", prepare)
+    monkeypatch.setattr(orch, "_daily_pass_apply_shelf", apply_shelf)
+    monkeypatch.setattr(orch, "_notify_daily_deleted", lambda ids: None)
+    monkeypatch.setattr(
+        "app.catalogue_rebuild.schedule_catalogue_rebuild",
+        lambda *a, **k: rebuild_calls.append((a, k)),
+    )
+
+    outcome = asyncio.run(orch.daily_pass_once())
+    assert outcome["expired_ids"] == []
+    assert outcome.get("descriptions_dropped") == 0
+    assert rebuild_calls == []
