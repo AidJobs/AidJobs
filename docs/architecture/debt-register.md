@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 18 December 2026 (after #579 T2-06). Live tip when written: `ce8f0019` (PR #579 T2-06; prior #578 T2-07).
+**Last refreshed:** 19 December 2026 (after #585 T2-09 slice A). Live tip when written: `0b5eba2c` (PR #585 T2-09 slice A; prior #586 T1-03 Phase A, #584 T6-03).
 
 ---
 
@@ -13,6 +13,9 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T-ID | Pri | Status | Note |
 | --- | --- | --- | --- |
 | T1-01 | P0 | Open | Deploy gate / rollback — **Deferred** (owner); do not start until named |
+| T2-09 | P1 | Done | Slice A: field / detection / score harness — #585 `0b5eba2c` (**no** public Remote UX). **Still queued (separate approve):** D-18 visible UI + production `work_modality` backfill/export |
+| T1-03 | P0 | Done | Phase A: bootstrap + template — #586 `b5a76dbd`. Throwaway prove still gated (own approve before any resource) |
+| T6-03 | P1 | Done | Landing catalogue warming 503 + Retry-After — #584 `d579f51a` |
 | T2-06 | P1 | Done | Source empty / sharp drop / infra vs source / paused retry — #579 `ce8f0019`; migrate `t206_consecutive_empty` applied; pending_active=[] |
 | T2-07 | P1 | Done | D-8 identity safeguards (count de-dupe, mail rate, add-source warn) — #578 `2a6a4c45` |
 | T7-03 | P1 | Done | This register (sibling file + TD pointer) |

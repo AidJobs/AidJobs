@@ -2,7 +2,7 @@
 
 **Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 18 December 2026 (after #579 T2-06; repository tip from `origin/main`).
+**Last refreshed:** 19 December 2026 (after #585 T2-09 slice A; repository tip from `origin/main`).
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `ce8f0019` — PR #579 (T2-06: source health empty/drop, infra class, weekly paused retry) |
-| Prior tips | `2a6a4c45` #578 T2-07; `7dd0fbbf` #574 T7-01b; `875fbae6` #572 sitemap index; `c1e1bcda` #573 brand |
+| Repository tip (`origin/main`) | `0b5eba2c` — PR #585 (T2-09 slice A: work_modality field + detection + score harness; no public Remote UX) |
+| Prior tips | `b5a76dbd` #586 T1-03 Phase A; `d579f51a` #584 T6-03; `ce8f0019` #579 T2-06; `2a6a4c45` #578 T2-07 |
 | Healthz `git_sha` | Frontend/docs tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
