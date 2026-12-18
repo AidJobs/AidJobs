@@ -30,6 +30,11 @@ def test_infra_markers_and_explicit():
         )
         == FAILURE_INFRA
     )
+    # Must not treat DB "connection refused" as employer WAF refusal.
+    assert (
+        classify_failure_class(status="fail", message="connection refused")
+        == FAILURE_INFRA
+    )
     assert (
         classify_failure_class(
             status="fail", message="boom", explicit=FAILURE_INFRA

@@ -8,8 +8,9 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+# Word-bounded so "connection refused" (infra) is not treated as employer WAF refusal.
 _REFUSAL_RE = re.compile(
-    r"refus(ed|al)|challenge|aws\s*waf|\bHTTP\s+202\b|\bHTTP\s+429\b",
+    r"\brefused\b|\brefusal\b|challenge|aws\s*waf|\bHTTP\s+202\b|\bHTTP\s+429\b",
     re.IGNORECASE,
 )
 _SOURCE_MARKERS_RE = re.compile(
@@ -51,10 +52,11 @@ def classify_failure_class(
     if explicit in (FAILURE_SOURCE, FAILURE_INFRA, FAILURE_REFUSAL):
         return explicit
     text = message or ""
-    if refused or _REFUSAL_RE.search(text):
-        return FAILURE_REFUSAL
+    # Infra markers before refusal text so "connection refused" stays infra.
     if _INFRA_MARKERS_RE.search(text):
         return FAILURE_INFRA
+    if refused or _REFUSAL_RE.search(text):
+        return FAILURE_REFUSAL
     if _SOURCE_MARKERS_RE.search(text):
         return FAILURE_SOURCE
     status_l = (status or "").lower()
