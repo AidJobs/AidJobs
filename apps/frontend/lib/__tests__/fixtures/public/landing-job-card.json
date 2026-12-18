@@ -1,0 +1,13 @@
+{
+  "id": "22222222-2222-4222-8222-222222222222",
+  "org_name": "Example Charity",
+  "title": "Grants Manager",
+  "location_raw": "New York, NY",
+  "country_iso": "US",
+  "us_state": "NY",
+  "is_remote": false,
+  "deadline": "2027-03-15",
+  "apply_url": "https://example.org/apply/grants-manager",
+  "last_seen_at": "2026-12-01T12:00:00+00:00",
+  "facts": {}
+}

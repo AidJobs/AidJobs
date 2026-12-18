@@ -45,7 +45,8 @@ type PublicBody = {
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
-function mapJob(data: Record<string, unknown>): PublicJob | null {
+/** Map backend `public_job_payload` fields into a site `PublicJob`. Exported for T1-08 goldens. */
+export function mapJob(data: Record<string, unknown>): PublicJob | null {
   const id = text(data.id);
   const title = text(data.title);
   const org = text(data.org_name);

@@ -69,8 +69,12 @@ describe('UX-32 discovery composer (Cursor model)', () => {
   });
 
   it('keeps org_type and ein_verified on the public job whitelist for hub counts', () => {
+    const mapper = fs.readFileSync(path.join(root, 'lib/site/toRawJob.ts'), 'utf8');
+    expect(mapper).toContain('org_type: text(item.org_type)');
+    expect(mapper).toContain('ein_verified: item.ein_verified === true');
     const load = fs.readFileSync(path.join(root, 'lib/site/loadJobs.ts'), 'utf8');
-    expect(load).toContain('org_type: text(item.org_type)');
-    expect(load).toContain('ein_verified: item.ein_verified === true');
+    const discovery = fs.readFileSync(path.join(root, 'lib/site/discoverySearch.ts'), 'utf8');
+    expect(load).toContain("from './toRawJob'");
+    expect(discovery).toContain("from './toRawJob'");
   });
 });

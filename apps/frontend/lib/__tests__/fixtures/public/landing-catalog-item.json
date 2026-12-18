@@ -1,0 +1,10 @@
+{
+  "kind": "country",
+  "slug": "us",
+  "label": "United States",
+  "count": 12,
+  "org_count": 8,
+  "indexable": true,
+  "path": "/country/us",
+  "last_seen_at": "2026-12-01T12:00:00+00:00"
+}

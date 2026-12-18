@@ -332,10 +332,21 @@ describe('loadOpenJobs', () => {
     await expect(loadOpenJobs({ origin: '', timeoutMs: 50, fetchImpl: slow })).rejects.toThrow();
   });
 
-  it('skips a malformed job without blocking the rest', async () => {
+  it('fails when a card is present but incomplete (IF-03 silent drop)', async () => {
     const { impl } = fakeFetch([body([...range(0, 2), item(2, { apply_url: null })], 3)]);
-    const jobs = await loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl });
-    expect(jobs.map((j) => j.id)).toEqual(['job-0', 'job-1']);
+    await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow(
+      /dropped 1 of 3 jobs \(incomplete card fields\)/,
+    );
+  });
+
+  it('fails when org_name is renamed (sabotage / contract drift)', async () => {
+    const bad = item(0);
+    delete bad.org_name;
+    bad.orgName = 'UNICEF';
+    const { impl } = fakeFetch([body([bad], 1)]);
+    await expect(loadOpenJobs({ origin: '', timeoutMs: 5000, fetchImpl: impl })).rejects.toThrow(
+      /incomplete card fields/,
+    );
   });
 
   it('fetches three or more pages in parallel with a bounded concurrency', async () => {
