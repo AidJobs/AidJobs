@@ -160,6 +160,12 @@ GATE8_ORGS_MIGRATION = (
     / "migrations"
     / "gate8_organisations.sql"
 )
+T206_EMPTY_MIGRATION = (
+    Path(__file__).resolve().parents[3]
+    / "infra"
+    / "migrations"
+    / "t206_consecutive_empty.sql"
+)
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -202,6 +208,7 @@ def schema():
     reset_d7_columns_ready_for_tests()
     _sql(GATE8_ORGS_MIGRATION.read_text(encoding="utf-8"))
     reset_organisation_id_columns_ready_for_tests()
+    _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.

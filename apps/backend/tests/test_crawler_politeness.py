@@ -974,7 +974,7 @@ class _SourceCursor:
         self.statements.append((" ".join(sql.split()), params))
 
     def fetchone(self):
-        return ("active", 3, "ngo", 0, 0, "ok")
+        return ("active", 3, "ngo", 0, 0, "ok", 0)
 
 
 @pytest.mark.parametrize("outcome, run_status", [("fail", "failed"), ("success", "warn")])
@@ -984,11 +984,13 @@ def test_a_refused_source_waits_at_least_a_day_after_jitter_and_health(outcome, 
     for refused, at_least in ((True, timedelta(hours=24)), (False, timedelta(hours=4))):
         cursor = _SourceCursor()
         before = datetime.utcnow()
+        # found>0 on success so T2-06 empty streak does not keep failures.
+        counts = {"found": 0 if outcome == "fail" else 1, "inserted": 0, "updated": 0}
         orch._update_source(cursor, "src-1", outcome=outcome, run_status=run_status,
-                            message="m", counts={}, health=None, refused=refused)
+                            message="m", counts=counts, health=None, refused=refused)
         sql, params = cursor.statements[-1]
         assert sql.startswith("UPDATE sources SET")
-        next_run_at = params[4]
+        next_run_at = params[5]
         assert next_run_at - before >= at_least
         if not refused:
             assert next_run_at - before < timedelta(hours=6)
@@ -1041,7 +1043,7 @@ def test_the_finish_passes_the_refusal_to_the_schedule(refused):
     assert asyncio.run(orch.finish_run(dict(_SOURCE), "run-9", result)) is True
     update = next(params for sql, params in conn.cursor_obj.statements
                   if sql.startswith("UPDATE sources SET"))
-    waited = update[4] - before
+    waited = update[5] - before
     assert (waited >= timedelta(hours=24)) is refused
 
 
@@ -1051,11 +1053,11 @@ def test_the_real_schedule_with_jitter_is_still_floored():
     for _ in range(50):
         cursor = _SourceCursor()
         orch._update_source(cursor, "src-1", outcome="success", run_status="warn",
-                            message="m", counts={"inserted": 40}, health={
+                            message="m", counts={"found": 40, "inserted": 40}, health={
                                 "score": 90, "components": {"activity": 90},
                                 "recommended_frequency_days": 0.25},
                             refused=True)
-        assert cursor.statements[-1][1][4] - before >= timedelta(hours=24)
+        assert cursor.statements[-1][1][5] - before >= timedelta(hours=24)
 
 
 # Contacts are not collected -----------------------------------------------------------------

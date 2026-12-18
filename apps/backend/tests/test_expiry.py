@@ -417,6 +417,11 @@ def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
         calls.append("pass")
         raise RuntimeError("database down")
 
+    async def paused_retry():
+        # Stubbed so a failed pass does not open a real DB for weekly retry (T2-06).
+        calls.append("paused_retry")
+        return None
+
     async def health():
         # Stubbed so a failed pass does not open a real DB for crawl-health (W-39).
         calls.append("health")
@@ -431,12 +436,13 @@ def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
         return None
 
     orch.daily_pass_once = failing_pass
+    orch.paused_retry_once = paused_retry
     orch.crawl_health_once = health
     orch.run_due_sources_once = crawls
     monkeypatch.setattr("orchestrator.asyncio.sleep", no_sleep)
     orch.running = True
     asyncio.run(orch.scheduler_loop())
-    assert calls == ["pass", "health", "crawl"]
+    assert calls == ["pass", "paused_retry", "health", "crawl"]
 
 
 # --- The preview stays read-only ----------------------------------------------------------------

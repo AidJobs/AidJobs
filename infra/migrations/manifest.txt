@@ -29,5 +29,6 @@ w69_d7_first_seen.sql
 t204_us_state.sql
 gate8_organisations.sql
 gate8_organisation_foreign_keys.sql
+t206_consecutive_empty.sql
 
 [held]

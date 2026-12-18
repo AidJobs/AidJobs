@@ -24,9 +24,25 @@ def _row(**kwargs):
         "counted": True,
         "matched_active": 10,
         "active_at_start": 10,
+        "found": 10,
+        "valid_count": 10,
+        "observed": 0,
+        "prev_valid_count": None,
+        "prev_observed": None,
     }
     base.update(kwargs)
     return base
+
+
+_BUCKET_KEYS = (
+    "failed",
+    "partial",
+    "refused_challenge",
+    "overdue",
+    "half_matched",
+    "zero_jobs_sharp_drop",
+    "infrastructure",
+)
 
 
 def _conn_with_cursor(cur):
@@ -64,8 +80,88 @@ def test_classify_failed_partial_refused_overdue_half_matched():
     assert buckets["refused_challenge"] == ["RefusedOrg"]
     assert any(item.startswith("OverdueOrg") for item in buckets["overdue"])
     assert any(item.startswith("HalfOrg") for item in buckets["half_matched"])
+    assert buckets["zero_jobs_sharp_drop"] == []
     assert "HealthyOrg" not in str(buckets)
     assert "DeletedOrg" not in str(buckets)
+
+
+def test_classify_zero_jobs_and_sharp_drop_dedicated_section():
+    """T2-06: empty / half-drop leave Partial; hard fails stay under Failed only."""
+    rows = [
+        _row(
+            org_name="EmptyOrg",
+            last_crawl_status="warn",
+            last_crawl_message="No jobs found",
+            found=0,
+            valid_count=0,
+            observed=0,
+            listing_complete=True,
+        ),
+        _row(
+            org_name="DropOrg",
+            last_crawl_status="ok",
+            last_crawl_message="Found 2 jobs; listing complete",
+            found=2,
+            valid_count=2,
+            observed=0,
+            prev_valid_count=10,
+            prev_observed=0,
+            listing_complete=True,
+        ),
+        _row(
+            org_name="CanaryPhraseOrg",
+            last_crawl_status="ok",
+            last_crawl_message="Found 3 jobs; canary: kept rows 3 less than half of previous 10",
+            found=3,
+            valid_count=None,
+            observed=None,
+            listing_complete=True,
+        ),
+        _row(
+            org_name="FetchFailOrg",
+            last_crawl_status="failed",
+            last_crawl_message="No jobs found",
+            found=0,
+            listing_complete=None,
+        ),
+        _row(
+            org_name="PartialOnlyOrg",
+            last_crawl_status="warn",
+            last_crawl_message="Found 4 jobs; listing partial",
+            found=4,
+            valid_count=4,
+            listing_complete=False,
+        ),
+    ]
+    buckets = ch.classify_sources(rows)
+    zero_labels = " ".join(buckets["zero_jobs_sharp_drop"])
+    assert "EmptyOrg" in zero_labels and "zero jobs" in zero_labels
+    assert "DropOrg" in zero_labels and "sharp drop" in zero_labels
+    assert "CanaryPhraseOrg" in zero_labels
+    assert "EmptyOrg" not in buckets["partial"]
+    assert "DropOrg" not in buckets["partial"]
+    assert "CanaryPhraseOrg" not in buckets["partial"]
+    assert "PartialOnlyOrg" in buckets["partial"]
+    assert "FetchFailOrg" in buckets["failed"]
+    assert "FetchFailOrg" not in zero_labels
+
+
+def test_classify_infrastructure_separate_from_failed():
+    rows = [
+        _row(
+            org_name="InfraOrg",
+            last_crawl_status="fail",
+            last_crawl_message="connection refused (infra)",
+        ),
+        _row(
+            org_name="SourceFailOrg",
+            last_crawl_status="failed",
+            last_crawl_message="unknown source type",
+        ),
+    ]
+    buckets = ch.classify_sources(rows)
+    assert buckets["infrastructure"] == ["InfraOrg"]
+    assert buckets["failed"] == ["SourceFailOrg"]
 
 
 def test_compose_message_lists_none_when_empty():
@@ -76,26 +172,52 @@ def test_compose_message_lists_none_when_empty():
             "refused_challenge": [],
             "overdue": [],
             "half_matched": [],
+            "zero_jobs_sharp_drop": [],
+            "infrastructure": [],
         },
         day=date(2026, 11, 22),
     )
     assert "AidJobs crawl health — 2026-11-22 UTC" in text
     assert "Partial (listing incomplete or warn):\n  - Oxfam GB" in text
     assert "Failed:\n  (none)" in text
+    assert "Infrastructure:\n  (none)" in text
+    assert "Zero jobs / sharp drop:\n  (none)" in text
+    assert "No crawl-health issues" not in text
+
+
+def test_compose_message_zero_jobs_section_and_duplicate_lines_hook():
+    """T2-06 section ships; optional duplicate_lines pass-through leaves T2-07 intact."""
+    text = ch.compose_message(
+        {
+            "failed": [],
+            "partial": [],
+            "refused_challenge": [],
+            "overdue": [],
+            "half_matched": [],
+            "zero_jobs_sharp_drop": ["EmptyOrg (zero jobs)"],
+            "infrastructure": [],
+        },
+        day=date(2026, 12, 18),
+        duplicate_lines=["Agent B duplicate block:", "  - SourceX 4.0%"],
+    )
+    assert "Zero jobs / sharp drop:\n  - EmptyOrg (zero jobs)" in text
+    assert "Agent B duplicate block:" in text
+    assert "SourceX 4.0%" in text
     assert "No crawl-health issues" not in text
 
 
 def test_compose_message_all_clear():
     text = ch.compose_message(
-        {k: [] for k in ("failed", "partial", "refused_challenge", "overdue", "half_matched")},
+        {k: [] for k in _BUCKET_KEYS},
         day=date(2026, 11, 22),
     )
     assert "No crawl-health issues for active sources today." in text
+    assert "Zero jobs / sharp drop:\n  (none)" in text
 
 
 def test_compose_message_appends_duplicate_lines_after_d7():
     text = ch.compose_message(
-        {k: [] for k in ("failed", "partial", "refused_challenge", "overdue", "half_matched")},
+        {k: [] for k in _BUCKET_KEYS},
         day=date(2026, 12, 18),
         d7_lines=["D-7 / closing (today, database day):", "  - Expired: 1"],
         duplicate_lines=[
@@ -111,7 +233,7 @@ def test_compose_message_appends_duplicate_lines_after_d7():
 
 def test_compose_message_duplicate_section_when_empty_alert_list():
     text = ch.compose_message(
-        {k: [] for k in ("failed", "partial", "refused_challenge", "overdue", "half_matched")},
+        {k: [] for k in _BUCKET_KEYS},
         day=date(2026, 12, 18),
         duplicate_lines=[
             "Duplicate rate (org+title+place, open):",
@@ -130,6 +252,7 @@ def _patch_duplicate_metrics(monkeypatch, lines=None):
         if lines is not None
         else ["Duplicate rate (org+title+place, open):", "  (none above 3%)"],
     )
+
 
 
 def test_run_crawl_health_skips_when_day_already_claimed(monkeypatch):
@@ -307,5 +430,7 @@ def test_scheduler_calls_crawl_health_without_stopping_on_error():
     source = inspect.getsource(CrawlerOrchestrator.scheduler_loop)
     assert "crawl_health_once" in source
     assert "Crawl-health error" in source
+    assert "paused_retry_once" in source
     # Own try so a mail failure does not skip due crawls.
+    assert source.index("paused_retry_once") < source.index("crawl_health_once")
     assert source.index("crawl_health_once") < source.index("run_due_sources_once")

@@ -386,8 +386,15 @@ def test_a_finish_is_not_held_back_by_a_waiting_save_and_a_queued_source_delete(
         assert _waits(delete, "id::text, org_name"), "the source delete did not wait for the save"
         cur = finisher.cursor()
         cur.execute("SET LOCAL lock_timeout = '3s'")
-        _orch()._update_source(cur, source["id"], outcome="success", run_status="ok",
-                               message="Found 1 jobs", counts={}, health=None)
+        _orch()._update_source(
+            cur,
+            source["id"],
+            outcome="success",
+            run_status="ok",
+            message="Found 1 jobs",
+            counts={"found": 1, "inserted": 0, "updated": 0},
+            health=None,
+        )
         cur.execute("UPDATE crawl_logs SET status = 'ok' WHERE id = %s", (run_id,))
         finisher.commit()
     finally:
