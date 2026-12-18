@@ -25,7 +25,9 @@ def test_refusal_flag_and_message():
 
 def test_infra_markers_and_explicit():
     assert (
-        classify_failure_class(status="fail", message="connection refused")
+        classify_failure_class(
+            status="fail", message="OperationalError: could not connect to server"
+        )
         == FAILURE_INFRA
     )
     assert (
