@@ -1016,7 +1016,7 @@ def test_a_finish_waiting_on_a_takeover_in_progress_writes_nothing(db):
     assert _join(takeover).result is True
     assert _join(finish).result is False
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 0
+    assert _source_fields(source["id"])["failures"] == 1
 
 
 def test_a_save_deadlocked_with_an_admin_soft_delete_loses_only_that_job(db, monkeypatch):
@@ -1438,7 +1438,7 @@ def test_a_takeover_fails_only_the_owner_and_interrupts_the_orphans(db):
     runs = {run[0]: run[1:] for run in _runs(source["id"])}
     assert runs[owner] == ("fail", EXPIRED_MESSAGE)
     assert all(runs[o] == ("interrupted", ORPHAN_MESSAGE) for o in orphans)
-    assert _source_fields(source["id"])["failures"] == 0
+    assert _source_fields(source["id"])["failures"] == 1
     assert _lock(source["id"]) is None
 
 
