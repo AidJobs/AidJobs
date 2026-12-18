@@ -20,11 +20,7 @@ from contracts.advert_language import (
     map_advert_language,  # noqa: F401 — re-export
 )
 from contracts.deadline_text import is_rolling_deadline
-from contracts.remote_modality import (
-    classify_work_modality,
-    modality_from_texts,
-    remote_from_texts,
-)
+from contracts.remote_modality import modality_from_texts, remote_from_texts
 from core.browse_sectors import BROWSE_SECTORS
 
 # Cap applied in SQL as left(description, N) when the cache is rebuilt (PR2).
@@ -714,8 +710,6 @@ def facts_of(
         "openTo": _open_to_of(title, grade),
         "remote": remote_from_texts(title, description),
         "modality": modality_from_texts(title, description),
-        # T2-09 debug: canonical token; public chips still use modality / remote.
-        "work_modality": classify_work_modality(title, description),
         # Package B2: never-null language from shared detector (stored → title → JD).
         "language": detect_advert_language(
             title, description, stored=advert_language

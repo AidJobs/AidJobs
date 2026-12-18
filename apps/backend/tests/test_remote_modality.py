@@ -272,15 +272,12 @@ def test_apply_leaves_work_modality_unset_when_no_text():
     assert "work_modality" not in empty
 
 
-def test_facts_work_modality_debug_does_not_change_chip():
+def test_facts_chip_modality_unchanged_by_classifier():
+    """Public chip still comes from kinds join; not the canonical DB token."""
     f = facts_of("Officer", "This is a hybrid role based in Nairobi.")
     assert f["modality"] == "Hybrid"
     assert f["remote"] is True
-    assert f["work_modality"] == "hybrid"
-    f2 = facts_of("Manager", None)
-    # Title-only without Remote place stays unknown for the canonical token;
-    # chip path still empty when no kind words.
-    assert f2["work_modality"] == "unknown"
+    assert "work_modality" not in f
 
 
 def test_synthetic_golden_csv_and_score_harness():

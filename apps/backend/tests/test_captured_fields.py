@@ -797,6 +797,7 @@ CAPTURED = {
     "contract_type": "Fixed Term",
     "salary_range_text": "As Per Oxfam Salary Scale",
     "advert_language": "en",
+    "work_modality": "unknown",
 }
 
 

@@ -59,6 +59,7 @@ def _stored(**overrides):
             "title": TITLE,
             "apply_url": URL,
             "advert_language": "en",
+            "work_modality": "unknown",
             "status": "active",
         }
     )
