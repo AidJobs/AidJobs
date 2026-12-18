@@ -1,0 +1,22 @@
+id,gold,title,location,description
+syn-neg-path,hybrid,Program Officer,Remote US,"PATH does not offer fully remote positions. While some roles may include a hybrid schedule."
+syn-neg-involve,onsite,Case Aide,Remote US,"Please note that this is fully in person, and does not involve remote or hybrid work."
+syn-neg-eligible,hybrid,Intern,Remote US,"Please note: This role is not eligible for fully remote work, and requires 3-4 days minimum in the office."
+syn-neg-position,onsite,Officer,Nairobi,"This position is not remote. Staff work from the Nairobi office."
+syn-hybrid-metro,hybrid,Advisor,Hybrid within Washington D.C. Metro area,Team meets regularly in the metro area.
+syn-hybrid-role,hybrid,Programme Officer,Nairobi,This is a hybrid role based in Nairobi.
+syn-hybrid-pct,hybrid,Manager,Remote US,"This is a Hybrid role- up to 30% remote, with the flexibility to be 100% in office when needed."
+syn-or-remote-nyc,unknown,Specialist,NYC or Remote,Join our team supporting programmes across the region.
+syn-or-remote-title,unknown,Officer - London or Remote,United Kingdom,Supporting programmes across the UK.
+syn-fully-place,remote,Program Manager,Remote US,Deliver programmes across the United States.
+syn-fully-explicit,remote,Analyst,United States,This is a 100% remote position.
+syn-fully-home,remote,Consultant,Kenya,This consultancy is home-based with occasional travel.
+syn-fully-office-of,remote,Advisor,Remote US,This is a fully remote role reporting to the Office of the Executive Director.
+syn-onsite-office,onsite,Driver,Juba,Office-based in Juba with field travel.
+syn-onsite-inperson,onsite,Receptionist,Washington DC,This role is in-person at our Washington office.
+syn-unknown-benefits,unknown,Shop Assistant,London,"You’ll get: • Flexible working: Remote and hybrid working, flexitime, compressed hours, and more."
+syn-unknown-hardship,unknown,Officer,Kenya,Hardship posting in a remote area.
+syn-unknown-sensing,unknown,Remote Sensing Analyst,United States,Analyse satellite imagery.
+syn-unknown-empty,unknown,Clerk,,
+syn-unknown-passing,unknown,Coordinator,United States,Benefits include a generous allowance for remote-work costs.
+syn-neg-vague,unknown,Officer,Remote US,This position is not remote.
