@@ -51,6 +51,12 @@ MAX_RETRY_FACTOR = 12  # 12 x 5 minutes = one hour
 _requests = {"changed": 0, "idle": 0}
 
 
+def pass_running() -> bool:
+    """True while a coalesced catalogue pass holds the worker (startup or scheduled)."""
+    with _lock:
+        return _pass_running
+
+
 def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
     """Run one ordered pass. Each cache keeps its previous snapshot on failure.
 
@@ -208,10 +214,12 @@ def run_startup_pass() -> Optional[bool]:
         _pass_running = True
         _last_start = time.monotonic()
         started_at = _last_start
-    # Hold the search index's rebuild slot for the pass, so a request that arrives
-    # while it runs (after a timeout) does not start a second catalogue load.
-    from app import public_search_index
+    # Hold landings + search-index rebuild slots for the pass, so a request that
+    # arrives while it runs (after a timeout) does not start a second catalogue load.
+    from app import landings, public_search_index
 
+    with landings._lock:
+        landings_slot = landings._claim_rebuild_locked()
     with public_search_index._cv:
         index_slot = public_search_index._claim_rebuild_locked()
     failed = True  # until the pass says otherwise (also covers a BaseException)
@@ -224,6 +232,8 @@ def run_startup_pass() -> Optional[bool]:
     finally:
         with _lock:
             follow = _finish_pass_locked(failed, started_at)
+        if landings_slot and landings._finish_rebuild_locked_state():
+            landings._spawn_rebuild_task()
         if index_slot and public_search_index._finish_rebuild_locked_state():
             public_search_index._spawn_rebuild_task()
     if follow is not None:
@@ -243,7 +253,7 @@ async def ensure_startup_pass(timeout_s: float = STARTUP_PASS_TIMEOUT_S) -> None
     except asyncio.TimeoutError:
         logger.warning(
             "[catalogue_rebuild] startup pass still running after %ss; "
-            "cold requests rebuild on demand",
+            "cold landings degrade with 503 until the pass fills the catalog",
             timeout_s,
         )
     except Exception:
