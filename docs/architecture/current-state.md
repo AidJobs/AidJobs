@@ -2,7 +2,7 @@
 
 **Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 18 December 2026 (after #572 sitemap index live-check; repository tip from `origin/main`).
+**Last refreshed:** 18 December 2026 (after #574 T7-01b; repository tip from `origin/main`).
 
 ---
 
@@ -10,11 +10,12 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `875fbae6` — PR #572 (T6-06: `/sitemap.xml` sitemap index) |
-| Prior tips | `c1e1bcda` #573 brand; `29cd6b5e` #570 T7-01a; `42c158db` #571 sitemap children |
-| Healthz `git_sha` | Frontend-only tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
+| Repository tip (`origin/main`) | `7dd0fbbf` — PR #574 (T7-01b: ledger archive + W-index) |
+| Prior tips | `875fbae6` #572 sitemap index; `c1e1bcda` #573 brand; `29cd6b5e` #570 T7-01a |
+| Healthz `git_sha` | Frontend/docs tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
+| Debt calendar | `debt-register.md` |
 | Decisions index | `decisions.md` (D-1..D-18 pointers) |
 | Tech-debt order | `technical-debt-plan.md` |
 
@@ -71,7 +72,7 @@ UN / Edify / Project Hope are **absent** from the EIN-verified nonprofit hub coh
 
 ## Known gaps (short)
 
-- Historical ledger body is under `ledger-archive/` (T7-01b); **T7-03** debt register still queued.
+- Historical ledger body is under `ledger-archive/` (T7-01b Done). Debt calendar / P0–P1 queue: `debt-register.md` (T7-03).
 - Growth plan §7 international-first order is **on hold** (D-1); USA-first / tech-debt plan governs.
 - Stale cells in `ledger-archive/current-state-legacy.md` (e.g. “86 live sources”) are superseded by this page.
 
