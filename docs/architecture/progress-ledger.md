@@ -54,7 +54,7 @@ These describe how the work is run. The architecture rules are in the contract.
 
 ### Now
 
-**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `ce8f0019` (PR #579 T2-06; prior `2a6a4c45` / #578 T2-07; `7dd0fbbf` / #574 T7-01b).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here; **20 Dec weekly+deletes remains open**). **Done:** T2-06 (#579); T2-07 (#578); T7-03 (this register). **Queued:** plans in flight / next per control-room. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply unless asked.
+**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `0b5eba2c` (PR #585 T2-09 slice A; prior #586 T1-03 Phase A `b5a76dbd`, #584 T6-03 `d579f51a`).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here; **20 Dec weekly+deletes still open**). **Done:** T2-09 slice A (#585 — field/detection/score harness; **no** public Remote UX); T1-03 Phase A (#586 — bootstrap+template only; throwaway prove still gated); T6-03 (#584). **Queued:** T2-09 visible D-18 UI + production `work_modality` backfill/export (need separate approve); next per control-room. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply / host deletes unless asked.
 
 ### Open W-IDs (pointers)
 
@@ -76,6 +76,9 @@ Full Done table: `ledger-archive/done.md`. Recent merges on the tech-debt path:
 
 | When | Item | Tip / PR |
 | --- | --- | --- |
+| 19 Dec 2026 | T2-09 slice A work_modality field + detection + score harness (D-18 prep; no public Remote UX) | `0b5eba2c` #585 |
+| 19 Dec 2026 | T1-03 Phase A bootstrap + template (throwaway prove still gated) | `b5a76dbd` #586 |
+| 19 Dec 2026 | T6-03 landing catalogue warming 503 + Retry-After | `d579f51a` #584 |
 | 18 Dec 2026 | T2-06 source health empty/drop, infra class, weekly paused retry | `ce8f0019` #579 |
 | 18 Dec 2026 | T2-07 D-8 identity safeguards | `2a6a4c45` #578 |
 | 18 Dec 2026 | T7-03 debt-register (calendar + P0/P1 queue) | see `debt-register.md` |
