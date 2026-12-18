@@ -528,14 +528,31 @@ async def sitemap_anomaly(request: Request):
         raise InternalError("Sitemap anomaly record failed") from e
 
 
+# Cold landings catalogue warm window (T6-03). Keep short; clients may honour Retry-After.
+LANDINGS_WARMING_RETRY_AFTER_S = "5"
+
+
+def _landings_warming_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Landing catalog warming"},
+        headers={"Retry-After": LANDINGS_WARMING_RETRY_AFTER_S},
+    )
+
+
 @app.get("/api/public/landings")
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landings_catalog(request: Request):
-    """UX-25: catalog of org/country/hub/state/sector/function/role landings (count >= 1)."""
+    """UX-25: catalog of org/country/hub/state/sector/function/role landings (count >= 1).
+
+    While the catalogue is warming, answers 503 + Retry-After (never blocks the loop).
+    """
     from app.landings import INDEX_ON, catalog_public_view, get_live_catalog
 
     try:
         entries = get_live_catalog()
+        if entries is None:
+            return _landings_warming_response()
         return {
             "status": "ok",
             "data": {
@@ -551,7 +568,11 @@ async def public_landings_catalog(request: Request):
 @app.get("/api/public/landings/{kind}/{slug}")
 @limiter.limit(RATE_LIMIT_SEARCH)
 async def public_landing_detail(request: Request, kind: str, slug: str):
-    """UX-25: one landing page payload; 404 when count is zero or unknown."""
+    """UX-25: one landing page payload; 404 when count is zero or unknown.
+
+    Warming answers 503 + Retry-After (not a false 404). Unknown slug is 404 only
+    when the catalogue is ready.
+    """
     from app.landings import KINDS, find_landing, get_live_catalog
 
     kind_l = (kind or "").strip().lower()
@@ -559,6 +580,8 @@ async def public_landing_detail(request: Request, kind: str, slug: str):
         raise HTTPException(status_code=404, detail="Landing not found")
     try:
         entries = get_live_catalog()
+        if entries is None:
+            return _landings_warming_response()
         found = find_landing(entries, kind_l, slug)
     except Exception as e:
         log_failure(logger, "public_landing_detail", e)

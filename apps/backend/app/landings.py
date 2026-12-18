@@ -628,17 +628,44 @@ def rebuild_sync(*, index_on: int = INDEX_ON) -> int:
     return rebuild_from_jobs(load_open_landing_jobs(), index_on=index_on)
 
 
-def get_live_catalog(*, index_on: int = INDEX_ON) -> list[dict[str, Any]]:
-    """Return the cached catalog; rebuild once if empty (cold path)."""
+def catalog_ready() -> bool:
+    """True when the in-memory landing catalog has been built at least once."""
     with _lock:
-        cached = _catalog
-    if cached is not None:
-        return cached
-    rebuild_sync(index_on=index_on)
+        return _catalog is not None
+
+
+def _claim_rebuild_locked() -> bool:
+    """Under ``_lock``: claim the rebuild slot, or mark pending if one is running."""
+    global _rebuilding, _rebuild_pending
+    if _rebuilding:
+        _rebuild_pending = True
+        return False
+    _rebuilding = True
+    return True
+
+
+def get_live_catalog(*, index_on: int = INDEX_ON) -> Optional[list[dict[str, Any]]]:
+    """Return the cached catalog, or None while warming.
+
+    Never blocks waiting for a cold rebuild. If the catalog is empty, ensures a
+    single-flight rebuild is running (or relies on an in-flight catalogue_rebuild
+    pass) and returns None so callers can answer 503 + Retry-After.
+    """
     with _lock:
-        if _catalog is None:
-            raise RuntimeError("landings catalog empty after rebuild")
-        return _catalog
+        if _catalog is not None:
+            return _catalog
+        if _rebuilding:
+            return None
+        # Coalesce with the W-57 pass when it already holds the worker: do not
+        # start a second open-job load; that pass fills ``_catalog``.
+        from app.catalogue_rebuild import pass_running
+
+        if pass_running():
+            return None
+        claimed = _claim_rebuild_locked()
+    if claimed:
+        _spawn_rebuild_task()
+    return None
 
 
 def _finish_rebuild_locked_state() -> bool:
@@ -648,6 +675,8 @@ def _finish_rebuild_locked_state() -> bool:
         _rebuilding = False
         pending = _rebuild_pending
         _rebuild_pending = False
+        if pending:
+            _rebuilding = True
         return pending
 
 
@@ -656,6 +685,55 @@ def _rebuild_once_keep_previous_on_error() -> None:
         rebuild_sync()
     except Exception:
         logger.exception("[landings] cache rebuild failed; keeping previous catalog")
+
+
+def _spawn_rebuild_task(*, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    """Run the claimed rebuild without blocking the caller.
+
+    Prefers an asyncio task on the running loop; falls back to a daemon thread when
+    called from a worker thread so request handlers never inline a multi-second SELECT.
+    """
+
+    async def _run() -> None:
+        try:
+            while True:
+                await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
+                if not _finish_rebuild_locked_state():
+                    return
+        except Exception:
+            logger.exception("[landings] scheduled rebuild task failed")
+            _finish_rebuild_locked_state()
+
+    if loop is not None:
+        try:
+            loop.call_soon_threadsafe(lambda: loop.create_task(_run()))
+        except RuntimeError:
+            logger.warning("[landings] rebuild skipped; the event loop is closed")
+            _finish_rebuild_locked_state()
+        return
+
+    try:
+        running = asyncio.get_running_loop()
+        running.create_task(_run())
+        return
+    except RuntimeError:
+        pass
+
+    def _thread_main() -> None:
+        try:
+            while True:
+                _rebuild_once_keep_previous_on_error()
+                if not _finish_rebuild_locked_state():
+                    return
+        except Exception:
+            logger.exception("[landings] background rebuild failed")
+            _finish_rebuild_locked_state()
+
+    threading.Thread(
+        target=_thread_main,
+        name="landings-catalog-rebuild",
+        daemon=True,
+    ).start()
 
 
 def schedule_rebuild_after_finish(
@@ -671,48 +749,10 @@ def schedule_rebuild_after_finish(
     if not succeeded:
         return
 
-    global _rebuilding, _rebuild_pending
     with _lock:
-        if _rebuilding:
-            _rebuild_pending = True
+        if not _claim_rebuild_locked():
             return
-        _rebuilding = True
-
-    async def _run() -> None:
-        try:
-            while True:
-                await asyncio.to_thread(_rebuild_once_keep_previous_on_error)
-                if not _finish_rebuild_locked_state():
-                    return
-                with _lock:
-                    global _rebuilding
-                    _rebuilding = True
-        except Exception:
-            logger.exception("[landings] scheduled rebuild task failed")
-            _finish_rebuild_locked_state()
-
-    if loop is not None:
-        try:
-            loop.call_soon_threadsafe(lambda: loop.create_task(_run()))
-        except RuntimeError:
-            logger.warning("[landings] rebuild skipped; the event loop is closed")
-            _finish_rebuild_locked_state()
-        return
-    try:
-        running = asyncio.get_running_loop()
-    except RuntimeError:
-        try:
-            while True:
-                _rebuild_once_keep_previous_on_error()
-                if not _finish_rebuild_locked_state():
-                    return
-                with _lock:
-                    _rebuilding = True
-        except Exception:
-            logger.exception("[landings] inline rebuild failed")
-            _finish_rebuild_locked_state()
-        return
-    running.create_task(_run())
+    _spawn_rebuild_task(loop=loop)
 
 
 async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -> None:
@@ -721,8 +761,8 @@ async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -
         await asyncio.wait_for(asyncio.to_thread(rebuild_sync), timeout=timeout_s)
     except asyncio.TimeoutError:
         logger.warning(
-            "[landings] startup rebuild timed out after %ss; cold requests rebuild on demand",
+            "[landings] startup rebuild timed out after %ss; cold requests degrade with 503",
             timeout_s,
         )
     except Exception:
-        logger.exception("[landings] startup rebuild failed; cold requests rebuild on demand")
+        logger.exception("[landings] startup rebuild failed; cold requests degrade with 503")

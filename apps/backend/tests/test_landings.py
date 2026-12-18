@@ -1,4 +1,10 @@
 """UX-25 first landings: catalog rules (org/country/hub/sector/function/role)."""
+import asyncio
+import threading
+import time
+
+import httpx
+
 from app import landings as landings_mod
 from app.landings import (
     INDEX_ON,
@@ -312,6 +318,7 @@ def test_landing_jobs_capped_newest_first_count_preserved():
 
 
 def test_get_live_catalog_uses_cache(monkeypatch):
+    """Warm path returns the cached list; rebuild_sync refreshes it (T6-03 cold is async)."""
     calls = []
 
     def fake_load():
@@ -330,14 +337,61 @@ def test_get_live_catalog_uses_cache(monkeypatch):
         landings_mod._rebuilding = False
         landings_mod._rebuild_pending = False
 
+    rebuild_sync()
     first = get_live_catalog()
     second = get_live_catalog()
     assert calls == ["load"]
+    assert first is not None
     assert first is second
     assert find_landing(first, "org", "cached-org") is not None
 
     rebuild_sync()
     assert calls == ["load", "load"]
+
+
+def test_get_live_catalog_cold_returns_none_and_single_flights(monkeypatch):
+    """T6-03: cold miss never inlines rebuild_sync; one spawn; concurrent callers share it."""
+    spawned = {"n": 0}
+
+    def fake_spawn(*, loop=None):
+        spawned["n"] += 1
+
+    with landings_mod._lock:
+        landings_mod._catalog = None
+        landings_mod._rebuilding = False
+        landings_mod._rebuild_pending = False
+
+    monkeypatch.setattr(landings_mod, "_spawn_rebuild_task", fake_spawn)
+    monkeypatch.setattr(
+        "app.catalogue_rebuild.pass_running", lambda: False, raising=False
+    )
+
+    assert get_live_catalog() is None
+    assert get_live_catalog() is None
+    assert spawned["n"] == 1
+    with landings_mod._lock:
+        assert landings_mod._rebuilding is True
+
+
+def test_get_live_catalog_cold_coalesces_with_catalogue_pass(monkeypatch):
+    """When the W-57 pass is already running, do not claim a landings-only rebuild."""
+    spawned = {"n": 0}
+
+    def fake_spawn(*, loop=None):
+        spawned["n"] += 1
+
+    monkeypatch.setattr(landings_mod, "_spawn_rebuild_task", fake_spawn)
+    monkeypatch.setattr("app.catalogue_rebuild.pass_running", lambda: True)
+
+    with landings_mod._lock:
+        landings_mod._catalog = None
+        landings_mod._rebuilding = False
+        landings_mod._rebuild_pending = False
+
+    assert get_live_catalog() is None
+    assert spawned["n"] == 0
+    with landings_mod._lock:
+        assert landings_mod._rebuilding is False
 
 
 def test_landings_schedule_skips_when_finish_failed(monkeypatch):
@@ -350,3 +404,96 @@ def test_landings_schedule_skips_when_finish_failed(monkeypatch):
     monkeypatch.setattr(landings_mod, "rebuild_sync", boom)
     schedule_rebuild_after_finish(False)
     assert calls == []
+
+
+def test_landings_http_warming_is_503_with_retry_after(monkeypatch):
+    """T6-03: public landings routes answer 503 + Retry-After while the catalog is cold."""
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+
+    monkeypatch.setattr(landings_mod, "get_live_catalog", lambda: None)
+    client = TestClient(main_module.app)
+    catalog = client.get("/api/public/landings")
+    assert catalog.status_code == 503
+    assert catalog.headers.get("retry-after") == "5"
+    assert catalog.json() == {"detail": "Landing catalog warming"}
+
+    detail = client.get("/api/public/landings/org/any-org")
+    assert detail.status_code == 503
+    assert detail.headers.get("retry-after") == "5"
+    assert detail.json() == {"detail": "Landing catalog warming"}
+
+
+def test_landings_http_unknown_slug_is_404_when_ready(monkeypatch):
+    """Ready catalog + unknown slug stays 404 (never a false 404 while warming)."""
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+
+    monkeypatch.setattr(landings_mod, "get_live_catalog", lambda: [])
+    client = TestClient(main_module.app)
+    res = client.get("/api/public/landings/org/does-not-exist")
+    assert res.status_code == 404
+    assert res.json() == {"detail": "Landing not found"}
+
+
+def test_healthz_answers_while_landings_catalog_warms(monkeypatch):
+    """T6-03: a slow background rebuild must not stall /api/healthz; landings stay 503."""
+    from main import app
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_rebuild(*, index_on: int = landings_mod.INDEX_ON) -> int:
+        started.set()
+        release.wait(5)
+        return landings_mod.rebuild_from_jobs(
+            [
+                _job(
+                    job_id="00000000-0000-0000-0000-000000000099",
+                    title="Warm Role",
+                    org="Warm Org",
+                )
+            ],
+            index_on=index_on,
+        )
+
+    with landings_mod._lock:
+        landings_mod._catalog = None
+        landings_mod._rebuilding = False
+        landings_mod._rebuild_pending = False
+    monkeypatch.setattr(landings_mod, "rebuild_sync", slow_rebuild)
+    monkeypatch.setattr("app.catalogue_rebuild.pass_running", lambda: False)
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            landings_task = asyncio.create_task(client.get("/api/public/landings"))
+            for _ in range(300):
+                if started.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            began = time.monotonic()
+            health = await client.get("/api/healthz")
+            health_after = time.monotonic() - began
+            landings_while = await client.get("/api/public/landings")
+            release.set()
+            first = await landings_task
+            return health, health_after, landings_while, first
+
+    try:
+        health, health_after, landings_while, first = asyncio.run(scenario())
+    finally:
+        release.set()
+        with landings_mod._lock:
+            landings_mod._catalog = None
+            landings_mod._rebuilding = False
+            landings_mod._rebuild_pending = False
+
+    assert started.is_set()
+    assert health.status_code == 200
+    assert health_after < 1.0, f"/api/healthz took {health_after:.2f} s"
+    assert landings_while.status_code == 503
+    assert landings_while.headers.get("retry-after") == "5"
+    assert first.status_code == 503
