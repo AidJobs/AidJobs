@@ -25,7 +25,7 @@ def test_refusal_flag_and_message():
 
 def test_infra_markers_and_explicit():
     assert (
-        classify_failure_class(status="fail", message="Lock expired, cause unknown")
+        classify_failure_class(status="fail", message="connection refused")
         == FAILURE_INFRA
     )
     assert (
@@ -33,6 +33,14 @@ def test_infra_markers_and_explicit():
             status="fail", message="boom", explicit=FAILURE_INFRA
         )
         == FAILURE_INFRA
+    )
+
+
+def test_lock_expiry_message_counts_as_source_failure():
+    """Ownership: lost-run takeover must still increment consecutive_failures."""
+    assert (
+        classify_failure_class(status="fail", message="Lock expired, cause unknown")
+        == FAILURE_SOURCE
     )
 
 

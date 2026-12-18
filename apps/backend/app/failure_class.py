@@ -21,10 +21,12 @@ _SOURCE_MARKERS_RE = re.compile(
     r"listing gone",
     re.IGNORECASE,
 )
+# Lock-expiry takeover is a lost run and must still count toward pause (ownership
+# contract). Do not treat "Lock expired" as infra — only DB/process blips.
 _INFRA_MARKERS_RE = re.compile(
     r"operationalerror|statement timeout|connection refused|"
     r"could not connect|server closed the connection|"
-    r"lock timed out|expired lock|lock expired|took over an expired|"
+    r"lock timed out|"
     r"Interrupted:.*time limit|process timeout",
     re.IGNORECASE,
 )

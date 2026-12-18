@@ -775,12 +775,11 @@ class CrawlerOrchestrator:
                                 cur, source_id, refused=True
                             )
                         else:
-                            from app.failure_class import FAILURE_INFRA
-
+                            # Lost run: count toward consecutive_failures / pause (T2-06
+                            # infra class is for DB blips, not lock-expiry takeover).
                             self._update_source(
                                 cur, source_id, outcome="fail", run_status="fail",
                                 message=EXPIRED_MESSAGE, counts={}, health=health,
-                                failure_class=FAILURE_INFRA,
                             )
                 conn.commit()
                 logger.warning(
