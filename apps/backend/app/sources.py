@@ -26,12 +26,70 @@ from app.db_config import db_config
 from app.errors import InternalError, log_failure
 from app.log_safety import current_request_id
 from contracts.models import SOURCE_TYPES
-from contracts.organisations import lookup_organisation_id
+from contracts.organisations import lookup_organisation_id, organisation_id_columns_ready
 from contracts.outbound import fetch_message
 from security.admin_auth import admin_required
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _trimmed_org_name(value) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def find_existing_org_sources(cursor, *, organisation_id=None, org_name=None):
+    """Non-deleted sources already linked to this organisation (T2-07 / D-8 warn).
+
+    Prefer ``organisation_id`` when Gate 8 columns are ready; else exact trimmed
+    ``org_name`` match (same trim as organisations). Soft warn only — callers still create.
+    """
+    oid = str(organisation_id).strip() if organisation_id is not None else ""
+    name = _trimmed_org_name(org_name)
+    if oid and organisation_id_columns_ready(cursor):
+        cursor.execute(
+            """
+            SELECT id::text, org_name, careers_url, status
+            FROM sources
+            WHERE organisation_id::text = %s
+              AND status IS DISTINCT FROM 'deleted'
+            ORDER BY org_name NULLS LAST, id
+            """,
+            (oid,),
+        )
+        rows = cursor.fetchall() or []
+        return [dict(r) for r in rows]
+    if name:
+        cursor.execute(
+            """
+            SELECT id::text, org_name, careers_url, status
+            FROM sources
+            WHERE status IS DISTINCT FROM 'deleted'
+              AND btrim(org_name) = %s
+            ORDER BY org_name NULLS LAST, id
+            """,
+            (name,),
+        )
+        rows = cursor.fetchall() or []
+        return [dict(r) for r in rows]
+    return []
+
+
+def format_existing_sources_warning(existing) -> Optional[str]:
+    """Human warning when the organisation already has one or more sources."""
+    if not existing:
+        return None
+    n = len(existing)
+    labels = []
+    for row in existing:
+        label = (row.get("org_name") or "").strip() or "Unnamed source"
+        url = (row.get("careers_url") or "").strip()
+        labels.append(f"{label} ({url})" if url else label)
+    joined = "; ".join(labels)
+    return f"This organisation already has {n} source(s): {joined}"
 
 DB_NOT_CONFIGURED = "Database not configured"
 DB_SETTINGS_UNREADABLE = "Database settings could not be read"
@@ -385,10 +443,17 @@ def create_source(
                 raise HTTPException(status_code=409, detail="Source with this URL already exists")
         
         # Added as pending (W-40): not crawled until the Activate action queues its first crawl
-        from contracts.organisations import organisation_id_columns_ready
-
+        organisation_id = None
         if organisation_id_columns_ready(cursor):
             organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
+
+        # T2-07 / D-8: soft warn when the org already has another source (still create).
+        existing = find_existing_org_sources(
+            cursor, organisation_id=organisation_id, org_name=source.org_name
+        )
+        warning = format_existing_sources_warning(existing)
+
+        if organisation_id_columns_ready(cursor):
             cursor.execute("""
                 INSERT INTO sources (
                     org_name, careers_url, source_type, org_type,
@@ -435,12 +500,19 @@ def create_source(
         
         logger.info(f"[sources] Created source {created['id']} as pending (W-40)")
         
-        return {
+        payload = {
             "status": "ok",
             "data": dict(created),
             "error": None,
-            "message": PENDING_ADDED
+            "message": PENDING_ADDED,
         }
+        if warning:
+            payload["warning"] = warning
+            payload["data"] = {
+                **payload["data"],
+                "existing_sources": existing,
+            }
+        return payload
         
     except HTTPException:
         raise
@@ -1016,11 +1088,17 @@ def import_source(
         conn = psycopg2.connect(**conn_params, connect_timeout=5)
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         
-        # Create source (same logic as create_source)
-        from contracts.organisations import organisation_id_columns_ready
-
+        # Create source (same logic as create_source), including T2-07 soft org warn.
+        organisation_id = None
         if organisation_id_columns_ready(cursor):
             organisation_id = lookup_organisation_id(cursor, org_name=source.org_name)
+
+        existing = find_existing_org_sources(
+            cursor, organisation_id=organisation_id, org_name=source.org_name
+        )
+        warning = format_existing_sources_warning(existing)
+
+        if organisation_id_columns_ready(cursor):
             cursor.execute("""
                 INSERT INTO sources (
                     org_name, careers_url, source_type, org_type,
@@ -1067,12 +1145,19 @@ def import_source(
         
         logger.info(f"[sources] Imported source {created['id']} as pending (W-40)")
         
-        return {
+        payload = {
             "status": "ok",
             "data": dict(created),
             "error": None,
-            "message": PENDING_ADDED
+            "message": PENDING_ADDED,
         }
+        if warning:
+            payload["warning"] = warning
+            payload["data"] = {
+                **payload["data"],
+                "existing_sources": existing,
+            }
+        return payload
         
     except psycopg2.IntegrityError:
         if conn:

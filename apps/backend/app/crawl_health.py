@@ -113,6 +113,9 @@ def compose_message(
     *,
     day: date,
     d7_lines: Optional[List[str]] = None,
+    # T2-07 (Agent B): duplicate-rate appendix. Do not rename; T2-06 (Agent C) adds its
+    # own empty/drop/pause section parameters alongside this hook without replacing it.
+    duplicate_lines: Optional[List[str]] = None,
 ) -> str:
     """Plain-text crawl-health body. Empty categories are stated so silence is not ambiguous."""
     sections = [
@@ -121,6 +124,8 @@ def compose_message(
         ("Refused / challenge", buckets.get("refused_challenge") or []),
         ("Overdue vs target", buckets.get("overdue") or []),
         ("Half-matched (did not count)", buckets.get("half_matched") or []),
+        # T2-06 (Agent C): insert empty / sharp-drop / pause sections here (or via
+        # dedicated kwargs), without changing duplicate_lines below.
     ]
     lines = [f"AidJobs crawl health — {day.isoformat()} UTC", ""]
     any_issue = False
@@ -138,6 +143,11 @@ def compose_message(
         lines.append("")
     if d7_lines:
         lines.extend(d7_lines)
+        lines.append("")
+    # T2-07: always after D-7 when present (Agent C: append your sections without
+    # moving or renaming this block).
+    if duplicate_lines:
+        lines.extend(duplicate_lines)
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -275,7 +285,24 @@ def run_crawl_health_once(
             return None
         rows = load_source_health_rows(cur)
         buckets = classify_sources(rows)
-        body = compose_message(buckets, day=day, d7_lines=d7_lines)
+        # T2-07 (Agent B): duplicate-rate metrics. T2-06 (Agent C): load empty/drop/pause
+        # lines separately; do not replace this hook.
+        duplicate_lines = None
+        try:
+            from contracts.duplicate_metrics import load_duplicate_mail_lines
+
+            duplicate_lines = load_duplicate_mail_lines(cur)
+        except Exception as exc:
+            logger.warning(
+                "[crawl_health] duplicate metrics skipped (%s)",
+                redact_exception(exc),
+            )
+        body = compose_message(
+            buckets,
+            day=day,
+            d7_lines=d7_lines,
+            duplicate_lines=duplicate_lines,
+        )
         # Commit the claim before any provider call (survives kill/restart).
         conn.commit()
 

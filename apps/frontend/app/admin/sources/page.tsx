@@ -13,6 +13,7 @@ import {
   scheduleModeFromStored,
   type ScheduleMode,
 } from '@/lib/admin/schedule';
+import { warningFromCreateResponse } from '@/lib/sourceCreateWarning';
 import { Plus, Upload, Play, Pause, Edit, TestTube, FileCode, Download, X, ChevronDown, ChevronUp, Check, XCircle, Info, History, AlertCircle, CheckCircle, Search, FileText } from 'lucide-react';
 
 function isUnicefSitesCareersUrl(url: string): boolean {
@@ -537,6 +538,11 @@ export default function AdminSourcesPage() {
       const json = await res.json();
       if (json.status === 'ok') {
         toast.success(json.message || 'Source added as pending');
+        // T2-07 / D-8: soft warn when the organisation already has another source.
+        const orgWarning = warningFromCreateResponse(json);
+        if (orgWarning) {
+          toast.info(orgWarning);
+        }
         setShowAddModal(false);
         setAddEditModalPosition({ x: 0, y: 0 });
         resetForm();

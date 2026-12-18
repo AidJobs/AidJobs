@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only measure of US domestic nonprofit cohort share (EIN-verified, D-3)."""
+"""Read-only measure of US domestic nonprofit cohort share (EIN-verified, D-3).
+
+T2-07 / D-8: also prints raw vs org+title+place-deduped cohort size for the
+3,000 gate (``COUNT_DEDUPE_ALGORITHM_ID``). Does not change public hub counts.
+"""
 from __future__ import annotations
 
 import os
@@ -8,6 +12,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from contracts.count_dedupe import (  # noqa: E402
+    COUNT_DEDUPE_ALGORITHM_ID,
+    CountDedupeAlgorithmMismatch,
+    deduped_count,
+)
 from contracts.open_job import open_jobs_sql  # noqa: E402
 from contracts.us_nonprofit_cohort import is_us_domestic_nonprofit  # noqa: E402
 
@@ -25,6 +34,9 @@ def main() -> int:
             cur.execute(
                 f"""
                 SELECT j.id::text, j.country_iso, j.org_name,
+                       j.organisation_id::text AS organisation_id,
+                       j.title, j.location_raw,
+                       j.first_seen_at, j.last_seen_at,
                        COALESCE(s.org_type, '') AS org_type,
                        o.ein AS ein,
                        o.excluded_reason AS excluded_reason
@@ -75,6 +87,17 @@ def main() -> int:
     print(
         f"blank_org_type_us_outside_cohort_jobs={len(blank_us)} "
         f"orgs={len({r['org_name'] for r in blank_us})}"
+    )
+    # T2-07 gate count: raw cohort rows vs D-8 org+title+place dedupe.
+    try:
+        gate_deduped = deduped_count(cohort, algorithm_id=COUNT_DEDUPE_ALGORITHM_ID)
+    except CountDedupeAlgorithmMismatch as exc:
+        print(f"gate_count_error={exc}")
+        return 1
+    print(f"gate_count_raw={len(cohort)}")
+    print(
+        f"gate_count_deduped={gate_deduped} "
+        f"algorithm={COUNT_DEDUPE_ALGORITHM_ID}"
     )
     return 0
 
