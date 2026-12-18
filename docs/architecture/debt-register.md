@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 18 December 2026 (T7-03). Live tip when written: `7dd0fbbf` (PR #574 T7-01b).
+**Last refreshed:** 18 December 2026 (after #579 T2-06). Live tip when written: `ce8f0019` (PR #579 T2-06; prior #578 T2-07).
 
 ---
 
@@ -13,9 +13,9 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T-ID | Pri | Status | Note |
 | --- | --- | --- | --- |
 | T1-01 | P0 | Open | Deploy gate / rollback — **Deferred** (owner); do not start until named |
-| T2-06 | P1 | Open | Source empty / sharp drop / infra vs source / paused retry — plan in flight |
-| T2-07 | P1 | Open | D-8 identity safeguards (count de-dupe, mail rate, add-source warn) — plan in flight |
-| T7-03 | P1 | Building | This register (sibling file + TD pointer) |
+| T2-06 | P1 | Done | Source empty / sharp drop / infra vs source / paused retry — #579 `ce8f0019`; migrate `t206_consecutive_empty` applied; pending_active=[] |
+| T2-07 | P1 | Done | D-8 identity safeguards (count de-dupe, mail rate, add-source warn) — #578 `2a6a4c45` |
+| T7-03 | P1 | Done | This register (sibling file + TD pointer) |
 | T7-01 | P1 | Done | T7-01a stubs (#570); T7-01b archive + W-index (#574 `7dd0fbbf`) |
 | T7-02 | P1 | Done | Decisions in official docs (#546) |
 | T2-01 | P0 | Done | Open-job parity + `contracts/open_job.py` |
