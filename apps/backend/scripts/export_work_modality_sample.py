@@ -116,7 +116,9 @@ def stratified_sample(
 
 
 def main(argv=None, environ=None, connect=None) -> int:
-    parser = argparse.ArgumentParser(description="Export US sample CSV for work_modality labelling.")
+    parser = argparse.ArgumentParser(
+        description="Export US sample CSV for work_modality labelling.",
+    )
     parser.add_argument("--out", type=Path, required=True, help="Output CSV path")
     parser.add_argument("--n", type=int, default=220, help="Sample size (default 220)")
     parser.add_argument("--seed", type=int, default=20261219, help="RNG seed")

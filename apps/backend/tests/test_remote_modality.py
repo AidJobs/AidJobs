@@ -174,7 +174,8 @@ def test_classify_negation_involve_and_positions():
     assert (
         classify_work_modality(
             "Program Officer",
-            "PATH does not offer fully remote positions. While some roles may include a hybrid schedule.",
+            "PATH does not offer fully remote positions. "
+            "While some roles may include a hybrid schedule.",
             location="Remote US",
         )
         == "hybrid"
@@ -193,7 +194,11 @@ def test_classify_or_remote_choice_not_fully_remote():
 def test_classify_fully_remote_precision_first():
     assert classify_work_modality("Manager", None, location="Remote US") == "remote"
     assert (
-        classify_work_modality("Analyst", "This is a 100% remote position.", location="United States")
+        classify_work_modality(
+            "Analyst",
+            "This is a 100% remote position.",
+            location="United States",
+        )
         == "remote"
     )
     assert (
@@ -219,8 +224,18 @@ def test_classify_hybrid_and_onsite():
         classify_work_modality("Advisor", None, location="Hybrid within Washington D.C. Metro area")
         == "hybrid"
     )
-    assert classify_work_modality("Driver", "Office-based in Juba with field travel.") == "onsite"
-    assert classify_work_modality("Remote Sensing Analyst", None, location="United States") == "unknown"
+    assert (
+        classify_work_modality("Driver", "Office-based in Juba with field travel.")
+        == "onsite"
+    )
+    assert (
+        classify_work_modality(
+            "Remote Sensing Analyst",
+            None,
+            location="United States",
+        )
+        == "unknown"
+    )
 
 
 def test_apply_writes_work_modality_and_keeps_is_remote_or_true():
