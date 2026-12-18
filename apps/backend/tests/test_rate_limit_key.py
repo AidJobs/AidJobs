@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from starlette.responses import PlainTextResponse
 
 from app import rate_limit as rl
@@ -18,7 +18,6 @@ from app.rate_limit import (
     rate_limit_key,
     rate_limit_key_class,
 )
-
 
 SECRET = "t6-04-test-edge-secret-not-a-real-value"
 
