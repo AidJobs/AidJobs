@@ -357,6 +357,12 @@ def test_validate_rejections_are_recorded_on_the_crawl():
         ("missing_title", {"title": "  ", "apply_url": URL}),
         ("missing_apply_url", {"title": TITLE, "apply_url": ""}),
         ("mailto", {"title": TITLE, "apply_url": "mailto:jobs@example.org"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "javascript:alert(1)"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "data:text/html,hi"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "ftp://files.example.org/a"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "file:///etc/passwd"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "//evil.example/x"}),
+        ("unsafe_scheme", {"title": TITLE, "apply_url": "/relative/path"}),
         (
             "placeholder",
             {"title": TITLE, "apply_url": "https://placeholder.missing-url/abc"},

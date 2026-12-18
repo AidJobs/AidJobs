@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, urlparse
 
-import feedparser
+from contracts.feed_parse import parse_feed_body
 
 UN_FEED_HOST = "careers.un.org"
 UN_FEED_PATH = "/jobfeed"
@@ -91,7 +91,7 @@ def job_from_un_entry(entry: Any, base_url: str) -> Optional[Dict]:
 
 def un_feed_jobs(body: str, careers_url: str) -> List[Dict]:
     """Every item of the feed as a candidate (an HTML page has no items and gives none)."""
-    feed = feedparser.parse(body)
+    feed = parse_feed_body(body)
     jobs = []
     for entry in getattr(feed, "entries", None) or []:
         job = job_from_un_entry(entry, careers_url or "")

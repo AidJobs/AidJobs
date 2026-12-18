@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { safeHttpUrl } from "@/lib/site/safeHttpUrl";
 import DataQualityBadge from "./DataQualityBadge";
 
 type Job = {
@@ -57,7 +58,6 @@ export default function JobInspector({
   const [isNotFound, setIsNotFound] = useState(false);
   const [relatedJobs, setRelatedJobs] = useState<Job[]>([]);
   const [loadingRelated, setLoadingRelated] = useState(false);
-  const [applyUrlError, setApplyUrlError] = useState(false);
 
   const fetchRelatedJobs = useCallback(async (currentJob: Job) => {
     setLoadingRelated(true);
@@ -197,6 +197,7 @@ export default function JobInspector({
   if (!isOpen || !job) return null;
 
   const displayJob = fullJob || job;
+  const applyHref = safeHttpUrl(displayJob.apply_url);
   let isClosingSoon = false;
   if (displayJob.deadline) {
     const deadlineTime = new Date(displayJob.deadline).getTime();
@@ -518,48 +519,14 @@ export default function JobInspector({
               </div>
             )}
 
-            {displayJob.apply_url && (
+            {applyHref && (
               <div className="pt-4 border-t border-gray-200">
-                {applyUrlError ? (
-                  <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                    <p className="text-sm text-yellow-800 mb-2">
-                      Unable to verify application URL. The link may be invalid or the job may have been removed.
-                    </p>
-                    <a
-                      href={displayJob.apply_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-yellow-900 underline hover:text-yellow-950"
-                      onClick={() => setApplyUrlError(false)}
-                    >
-                      Try opening anyway
-                    </a>
-                  </div>
-                ) : (
-                  <a
-                    href={displayJob.apply_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={async (e) => {
-                      // Validate URL before opening
-                      if (!displayJob.apply_url) {
-                        e.preventDefault();
-                        setApplyUrlError(true);
-                        return;
-                      }
-                      try {
-                        const url = new URL(displayJob.apply_url);
-                        if (!url.protocol.startsWith('http')) {
-                          e.preventDefault();
-                          setApplyUrlError(true);
-                        }
-                      } catch {
-                        e.preventDefault();
-                        setApplyUrlError(true);
-                      }
-                    }}
-                    className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
-                  >
+                <a
+                  href={applyHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
+                >
                   Apply Now
                   <svg
                     className="ml-2 w-4 h-4"
@@ -575,7 +542,6 @@ export default function JobInspector({
                     />
                   </svg>
                 </a>
-                )}
               </div>
             )}
 

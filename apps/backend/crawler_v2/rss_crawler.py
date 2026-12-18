@@ -6,7 +6,6 @@ import asyncio
 import logging
 from typing import Dict, List, Optional
 
-import feedparser
 import httpx
 import psycopg2
 
@@ -17,6 +16,7 @@ from contracts.admission import (
     log_admission_rejections,
     too_thin,
 )
+from contracts.feed_parse import parse_feed_body
 from contracts.outbound import FetchError, current_budget, fetch_url
 from contracts.reader import Response
 from contracts.refusal import refusal
@@ -77,7 +77,7 @@ class SimpleRSSCrawler:
         answer = await self.fetch_feed_response(url)
         if answer.stop or answer.status != 200 or not answer.body:
             return None
-        return feedparser.parse(answer.body)
+        return parse_feed_body(answer.body)
 
     def extract_jobs_from_feed(self, feed, base_url: str) -> List[Dict]:
         """Backward-compatible extract for scripts; crawl and Simulate use the reader."""

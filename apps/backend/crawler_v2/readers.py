@@ -39,9 +39,8 @@ import json
 import logging
 from typing import Dict, List, Optional, Tuple
 
-import feedparser
-
 from contracts.admission import page_verdicts
+from contracts.feed_parse import parse_feed_body
 from contracts.outbound import POLITENESS_STOPS
 from contracts.persist import observation_link
 from contracts.reader import Fetch, ListingResult, Reader, Request, Response
@@ -156,7 +155,7 @@ GREENHOUSE_DETAIL_CAP = 10
 
 
 def _rss_feed_jobs(body: str, careers_url: str) -> List[Dict]:
-    feed = feedparser.parse(body)
+    feed = parse_feed_body(body)
     base = careers_url or ""
     jobs = []
     for entry in getattr(feed, "entries", None) or []:
