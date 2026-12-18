@@ -1,6 +1,7 @@
 name: CI frontend
 # Package B2 CI note: path-filter synchronize for advert language.
 # UX-32 PR 2: keep path filter sensitive to apps/frontend composer changes.
+# T1-07 PR2: typecheck (`tsc --noEmit`) + `next build` against apps/frontend/scripts/ci-stub-backend.mjs.
 
 # Runs only when something it checks changes, to stay within GitHub's free Actions minutes
 # (decided by the user, 11 November 2026). Branch work is checked through its pull request;
@@ -55,6 +56,10 @@ jobs:
         id: install
         run: npm ci
 
+      # T1-07: fail fast on type errors before lint/tests/build.
+      - name: Frontend typecheck
+        run: npm run typecheck --workspace=@aidjobs/frontend
+
       # Next.js 16's build no longer lints. The ceiling is the reviewed baseline (progress ledger, W-47);
       # more warnings fail the job, and it only goes down.
       - name: Frontend lint
@@ -62,6 +67,38 @@ jobs:
 
       - name: Frontend tests
         run: npm run test --workspace=@aidjobs/frontend
+
+      # T1-07: production build against the local stub (never production / Lightsail).
+      # Stub always stopped via EXIT trap, including on build failure.
+      - name: Frontend production build (stub backend)
+        run: |
+          set -euo pipefail
+          STUB_PORT=18080
+          node apps/frontend/scripts/ci-stub-backend.mjs > /tmp/aidjobs-ci-stub.log 2>&1 &
+          STUB_PID=$!
+          cleanup() {
+            kill "$STUB_PID" 2>/dev/null || true
+            wait "$STUB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for _ in $(seq 1 50); do
+            if grep -q 'AIDJOBS_STUB_READY' /tmp/aidjobs-ci-stub.log 2>/dev/null; then
+              break
+            fi
+            if ! kill -0 "$STUB_PID" 2>/dev/null; then
+              echo 'CI stub exited before ready:' >&2
+              cat /tmp/aidjobs-ci-stub.log >&2 || true
+              exit 1
+            fi
+            sleep 0.1
+          done
+          if ! grep -q 'AIDJOBS_STUB_READY' /tmp/aidjobs-ci-stub.log 2>/dev/null; then
+            echo 'CI stub did not become ready in time:' >&2
+            cat /tmp/aidjobs-ci-stub.log >&2 || true
+            exit 1
+          fi
+          export NEXT_PUBLIC_API_URL="http://127.0.0.1:${STUB_PORT}"
+          npm run build --workspace=@aidjobs/frontend
 
       # Security plan, stage 5: the agent secret guard, its registration in .cursor/hooks.json,
       # and the settings checker. An edit that unhooks or weakens the guard fails here.
