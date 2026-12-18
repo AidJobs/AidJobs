@@ -514,8 +514,10 @@ describe('loadOpenJobs', () => {
     });
 
     it('is what the sitemap asks for', () => {
+      // T6-06: sitemap uses the light feed loader, not interactive loadOpenJobs paging.
       const source = fs.readFileSync(path.join(__dirname, '../../app/sitemap.ts'), 'utf8');
-      expect(source).toMatch(/^\s*const jobs = await loadOpenJobs\(\{[^}]*discovery: true/m);
+      expect(source).toContain('loadSitemapJobs');
+      expect(source).not.toContain('loadOpenJobs');
     });
   });
 
