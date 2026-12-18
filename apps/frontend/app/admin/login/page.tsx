@@ -109,7 +109,7 @@ function AdminLoginForm() {
         <div className="max-w-sm mx-auto w-full flex flex-col h-full justify-center">
           {/* AidJobs Logo */}
           <div className="mb-12">
-            <BrandLockup width={200} />
+            <BrandLockup width={260} />
           </div>
 
           {/* Login Form */}
