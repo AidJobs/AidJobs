@@ -54,7 +54,7 @@ These describe how the work is run. The architecture rules are in the contract.
 
 ### Now
 
-**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `7dd0fbbf` (PR #574 T7-01b ledger archive + W-index; prior `875fbae6` / #572 sitemap index; `c1e1bcda` / #573 brand).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here). **Now (this PR):** **T7-03** — sibling debt register + TD plan pointer. **Queued:** T2-06 / T2-07 plans (investigate); T7-03 merge then further builds per control-room. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply unless asked.
+**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `ce8f0019` (PR #579 T2-06; prior `2a6a4c45` / #578 T2-07; `7dd0fbbf` / #574 T7-01b).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here; **20 Dec weekly+deletes remains open**). **Done:** T2-06 (#579); T2-07 (#578); T7-03 (this register). **Queued:** plans in flight / next per control-room. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply unless asked.
 
 ### Open W-IDs (pointers)
 
@@ -76,6 +76,9 @@ Full Done table: `ledger-archive/done.md`. Recent merges on the tech-debt path:
 
 | When | Item | Tip / PR |
 | --- | --- | --- |
+| 18 Dec 2026 | T2-06 source health empty/drop, infra class, weekly paused retry | `ce8f0019` #579 |
+| 18 Dec 2026 | T2-07 D-8 identity safeguards | `2a6a4c45` #578 |
+| 18 Dec 2026 | T7-03 debt-register (calendar + P0/P1 queue) | see `debt-register.md` |
 | 18 Dec 2026 | T7-01b ledger archive + W-index + docs checker | `7dd0fbbf` #574 |
 | 18 Dec 2026 | T6-06 sitemap index (`/sitemap.xml` → sitemapindex) | `875fbae6` #572 |
 | 18 Dec 2026 | Brand lockup refresh | `c1e1bcda` #573 |
