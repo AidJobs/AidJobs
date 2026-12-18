@@ -129,6 +129,12 @@ SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes
 MAX_SOURCES_PER_RUN = 20
 # After a refusal or a challenge, the next scheduled crawl waits at least this long (W-34).
 REFUSAL_WAIT = timedelta(hours=24)
+# T2-06: empty listing streak that counts as one source failure (per third empty).
+EMPTY_FAILURE_STREAK = 3
+# T2-06: weekly probe of paused sources (cap per UTC day, soft in-process).
+PAUSED_RETRY_MIN_AGE = timedelta(days=7)
+MAX_PAUSED_RETRIES_PER_DAY = 5
+WEEKLY_PAUSED_RETRY_MESSAGE = "weekly paused retry"
 
 RECOVERY_INTERVAL_SECONDS = 300
 ORPHAN_RUN_AGE = timedelta(minutes=2)
@@ -224,6 +230,10 @@ class CrawlerOrchestrator:
         self._shelf_skip_day = None
         self._shelf_skip_ids: set = set()
         self._last_d7_mail: dict = {}
+        # T2-06: soft per-process daily cap for weekly paused-source probes.
+        self._paused_retry_day = None
+        self._paused_retry_count = 0
+        self._last_paused_retry: dict = {}
     
     def _get_db_conn(self, retries=3, timeout=10):
         """Get database connection with retry logic and IPv4 preference"""
@@ -580,14 +590,27 @@ class CrawlerOrchestrator:
                 result['duration_ms'] = int((time.time() - start_time) * 1000)
             except Exception as e:
                 logger.error(f"[orchestrator] Error crawling {url}: {redact_exception(e)}")
+                from app.failure_class import FAILURE_INFRA, classify_failure_class
+
+                fail_message = stored_text(e, 500)
                 result = {
                     'status': 'fail',
-                    'message': stored_text(e, 500),
+                    'message': fail_message,
                     'counts': {'found': 0, 'inserted': 0, 'updated': 0, 'skipped': 0},
                     'duration_ms': int((time.time() - start_time) * 1000),
+                    # Unexpected crawl exceptions default to infra (T2-06).
+                    'failure_class': classify_failure_class(
+                        status='fail',
+                        message=fail_message,
+                        refused=False,
+                        explicit=FAILURE_INFRA,
+                    ),
                 }
             if budget.refused:
                 result['refused'] = True
+                from app.failure_class import FAILURE_REFUSAL
+
+                result['failure_class'] = FAILURE_REFUSAL
                 logger.warning(
                     "[orchestrator] %s refused the crawl (%s); next run not before 24 hours",
                     source['org_name'], budget.refused,
@@ -752,9 +775,12 @@ class CrawlerOrchestrator:
                                 cur, source_id, refused=True
                             )
                         else:
+                            from app.failure_class import FAILURE_INFRA
+
                             self._update_source(
                                 cur, source_id, outcome="fail", run_status="fail",
                                 message=EXPIRED_MESSAGE, counts={}, health=health,
+                                failure_class=FAILURE_INFRA,
                             )
                 conn.commit()
                 logger.warning(
@@ -792,18 +818,40 @@ class CrawlerOrchestrator:
         return await asyncio.to_thread(self._begin, source["id"], scheduled)
 
     def _update_source(
-        self, cur, source_id, *, outcome, run_status, message, counts, health, refused=False
+        self,
+        cur,
+        source_id,
+        *,
+        outcome,
+        run_status,
+        message,
+        counts,
+        health,
+        refused=False,
+        failure_class=None,
     ):
         """Update the source from its fresh row, under that row's lock. Inside the caller's tx.
 
         outcome: 'success', 'fail', or 'interrupted'. An interruption is counted only when the
         source's previous run was interrupted too. refused: the source refused or challenged the
         crawl, so its next scheduled run is at least REFUSAL_WAIT away, whatever else applies.
+
+        T2-06: empty listings bump consecutive_empty (and every third empty counts as one
+        source failure without resetting the failure streak). Infra failures do not increment
+        consecutive_failures. Refusal and source failures still pause after 5.
         """
+        from app.failure_class import (
+            FAILURE_INFRA,
+            FAILURE_REFUSAL,
+            classify_failure_class,
+            is_empty_listing,
+        )
+
         cur.execute(
             """
             SELECT status, crawl_frequency_days, org_type, consecutive_failures,
-                   consecutive_nochange, last_crawl_status
+                   consecutive_nochange, last_crawl_status,
+                   COALESCE(consecutive_empty, 0)
             FROM sources WHERE id = %s FOR NO KEY UPDATE
             """,
             (source_id,),
@@ -811,11 +859,13 @@ class CrawlerOrchestrator:
         row = cur.fetchone()
         if row is None:
             return
-        status, freq_days, org_type, failures, nochange, last_status = row
+        status, freq_days, org_type, failures, nochange, last_status, empty = row
         failures = failures or 0
         nochange = nochange or 0
+        empty = empty or 0
         inserted = counts.get("inserted", 0) or 0
         updated = counts.get("updated", 0) or 0
+        found = counts.get("found", 0) or 0
 
         # A deleted source is not crawled again (W-52): its last run is recorded, but not as a
         # failure, so a source added again keeps the counts it had when it was deleted.
@@ -830,16 +880,40 @@ class CrawlerOrchestrator:
             )
             return
 
+        fclass = classify_failure_class(
+            status=run_status,
+            message=message,
+            refused=refused,
+            explicit=failure_class,
+        )
+
         if outcome == "success":
-            failures = 0
-            nochange = nochange + 1 if inserted == 0 and updated == 0 else 0
+            if is_empty_listing(found=found, status=run_status, message=message):
+                empty += 1
+                # Do not reset consecutive_failures on empty success (T2-06).
+                nochange = nochange + 1 if inserted == 0 and updated == 0 else 0
+                if empty >= EMPTY_FAILURE_STREAK and empty % EMPTY_FAILURE_STREAK == 0:
+                    failures += 1
+                    run_status = "fail"
+                    note = "Empty listing three times in a row"
+                    message = f"{message}; {note}" if message else note
+                    fclass = "source"
+            else:
+                empty = 0
+                failures = 0
+                nochange = nochange + 1 if inserted == 0 and updated == 0 else 0
         else:
-            failures += 1
+            # Hard fail: leave empty streak unchanged; infra never alone pauses.
             nochange = 0
+            if fclass == FAILURE_INFRA:
+                if "(infra)" not in (message or "").lower():
+                    message = f"{message} (infra)" if message else "(infra)"
+            else:
+                failures += 1
         next_run_at = self.compute_next_run(
             freq_days, org_type, inserted, updated, failures, nochange, health=health,
         )
-        if refused:
+        if refused or fclass == FAILURE_REFUSAL:
             next_run_at = max(next_run_at, datetime.utcnow() + REFUSAL_WAIT)
         new_status = status
         if failures >= 5 and status == "active":
@@ -853,12 +927,22 @@ class CrawlerOrchestrator:
                 last_crawl_message = %s,
                 consecutive_failures = %s,
                 consecutive_nochange = %s,
+                consecutive_empty = %s,
                 next_run_at = %s,
                 status = %s,
                 updated_at = NOW()
             WHERE id = %s
             """,
-            (run_status, message, failures, nochange, next_run_at, new_status, source_id),
+            (
+                run_status,
+                message,
+                failures,
+                nochange,
+                empty,
+                next_run_at,
+                new_status,
+                source_id,
+            ),
         )
 
     def _record_lifecycle(self, cur, run_id, result: Dict, *, active_at_start) -> Dict:
@@ -1081,16 +1165,25 @@ class CrawlerOrchestrator:
                             refused=bool(result.get("refused")),
                         )
                     elif mode != "no_slot":
+                        from app.failure_class import classify_failure_class
+
                         if mode == "interrupted":
                             outcome = "interrupted"
                         elif terminal_status in {"fail", "failed"}:
                             outcome = "fail"
                         else:
                             outcome = "success"
+                        failure_class = classify_failure_class(
+                            status=terminal_status,
+                            message=message,
+                            refused=bool(result.get("refused")),
+                            explicit=result.get("failure_class"),
+                        )
                         self._update_source(
                             cur, source_id, outcome=outcome, run_status=terminal_status,
                             message=message, counts=counts, health=health,
                             refused=bool(result.get("refused")),
+                            failure_class=failure_class,
                         )
                 conn.commit()
                 return True
@@ -2065,6 +2158,85 @@ class CrawlerOrchestrator:
             return {"started": 1, "run_id": str(run_id)}
         return {"started": 0, "reason": reason or "not_started"}
 
+    def _paused_retry_once(self) -> Optional[Dict]:
+        """Activate a capped set of paused sources for a clean weekly probe (T2-06).
+
+        Soft per-process daily cap (MAX_PAUSED_RETRIES_PER_DAY). Selects paused sources
+        whose updated_at is at least PAUSED_RETRY_MIN_AGE ago, clears consecutive_failures
+        to 0, sets status active and next_run_at=NOW(), stamps last_crawl_message.
+        """
+        day = datetime.now(timezone.utc).date()
+        if self._paused_retry_day != day:
+            self._paused_retry_day = day
+            self._paused_retry_count = 0
+        remaining = MAX_PAUSED_RETRIES_PER_DAY - self._paused_retry_count
+        if remaining <= 0:
+            return None
+
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                cur.execute(
+                    """
+                    SELECT id, org_name
+                    FROM sources
+                    WHERE status = 'paused'
+                      AND (updated_at IS NULL OR updated_at <= NOW() - %s::interval)
+                    ORDER BY updated_at NULLS FIRST, id
+                    LIMIT %s
+                    FOR NO KEY UPDATE SKIP LOCKED
+                    """,
+                    (f"{int(PAUSED_RETRY_MIN_AGE.total_seconds())} seconds", remaining),
+                )
+                rows = list(cur.fetchall())
+                if not rows:
+                    conn.rollback()
+                    return None
+                ids = [row["id"] for row in rows]
+                cur.execute(
+                    """
+                    UPDATE sources SET
+                        status = 'active',
+                        consecutive_failures = 0,
+                        next_run_at = NOW(),
+                        last_crawl_message = %s,
+                        updated_at = NOW()
+                    WHERE id = ANY(%s)
+                    """,
+                    (WEEKLY_PAUSED_RETRY_MESSAGE, ids),
+                )
+            conn.commit()
+            self._paused_retry_count += len(ids)
+            summary = {
+                "day": day.isoformat(),
+                "retried": len(ids),
+                "org_names": [row.get("org_name") or str(row["id"]) for row in rows],
+            }
+            self._last_paused_retry = summary
+            logger.info(
+                "[orchestrator] Weekly paused retry: activated %s source(s) (%s)",
+                len(ids),
+                ", ".join(summary["org_names"][:5]),
+            )
+            return summary
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    async def paused_retry_once(self) -> Optional[Dict]:
+        """Weekly paused-source probe; off the event loop. Never raises into the scheduler."""
+        try:
+            return await asyncio.to_thread(self._paused_retry_once)
+        except Exception as e:
+            logger.error(
+                "[orchestrator] Paused-retry error: %s",
+                redact_exception(e),
+            )
+            return None
+
     async def scheduler_loop(self):
         """Background scheduler loop with resilient error handling"""
         logger.info("[orchestrator] Scheduler started")
@@ -2078,6 +2250,10 @@ class CrawlerOrchestrator:
                 await self.daily_pass_once()
             except Exception as e:
                 logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+            try:
+                await self.paused_retry_once()
+            except Exception as e:
+                logger.error(f"[orchestrator] Paused-retry error: {redact_exception(e)}")
             try:
                 await self.crawl_health_once()
             except Exception as e:

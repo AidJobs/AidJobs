@@ -144,7 +144,15 @@ def test_mail_includes_d7_volume():
         shelf_inconclusive=0,
     )
     body = compose_message(
-        {"failed": [], "partial": [], "refused_challenge": [], "overdue": [], "half_matched": []},
+        {
+            "failed": [],
+            "partial": [],
+            "refused_challenge": [],
+            "overdue": [],
+            "half_matched": [],
+            "zero_jobs_sharp_drop": [],
+            "infrastructure": [],
+        },
         day=date(2026, 12, 15),
         d7_lines=lines,
     )

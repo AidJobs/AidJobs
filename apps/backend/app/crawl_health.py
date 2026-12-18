@@ -4,6 +4,9 @@ Composes failed / partial / refused-challenge / overdue / half-matched sources a
 sends via Resend when secrets are set. Missing key or recipient → compose and log
 only. Never raises into the crawl scheduler. Logs HTTP status codes only — never
 the API key, Authorization header, or provider response body.
+
+T2-06: dedicated Zero jobs / sharp drop section (Agent C). T2-07 duplicate-rate
+lines (Agent B) append via duplicate_lines — do not invent those metrics here.
 """
 from __future__ import annotations
 
@@ -27,6 +30,16 @@ _REFUSAL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Canary half-drop phrase (contracts/canary.py); string match is a fallback when
+# previous kept counts are unavailable on the row.
+_SHARP_DROP_RE = re.compile(
+    r"less than half of previous",
+    re.IGNORECASE,
+)
+_NO_JOBS_RE = re.compile(r"\bNo jobs found\b", re.IGNORECASE)
+_INFRA_TAG_RE = re.compile(r"\(infra\)", re.IGNORECASE)
+_MIN_PREVIOUS_KEPT = 5
+
 
 def utc_today() -> date:
     return datetime.now(timezone.utc).date()
@@ -41,10 +54,69 @@ def _source_label(row: Dict[str, Any]) -> str:
     return name
 
 
+def _as_int(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _current_kept(row: Dict[str, Any]) -> Optional[int]:
+    """valid_count + observed for the latest finished run; None when valid_count unknown."""
+    valid = _as_int(row.get("valid_count"))
+    if valid is None:
+        return None
+    observed = _as_int(row.get("observed")) or 0
+    return max(0, valid) + max(0, observed)
+
+
+def _previous_kept(row: Dict[str, Any]) -> Optional[int]:
+    """Previous finished run kept count; None when previous valid_count unknown."""
+    valid = _as_int(row.get("prev_valid_count"))
+    if valid is None:
+        return None
+    observed = _as_int(row.get("prev_observed")) or 0
+    return max(0, valid) + max(0, observed)
+
+
+def is_zero_jobs_row(row: Dict[str, Any]) -> bool:
+    """Successful listing read with zero jobs (not a hard fetch failure)."""
+    status = (row.get("last_crawl_status") or "").lower()
+    if status in ("fail", "failed"):
+        return False
+    found = _as_int(row.get("found"))
+    message = row.get("last_crawl_message") or ""
+    if found == 0 and status in ("ok", "warn", ""):
+        return True
+    if status in ("ok", "warn") and _NO_JOBS_RE.search(message):
+        return True
+    return False
+
+
+def is_sharp_drop_row(row: Dict[str, Any]) -> bool:
+    """Half-drop vs previous kept (recompute preferred; canary phrase as fallback)."""
+    status = (row.get("last_crawl_status") or "").lower()
+    if status in ("fail", "failed"):
+        return False
+    previous = _previous_kept(row)
+    current = _current_kept(row)
+    if previous is not None and current is not None:
+        if previous >= _MIN_PREVIOUS_KEPT and current * 2 < previous:
+            return True
+    message = row.get("last_crawl_message") or ""
+    return bool(_SHARP_DROP_RE.search(message))
+
+
 def classify_sources(
     rows: List[Dict[str, Any]], *, now: Optional[datetime] = None
 ) -> Dict[str, List[str]]:
-    """Bucket active sources into the five health categories (a source may appear in several)."""
+    """Bucket active sources into health categories (a source may appear in several).
+
+    Zero-job / sharp-drop rows get a dedicated section and are excluded from Partial
+    so the mail stays scannable (T2-06).
+    """
     # Late import: orchestrator calls this module from the scheduler loop.
     from orchestrator import overdue_hours, resolve_base_freq_days
 
@@ -56,6 +128,8 @@ def classify_sources(
         "refused_challenge": [],
         "overdue": [],
         "half_matched": [],
+        "zero_jobs_sharp_drop": [],
+        "infrastructure": [],
     }
     for row in rows:
         if (row.get("status") or "") == "deleted":
@@ -69,10 +143,31 @@ def classify_sources(
         matched = row.get("matched_active")
         active_at_start = row.get("active_at_start")
 
-        if status in ("fail", "failed"):
+        zero_jobs = is_zero_jobs_row(row)
+        sharp_drop = is_sharp_drop_row(row)
+        if zero_jobs or sharp_drop:
+            tags = []
+            if zero_jobs:
+                tags.append("zero jobs")
+            if sharp_drop:
+                prev = _previous_kept(row)
+                cur = _current_kept(row)
+                if prev is not None and cur is not None:
+                    tags.append(f"sharp drop kept {cur} of previous {prev}")
+                else:
+                    tags.append("sharp drop")
+            buckets["zero_jobs_sharp_drop"].append(f"{label} ({'; '.join(tags)})")
+
+        infra_fail = status in ("fail", "failed") and bool(_INFRA_TAG_RE.search(message))
+        if infra_fail:
+            buckets["infrastructure"].append(label)
+        elif status in ("fail", "failed"):
             buckets["failed"].append(label)
 
-        if status == "warn" or listing_complete is False:
+        # Partial: listing incomplete / other warns — not the dedicated empty/drop set.
+        if (status == "warn" or listing_complete is False) and not (
+            zero_jobs or sharp_drop
+        ):
             buckets["partial"].append(label)
 
         if _REFUSAL_RE.search(message) or _REFUSAL_RE.search(listing_stop):
@@ -120,7 +215,9 @@ def compose_message(
     """Plain-text crawl-health body. Empty categories are stated so silence is not ambiguous."""
     sections = [
         ("Failed", buckets.get("failed") or []),
+        ("Infrastructure", buckets.get("infrastructure") or []),
         ("Partial (listing incomplete or warn)", buckets.get("partial") or []),
+        ("Zero jobs / sharp drop", buckets.get("zero_jobs_sharp_drop") or []),
         ("Refused / challenge", buckets.get("refused_challenge") or []),
         ("Overdue vs target", buckets.get("overdue") or []),
         ("Half-matched (did not count)", buckets.get("half_matched") or []),
@@ -153,16 +250,23 @@ def compose_message(
 
 
 def load_source_health_rows(cur) -> List[Dict[str, Any]]:
-    """Latest finished crawl per source, plus scheduling columns, for classification."""
+    """Latest finished crawl per source, plus scheduling columns, for classification.
+
+    Includes found / valid_count / observed and the previous finished run's kept inputs
+    so Zero jobs / sharp drop can recompute without string-matching alone (T2-06).
+    """
     cur.execute(
         """
         SELECT s.id, s.org_name, s.status, s.org_type, s.crawl_frequency_days,
                s.next_run_at, s.last_crawl_status, s.last_crawl_message,
                r.listing_complete, r.listing_stop, r.counted,
-               r.matched_active, r.active_at_start
+               r.matched_active, r.active_at_start,
+               r.found, r.valid_count, r.observed,
+               p.valid_count AS prev_valid_count, p.observed AS prev_observed
         FROM sources s
         LEFT JOIN LATERAL (
-            SELECT listing_complete, listing_stop, counted, matched_active, active_at_start
+            SELECT listing_complete, listing_stop, counted, matched_active, active_at_start,
+                   found, valid_count, observed, ran_at
             FROM crawl_logs
             WHERE source_id = s.id
               AND status IS DISTINCT FROM 'running'
@@ -170,6 +274,16 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
             ORDER BY ran_at DESC
             LIMIT 1
         ) r ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT valid_count, observed
+            FROM crawl_logs
+            WHERE source_id = s.id
+              AND status IS DISTINCT FROM 'running'
+              AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
+              AND (r.ran_at IS NULL OR ran_at < r.ran_at)
+            ORDER BY ran_at DESC
+            LIMIT 1
+        ) p ON TRUE
         WHERE s.status IS DISTINCT FROM 'deleted'
         ORDER BY s.org_name NULLS LAST, s.id
         """
@@ -384,6 +498,8 @@ def run_crawl_health_once(
 __all__ = [
     "classify_sources",
     "compose_message",
+    "is_sharp_drop_row",
+    "is_zero_jobs_row",
     "run_crawl_health_once",
     "utc_today",
     "DEFAULT_FROM",

@@ -39,6 +39,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "t204_us_state.sql",
         "gate8_organisations.sql",
         "gate8_organisation_foreign_keys.sql",
+        "t206_consecutive_empty.sql",
     ]
     assert sections["held"] == []
 

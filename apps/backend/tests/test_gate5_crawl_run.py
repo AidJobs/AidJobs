@@ -96,9 +96,9 @@ class FlowConn:
         return None
 
 
-def _source_row(status="active", failures=0, nochange=0, last_status="ok"):
-    """sources columns read by the finish: status, frequency, org type, counters, last status."""
-    return (status, 3, "ngo", failures, nochange, last_status)
+def _source_row(status="active", failures=0, nochange=0, last_status="ok", empty=0):
+    """sources columns read by the finish: status, frequency, org type, counters, last status, empty."""
+    return (status, 3, "ngo", failures, nochange, last_status, empty)
 
 
 class RecordingCursor:
@@ -394,19 +394,33 @@ def test_finish_run_retries_once_then_gives_up():
     assert len(calls) == 2
 
 
-def _finish(status, *, source_row=None, counts=None, mode="normal", owns_run=True):
+def _finish(
+    status,
+    *,
+    source_row=None,
+    counts=None,
+    mode="normal",
+    owns_run=True,
+    failure_class=None,
+    message="nope",
+):
     cursor = RecordingCursor(source_row=source_row, owns_run=owns_run)
     conn = RecordingConn(cursor)
     orch = CrawlerOrchestrator("postgresql://example")
     orch._get_db_conn = lambda: conn
     orch.health_score = lambda source_id: None
     orch.compute_next_run = lambda *args, **kwargs: datetime(2026, 10, 6)
+    # Non-fail finishes default to found>0 so empty-streak logic does not fire (T2-06).
+    default_found = 0 if status in ("fail", "failed", "interrupted") else 1
     result = {
         "status": status,
-        "message": "nope",
-        "counts": counts or {"found": 0, "inserted": 0, "updated": 0, "skipped": 0},
+        "message": message,
+        "counts": counts
+        or {"found": default_found, "inserted": 0, "updated": 0, "skipped": 0},
         "duration_ms": 4,
     }
+    if failure_class is not None:
+        result["failure_class"] = failure_class
     finished = asyncio.run(orch.finish_run(_source(), "run-9", result, mode=mode))
     return finished, cursor.statements, conn
 
@@ -562,7 +576,7 @@ def test_fifth_failure_pauses_when_status_is_failed():
     _sql, params = _source_update(statements)
     _log_sql, log_params = _log_update(statements)
     assert params[2] == 5
-    assert params[5] == "paused"
+    assert params[6] == "paused"
     assert log_params[5] == "failed"
 
 
@@ -577,7 +591,7 @@ def test_the_finish_reads_the_fresh_source_row_not_the_callers_copy():
 def test_only_active_becomes_paused_and_no_other_status_changes(status, outcome):
     _finished, statements, _conn = _finish(outcome, source_row=_source_row(status, failures=4))
     _sql, params = _source_update(statements)
-    assert params[5] == status
+    assert params[6] == status
 
 
 @pytest.mark.parametrize("outcome", ["ok", "fail"])
@@ -612,6 +626,45 @@ def test_a_second_interruption_in_a_row_is_counted():
     assert params[2] == 3
 
 
+def test_infra_failure_does_not_increment_consecutive_failures():
+    _finished, statements, _conn = _finish(
+        "fail",
+        source_row=_source_row(failures=4),
+        failure_class="infra",
+        message="connection refused",
+    )
+    _sql, params = _source_update(statements)
+    assert params[2] == 4  # unchanged
+    assert params[6] == "active"  # not paused
+    assert "(infra)" in params[1]
+
+
+def test_third_empty_listing_counts_as_one_failure():
+    _finished, statements, _conn = _finish(
+        "warn",
+        source_row=_source_row(failures=0, empty=2),
+        counts={"found": 0, "inserted": 0, "updated": 0, "skipped": 0},
+        message="No jobs found",
+    )
+    _sql, params = _source_update(statements)
+    assert params[0] == "fail"
+    assert params[2] == 1
+    assert params[4] == 3  # consecutive_empty
+    assert "Empty listing three times in a row" in params[1]
+
+
+def test_empty_success_does_not_reset_failure_streak():
+    _finished, statements, _conn = _finish(
+        "warn",
+        source_row=_source_row(failures=2, empty=0),
+        counts={"found": 0, "inserted": 0, "updated": 0, "skipped": 0},
+        message="No jobs found",
+    )
+    _sql, params = _source_update(statements)
+    assert params[2] == 2  # failures unchanged
+    assert params[4] == 1  # empty streak started
+
+
 def test_a_manual_run_without_a_slot_writes_nothing_to_the_source():
     finished, statements, _conn = _finish("interrupted", mode="no_slot")
     assert finished is True
@@ -634,6 +687,57 @@ def test_the_lock_lifetime_must_exceed_the_limit_plus_six_minutes(
     else:
         with pytest.raises(ValueError):
             crawl_time_settings()
+
+
+def test_paused_retry_activates_capped_paused_sources():
+    class _PausedCursor:
+        def __init__(self):
+            self.statements = []
+            self._rows = [
+                {"id": "p1", "org_name": "Paused One"},
+                {"id": "p2", "org_name": "Paused Two"},
+            ]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params=None):
+            self.statements.append((" ".join(sql.split()), params))
+
+        def fetchall(self):
+            return list(self._rows)
+
+    class _PausedConn:
+        def __init__(self):
+            self.cursor_obj = _PausedCursor()
+            self.commits = 0
+
+        def cursor(self, cursor_factory=None):
+            return self.cursor_obj
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            return None
+
+        def close(self):
+            return None
+
+    orch = CrawlerOrchestrator("postgresql://example")
+    conn = _PausedConn()
+    orch._get_db_conn = lambda: conn
+    summary = orch._paused_retry_once()
+    assert summary["retried"] == 2
+    assert conn.commits == 1
+    update = next(
+        params for sql, params in conn.cursor_obj.statements if sql.startswith("UPDATE sources")
+    )
+    assert update[0] == "weekly paused retry"
+    assert update[1] == ["p1", "p2"]
 
 
 def test_run_due_returns_at_once_and_does_not_queue_a_source_twice():
