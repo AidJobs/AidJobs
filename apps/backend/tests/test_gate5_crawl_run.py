@@ -97,7 +97,7 @@ class FlowConn:
 
 
 def _source_row(status="active", failures=0, nochange=0, last_status="ok", empty=0):
-    """sources columns read by the finish: status, frequency, org type, counters, last status, empty."""
+    """Finish SELECT: status, freq, org type, failures, nochange, last status, empty."""
     return (status, 3, "ngo", failures, nochange, last_status, empty)
 
 
