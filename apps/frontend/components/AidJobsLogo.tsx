@@ -7,7 +7,7 @@ interface AidJobsLogoProps {
   wordmarkSize?: number;
 }
 
-/** Lucide star (sage) plus optional “aidjobs” wordmark. Favicon stays star-only. */
+/** Lucide star (sage) plus optional “aidjobs.co” wordmark. Favicon stays star-only. */
 export default function AidJobsLogo({
   className = '',
   starSize = 22,
@@ -23,7 +23,7 @@ export default function AidJobsLogo({
         aria-hidden={showWordmark ? true : undefined}
       />
       {showWordmark ? (
-        <span style={{ fontSize: wordmarkSize, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs</span>
+        <span style={{ fontSize: wordmarkSize, fontWeight: 700, letterSpacing: '-0.01em' }}>aidjobs.co</span>
       ) : null}
     </span>
   );
