@@ -61,11 +61,14 @@ def destination_rejection(job: dict) -> str | None:
     lowered = apply_url.lower()
     if lowered.startswith("mailto:"):
         return "mailto"
+    parsed = urlparse(apply_url)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"} or not parsed.netloc:
+        return "unsafe_scheme"
     if lowered.startswith(_PLACEHOLDER_PREFIX):
         return "placeholder"
     if _SEARCH.search(apply_url):
         return "search_or_pagination"
-    parsed = urlparse(apply_url)
     path = parsed.path.rstrip("/")
     if path in _ROOT_PATHS:
         params = parse_qs(parsed.query, keep_blank_values=False)

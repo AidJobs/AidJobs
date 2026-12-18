@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate } from '@/lib/dates';
+import { safeHttpUrl } from '@/lib/site/safeHttpUrl';
 import Tip from '../Tip';
 import { usePersistentState } from '../SiteRoot';
 
@@ -24,14 +25,14 @@ export type JobActionsJob = {
   placeLabel?: string | null;
 };
 
-function icsFor(job: JobActionsJob, orgLabel: string): string {
+function icsFor(job: JobActionsJob, orgLabel: string, applyHref: string | null): string {
   const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n');
   const day = (job.deadline ?? '').replace(/-/g, '');
   const next = new Date(`${job.deadline}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   const end = next.toISOString().slice(0, 10).replace(/-/g, '');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  return [
+  const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//AidJobs//AidJobs//EN',
@@ -41,8 +42,12 @@ function icsFor(job: JobActionsJob, orgLabel: string): string {
     `DTSTART;VALUE=DATE:${day}`,
     `DTEND;VALUE=DATE:${end}`,
     `SUMMARY:${esc(`Deadline: ${job.title} (${orgLabel})`)}`,
-    `DESCRIPTION:${esc(`Apply: ${job.apply_url}`)}`,
-    `URL:${job.apply_url}`,
+  ];
+  if (applyHref) {
+    lines.push(`DESCRIPTION:${esc(`Apply: ${applyHref}`)}`);
+    lines.push(`URL:${applyHref}`);
+  }
+  lines.push(
     'BEGIN:VALARM',
     'TRIGGER:-P2D',
     'ACTION:DISPLAY',
@@ -50,7 +55,8 @@ function icsFor(job: JobActionsJob, orgLabel: string): string {
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
-  ].join('\r\n');
+  );
+  return lines.join('\r\n');
 }
 
 /**
@@ -78,6 +84,7 @@ export default function JobActions({
   const [savedIds, setSavedIds] = usePersistentState<string[]>('aidjobs.saved', []);
   const [localToast, setLocalToast] = useState<string | null>(null);
   const saved = savedProp ?? savedIds.includes(job.id);
+  const applyHref = safeHttpUrl(job.apply_url);
 
   const toast = (msg: string) => {
     if (onToast) onToast(msg);
@@ -121,7 +128,7 @@ export default function JobActions({
 
   const calendar = () => {
     if (!job.deadline) return;
-    const blob = new Blob([icsFor(job, orgLabel)], { type: 'text/calendar;charset=utf-8' });
+    const blob = new Blob([icsFor(job, orgLabel, applyHref)], { type: 'text/calendar;charset=utf-8' });
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = href;
@@ -140,7 +147,7 @@ export default function JobActions({
         : job.rolling
           ? 'Deadline: Rolling / open until filled\n'
           : ''
-    }Apply: ${job.apply_url}\n${absoluteShare()}\n`,
+    }${applyHref ? `Apply: ${applyHref}\n` : ''}${absoluteShare()}\n`,
   )}`;
 
   const icons = (
@@ -179,10 +186,10 @@ export default function JobActions({
 
   return (
     <div className="flex flex-col gap-2">
-      {!closed && (
+      {!closed && applyHref && (
         <a
           className="aj-ink-btn inline-flex w-fit items-center gap-2 no-underline"
-          href={job.apply_url}
+          href={applyHref}
           target="_blank"
           rel="noopener noreferrer"
         >

@@ -1,8 +1,14 @@
 import type { PublicJob } from './loadPublicJob';
 import { factualDescription } from './loadPublicJob';
 import { resolveJobPostingDates } from './jobPostingDates';
+import { safeHttpUrl } from './safeHttpUrl';
 import { SITE_URL } from './siteUrl';
 import { jobPath } from './jobPath';
+
+/** External apply URL for structured data — http(s) only; unsafe schemes are omitted (T8-10). */
+export function safeApplyUrlForJsonLd(applyUrl: unknown): string | null {
+  return safeHttpUrl(applyUrl);
+}
 
 /** Map AidJobs contract labels to schema.org / Google employmentType when clear. */
 const EMPLOYMENT_TYPE: Record<string, string> = {
@@ -212,5 +218,7 @@ export function buildJobPostingJsonLd(job: PublicJob): object | null {
   }
   if (locations.length) posting.jobLocation = locations.length === 1 ? locations[0] : locations;
 
+  // Posting `url` is the AidJobs job page only. Employer apply_url is never emitted —
+  // including when unsafe (javascript:/data:/mailto:); see safeApplyUrlForJsonLd (T8-10).
   return posting;
 }

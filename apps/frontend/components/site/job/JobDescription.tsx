@@ -1,4 +1,5 @@
 import { descriptionBlocks } from '@/lib/site/jobDescriptionBlocks';
+import { safeHttpUrl } from '@/lib/site/safeHttpUrl';
 
 /** Full role description — shared panel density; section heads bold. */
 export default function JobDescription({
@@ -15,6 +16,7 @@ export default function JobDescription({
   applyUrl?: string;
   orgLabel?: string;
 }) {
+  const applyHref = safeHttpUrl(applyUrl);
   if (missing || !(body ?? '').trim()) {
     return (
       <section className="flex flex-col gap-2" aria-label={label}>
@@ -25,11 +27,11 @@ export default function JobDescription({
           The full vacancy text is not stored on AidJobs for this job yet
           {orgLabel ? ` — open Apply on ${orgLabel} to read it on the employer site` : ''}.
         </p>
-        {applyUrl && orgLabel && (
+        {applyHref && orgLabel && (
           <p className="m-0">
             <a
               className="aj-text-btn inline-flex no-underline"
-              href={applyUrl}
+              href={applyHref}
               target="_blank"
               rel="noopener noreferrer"
               style={{ fontSize: 12 }}

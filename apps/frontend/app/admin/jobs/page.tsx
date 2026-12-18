@@ -16,6 +16,7 @@ import {
   visibleSelection,
 } from '@/lib/admin/bulkDelete';
 import { adminDate, adminDateTime } from '@/lib/dates';
+import { safeHttpUrl } from '@/lib/site/safeHttpUrl';
 import {
   Search, Filter, Trash2, RefreshCw, Download, RotateCcw, AlertTriangle,
   CheckCircle, XCircle, Calendar, Building2, Globe, FileText, Info,
@@ -1274,14 +1275,21 @@ export default function JobManagementPage() {
                     {job.apply_url && (
                       <div>
                         <div className="text-xs text-[#86868B] mb-1">Apply URL</div>
-                        <a
-                          href={job.apply_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-sm text-[#007AFF] hover:underline break-all"
-                        >
-                          {job.apply_url}
-                        </a>
+                        {(() => {
+                          const href = safeHttpUrl(job.apply_url);
+                          return href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sm text-[#007AFF] hover:underline break-all"
+                            >
+                              {job.apply_url}
+                            </a>
+                          ) : (
+                            <div className="text-sm text-[#1D1D1F] break-all">{job.apply_url}</div>
+                          );
+                        })()}
                       </div>
                     )}
                     {job.deleted_at && (
