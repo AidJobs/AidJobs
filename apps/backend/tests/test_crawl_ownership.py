@@ -560,7 +560,8 @@ def test_a_save_racing_a_takeover_completes_and_the_stale_workers_next_save_is_r
     assert save.result["inserted"] == 2
     assert _join(takeover).result is True
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    # T2-06: lock-expiry takeover is infra — does not increment consecutive_failures.
+    assert _source_fields(source["id"])["failures"] == 0
     with pytest.raises(OwnershipLost):
         crawler.save_jobs([_job(3)], source["id"], "Example", run_token=run_id)
     assert _job_count() == 2
@@ -616,7 +617,7 @@ def test_a_timeout_then_recovery_counts_one_failure(db):
     assert _source_fields(source["id"])["failures"] == 1
 
 
-def test_a_lock_expiry_then_a_late_finish_counts_one_failure(db):
+def test_a_lock_expiry_then_a_late_finish_is_infra_not_a_source_failure(db):
     source = _add_source()
     owner = _orch()
     run_id, _ = owner._begin(source["id"], False)
@@ -624,11 +625,12 @@ def test_a_lock_expiry_then_a_late_finish_counts_one_failure(db):
     assert _orch()._recover_once() == {"expired_locks": 1, "orphaned_runs": 0}
     assert owner._finish(source["id"], run_id, _ok(), mode="normal", health=None) is False
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    # T2-06: expired-lock recovery is infra — does not bump consecutive_failures.
+    assert _source_fields(source["id"])["failures"] == 0
     assert _lock(source["id"]) is None
 
 
-def test_two_recoveries_at_once_count_one_failure(db):
+def test_two_recoveries_at_once_take_over_once_without_source_failure(db):
     source = _add_source()
     owner = _orch()
     run_id, _ = owner._begin(source["id"], False)
@@ -644,10 +646,10 @@ def test_two_recoveries_at_once_count_one_failure(db):
     assert first.error is None and second.error is None
     assert sum(t["expired_locks"] for t in totals) == 1
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    assert _source_fields(source["id"])["failures"] == 0
 
 
-def test_a_hard_kill_is_recovered_after_a_shortened_lifetime_and_counted_once(db):
+def test_a_hard_kill_is_recovered_after_a_shortened_lifetime_as_infra(db):
     source = _add_source()
     killed = _orch()
     run_id, _ = killed._begin(source["id"], False)
@@ -658,7 +660,7 @@ def test_a_hard_kill_is_recovered_after_a_shortened_lifetime_and_counted_once(db
     assert rescuer._recover_once()["expired_locks"] == 1
     assert rescuer._recover_once()["expired_locks"] == 0
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    assert _source_fields(source["id"])["failures"] == 0
     assert _lock(source["id"]) is None
 
 
@@ -805,7 +807,9 @@ def test_a_timeout_whose_finish_fails_twice_is_counted_once_by_recovery(db):
     assert _orch()._recover_once()["expired_locks"] == 1
     assert _orch()._recover_once()["expired_locks"] == 0
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    # Recovery after a stuck finish is infra (T2-06); the timed-out finish path
+    # above already counted via execute_run when finish succeeds.
+    assert _source_fields(source["id"])["failures"] == 0
 
 
 def test_a_shutdown_during_the_lock_acquire_closes_the_run_and_writes_nothing(db):
@@ -1016,7 +1020,7 @@ def test_a_finish_waiting_on_a_takeover_in_progress_writes_nothing(db):
     assert _join(takeover).result is True
     assert _join(finish).result is False
     assert _runs(source["id"]) == [(run_id, "fail", EXPIRED_MESSAGE)]
-    assert _source_fields(source["id"])["failures"] == 1
+    assert _source_fields(source["id"])["failures"] == 0
 
 
 def test_a_save_deadlocked_with_an_admin_soft_delete_loses_only_that_job(db, monkeypatch):
@@ -1438,7 +1442,7 @@ def test_a_takeover_fails_only_the_owner_and_interrupts_the_orphans(db):
     runs = {run[0]: run[1:] for run in _runs(source["id"])}
     assert runs[owner] == ("fail", EXPIRED_MESSAGE)
     assert all(runs[o] == ("interrupted", ORPHAN_MESSAGE) for o in orphans)
-    assert _source_fields(source["id"])["failures"] == 1
+    assert _source_fields(source["id"])["failures"] == 0
     assert _lock(source["id"]) is None
 
 
