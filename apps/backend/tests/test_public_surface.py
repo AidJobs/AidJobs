@@ -32,6 +32,8 @@ PUBLIC_ROUTES = {
     ("GET", "/api/jobs/{job_id}/public"),
     ("GET", "/api/public/landings"),
     ("GET", "/api/public/landings/{kind}/{slug}"),
+    ("GET", "/api/sitemap/jobs"),
+    ("POST", "/api/sitemap/anomaly"),
     ("POST", "/api/admin/login"),
     ("POST", "/api/admin/logout"),
     ("GET", "/api/admin/session"),
