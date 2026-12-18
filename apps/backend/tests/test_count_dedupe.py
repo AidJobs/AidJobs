@@ -158,8 +158,26 @@ def test_algorithm_mismatch_refuses_count():
 
 def test_org_name_fallback_when_no_id():
     rows = [
-        {"id": "1", "organisation_id": None, "org_name": "Acme", "title": "T", "location_raw": "X"},
-        {"id": "2", "organisation_id": None, "org_name": "Acme", "title": "T", "location_raw": "X"},
-        {"id": "3", "organisation_id": None, "org_name": "Other", "title": "T", "location_raw": "X"},
+        {
+            "id": "1",
+            "organisation_id": None,
+            "org_name": "Acme",
+            "title": "T",
+            "location_raw": "X",
+        },
+        {
+            "id": "2",
+            "organisation_id": None,
+            "org_name": "Acme",
+            "title": "T",
+            "location_raw": "X",
+        },
+        {
+            "id": "3",
+            "organisation_id": None,
+            "org_name": "Other",
+            "title": "T",
+            "location_raw": "X",
+        },
     ]
     assert deduped_count(rows) == 2
