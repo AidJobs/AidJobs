@@ -2,7 +2,7 @@
 
 **Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 19 December 2026 (after #585 T2-09 slice A; repository tip from `origin/main`).
+**Last refreshed:** 19 December 2026 (after #591 T6-04; repository tip from `origin/main`).
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `0b5eba2c` — PR #585 (T2-09 slice A: work_modality field + detection + score harness; no public Remote UX) |
-| Prior tips | `b5a76dbd` #586 T1-03 Phase A; `d579f51a` #584 T6-03; `ce8f0019` #579 T2-06; `2a6a4c45` #578 T2-07 |
+| Repository tip (`origin/main`) | `2d2271e8` — PR #591 (T6-04: visitor vs edge rate limits, app-first; Caddy untouched) |
+| Prior tips | `4fb270d9` #590 T8-09/T8-10; `0b5eba2c` #585 T2-09 slice A; `b5a76dbd` #586 T1-03 Phase A; `d579f51a` #584 T6-03 |
 | Healthz `git_sha` | Frontend/docs tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
