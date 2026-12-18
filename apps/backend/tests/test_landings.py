@@ -377,9 +377,10 @@ def test_get_live_catalog_cold_coalesces_with_catalogue_pass(monkeypatch):
     """When the W-57 pass is already running, do not claim a landings-only rebuild."""
     spawned = {"n": 0}
 
-    monkeypatch.setattr(
-        landings_mod, "_spawn_rebuild_task", lambda *, loop=None: spawned.__setitem__("n", spawned["n"] + 1)
-    )
+    def fake_spawn(*, loop=None):
+        spawned["n"] += 1
+
+    monkeypatch.setattr(landings_mod, "_spawn_rebuild_task", fake_spawn)
     monkeypatch.setattr("app.catalogue_rebuild.pass_running", lambda: True)
 
     with landings_mod._lock:
