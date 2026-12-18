@@ -91,6 +91,10 @@ describe('search engine files', () => {
     });
     const ids = await sitemapMod.generateSitemaps();
     expect(ids).toEqual([{ id: 0 }, { id: 1 }]);
+    const { sitemapIndexXml } = await import('../site/sitemapIndexXml');
+    const indexXml = sitemapIndexXml(ids, 'https://aid-jobs-frontend.vercel.app');
+    expect(indexXml).toContain('<loc>https://aid-jobs-frontend.vercel.app/sitemap/0.xml</loc>');
+    expect(indexXml).toContain('<loc>https://aid-jobs-frontend.vercel.app/sitemap/1.xml</loc>');
     const staticEntries = await sitemapMod.default({ id: Promise.resolve('0') });
     expect(staticEntries.map((e) => e.url)).toEqual([
       'https://aid-jobs-frontend.vercel.app/',

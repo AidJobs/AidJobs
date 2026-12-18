@@ -25,14 +25,23 @@ const nextConfig = {
     ];
   },
   async rewrites() {
-    const api = process.env.NEXT_PUBLIC_API_URL;
+    // Next `generateSitemaps` serves `/sitemap/[id].xml` only — not `/sitemap.xml`.
+    // Keep robots/GSC on `/sitemap.xml` by rewriting to a hand-built index route.
+    const rules = [
+      {
+        source: '/sitemap.xml',
+        destination: '/sitemap-index.xml',
+      },
+    ];
 
-    if (!api) return [];
+    const api = process.env.NEXT_PUBLIC_API_URL;
+    if (!api) return rules;
 
     // Normalize backend URL: strip trailing /api so we don't end up with /api/api/... in production
     const backend = api.replace(/\/api$/, '');
 
     return [
+      ...rules,
       // Rewrite public API routes (search, healthz, etc.) to backend. These run after the route
       // files, so a path with its own app/api route (such as /api/db/status) never reaches them.
       // Exclude /api/admin/* - those are handled by Next.js API routes in app/api/admin/*
