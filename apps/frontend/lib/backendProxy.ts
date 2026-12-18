@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminBackendFetch, adminBackendOrigin } from './adminBackend';
+import { clientIpFromRequest, edgeRateHeadersSync } from './site/edgeRateHeaders';
 
 /**
  * One way for the proxy routes under app/api to call the backend (security plan, stage 4).
@@ -69,6 +70,11 @@ export type ProxyCall = {
   errorBody: ErrorBody;
   /** A public answer that must not be stored by the browser or a cache (admin answers never are). */
   noStore?: boolean;
+  /**
+   * Incoming browser request (public proxies). Used only to forward a single
+   * visitor IP under the edge secret (T6-04); never logged.
+   */
+  incoming?: Request;
 };
 
 /** A status the browser can be given with a JSON body or none; others would make Next throw. */
@@ -151,13 +157,18 @@ export async function proxyToBackend(call: ProxyCall): Promise<NextResponse> {
 
   let response: Response;
   try {
-    response = call.session
-      ? await adminBackendFetch(call.session, call.path, init)
-      : await fetch(`${adminBackendOrigin()}${call.path}`, {
-          ...init,
-          cache: 'no-store',
-          redirect: 'manual',
-        });
+    if (call.session) {
+      response = await adminBackendFetch(call.session, call.path, init);
+    } else {
+      // Public site → API: attach edge secret (+ visitor IP when known).
+      const clientIp = call.incoming ? clientIpFromRequest(call.incoming) : null;
+      init.headers = edgeRateHeadersSync(init.headers, clientIp);
+      response = await fetch(`${adminBackendOrigin()}${call.path}`, {
+        ...init,
+        cache: 'no-store',
+        redirect: 'manual',
+      });
+    }
   } catch (error) {
     logFailure(call.route, `backend unreachable, ${errorCode(error)}`, null);
     const message = admin ? MESSAGES.adminUnavailable : MESSAGES.unavailable;

@@ -50,6 +50,40 @@ async function json(response: Response) {
   return JSON.parse(await response.text());
 }
 
+describe('T6-04 edge rate headers on public proxy', () => {
+  const ENV_NAME = 'AIDJOBS_EDGE_RATE_SECRET';
+  const PLACEHOLDER = 't6-04-proxy-test-edge-secret';
+
+  afterEach(() => {
+    delete process.env[ENV_NAME];
+  });
+
+  it('forwards edge key and first client IP without logging either', async () => {
+    process.env[ENV_NAME] = PLACEHOLDER;
+    backend(JSON.stringify({ ok: true }), 200);
+    const incoming = new NextRequest('http://site.test/api/search/query', {
+      headers: { 'x-forwarded-for': '203.0.113.10, 198.51.100.1' },
+    });
+    await proxyToBackend({ ...PUBLIC, incoming });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = new Headers(init.headers);
+    expect(sent.get('X-AidJobs-Edge-Key')).toBe(PLACEHOLDER);
+    expect(sent.get('X-AidJobs-Client-Ip')).toBe('203.0.113.10');
+    expect(logged.join('\n')).not.toContain(PLACEHOLDER);
+    expect(logged.join('\n')).not.toContain('203.0.113.10');
+  });
+
+  it('omits edge headers when the secret is unset', async () => {
+    delete process.env[ENV_NAME];
+    backend(JSON.stringify({ ok: true }), 200);
+    await proxyToBackend(PUBLIC);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = new Headers(init.headers);
+    expect(sent.get('X-AidJobs-Edge-Key')).toBeNull();
+    expect(sent.get('X-AidJobs-Client-Ip')).toBeNull();
+  });
+});
+
 describe('answers that pass through', () => {
   it('passes a JSON answer, its status, and its reference through unchanged', async () => {
     backend(JSON.stringify({ ok: true, row_counts: { jobs: 3 } }), 200, { 'x-request-id': RID });

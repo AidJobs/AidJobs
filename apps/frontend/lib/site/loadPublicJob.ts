@@ -1,4 +1,5 @@
 import { EMPTY_FACTS, parseFacts, type Facts } from './facts';
+import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
 import { presentContactPlaceholder } from './presentContactPlaceholder';
 
@@ -104,7 +105,7 @@ export async function loadPublicJob(
   try {
     const res = await fetchImpl(`${origin}/api/jobs/${encodeURIComponent(id)}/public`, {
       signal,
-      headers: { accept: 'application/json' },
+      headers: await edgeRateHeaders({ accept: 'application/json' }),
     });
     if (res.status === 404) return { kind: 'missing' };
     if (res.status === 410) return { kind: 'gone' };

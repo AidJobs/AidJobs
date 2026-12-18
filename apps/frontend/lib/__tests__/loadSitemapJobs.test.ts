@@ -112,6 +112,43 @@ describe('loadSitemapJobs', () => {
     ).rejects.toThrow(/warming/);
     expect(n).toBeGreaterThan(1);
   });
+
+  it('does not retry 429 (T6-04)', async () => {
+    let n = 0;
+    const fetchImpl: typeof fetch = async () => {
+      n += 1;
+      return new Response('slow down', { status: 429 });
+    };
+    await expect(
+      loadSitemapJobs({
+        origin: 'http://backend.test',
+        fetchImpl,
+        maxRetries: 3,
+        sleepImpl: async () => {},
+      }),
+    ).rejects.toThrow(/429/);
+    expect(n).toBe(1);
+  });
+
+  it('retries 503 then succeeds', async () => {
+    let n = 0;
+    const fetchImpl: typeof fetch = async () => {
+      n += 1;
+      if (n === 1) return new Response('unavailable', { status: 503 });
+      return new Response(
+        JSON.stringify(page([{ id: 'a', title: 'A', last_seen_at: null }], 1, 0, null)),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    const jobs = await loadSitemapJobs({
+      origin: 'http://backend.test',
+      fetchImpl,
+      maxRetries: 2,
+      sleepImpl: async () => {},
+    });
+    expect(jobs).toHaveLength(1);
+    expect(n).toBe(2);
+  });
 });
 
 describe('sitemap chunking helpers', () => {

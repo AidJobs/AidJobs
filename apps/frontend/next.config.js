@@ -42,13 +42,10 @@ const nextConfig = {
 
     return [
       ...rules,
-      // Rewrite public API routes (search, healthz, etc.) to backend. These run after the route
-      // files, so a path with its own app/api route (such as /api/db/status) never reaches them.
+      // Rewrite public API routes to backend. These run after route files, so paths with their
+      // own app/api route (db/status, search/* via T6-04 Route Handler) never reach them.
+      // Search is NOT rewritten: app/api/search/[...path] injects the edge rate secret.
       // Exclude /api/admin/* - those are handled by Next.js API routes in app/api/admin/*
-      {
-        source: '/api/search/:path*',
-        destination: `${backend}/api/search/:path*`,
-      },
       {
         source: '/api/healthz',
         destination: `${backend}/api/healthz`,

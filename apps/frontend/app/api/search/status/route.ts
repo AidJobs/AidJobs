@@ -1,11 +1,13 @@
+import { NextRequest } from 'next/server';
 import { proxyToBackend, statusErrorBody } from '@/lib/backendProxy';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   return proxyToBackend({
     route: 'GET /api/search/status',
     path: '/api/search/status',
     errorBody: statusErrorBody,
+    incoming: req,
   });
 }

@@ -147,6 +147,53 @@ describe('searchDiscoveryPage', () => {
     ).rejects.toThrow(/502/);
   });
 
+  it('does not retry 429 (T6-04)', async () => {
+    let calls = 0;
+    await expect(
+      searchDiscoveryPage({
+        origin: '',
+        timeoutMs: 5000,
+        maxRetries: 3,
+        sleepImpl: async () => undefined,
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response('slow down', { status: 429 });
+        },
+      }),
+    ).rejects.toThrow(/429/);
+    expect(calls).toBe(1);
+  });
+
+  it('retries 503 then succeeds', async () => {
+    let calls = 0;
+    const job = {
+      id: 'a',
+      title: 'Officer',
+      org_name: 'UNICEF',
+      apply_url: 'https://example.org/a',
+      facts: {},
+    };
+    const result = await searchDiscoveryPage({
+      origin: '',
+      timeoutMs: 5000,
+      maxRetries: 2,
+      sleepImpl: async () => undefined,
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) return new Response('unavailable', { status: 503 });
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            data: { items: [job], total: 1, page: 1, size: 100, source: 'index', facets: {}, open_count: 1 },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    expect(calls).toBe(2);
+    expect(result.items[0]?.id).toBe('a');
+  });
+
   it('retries source=warming until index is ready', async () => {
     let calls = 0;
     const sleeps: number[] = [];

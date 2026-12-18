@@ -1,4 +1,5 @@
 import type { RawJob } from './jobs';
+import { edgeRateHeaders } from './edgeRateHeaders';
 import { toRawJob, type SearchCardItem } from './toRawJob';
 
 /** The backend's page-size limit for `/api/search/query`. */
@@ -24,7 +25,8 @@ export const OPEN_JOBS_MAX_RETRIES = 3;
 export const WARMING_RETRY_DELAY_MS = 2500;
 export const WARMING_MAX_ATTEMPTS = 12;
 
-const RETRYABLE_STATUSES = new Set([429, 503]);
+/** Retry 503 (warming) only — never 429 (shared-bucket stampede; T6-04). */
+const RETRYABLE_STATUSES = new Set([503]);
 
 type SearchBody = {
   status?: unknown;
@@ -52,7 +54,7 @@ export type LoadOptions = {
   fetchImpl?: typeof fetch;
   /** Override parallel page fetches (defaults from `openJobsParallelConcurrency`). */
   concurrency?: number;
-  /** Override retries for 429/503 (default `OPEN_JOBS_MAX_RETRIES`). */
+  /** Override retries for 503 (default `OPEN_JOBS_MAX_RETRIES`). */
   maxRetries?: number;
   /** Injectable delay for tests (default real sleep). */
   sleepImpl?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -145,7 +147,7 @@ async function fetchSearchPage(
     const query = `size=${PAGE_SIZE}&page=${page}&view=card${discovery ? '&discovery=true' : ''}`;
     const res = await fetchImpl(`${origin}/api/search/query?${query}`, {
       signal,
-      headers: { accept: 'application/json' },
+      headers: await edgeRateHeaders({ accept: 'application/json' }),
     });
     if (!res.ok) {
       const retryable = RETRYABLE_STATUSES.has(res.status);

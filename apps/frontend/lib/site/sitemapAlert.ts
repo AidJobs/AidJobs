@@ -3,6 +3,7 @@
  * Resend stays on Lightsail; the frontend never prints secrets.
  */
 
+import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
 
 export type SitemapAlertResult = {
@@ -35,10 +36,10 @@ export async function alertSitemapZeroJobs(
     const res = await fetchImpl(`${origin}/api/sitemap/anomaly`, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
+      headers: await edgeRateHeaders({
         accept: 'application/json',
         'content-type': 'application/json',
-      },
+      }),
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
