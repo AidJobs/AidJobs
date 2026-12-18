@@ -308,7 +308,7 @@ def test_finish_run_schedules_one_catalogue_rebuild():
 
 def test_daily_pass_once_schedules_catalogue_rebuild():
     source = inspect.getsource(orchestrator_module.CrawlerOrchestrator.daily_pass_once)
-    assert "schedule_catalogue_rebuild" in source or "_schedule_catalogue_after_daily_pass" in source
+    assert "_schedule_catalogue_after_daily_pass" in source
     helper = inspect.getsource(
         orchestrator_module.CrawlerOrchestrator._schedule_catalogue_after_daily_pass
     )
