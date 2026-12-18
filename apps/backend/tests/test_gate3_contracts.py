@@ -84,6 +84,7 @@ def test_validated_field_set_is_named():
         "country_iso",
         "city",
         "is_remote",
+        "work_modality",
         "deadline",
         "description",
         "posted_on",

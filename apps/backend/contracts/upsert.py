@@ -15,6 +15,7 @@ VALIDATED_FIELDS = (
     "country_iso",
     "city",
     "is_remote",
+    "work_modality",
     "deadline",
     "description",
     "posted_on",

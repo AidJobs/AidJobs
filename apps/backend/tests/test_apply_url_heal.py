@@ -50,6 +50,7 @@ def _stored(**overrides):
             "title": "Programme Officer Role",
             "apply_url": BAD_NATURE,
             "advert_language": "en",
+            "work_modality": "unknown",
             "status": "active",
             "source_id": "src-1",
             "org_name": "Nature",

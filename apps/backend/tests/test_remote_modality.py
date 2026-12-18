@@ -1,15 +1,21 @@
-"""Package R: central remote / home-based modality detector."""
+"""Package R / T2-09: central remote / home-based / work_modality detector."""
 from __future__ import annotations
+
+import csv
+from pathlib import Path
 
 from app.title_facts import DESCRIPTION_PREFIX_LIMIT, facts_of
 from contracts.remote_modality import (
     apply_remote_modality,
+    classify_work_modality,
     classify_work_modality_kinds,
     modality_chip_label,
     modality_from_texts,
     remote_from_texts,
     text_says_remote_modality,
 )
+
+_SYNTHETIC_CSV = Path(__file__).resolve().parent / "fixtures" / "work_modality_synthetic.csv"
 
 
 def test_full_jd_home_based_past_prefix_is_remote():
@@ -154,3 +160,142 @@ def test_hybrid_and_combined_chip_labels():
     assert modality_chip_label(frozenset({"home_based", "hybrid"})) == "Home-based / Hybrid"
     assert facts_of("Officer", "This is a hybrid role based in Nairobi.")["remote"] is True
     assert facts_of("Officer", "This is a hybrid role based in Nairobi.")["modality"] == "Hybrid"
+
+
+def test_classify_negation_involve_and_positions():
+    assert (
+        classify_work_modality(
+            "Case Aide",
+            "Please note that this is fully in person, and does not involve remote or hybrid work.",
+            location="Remote US",
+        )
+        == "onsite"
+    )
+    assert (
+        classify_work_modality(
+            "Program Officer",
+            "PATH does not offer fully remote positions. "
+            "While some roles may include a hybrid schedule.",
+            location="Remote US",
+        )
+        == "hybrid"
+    )
+
+
+def test_classify_or_remote_choice_not_fully_remote():
+    assert classify_work_modality("Specialist", None, location="NYC or Remote") == "unknown"
+    assert classify_work_modality("Officer - London or Remote", "UK programmes.") == "unknown"
+    assert (
+        classify_work_modality("Officer", "Hybrid within DC.", location="Washington or Remote")
+        == "hybrid"
+    )
+
+
+def test_classify_fully_remote_precision_first():
+    assert classify_work_modality("Manager", None, location="Remote US") == "remote"
+    assert (
+        classify_work_modality(
+            "Analyst",
+            "This is a 100% remote position.",
+            location="United States",
+        )
+        == "remote"
+    )
+    assert (
+        classify_work_modality(
+            "Advisor",
+            "This is a fully remote role reporting to the Office of the Executive Director.",
+            location="Remote US",
+        )
+        == "remote"
+    )
+    assert (
+        classify_work_modality(
+            "Coordinator",
+            "Benefits include a generous allowance for remote-work costs.",
+            location="United States",
+        )
+        == "unknown"
+    )
+
+
+def test_classify_hybrid_and_onsite():
+    assert (
+        classify_work_modality("Advisor", None, location="Hybrid within Washington D.C. Metro area")
+        == "hybrid"
+    )
+    assert (
+        classify_work_modality("Driver", "Office-based in Juba with field travel.")
+        == "onsite"
+    )
+    assert (
+        classify_work_modality(
+            "Remote Sensing Analyst",
+            None,
+            location="United States",
+        )
+        == "unknown"
+    )
+
+
+def test_apply_writes_work_modality_and_keeps_is_remote_or_true():
+    job = {
+        "title": "Program Manager",
+        "location_raw": "Remote US",
+        "description": "Deliver programmes across the United States.",
+    }
+    apply_remote_modality(job)
+    assert job["is_remote"] is True
+    assert job["work_modality"] == "remote"
+
+    ats = {
+        "title": "Driver",
+        "description": "Office-based in Juba.",
+        "is_remote": True,
+    }
+    apply_remote_modality(ats)
+    assert ats["is_remote"] is True
+    assert ats["work_modality"] == "onsite"
+
+    hybrid = {
+        "title": "Officer",
+        "description": "This is a hybrid role based in Nairobi.",
+    }
+    apply_remote_modality(hybrid)
+    assert hybrid["is_remote"] is True
+    assert hybrid["work_modality"] == "hybrid"
+
+
+def test_apply_leaves_work_modality_unset_when_no_text():
+    empty = {"title": "", "description": None, "location_raw": None}
+    apply_remote_modality(empty)
+    assert "work_modality" not in empty
+
+
+def test_facts_chip_modality_unchanged_by_classifier():
+    """Public chip still comes from kinds join; not the canonical DB token."""
+    f = facts_of("Officer", "This is a hybrid role based in Nairobi.")
+    assert f["modality"] == "Hybrid"
+    assert f["remote"] is True
+    assert "work_modality" not in f
+
+
+def test_synthetic_golden_csv_and_score_harness():
+    from scripts.score_work_modality import load_labelled, score
+
+    assert _SYNTHETIC_CSV.is_file()
+    rows = load_labelled(_SYNTHETIC_CSV)
+    assert len(rows) >= 15
+    with _SYNTHETIC_CSV.open(newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            pred = classify_work_modality(
+                row.get("title"),
+                row.get("description"),
+                location=row.get("location"),
+            )
+            assert pred == (row.get("gold") or "").strip().lower(), row.get("id")
+    result = score(rows)
+    assert result["n"] == len(rows)
+    assert result["accuracy"] == 1.0
+    assert result["false_remote_onsite"] == []
+    assert result["pass_bar"] is True
