@@ -302,7 +302,7 @@ STATUS_ONLY = {
     "app/sources.py": 1,
     "contracts/d7.py": 2,  # expire/extend shelf UPDATE … status = 'active' guards
     "core/coverage_monitor.py": 1,
-    "orchestrator.py": 3,  # due sources, a boolean in a select, sources.status
+    "orchestrator.py": 4,  # due sources, boolean select, sources.status, weekly paused retry
 }
 
 

@@ -913,7 +913,8 @@ class CrawlerOrchestrator:
         next_run_at = self.compute_next_run(
             freq_days, org_type, inserted, updated, failures, nochange, health=health,
         )
-        if refused or fclass == FAILURE_REFUSAL:
+        # Floor only when the crawl budget marked refused (not message text alone).
+        if refused:
             next_run_at = max(next_run_at, datetime.utcnow() + REFUSAL_WAIT)
         new_status = status
         if failures >= 5 and status == "active":
