@@ -666,11 +666,9 @@ def test_read_timeout_during_body_fails_closed(monkeypatch):
 
     parsed: list[str] = []
 
-    class _Feedparser:
-        @staticmethod
-        def parse(*_args, **_kwargs):
-            parsed.append("feed")
-            raise AssertionError("feed parsed after timeout")
+    def _parse_feed_body(*_args, **_kwargs):
+        parsed.append("feed")
+        raise AssertionError("feed parsed after timeout")
 
     class _Json:
         @staticmethod
@@ -679,7 +677,7 @@ def test_read_timeout_during_body_fails_closed(monkeypatch):
             raise AssertionError("json parsed after timeout")
 
     monkeypatch.setattr("crawler_v2.rss_crawler.fetch_url", controlled)
-    monkeypatch.setattr("crawler_v2.rss_crawler.feedparser", _Feedparser)
+    monkeypatch.setattr("crawler_v2.rss_crawler.parse_feed_body", _parse_feed_body)
     monkeypatch.setattr("crawler_v2.api_crawler.fetch_url", controlled)
     monkeypatch.setattr("crawler_v2.api_crawler.json", _Json)
     monkeypatch.setattr("crawler_v2.simple_crawler.fetch_url", controlled)
