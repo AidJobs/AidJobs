@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 19 December 2026 (after #585 T2-09 slice A). Live tip when written: `0b5eba2c` (PR #585 T2-09 slice A; prior #586 T1-03 Phase A, #584 T6-03).
+**Last refreshed:** 19 December 2026 (after #591 T6-04). Live tip when written: `2d2271e8` (PR #591 T6-04; prior #590 T8-09/T8-10, #585 T2-09 slice A).
 
 ---
 
@@ -13,6 +13,8 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T-ID | Pri | Status | Note |
 | --- | --- | --- | --- |
 | T1-01 | P0 | Open | Deploy gate / rollback — **Deferred** (owner); do not start until named |
+| T6-04 | P1 | Done | Visitor vs edge rate limits (app-first) — #591 `2d2271e8`. Caddy untouched / not in that PR |
+| T8-09 / T8-10 | P2 | Done | Feedparser bytes + apply_url http(s) allowlist — #590 `4fb270d9` |
 | T2-09 | P1 | Done | Slice A: field / detection / score harness — #585 `0b5eba2c` (**no** public Remote UX). **Still queued (separate approve):** D-18 visible UI + production `work_modality` backfill/export |
 | T1-03 | P0 | Done | Phase A: bootstrap + template — #586 `b5a76dbd`. Throwaway prove still gated (own approve before any resource) |
 | T6-03 | P1 | Done | Landing catalogue warming 503 + Retry-After — #584 `d579f51a` |
