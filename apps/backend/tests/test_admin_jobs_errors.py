@@ -328,8 +328,8 @@ def _database(monkeypatch, **failure):
 
 def _cases(jm):
     search = dict(query=None, org_name=None, source_id=None, status=None, include_deleted=False,
-                  date_from=None, date_to=None, quality_min=None, page=1, size=50, sort_by=None,
-                  sort_order="desc", admin="test-admin")
+                  date_from=None, date_to=None, quality_min=None, apply_link_dead=False,
+                  page=1, size=50, sort_by=None, sort_order="desc", admin="test-admin")
     bulk = jm.BulkDeleteRequest
     yield "search, defaults", lambda: jm.search_jobs(**search)
     yield "search, every filter", lambda: jm.search_jobs(**{
@@ -394,6 +394,22 @@ def test_every_job_route_sends_the_same_statements_as_before():
     assert sorted(actual) == sorted(expected)
     for name in expected:
         assert actual[name] == expected[name], name
+
+
+def test_search_apply_link_dead_filters_definitive_labels(monkeypatch):
+    from app import job_management as jm
+
+    log = _database(monkeypatch)
+    outcome = asyncio.run(jm.search_jobs(
+        query=None, org_name=None, source_id=None, status=None, include_deleted=False,
+        date_from=None, date_to=None, quality_min=None, apply_link_dead=True,
+        page=1, size=50, sort_by=None, sort_order="desc", admin="test-admin",
+    ))
+    assert outcome["status"] == "ok"
+    sqls = [sql for sql, _params in log if sql.startswith("SELECT")]
+    assert any("link_status IN ('hard_404', 'soft_404')" in sql for sql in sqls)
+    assert any("link_status, last_checked_at FROM jobs" in sql for sql in sqls)
+    assert all("needs_review =" not in sql for sql in sqls)
 
 
 def test_the_record_covers_both_kinds_of_delete():

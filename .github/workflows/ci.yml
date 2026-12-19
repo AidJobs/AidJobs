@@ -239,6 +239,7 @@ jobs:
           core/sector_classifier.py
           core/browse_sectors.py
           core/org_focus.py core/apply_link_probe.py
+          app/apply_link_health.py
           app/sector_facts.py
           app/log_safety.py
           app/errors.py

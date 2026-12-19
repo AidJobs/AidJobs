@@ -822,7 +822,8 @@ class ApplyLinkProbeRequest(BaseModel):
 
 @quality_router.post("/apply-link-probe")
 async def apply_link_probe(request: ApplyLinkProbeRequest, admin=Depends(admin_required)):
-    """Paced live probe of open Apply URLs. Report only; never expires or writes jobs."""
+    """Paced live probe of open Apply URLs. Persists each probed label; never expires jobs."""
+    from app.apply_link_health import persist_job_link_health
     from core.apply_link_probe import (
         OPEN_JOBS_SQL,
         ProbeBusyError,
@@ -843,11 +844,18 @@ async def apply_link_probe(request: ApplyLinkProbeRequest, admin=Depends(admin_r
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(OPEN_JOBS_SQL)
             rows = list(cur.fetchall())
+
+        def write_health(job_id: str, label: str) -> None:
+            with conn.cursor() as cur:
+                persist_job_link_health(cur, job_id, label)
+            conn.commit()
+
         report = await run_apply_link_probe(
             rows,
             limit=request.limit,
             per_host=request.per_host,
             delay_s=request.delay_s,
+            write_health=write_health,
         )
         return {"status": "ok", **report}
     except HTTPException:

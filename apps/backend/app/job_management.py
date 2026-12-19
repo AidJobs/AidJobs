@@ -139,6 +139,7 @@ async def search_jobs(
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
     quality_min: Optional[int] = Query(None, ge=0, le=100),
+    apply_link_dead: bool = Query(False),
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=200),
     sort_by: Optional[str] = Query(None),
@@ -200,6 +201,10 @@ async def search_jobs(
         if quality_min is not None:
             where_clauses.append("data_quality_score >= %s")
             params.append(quality_min)
+
+        # T2-08: definitive dead Apply links only (hard_404 / soft_404).
+        if apply_link_dead:
+            where_clauses.append("link_status IN ('hard_404', 'soft_404')")
         
         where_clause = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
         
@@ -244,7 +249,9 @@ async def search_jobs(
                 latitude,
                 longitude,
                 is_remote,
-                geocoding_source
+                geocoding_source,
+                link_status,
+                last_checked_at
             FROM jobs
             {where_clause}
             {order_by}

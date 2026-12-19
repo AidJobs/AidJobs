@@ -828,7 +828,7 @@
         []
       ],
       [
-        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source FROM jobs WHERE (deleted_at IS NULL) ORDER BY created_at DESC LIMIT %s OFFSET %s",
+        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source, link_status, last_checked_at FROM jobs WHERE (deleted_at IS NULL) ORDER BY created_at DESC LIMIT %s OFFSET %s",
         [
           "50",
           "0"
@@ -936,7 +936,7 @@
         []
       ],
       [
-        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source FROM jobs WHERE (deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT %s OFFSET %s",
+        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source, link_status, last_checked_at FROM jobs WHERE (deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT %s OFFSET %s",
         [
           "50",
           "0"
@@ -1053,7 +1053,7 @@
         ]
       ],
       [
-        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source FROM jobs WHERE status = 'active' AND (deleted_at IS NULL) AND (title ILIKE %s OR org_name ILIKE %s OR description_snippet ILIKE %s) AND org_name ILIKE %s AND source_id::text = %s AND created_at >= %s AND created_at <= %s AND data_quality_score >= %s ORDER BY title ASC LIMIT %s OFFSET %s",
+        "SELECT id::text, title, org_name, location_raw, country_iso, level_norm, deadline, apply_url, status, source_id::text as source_id, created_at, fetched_at, deleted_at, deleted_by, deletion_reason, data_quality_score, data_quality_issues, quality_score, quality_grade, quality_issues, needs_review, latitude, longitude, is_remote, geocoding_source, link_status, last_checked_at FROM jobs WHERE status = 'active' AND (deleted_at IS NULL) AND (title ILIKE %s OR org_name ILIKE %s OR description_snippet ILIKE %s) AND org_name ILIKE %s AND source_id::text = %s AND created_at >= %s AND created_at <= %s AND data_quality_score >= %s ORDER BY title ASC LIMIT %s OFFSET %s",
         [
           "%engineer%",
           "%engineer%",

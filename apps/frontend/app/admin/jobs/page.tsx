@@ -56,6 +56,8 @@ type Job = {
   longitude: number | null;
   is_remote: boolean | null;
   geocoding_source: string | null;
+  link_status: string | null;
+  last_checked_at: string | null;
 };
 
 type SearchFilters = {
@@ -68,6 +70,7 @@ type SearchFilters = {
   date_to: string;
   quality_min: number | null;
   needs_review: boolean | null;
+  apply_link_dead: boolean;
   sort_by: 'created_at' | 'deadline' | 'title' | 'org_name';
   sort_order: 'asc' | 'desc';
 };
@@ -136,12 +139,24 @@ export default function JobManagementPage() {
     date_to: '',
     quality_min: null,
     needs_review: null,
+    apply_link_dead: false,
     sort_by: 'created_at',
     sort_order: 'desc',
   });
+  const [filtersReady, setFiltersReady] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('apply_link_dead') === '1' || params.get('apply_link_dead') === 'true') {
+      setShowFilters(true);
+      setFilters((prev) => ({ ...prev, apply_link_dead: true }));
+    }
+    setFiltersReady(true);
+  }, []);
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const selectedJobsRef = useRef(selectedJobs);
+  const fetchJobsRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     selectedJobsRef.current = selectedJobs;
   }, [selectedJobs]);
@@ -171,6 +186,9 @@ export default function JobManagementPage() {
       }
       if (filters.needs_review !== null && filters.needs_review !== undefined) {
         params.append('needs_review', filters.needs_review.toString());
+      }
+      if (filters.apply_link_dead) {
+        params.append('apply_link_dead', 'true');
       }
       params.append('page', page.toString());
       params.append('size', size.toString());
@@ -223,8 +241,13 @@ export default function JobManagementPage() {
   }, [filters, page, size]);
 
   useEffect(() => {
-    fetchJobs();
+    fetchJobsRef.current = fetchJobs;
   }, [fetchJobs]);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    fetchJobs();
+  }, [fetchJobs, filtersReady]);
 
   // Debounced search
   useEffect(() => {
@@ -235,7 +258,7 @@ export default function JobManagementPage() {
       setPage(1);
       // Clear selections when filters change (jobs will be different)
       setSelectedJobs(new Set());
-      fetchJobs();
+      fetchJobsRef.current();
     }, 500);
     return () => {
       if (searchTimeoutRef.current) {
@@ -763,6 +786,15 @@ export default function JobManagementPage() {
                     />
                     <span>Needs Review</span>
                   </label>
+                  <label className="flex items-center gap-2 mt-2 text-xs font-light text-[#1D1D1F]">
+                    <input
+                      type="checkbox"
+                      className="w-3.5 h-3.5 border border-[#D2D2D7] rounded focus:ring-1 focus:ring-[#007AFF]"
+                      checked={filters.apply_link_dead}
+                      onChange={(e) => setFilters({ ...filters, apply_link_dead: e.target.checked })}
+                    />
+                    <span>Apply link dead</span>
+                  </label>
                 </div>
                 <div className="flex items-end">
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -847,6 +879,8 @@ export default function JobManagementPage() {
                   <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] hidden lg:table-cell w-1/6">Source</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] w-1/12">Status</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] hidden md:table-cell w-1/12">Quality</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] hidden lg:table-cell w-1/12">Apply link status</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] hidden lg:table-cell w-1/12">Last checked</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] hidden lg:table-cell w-1/12">Created</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-[#1D1D1F] w-16">Actions</th>
                 </tr>
@@ -854,14 +888,14 @@ export default function JobManagementPage() {
               <tbody className="divide-y divide-[#D2D2D7]">
                 {loading ? (
                   <tr>
-                    <td colSpan={10} className="px-3 py-10 text-center">
+                    <td colSpan={12} className="px-3 py-10 text-center">
                       <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#86868B]" />
                       <p className="text-[#86868B]">Loading jobs...</p>
                     </td>
                   </tr>
                 ) : jobs.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-3 py-10 text-center">
+                    <td colSpan={12} className="px-3 py-10 text-center">
                       <Database className="w-12 h-12 mx-auto mb-4 text-[#86868B]" />
                       <p className="text-[#86868B]">No jobs found</p>
                     </td>
@@ -941,6 +975,12 @@ export default function JobManagementPage() {
                             size="sm"
                           />
                         </div>
+                      </td>
+                      <td className="px-3 py-2 hidden lg:table-cell">
+                        <div className="text-xs text-[#1D1D1F]">{job.link_status || '—'}</div>
+                      </td>
+                      <td className="px-3 py-2 hidden lg:table-cell">
+                        <div className="text-xs text-[#86868B]">{job.last_checked_at ? adminDateTime(job.last_checked_at) : '—'}</div>
                       </td>
                       <td className="px-3 py-2 hidden lg:table-cell">
                         <div className="text-xs text-[#86868B]">{formatDate(job.created_at)}</div>
@@ -1270,6 +1310,14 @@ export default function JobManagementPage() {
                       <div>
                         <div className="text-xs text-[#86868B] mb-1">Status</div>
                         <div className="text-sm text-[#1D1D1F]">{job.deleted_at ? 'Deleted' : 'Active'}</div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[#86868B] mb-1">Apply link status</div>
+                        <div className="text-sm text-[#1D1D1F]">{job.link_status || '—'}</div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[#86868B] mb-1">Last checked</div>
+                        <div className="text-sm text-[#1D1D1F]">{job.last_checked_at ? adminDateTime(job.last_checked_at) : '—'}</div>
                       </div>
                     </div>
                     {job.apply_url && (

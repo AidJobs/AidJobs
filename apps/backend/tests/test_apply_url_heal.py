@@ -131,7 +131,7 @@ def test_persist_heals_workday_and_matches_old_hash():
     select = next(
         params
         for sql, params in cursor.statements
-        if sql.lstrip().upper().startswith("SELECT")
+        if "FROM jobs WHERE canonical_hash" in sql
     )
     keys = select[0]
     assert algorithm_a(title, BAD_NATURE) in keys
@@ -146,6 +146,8 @@ def test_persist_heals_workday_and_matches_old_hash():
     assert "canonical_hash" in sql
     assert GOOD_NATURE in params
     assert write_key(title, GOOD_NATURE, heuristics=False) in params
+    assert "last_checked_at = CASE WHEN apply_url IS DISTINCT FROM %s" in sql
+    assert "link_status = CASE WHEN apply_url IS DISTINCT FROM %s" in sql
 
 
 def test_persist_rejects_unhealable_greenhouse():
