@@ -1123,7 +1123,9 @@ def test_only_known_third_parties_are_called_outside_the_fetch_policy():
     # OpenRouter for the old public search helpers and the AI modules the crawler no longer
     # calls (contract section 10 amendment). Countries are read offline (W-27, W-37).
     # IndexNow / Google Indexing API after crawl finish (UX-24 PR 2).
+    # T6-05: catalogue_revalidate POSTs only to our own frontend ISR hook, not a crawl target.
     assert found <= {"app/ai_service.py", "app/search_indexing.py",
+                     "app/catalogue_revalidate.py",
                      "core/ai_extractor.py", "core/ai_normalizer.py",
                      "pipeline/ai_fallback.py"}
     assert not (BACKEND / "core" / "net.py").exists()
