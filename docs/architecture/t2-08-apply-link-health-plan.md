@@ -1,6 +1,7 @@
 # T2-08 — Persist apply-link health (`last_checked_at` / `link_status`) + admin review
 
 **Date:** 19 December 2026  
+**Status:** Plan approved. **PR1 Done** (#596, squash `2424b7e7`): empty columns applied. **PR2 persist + admin review still open** (unstarted until the post-#596 docs merge unless the control room says otherwise).  
 **Scope:** Investigate + plan only. No build in this chat. No production crawl / reindex / EIN / host deletes / throwaway / probe schedule / DDL apply.  
 **Live tip at investigate:** `2d2271e8` (PR #591 T6-04).  
 **Debt row:** `technical-debt-plan.md` T2-08 — *Apply-link health is not stored; dead links are not acted on.* Cite: `apply_link_probe.py`; DM-16 (A). Action: *Persist `last_checked_at` and `link_status`; use for review.* Needs first: T1-02, T1-05 (both Done). Regression risk: Low.  
@@ -169,3 +170,12 @@ Does **not** approve: merge of a build PR, production DDL outside the migrate-on
 `docs/architecture/t2-08-apply-link-health-plan.md`  
 Worktree: `c:\Users\DELL\Documents\AidJobs App\AidJobsGit-t2-08-plan`  
 Branch: `docs/t2-08-plan` @ `2d2271e8`
+
+---
+
+## 7. Record (after #596 PR1)
+
+- **Landed:** PR #596 squash `2424b7e7` at approved head `32adafeb`. Active migration `t208_apply_link_health.sql`; held rollback not applied. Empty nullable `jobs.last_checked_at timestamptz` and `jobs.link_status text`; CHECK + partial index.
+- **Deploy:** Lightsail apply `t208_apply_link_health.sql` ok; `applied_rows=20 pending_active=[]`; Deployed `2424b7e7`. Healthz `status: ok`, `search_index: ready`, `git_sha: 2424b7e7`.
+- **Read-only DB:** `aidjobs_readonly`, `transaction_read_only=on`. Both columns present and nullable. Non-null counts **0 / 0** of **5381** jobs (no probe backfill).
+- **Leftover:** PR2 persist after admin probe + Jobs review filter/display. No schedule, no expiry from dead links. Columns stay empty until PR2 writers run.

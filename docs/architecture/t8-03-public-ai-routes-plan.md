@@ -1,6 +1,6 @@
 # T8-03 — Delete unused public AI routes
 
-**Status:** Investigate complete; **plan awaiting owner approval**. Plan only. **Do not build** until the approve phrase below is given.
+**Status:** **Done** (build #595, squash `7fc0ef46`, 19 December 2026).
 
 **Scope:** TD-08 security P1 — `T8-03` from `technical-debt-plan.md` (SEC-05), same substance as `T6-08` (EF-02, FM-11, COST-08). One build PR after approval: delete the two public search routes that can call OpenRouter from the async event loop.
 
@@ -176,3 +176,11 @@ Local: from `apps/backend` with `.venv311`, run the exact CI Ruff + pytest subse
 - Docs-only. Worktree `AidJobsGit-t8-03-plan` / branch `docs/t8-03-plan`.
 - CI green; **STOP — no merge** of this plan PR until the owner asks.
 - No code changes in the plan PR.
+
+---
+
+## 8. Record (after #595)
+
+- **Landed:** PR #595 squash `7fc0ef46` at approved head `52d98e52`. Deleted `POST /api/search/parse` and `GET /api/search/autocomplete`, plus `query_parser` / `autocomplete` and the two `AIService` helpers. Frontend proxy allowlist kept `query` and `facets`.
+- **Evidence (live):** healthz `git_sha` matched then-tip `7fc0ef46`. Parse **404**, autocomplete **404**, facets **200**, query **200**. Re-check 20 Dec 2026 ~00:58 IST on tip `2424b7e7`: same status codes.
+- **Leftover:** T3-09 still owns `/api/search/facets`, `/api/capabilities`, `/_internal/*`. `ai_service.py` core / enrichment stay. Cap provider spend before any future OpenRouter key (ops note).

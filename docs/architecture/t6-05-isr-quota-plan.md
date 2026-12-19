@@ -1,6 +1,6 @@
 # T6-05 follow-up — ISR / Hobby write quota
 
-**Status:** Investigate complete; **plan awaiting owner approval**. Plan only. **Do not build** until the approve phrase below is given.
+**Status:** **Done** (build #598, squash `b8144d98`, 19 December 2026). Plan approved and built. **12h/48h after-measure still due.**
 
 **Scope:** P0 ops. T6-05 already made public pages ISR (`generateStaticParams` + `revalidate = 600`, PR #532 / W-65). This step cuts Hobby **ISR Writes** so the team stays on D-12 Hobby. One build PR after approval.
 
@@ -272,3 +272,12 @@ Record the after numbers in the next docs PR, not a PR of their own.
 - CI green; **STOP — no merge** of this plan PR until the owner asks.
 - No code changes in the plan PR.
 - #595 and #596 stay open and unmerged.
+
+---
+
+## 8. Record (after #598)
+
+- **Landed:** PR #598 squash `b8144d98` at approved head `17244fff`. Public `revalidate` **21600** (6 h); sitemap / index **3600**; catalogue tag + `POST /api/internal/revalidate-catalogue`; twitchy `last_seen_at` omitted from cached HTML/seed. Secret set on Vercel and Lightsail (never printed).
+- **Evidence (live at `b8144d98`):** job and `/country/us` prerender + HIT (Vercel HTML `Cache-Control: public, max-age=0, must-revalidate`); `/sitemap.xml` `s-maxage=3600`; home and search query 200. Re-check 20 Dec 2026 ~00:58 IST: sitemap still `s-maxage=3600` HIT; `/country/us` prerender HIT; unsigned hook POST **401**.
+- **Before measure:** ISR Writes **156K / 200K** (19 Dec Last 30 Days); 12 h write units **6.1K**. Merge-day re-read stayed under the 180K stop.
+- **Leftover:** 12 h Observability write units and 48 h Last-30-Days ISR Writes vs 156K / 6.1K. 24 h TTL remains a later fallback, own approve. T6-23 / robots / Pro not in this PR.

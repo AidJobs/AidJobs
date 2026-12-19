@@ -54,7 +54,7 @@ These describe how the work is run. The architecture rules are in the contract.
 
 ### Now
 
-**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `2d2271e8` (PR #591 T6-04 app-first rate limits; prior #590 T8-09/T8-10 `4fb270d9`, #585 T2-09 slice A).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. Brand: hiring/talent **platform** — not a job board. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here; **20 Dec weekly+deletes still open**). **Done:** T6-04 (#591 — visitor vs edge rate limits, app-first; Caddy untouched); T8-09/T8-10 (#590 — feedparser bytes + apply_url http(s)); T2-09 slice A (#585 — field/detection/score harness; **no** public Remote UX). **Queued:** T2-09 D-18 visible UI + production `work_modality` backfill/export (separate approve); T1-03 throwaway prove still gated; next per control-room. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply / host deletes unless asked.
+**Technical-debt plan — in execution (from 15 December 2026).** USA-first (D-1). Orchestration (D-17): control-room + one execution chat; parallel agents inside when scopes do not collide. **Live tip `2424b7e7` (PR #596 T2-08 PR1 empty apply-link health columns; prior #595 T8-03 `7fc0ef46`, #598 T6-05 ISR quota `b8144d98`).** Catalogue rebuild Done (N=385 / M=58; hubs live). T1-02 Phase B; D-11 snapshots on. Brand: hiring/talent **platform** — not a job board. **Short current state:** `current-state.md`. **Calendar / accepted risks / dated obligations:** see `debt-register.md` (do not repeat rows here; **20 Dec weekly+deletes still open**; weekly dump confirm after ~10:00 IST). **Done:** T2-08 PR1 (#596 — DDL applied; `last_checked_at` / `link_status` exist and stay empty, 0/5381); T8-03 / T6-08 (#595 — public parse/autocomplete 404; facets kept); T6-05 ISR follow-up (#598 — revalidate 21600 / sitemap 3600 + catalogue hook live at `b8144d98`). **Still due:** ISR 12h/48h after-measure. **Queued:** T2-08 PR2 persist + admin review (starts only after this docs merge unless the control room says otherwise); T2-09 D-18 visible UI + production `work_modality` backfill/export (separate approve); T1-03 throwaway prove still gated. **Deferred:** T1-01. No crawl / reindex / mass-close / EIN re-apply / host deletes unless asked.
 
 ### Open W-IDs (pointers)
 
@@ -76,6 +76,13 @@ Full Done table: `ledger-archive/done.md`. Recent merges on the tech-debt path:
 
 | When | Item | Tip / PR |
 | --- | --- | --- |
+| 19 Dec 2026 | T2-08 PR1 apply-link health DDL (`last_checked_at` / `link_status` empty; no probe backfill) | `2424b7e7` #596 |
+| 19 Dec 2026 | T8-03 / T6-08 delete unused public AI search routes (parse/autocomplete 404; facets kept) | `7fc0ef46` #595 |
+| 19 Dec 2026 | T6-05 ISR quota: revalidate 21600 / sitemap 3600 + catalogue hook | `b8144d98` #598 |
+| 19 Dec 2026 | T6-05 ISR / Hobby write-quota plan | `0520b8b7` #597 |
+| 19 Dec 2026 | T8-03 plan: delete unused public AI search routes | `28086e0d` #594 |
+| 19 Dec 2026 | T2-08 plan: persist apply-link health + admin review | `95541f33` #593 |
+| 19 Dec 2026 | Docs catch-up after T6-04 / T8-09/T8-10 | `916be616` #592 |
 | 19 Dec 2026 | T6-04 visitor vs edge rate limits (app-first; Caddy untouched) | `2d2271e8` #591 |
 | 19 Dec 2026 | T8-09/T8-10 feedparser bytes + apply_url http(s) allowlist | `4fb270d9` #590 |
 | 19 Dec 2026 | T2-09 slice A work_modality field + detection + score harness (D-18 prep; no public Remote UX) | `0b5eba2c` #585 |

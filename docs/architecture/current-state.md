@@ -2,7 +2,7 @@
 
 **Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 19 December 2026 (after #591 T6-04; repository tip from `origin/main`).
+**Last refreshed:** 20 December 2026 (after #596 T2-08 PR1; repository tip from `origin/main`).
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `2d2271e8` — PR #591 (T6-04: visitor vs edge rate limits, app-first; Caddy untouched) |
-| Prior tips | `4fb270d9` #590 T8-09/T8-10; `0b5eba2c` #585 T2-09 slice A; `b5a76dbd` #586 T1-03 Phase A; `d579f51a` #584 T6-03 |
+| Repository tip (`origin/main`) | `2424b7e7` — PR #596 (T2-08 PR1: empty `jobs.last_checked_at` / `link_status`; no probe backfill) |
+| Prior tips | `7fc0ef46` #595 T8-03; `b8144d98` #598 T6-05 ISR quota; `2d2271e8` #591 T6-04; `4fb270d9` #590 T8-09/T8-10 |
 | Healthz `git_sha` | Frontend/docs tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
@@ -73,6 +73,8 @@ UN / Edify / Project Hope are **absent** from the EIN-verified nonprofit hub coh
 ## Known gaps (short)
 
 - Historical ledger body is under `ledger-archive/` (T7-01b Done). Debt calendar / P0–P1 queue: `debt-register.md` (T7-03).
+- T2-08 PR1 (#596): `jobs.last_checked_at` / `link_status` applied and empty (0/5381). Persist + admin review is PR2.
+- T6-05 ISR follow-up (#598): revalidate 21600 / sitemap 3600 live; 12h/48h after-measure still due.
 - Growth plan §7 international-first order is **on hold** (D-1); USA-first / tech-debt plan governs.
 - Stale cells in `ledger-archive/current-state-legacy.md` (e.g. “86 live sources”) are superseded by this page.
 
