@@ -166,6 +166,14 @@ T206_EMPTY_MIGRATION = (
     / "migrations"
     / "t206_consecutive_empty.sql"
 )
+# T2-08 PR1 [active] DDL. Ownership DB applies the same file so baseline+migrate
+# shape includes the empty Apply-link health columns (production applies via migrate.py).
+T208_APPLY_LINK_HEALTH_MIGRATION = (
+    Path(__file__).resolve().parents[3]
+    / "infra"
+    / "migrations"
+    / "t208_apply_link_health.sql"
+)
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -209,6 +217,7 @@ def schema():
     _sql(GATE8_ORGS_MIGRATION.read_text(encoding="utf-8"))
     reset_organisation_id_columns_ready_for_tests()
     _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
+    _sql(T208_APPLY_LINK_HEALTH_MIGRATION.read_text(encoding="utf-8"))
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
@@ -471,7 +480,75 @@ def test_the_schema_has_every_column_the_crawl_writes(db):
             "inserted", "updated", "skipped", "run_kind"} <= columns("crawl_logs")
     assert set(LIFECYCLE_COLUMNS) | {"observed", "expired", "returned"} <= columns("crawl_logs")
     assert "expired_at" in columns("jobs")
+    assert {"last_checked_at", "link_status"} <= columns("jobs")
     assert columns("crawl_locks") == {"source_id", "locked_at"}
+
+
+def test_t208_apply_link_health_shape_after_baseline_and_migrate(db):
+    """T2-08 PR1: baseline + [active] DDL leaves empty Layer B columns, CHECK, and index."""
+    types = {
+        r[0]: (r[1], r[2])
+        for r in _sql(
+            "SELECT column_name, data_type, is_nullable FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'jobs'"
+            " AND column_name IN ('last_checked_at', 'link_status')"
+        )
+    }
+    assert types["last_checked_at"] == ("timestamp with time zone", "YES")
+    assert types["link_status"] == ("text", "YES")
+    check = _sql(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+        " WHERE conname = 'jobs_link_status_ck'"
+    )
+    assert len(check) == 1
+    definition = check[0][0]
+    for label in ("ok", "hard_404", "soft_404", "inconclusive"):
+        assert label in definition
+    index = _sql(
+        "SELECT indexdef FROM pg_indexes"
+        " WHERE schemaname = 'public' AND indexname = 'idx_jobs_link_status'"
+    )
+    assert len(index) == 1
+    assert "hard_404" in index[0][0]
+    assert "soft_404" in index[0][0]
+    comments = {
+        r[0]: r[1]
+        for r in _sql(
+            "SELECT a.attname, col_description(a.attrelid, a.attnum)"
+            " FROM pg_attribute a"
+            " JOIN pg_class c ON c.oid = a.attrelid"
+            " JOIN pg_namespace n ON n.oid = c.relnamespace"
+            " WHERE n.nspname = 'public' AND c.relname = 'jobs'"
+            " AND a.attname IN ('last_checked_at', 'link_status')"
+            " AND a.attnum > 0 AND NOT a.attisdropped"
+        )
+    }
+    for text in comments.values():
+        assert text
+        assert "Layer B" in text
+    assert "last_seen_at" in comments["last_checked_at"]
+    assert "link_validations" in comments["last_checked_at"]
+    assert "link_validations" in comments["link_status"]
+    # Null (never probed) and each allowed label; refuse an invented label.
+    _sql(
+        "INSERT INTO jobs (title, canonical_hash) VALUES (%s, %s)",
+        ("T2-08 empty", "t208-null-hash"),
+    )
+    row = _sql(
+        "SELECT last_checked_at, link_status FROM jobs WHERE canonical_hash = %s",
+        ("t208-null-hash",),
+    )[0]
+    assert row == (None, None)
+    _sql(
+        "UPDATE jobs SET link_status = %s, last_checked_at = now() WHERE canonical_hash = %s",
+        ("ok", "t208-null-hash"),
+    )
+    with pytest.raises(psycopg2.errors.CheckViolation):
+        _sql(
+            "UPDATE jobs SET link_status = %s WHERE canonical_hash = %s",
+            ("dead", "t208-null-hash"),
+        )
+    _sql("DELETE FROM jobs WHERE canonical_hash = %s", ("t208-null-hash",))
 
 
 def test_the_lock_lifetime_must_exceed_the_limit_plus_six_minutes(monkeypatch):
