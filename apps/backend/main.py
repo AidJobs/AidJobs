@@ -37,8 +37,6 @@ from security.admin_gate import AdminGateMiddleware
 import psycopg2
 from app.db_config import db_config
 from app import db_connect
-from app.query_parser import parse_query
-from app.autocomplete import get_suggestions
 
 load_dotenv()
 log_safety.refresh_secrets()
@@ -382,81 +380,6 @@ async def search_query(
 @app.get("/api/search/facets")
 async def search_facets():
     return await search_service.get_facets()
-
-
-@app.post("/api/search/parse")
-@limiter.limit(RATE_LIMIT_SEARCH)
-async def parse_search_query(
-    request: Request,
-    body: dict,
-):
-    """Parse a natural language search query into structured filters."""
-    query = body.get("query", "")
-    if not query:
-        return {
-            "status": "ok",
-            "data": {
-                "impact_domain": [],
-                "functional_role": [],
-                "experience_level": "",
-                "location": "",
-                "is_remote": False,
-                "free_text": "",
-            },
-            "error": None,
-        }
-    
-    try:
-        parsed = parse_query(query)
-        if parsed:
-            return {
-                "status": "ok",
-                "data": parsed,
-                "error": None,
-            }
-        else:
-            return {
-                "status": "error",
-                "data": None,
-                "error": "Failed to parse query",
-            }
-    except Exception as e:
-        logger.error(f"[api/search/parse] Error: {e}", exc_info=True)
-        return {
-            "status": "error",
-            "data": None,
-            "error": "Failed to parse query",
-        }
-
-
-@app.get("/api/search/autocomplete")
-@limiter.limit(RATE_LIMIT_SEARCH)
-async def autocomplete_suggestions(
-    request: Request,
-    q: Optional[str] = Query(None, description="Partial search text"),
-):
-    """Get autocomplete suggestions based on partial text."""
-    if not q:
-        return {
-            "status": "ok",
-            "data": [],
-            "error": None,
-        }
-    
-    try:
-        suggestions = get_suggestions(q)
-        return {
-            "status": "ok",
-            "data": suggestions,
-            "error": None,
-        }
-    except Exception as e:
-        logger.error(f"[api/search/autocomplete] Error: {e}", exc_info=True)
-        return {
-            "status": "error",
-            "data": [],
-            "error": "Failed to get suggestions",
-        }
 
 
 @app.get("/api/jobs/{job_id}/public")
