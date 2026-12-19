@@ -11,6 +11,7 @@ import {
   WARMING_MAX_ATTEMPTS,
   WARMING_RETRY_DELAY_MS,
 } from './loadJobs';
+import { catalogueNext, PAGE_REVALIDATE_S } from './catalogueCache';
 import { toRawJob, type SearchCardItem } from './toRawJob';
 
 /** Retry 503 (warming) only — never 429 (T6-04). */
@@ -207,10 +208,15 @@ export async function searchDiscoveryPage({
     if (signal.aborted) {
       throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
     }
-    const res = await fetchImpl(url, {
+    const init: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
       signal,
       headers: await edgeRateHeaders({ accept: 'application/json' }),
-    });
+    };
+    // Server ISR fetches share the catalogue tag; the browser list stays live and untagged.
+    if (fetchImpl === fetch && typeof window === 'undefined') {
+      init.next = catalogueNext(PAGE_REVALIDATE_S);
+    }
+    const res = await fetchImpl(url, init);
     if (!res.ok) {
       const retryable = RETRYABLE_STATUSES.has(res.status);
       if (!retryable || httpAttempt >= maxRetries) {

@@ -4,7 +4,7 @@ import StaticInfoPage from '@/components/site/StaticInfoPage';
 import { formatStatsLine, loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { SITE_URL } from '@/lib/site/siteUrl';
 
-export const revalidate = 600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: 'About AidJobs',

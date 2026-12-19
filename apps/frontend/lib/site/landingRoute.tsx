@@ -11,6 +11,7 @@ import {
   type LandingKind,
 } from '@/lib/site/landings';
 import { backendOrigin } from '@/lib/site/loadJobs';
+import { omitCachedLastSeenAt } from '@/lib/site/omitCachedLastSeen';
 import { SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -82,12 +83,16 @@ export function LandingPage(kind: LandingKind) {
       throw new Error(result.message);
     }
     const { landing } = result;
-    const jsonLd = buildLandingJsonLd(landing, SITE_URL);
+    const cachedLanding = {
+      ...omitCachedLastSeenAt(landing),
+      jobs: landing.jobs.map(omitCachedLastSeenAt),
+    };
+    const jsonLd = buildLandingJsonLd(cachedLanding, SITE_URL);
     return (
       <>
         <JsonLdScript data={jsonLd} />
         <div className="absolute inset-0 overflow-hidden overscroll-contain">
-          <LandingPageView landing={landing} />
+          <LandingPageView landing={cachedLanding} />
         </div>
       </>
     );

@@ -9,6 +9,7 @@ import {
   type LandingKind,
 } from './landingPaths';
 import { edgeRateHeaders } from './edgeRateHeaders';
+import { catalogueNext, PAGE_REVALIDATE_S, SITEMAP_REVALIDATE_S } from './catalogueCache';
 import { backendOrigin } from './loadJobs';
 
 export type { LandingKind } from './landingPaths';
@@ -32,7 +33,7 @@ export type LandingCatalogItem = {
   org_count: number;
   indexable: boolean;
   path: string;
-  last_seen_at: string | null;
+  last_seen_at?: string | null;
 };
 
 /** Global brand line on every landing (landing-page contract). */
@@ -48,7 +49,7 @@ export type LandingJobCard = {
   is_remote: boolean;
   deadline: string | null;
   apply_url: string;
-  last_seen_at: string | null;
+  last_seen_at?: string | null;
   facts: Facts;
 };
 
@@ -227,10 +228,12 @@ export async function loadLandingsCatalog(
   const origin = options.origin ?? backendOrigin();
   const timeoutMs = options.timeoutMs ?? 40_000;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const res = await fetchImpl(`${origin}/api/public/landings`, {
+  const catalogInit: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
     signal: timeoutSignal(timeoutMs),
     headers: await edgeRateHeaders({ accept: 'application/json' }),
-  });
+  };
+  if (fetchImpl === fetch) catalogInit.next = catalogueNext(SITEMAP_REVALIDATE_S);
+  const res = await fetchImpl(`${origin}/api/public/landings`, catalogInit);
   if (!res.ok) throw new Error(`landings catalog answered ${res.status}`);
   const body = (await res.json()) as CatalogBody;
   if (body.status !== 'ok' || !body.data || !Array.isArray(body.data.items)) {
@@ -255,12 +258,12 @@ export async function loadLanding(
   const timeoutMs = options.timeoutMs ?? 40_000;
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
-    const init: RequestInit & { next?: { revalidate: number } } = {
+    const init: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
       signal: timeoutSignal(timeoutMs),
       headers: await edgeRateHeaders({ accept: 'application/json' }),
     };
     // Cache successful landing payloads like the home list (ISR); mocks omit `next`.
-    if (fetchImpl === fetch) init.next = { revalidate: 600 };
+    if (fetchImpl === fetch) init.next = catalogueNext(PAGE_REVALIDATE_S);
     const res = await fetchImpl(
       `${origin}/api/public/landings/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`,
       init,

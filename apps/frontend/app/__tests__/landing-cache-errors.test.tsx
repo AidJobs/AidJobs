@@ -22,7 +22,9 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/components/site/LandingPageView', () => ({
   __esModule: true,
   default: ({ landing }: { landing: LandingDetail }) => (
-    <div data-landing={landing.slug}>{landing.label}</div>
+    <div data-landing={landing.slug} data-job-seen={landing.jobs[0]?.last_seen_at ?? ''}>
+      {landing.label}
+    </div>
   ),
 }));
 
@@ -43,7 +45,7 @@ function okLanding(): LandingDetail {
     org_count: 1,
     indexable: true,
     path: '/country/us',
-    last_seen_at: null,
+    last_seen_at: '2026-12-01T12:00:00+00:00',
     jobs: [
       {
         id: '11111111-1111-4111-8111-111111111111',
@@ -54,7 +56,7 @@ function okLanding(): LandingDetail {
         is_remote: false,
         deadline: null,
         apply_url: 'https://example.org/apply',
-        last_seen_at: null,
+        last_seen_at: '2026-12-01T12:00:00+00:00',
         facts: { ...EMPTY_FACTS },
       },
     ],
@@ -74,6 +76,8 @@ describe('landing page 200 / 404 / 500 paths (T6-02)', () => {
     const html = renderToStaticMarkup(element);
     expect(html).toContain('United States');
     expect(html).toContain('application/ld+json');
+    expect(html).toContain('data-job-seen=""');
+    expect(html).not.toContain('2026-12-01T12:00:00+00:00');
     expect(html).not.toMatch(/temporarily unavailable/i);
   });
 
