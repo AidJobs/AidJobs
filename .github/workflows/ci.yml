@@ -247,6 +247,7 @@ jobs:
           app/title_facts.py
           app/title_facts_cache.py
           app/catalogue_rebuild.py
+          app/catalogue_revalidate.py
           app/job_url.py
           app/search_indexing.py
           crawler_v2/run_handle.py

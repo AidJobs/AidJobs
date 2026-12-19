@@ -12,7 +12,7 @@ import {
 import { alertSitemapZeroJobs } from '@/lib/site/sitemapAlert';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
 
-export const revalidate = 600;
+export const revalidate = 3600;
 /** Feed + landings under Vercel hobby/pro limits. */
 export const maxDuration = 60;
 

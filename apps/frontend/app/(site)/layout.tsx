@@ -15,7 +15,7 @@ const DESCRIPTION =
 const ORG_DESCRIPTION =
   'AidJobs is the AI-driven hiring and talent platform for the nonprofit sector and organizations across the international development ecosystem.';
 
-export const revalidate = 600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

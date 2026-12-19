@@ -7,9 +7,10 @@ import { jobPath, parseJobSlugId, slugifyJobTitle } from '@/lib/site/jobPath';
 import { buildJobPostingJsonLd } from '@/lib/site/jobPostingJsonLd';
 import { factualDescription, loadPublicJob } from '@/lib/site/loadPublicJob';
 import { backendOrigin } from '@/lib/site/loadJobs';
+import { omitCachedLastSeenAt } from '@/lib/site/omitCachedLastSeen';
 import { SITE_INDEXABLE } from '@/lib/site/siteUrl';
 
-export const revalidate = 600;
+export const revalidate = 21600;
 export const maxDuration = 60;
 
 /** Empty list: ISR on demand for unknown jobs (T6-05). See landingRoute.generateEmptyStaticParams. */
@@ -93,6 +94,7 @@ export default async function JobPage({ params }: PageProps): Promise<ReactEleme
     permanentRedirect(jobPath(result.job.title, result.job.id));
   }
 
+  const cachedJob = omitCachedLastSeenAt(result.job);
   const jsonLd =
     result.lifecycle === 'open' ? buildJobPostingJsonLd(result.job) : null;
 
@@ -100,7 +102,7 @@ export default async function JobPage({ params }: PageProps): Promise<ReactEleme
     <>
       {jsonLd && <JsonLdScript data={jsonLd} />}
       <div className="absolute inset-0 min-h-0 overflow-hidden overscroll-contain">
-        <JobPageView job={result.job} lifecycle={result.lifecycle} />
+        <JobPageView job={cachedJob} lifecycle={result.lifecycle} />
       </div>
     </>
   );

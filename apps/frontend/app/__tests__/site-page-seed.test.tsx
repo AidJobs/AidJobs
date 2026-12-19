@@ -42,7 +42,12 @@ jest.mock('@/components/site/PublicSite', () => ({
 jest.mock('@/components/site/InitialJobsScript', () => ({
   __esModule: true,
   default: ({ seed }: { seed: { jobs: RawJob[]; total: number } }) => (
-    <script id="aidjobs-initial-jobs" data-job-count={String(seed.jobs.length)} data-total={String(seed.total)} />
+    <script
+      id="aidjobs-initial-jobs"
+      data-job-count={String(seed.jobs.length)}
+      data-total={String(seed.total)}
+      data-seed={JSON.stringify(seed)}
+    />
   ),
 }));
 
@@ -121,6 +126,7 @@ describe('SitePage discovery seed (T1-07)', () => {
     expect(html).toContain('data-job-count="1"');
     expect(html).toContain('data-total="42"');
     expect(html).toContain('id="aidjobs-initial-jobs-seo"');
+    expect(html).not.toContain('last_seen_at');
     expect(searchDiscoveryPage).toHaveBeenCalledTimes(2);
   });
 

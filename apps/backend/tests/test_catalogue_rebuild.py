@@ -313,3 +313,125 @@ def test_daily_pass_once_schedules_catalogue_rebuild():
         orchestrator_module.CrawlerOrchestrator._schedule_catalogue_after_daily_pass
     )
     assert "schedule_catalogue_rebuild" in helper
+
+
+def test_notify_skips_when_secret_unset(monkeypatch):
+    from app import catalogue_revalidate as hook
+
+    hook.reset_skip_log_for_tests()
+    monkeypatch.delenv("AIDJOBS_REVALIDATE_SECRET", raising=False)
+    called = {"n": 0}
+
+    def post(_url: str, _token: str) -> int:
+        called["n"] += 1
+        return 200
+
+    assert hook.notify_frontend_catalogue_revalidate(post_impl=post) is False
+    assert hook.notify_frontend_catalogue_revalidate(post_impl=post) is False
+    assert called["n"] == 0
+
+
+def test_notify_posts_secret_header_without_logging_it(monkeypatch):
+    from app import catalogue_revalidate as hook
+
+    seen: list[tuple[str, str]] = []
+
+    def post(url: str, token: str) -> int:
+        seen.append((url, token))
+        return 200
+
+    assert (
+        hook.notify_frontend_catalogue_revalidate(
+            secret="unit-secret",
+            origin="https://www.aidjobs.co",
+            post_impl=post,
+        )
+        is True
+    )
+    assert seen == [("https://www.aidjobs.co/api/internal/revalidate-catalogue", "unit-secret")]
+
+
+def test_changed_success_notifies_frontend(monkeypatch):
+    calls: list[str] = []
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.05)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
+    monkeypatch.setattr(
+        "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
+        lambda: calls.append("hook"),
+    )
+
+    async def scenario() -> None:
+        rebuild.schedule_catalogue_rebuild(True, changed=True)
+        await asyncio.sleep(0.25)
+
+    asyncio.run(scenario())
+    assert calls == ["hook"]
+
+
+def test_idle_success_skips_frontend_notify(monkeypatch):
+    calls: list[str] = []
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.05)
+    monkeypatch.setattr(rebuild, "IDLE_GAP_S", 0)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
+    monkeypatch.setattr(
+        "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
+        lambda: calls.append("hook"),
+    )
+
+    async def scenario() -> None:
+        rebuild.schedule_catalogue_rebuild(True, changed=False)
+        await asyncio.sleep(0.25)
+
+    asyncio.run(scenario())
+    assert calls == []
+
+
+def test_failed_pass_skips_frontend_notify(monkeypatch):
+    calls: list[str] = []
+
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.05)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: False)
+    monkeypatch.setattr(
+        "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
+        lambda: calls.append("hook"),
+    )
+
+    async def scenario() -> None:
+        rebuild.schedule_catalogue_rebuild(True, changed=True)
+        await asyncio.sleep(0.25)
+
+    asyncio.run(scenario())
+    assert calls == []
+
+
+def test_startup_success_notifies_frontend(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
+    monkeypatch.setattr(
+        "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
+        lambda: calls.append("hook"),
+    )
+    rebuild.run_startup_pass()
+    assert calls == ["hook"]
+
+
+def test_notify_failure_does_not_fail_the_pass(monkeypatch):
+    monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.05)
+    monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
+
+    def boom() -> None:
+        raise RuntimeError("frontend down")
+
+    monkeypatch.setattr(
+        "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
+        boom,
+    )
+
+    async def scenario() -> None:
+        rebuild.schedule_catalogue_rebuild(True, changed=True)
+        await asyncio.sleep(0.25)
+
+    asyncio.run(scenario())
+    assert rebuild.pass_running() is False

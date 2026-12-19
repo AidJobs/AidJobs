@@ -10,9 +10,10 @@ import {
   type DiscoveryPageResult,
 } from '@/lib/site/discoverySearch';
 import { slimSeedFacetsForEmbed, type InitialJobsSeed } from '@/lib/site/initialJobsSeed';
+import { omitCachedLastSeenAt } from '@/lib/site/omitCachedLastSeen';
 
-/** Rebuilt in the background at most every 10 minutes; a failed rebuild keeps the last good page. */
-export const revalidate = 600;
+/** Rebuilt in the background at most every 6 hours; a failed rebuild keeps the last good page. */
+export const revalidate = 21600;
 /** The free backend can take about a minute to wake. */
 export const maxDuration = 60;
 
@@ -58,12 +59,12 @@ export default async function SitePage() {
       }).catch(() => null),
     ]);
     seed = {
-      jobs: home.items,
+      jobs: home.items.map(omitCachedLastSeenAt),
       total: home.total,
       open_count: home.open_count ?? home.total,
       facets: slimSeedFacetsForEmbed(home.facets),
     };
-    closingJobs = closing?.items ?? null;
+    closingJobs = closing?.items.map(omitCachedLastSeenAt) ?? null;
   } catch (error) {
     // Production: throw so a failed ISR rebuild keeps the last good cached page.
     // Build and `next dev`: ship the frame; the browser loads jobs (or shows the failed state).

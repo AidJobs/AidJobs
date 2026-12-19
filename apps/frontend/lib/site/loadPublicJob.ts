@@ -15,7 +15,7 @@ export type PublicJob = {
   locations: string[];
   deadline: string | null;
   apply_url: string;
-  last_seen_at: string | null;
+  last_seen_at?: string | null;
   posted_on: string | null;
   created_at: string | null;
   /** Present once D-7 columns are live; gate for first-seen markup (T2-20). */

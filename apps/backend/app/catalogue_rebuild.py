@@ -155,7 +155,17 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         failed = True
         logger.exception("[catalogue_rebuild] scheduled pass failed")
     with _lock:
-        return _finish_pass_locked(failed, started_at)
+        follow = _finish_pass_locked(failed, started_at)
+    # Observe-only / idle passes skip the website hook: last_seen_at no longer
+    # belongs in cached HTML, and a 5–60 min stampede would spend ISR writes.
+    if not failed and requested["changed"] > 0:
+        try:
+            from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
+
+            notify_frontend_catalogue_revalidate()
+        except Exception:
+            logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
+    return follow
 
 
 def _finish_pass_locked(failed: bool, started_at: Optional[float]) -> Optional[tuple[float, int]]:
@@ -236,6 +246,13 @@ def run_startup_pass() -> Optional[bool]:
             landings._spawn_rebuild_task()
         if index_slot and public_search_index._finish_rebuild_locked_state():
             public_search_index._spawn_rebuild_task()
+    if not failed:
+        try:
+            from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
+
+            notify_frontend_catalogue_revalidate()
+        except Exception:
+            logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
     if follow is not None:
         _spawn(*follow)
     return result

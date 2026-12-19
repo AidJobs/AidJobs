@@ -26,7 +26,11 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/components/site/JobPageView', () => ({
   __esModule: true,
-  default: ({ job }: { job: PublicJob }) => <article data-job-id={job.id}>{job.title}</article>,
+  default: ({ job }: { job: PublicJob }) => (
+    <article data-job-id={job.id} data-last-seen={job.last_seen_at ?? ''}>
+      {job.title}
+    </article>
+  ),
 }));
 
 const loadPublicJob = jest.fn<Promise<PublicJobResult>, unknown[]>();
@@ -104,6 +108,8 @@ describe('job page for a gone job', () => {
     expect(html).toContain(`data-job-id="${ID}"`);
     expect(html).toContain('Field Officer');
     expect(html).toContain('application/ld+json');
+    expect(html).toContain('data-last-seen=""');
+    expect(html).not.toContain('2026-12-01T00:00:00+00:00');
   });
 
   it('200 metadata: an open job keeps its title', async () => {

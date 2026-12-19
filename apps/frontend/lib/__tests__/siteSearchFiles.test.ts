@@ -106,6 +106,10 @@ describe('search engine files', () => {
     expect(jobEntries.map((e) => e.url)).toEqual([
       `https://aid-jobs-frontend.vercel.app/jobs/child-protection-officer-${JOB_ID}`,
     ]);
+    expect(jobEntries[0]?.lastModified).toEqual(new Date('2026-12-01T12:00:00+00:00'));
+    expect(staticEntries.find((e) => e.url.endsWith('/org/unicef'))?.lastModified).toEqual(
+      new Date('2026-12-01T12:00:00+00:00'),
+    );
   });
 
   it('throws in production when open jobs cannot be loaded (keep last good)', async () => {
