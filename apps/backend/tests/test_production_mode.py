@@ -292,18 +292,10 @@ def test_search_status_keeps_not_configured_and_hides_meilisearch_errors(monkeyp
     assert result == {"enabled": False, "error": "Meilisearch unavailable"}
 
 
-def test_search_parse_and_autocomplete_hide_exception_text(monkeypatch):
-    def boom(*args, **kwargs):
-        raise RuntimeError(SECRET_DETAIL)
-
-    monkeypatch.setattr(main_module, "parse_query", boom)
-    monkeypatch.setattr(main_module, "get_suggestions", boom)
+def test_deleted_public_ai_search_routes_return_404():
+    """T8-03: unused public AI helpers are gone; callers must not reach OpenRouter."""
     client = TestClient(app)
-
     parsed = client.post("/api/search/parse", json={"query": "officer"})
-    assert parsed.json() == {"status": "error", "data": None, "error": "Failed to parse query"}
-    assert SECRET_DETAIL not in parsed.text
-
+    assert parsed.status_code == 404
     suggested = client.get("/api/search/autocomplete", params={"q": "offi"})
-    assert suggested.json() == {"status": "error", "data": [], "error": "Failed to get suggestions"}
-    assert SECRET_DETAIL not in suggested.text
+    assert suggested.status_code == 404

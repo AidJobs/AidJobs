@@ -1,7 +1,7 @@
 """Security stage 3, phase 3, PR 2: the last three guard entries, on public paths.
 
 The health check's answer is unchanged; a failing AI or Meilisearch call logs its errors masked
-and keeps no exception text (both behind the public parse, autocomplete and search routes).
+and keeps no exception text (search status and the remaining AI call path).
 
 Every secret here is fake and assembled at runtime, so the secret scanner has nothing to match.
 """

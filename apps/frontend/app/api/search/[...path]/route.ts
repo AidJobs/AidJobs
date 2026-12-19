@@ -8,7 +8,7 @@ import { proxyToBackend, readJsonBody, statusErrorBody } from '@/lib/backendProx
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED = new Set(['query', 'parse', 'autocomplete', 'facets']);
+const ALLOWED = new Set(['query', 'facets']);
 
 function backendPath(req: NextRequest, parts: string[]): string | null {
   if (parts.length !== 1 || !ALLOWED.has(parts[0])) return null;

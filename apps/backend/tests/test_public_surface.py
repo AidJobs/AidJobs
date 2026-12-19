@@ -26,8 +26,6 @@ PUBLIC_ROUTES = {
     ("GET", "/api/search/status"),
     ("GET", "/api/search/query"),
     ("GET", "/api/search/facets"),
-    ("GET", "/api/search/autocomplete"),
-    ("POST", "/api/search/parse"),
     ("GET", "/api/jobs/{job_id}"),
     ("GET", "/api/jobs/{job_id}/public"),
     ("GET", "/api/public/landings"),
