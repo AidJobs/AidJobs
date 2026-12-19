@@ -35,11 +35,16 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
     assert "w69_d7_first_seen.sql" in sections["absorbed"]
     assert "gate8_organisations.sql" in sections["active"]
     assert "gate8_organisation_foreign_keys.sql" in sections["active"]
+    assert "t208_apply_link_health.sql" not in sections["held"]
+    assert "t208_apply_link_health.sql" in sections["active"]
+    assert "t208_apply_link_health_rollback.sql" not in sections["held"]
+    assert "t208_apply_link_health_rollback.sql" not in sections["active"]
     assert sections["active"] == [
         "t204_us_state.sql",
         "gate8_organisations.sql",
         "gate8_organisation_foreign_keys.sql",
         "t206_consecutive_empty.sql",
+        "t208_apply_link_health.sql",
     ]
     assert sections["held"] == []
 
@@ -55,6 +60,37 @@ def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
     assert not (HELD / "t204_us_state.sql").is_file()
     assert (MIGRATIONS / "t204_us_state.sql").is_file()
     assert (HELD / "t204_us_state_rollback.sql").is_file()
+    assert not (HELD / "t208_apply_link_health.sql").is_file()
+    assert (MIGRATIONS / "t208_apply_link_health.sql").is_file()
+    assert (HELD / "t208_apply_link_health_rollback.sql").is_file()
+
+
+def test_t208_ddl_has_no_row_writes_and_names_the_constraint():
+    forward = (MIGRATIONS / "t208_apply_link_health.sql").read_text(encoding="utf-8")
+    rollback = (HELD / "t208_apply_link_health_rollback.sql").read_text(encoding="utf-8")
+    baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    assert "UPDATE" not in forward.upper()
+    assert "INSERT" not in forward.upper()
+    assert "DELETE" not in forward.upper()
+    assert "last_checked_at" in forward
+    assert "link_status" in forward
+    assert "jobs_link_status_ck" in forward
+    assert "idx_jobs_link_status" in forward
+    assert "hard_404" in forward
+    assert "soft_404" in forward
+    assert "inconclusive" in forward
+    assert "last_seen_at" in forward
+    assert "link_validations" in forward
+    assert "SET LOCAL lock_timeout" in forward
+    assert "DROP COLUMN IF EXISTS last_checked_at" in rollback
+    assert "DROP COLUMN IF EXISTS link_status" in rollback
+    assert "UPDATE" not in rollback.upper()
+    assert "INSERT" not in rollback.upper()
+    # Absorb later; until then CI and production get the columns from [active] DDL.
+    jobs_create = baseline.split("CREATE TABLE public.jobs (", 1)[1].split(");", 1)[0]
+    assert "last_checked_at" not in jobs_create
+    assert "link_status" not in jobs_create
+
 
 def test_absorbed_list_matches_baseline_header_names():
     mod = _load()
