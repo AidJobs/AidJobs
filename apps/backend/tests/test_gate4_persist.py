@@ -146,6 +146,9 @@ def test_apply_url_change_does_not_replace_stored_hash():
     assert stored_hash not in params
     assert algorithm_a(TITLE, clean) not in params
     assert "deleted_at" not in sql
+    assert "last_checked_at = CASE WHEN apply_url IS DISTINCT FROM %s" in sql
+    assert "link_status = CASE WHEN apply_url IS DISTINCT FROM %s" in sql
+    assert params.count(clean) >= 2
 
 
 def test_unstamped_candidate_is_rejected_before_sql():

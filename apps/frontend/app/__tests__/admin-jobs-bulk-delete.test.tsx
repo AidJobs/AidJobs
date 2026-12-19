@@ -52,6 +52,8 @@ function job(id: string) {
     longitude: null,
     is_remote: null,
     geocoding_source: null,
+    link_status: null,
+    last_checked_at: null,
   };
 }
 

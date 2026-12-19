@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contracts.identity import both_keys
 from scripts.backfill_workday_apply_urls import (
+    UPDATE_SQL,
     evaluate_rows,
     missing_site_shape,
     plan_row,
@@ -99,3 +100,9 @@ def test_evaluate_already_ok():
     assert changes == [] and skipped == []
     assert tally["already_ok_shape"] == 1
     assert tally["would_rewrite"] == 0
+
+
+def test_update_sql_clears_health_when_apply_url_changes():
+    assert "apply_url IS DISTINCT FROM %(apply_url)s" in UPDATE_SQL
+    assert "last_checked_at" in UPDATE_SQL
+    assert "link_status" in UPDATE_SQL

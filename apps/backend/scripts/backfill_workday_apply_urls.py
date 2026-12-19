@@ -14,10 +14,12 @@ Run dry-run from the repository root::
         apps\backend\.venv311\Scripts\python.exe `
         apps\backend\scripts\backfill_workday_apply_urls.py
 
-Optional ``--apply`` updates only ``apply_url``, ``canonical_hash``, and
+Optional ``--apply`` updates ``apply_url``, ``canonical_hash``, and
 ``updated_at`` on matching non-deleted jobs, requiring ``current_user =
-aidjobs_app``. Needs a separate user approval and a verified ``pg_dump`` of
-``jobs`` before apply. Do not apply until Render Live includes the reader fix.
+aidjobs_app``. When ``apply_url`` actually changes, ``last_checked_at`` and
+``link_status`` are cleared. Needs a separate user approval and a verified
+``pg_dump`` of ``jobs`` before apply. Do not apply until Render Live includes
+the reader fix.
 """
 from __future__ import annotations
 
@@ -65,7 +67,11 @@ UPDATE_SQL = """
     UPDATE jobs
        SET apply_url = %(apply_url)s,
            canonical_hash = %(canonical_hash)s,
-           updated_at = NOW()
+           updated_at = NOW(),
+           last_checked_at = CASE WHEN apply_url IS DISTINCT FROM %(apply_url)s
+                                  THEN NULL ELSE last_checked_at END,
+           link_status = CASE WHEN apply_url IS DISTINCT FROM %(apply_url)s
+                              THEN NULL ELSE link_status END
      WHERE id = %(id)s::uuid
        AND deleted_at IS NULL
        AND apply_url = %(old_apply_url)s

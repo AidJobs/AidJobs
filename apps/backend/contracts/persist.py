@@ -497,8 +497,22 @@ def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False) -> N
     if not allow_hash:
         forbidden.add("canonical_hash")
     names = [name for name in assignments if name not in forbidden]
-    set_clause = ", ".join(f"{name} = %s" for name in names)
+    set_parts = [f"{name} = %s" for name in names]
     values = [_bind(name, assignments[name]) for name in names]
+    # T2-08: a changed Apply URL invalidates the last Layer B probe result.
+    # Compare against the stored URL so a no-op heal rewrite keeps health.
+    if "apply_url" in names:
+        set_parts.append(
+            "last_checked_at = CASE WHEN apply_url IS DISTINCT FROM %s"
+            " THEN NULL ELSE last_checked_at END"
+        )
+        set_parts.append(
+            "link_status = CASE WHEN apply_url IS DISTINCT FROM %s"
+            " THEN NULL ELSE link_status END"
+        )
+        values.append(assignments["apply_url"])
+        values.append(assignments["apply_url"])
+    set_clause = ", ".join(set_parts)
     values.append(row_id)
     cursor.execute(f"UPDATE jobs SET {set_clause} WHERE id = %s", values)
 

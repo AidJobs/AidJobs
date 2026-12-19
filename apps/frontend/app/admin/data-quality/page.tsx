@@ -188,7 +188,7 @@ export default function DataQualityPage() {
         definitive: data.definitive || [],
         caps: data.caps,
       });
-      toast.success(`Probed ${data.probed} Apply links (report only)`);
+      toast.success(`Probed ${data.probed} Apply links; wrote ${data.wrote ?? data.probed} results`);
     } catch (error) {
       setProbeError(error instanceof Error ? error.message : 'Probe failed');
       toast.error(error instanceof Error ? error.message : 'Probe failed');
@@ -479,7 +479,7 @@ export default function DataQualityPage() {
           </div>
         )}
 
-        {/* Apply link probe (Layer B — report only; never expires) */}
+        {/* Apply link probe (Layer B — persists labels; never expires) */}
         <div className="mb-8 p-6 rounded-xl border border-[#D2D2D7] bg-white">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div>
@@ -489,8 +489,9 @@ export default function DataQualityPage() {
               </h2>
               <p className="text-sm text-[#86868B] mt-1 max-w-2xl">
                 Live GET sample of open Apply URLs. Labels: ok, hard 404, soft 404, inconclusive
-                (WAF/202/429/timeout). Report only — does not expire or change jobs. Caps: 25 URLs,
-                2 per host, 1s pace.
+                (WAF/202/429/timeout). Results are written to each probed job (Apply link status /
+                last checked). Does not expire jobs or set Needs Review. Caps: 25 URLs, 2 per host,
+                1s pace.
               </p>
             </div>
             <button
@@ -519,6 +520,14 @@ export default function DataQualityPage() {
                 Stopped {probeReport.stopped} · ok {probeReport.counts.ok} · hard 404{' '}
                 {probeReport.counts.hard_404} · soft 404 {probeReport.counts.soft_404} ·
                 inconclusive {probeReport.counts.inconclusive}
+              </p>
+              <p className="text-sm">
+                <a
+                  href="/admin/jobs?apply_link_dead=1"
+                  className="text-[#007AFF] hover:underline"
+                >
+                  Open dead Apply links in Jobs
+                </a>
               </p>
               {probeReport.definitive.length === 0 ? (
                 <p className="text-sm text-[#86868B]">No definitive failures in this sample.</p>

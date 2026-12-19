@@ -1,6 +1,9 @@
-"""Paced Apply-link live probe (report only; never writes jobs or expiry).
+"""Paced Apply-link live probe.
 
 Uses the shared outbound fetch policy and contracts.apply_url_probe labels.
+The probe loop itself does not expire jobs. An optional ``write_health``
+callback persists each probed label; the admin route supplies the named helper.
+The CLI path leaves the callback unset and stays read-only.
 """
 from __future__ import annotations
 
@@ -114,8 +117,14 @@ async def run_apply_link_probe(
     fetch: FetchFn | None = None,
     time_budget_s: float = TIME_BUDGET_S,
     sleep: Callable[[float], Awaitable[None]] | None = None,
+    write_health: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Probe a paced sample of open-job Apply URLs. Never writes the database."""
+    """Probe a paced sample of open-job Apply URLs.
+
+    When ``write_health`` is set, each probed row with an id is persisted
+    (ok / hard_404 / soft_404 / inconclusive). Host-cap skips are not probed
+    and are not written. The callback must not expire jobs.
+    """
     lim, host_cap, delay = clamp_caps(limit=limit, per_host=per_host, delay_s=delay_s)
     fetch_fn = fetch or fetch_url
     sleep_fn = sleep or asyncio.sleep
@@ -123,8 +132,17 @@ async def run_apply_link_probe(
     host_seen: Counter[str] = Counter()
     definitive: list[dict[str, Any]] = []
     probed = 0
+    wrote = 0
     stopped = "complete"
     started = time.monotonic()
+
+    def _persist(row: Mapping[str, Any], label: str) -> None:
+        nonlocal wrote
+        job_id = row.get("id")
+        if write_health is None or not job_id:
+            return
+        write_health(str(job_id), label)
+        wrote += 1
 
     for row in rows:
         if probed >= lim:
@@ -140,6 +158,7 @@ async def run_apply_link_probe(
         if not host:
             counts["inconclusive"] += 1
             probed += 1
+            _persist(row, "inconclusive")
             continue
         if host_seen[host] >= host_cap:
             continue
@@ -147,6 +166,7 @@ async def run_apply_link_probe(
         label, status, final = await _probe_one(url, fetch_fn)
         counts[label] += 1
         probed += 1
+        _persist(row, label)
         if label in DEFINITIVE_LABELS and len(definitive) < DEFINITIVE_LIST_CAP:
             definitive.append(
                 {
@@ -173,5 +193,6 @@ async def run_apply_link_probe(
         },
         "stopped": stopped,
         "definitive": definitive,
+        "wrote": wrote,
         "caps": {"limit": lim, "per_host": host_cap, "delay_s": delay},
     }
