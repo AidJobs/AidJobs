@@ -318,6 +318,7 @@ def test_daily_pass_once_schedules_catalogue_rebuild():
 def test_notify_skips_when_secret_unset(monkeypatch):
     from app import catalogue_revalidate as hook
 
+    hook.reset_skip_log_for_tests()
     monkeypatch.delenv("AIDJOBS_REVALIDATE_SECRET", raising=False)
     called = {"n": 0}
 
@@ -325,6 +326,7 @@ def test_notify_skips_when_secret_unset(monkeypatch):
         called["n"] += 1
         return 200
 
+    assert hook.notify_frontend_catalogue_revalidate(post_impl=post) is False
     assert hook.notify_frontend_catalogue_revalidate(post_impl=post) is False
     assert called["n"] == 0
 

@@ -42,6 +42,13 @@ describe('POST /api/internal/revalidate-catalogue', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it('answers 401 when the server secret is unset', async () => {
+    delete process.env.AIDJOBS_REVALIDATE_SECRET;
+    const res = await post({ 'x-aidjobs-revalidate-secret': SECRET });
+    expect(res.status).toBe(401);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
   it('answers 401 for a wrong secret', async () => {
     const res = await post({ 'x-aidjobs-revalidate-secret': 'nope' });
     expect(res.status).toBe(401);

@@ -15,6 +15,20 @@ DEFAULT_FRONTEND_ORIGIN = "https://www.aidjobs.co"
 REVALIDATE_PATH = "/api/internal/revalidate-catalogue"
 SECRET_HEADER = "x-aidjobs-revalidate-secret"
 NOTIFY_TIMEOUT_S = 5.0
+_skip_logged = False
+
+
+def reset_skip_log_for_tests() -> None:
+    global _skip_logged
+    _skip_logged = False
+
+
+def _log_skip_once(message: str) -> None:
+    global _skip_logged
+    if _skip_logged:
+        return
+    _skip_logged = True
+    logger.warning(message)
 
 
 def notify_frontend_catalogue_revalidate(
@@ -36,10 +50,10 @@ def notify_frontend_catalogue_revalidate(
     )
     base = (base or "").strip().rstrip("/")
     if not token:
-        logger.warning("[catalogue_revalidate] AIDJOBS_REVALIDATE_SECRET unset; skip")
+        _log_skip_once("[catalogue_revalidate] AIDJOBS_REVALIDATE_SECRET unset; skip")
         return False
     if not base:
-        logger.warning("[catalogue_revalidate] AIDJOBS_FRONTEND_ORIGIN empty; skip")
+        _log_skip_once("[catalogue_revalidate] AIDJOBS_FRONTEND_ORIGIN empty; skip")
         return False
     url = f"{base}{REVALIDATE_PATH}"
     try:
