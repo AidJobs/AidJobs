@@ -104,6 +104,8 @@ describe('T6-23 one crawlable home job list', () => {
     expect(site).not.toContain('seoJobList');
     expect(site).not.toContain('showSeoIsland && load !== \'ready\'');
     expect(site).toMatch(/href=\{jobPath\(job\.title,\s*job\.id\)\}/);
+    expect(site).toContain('e.stopPropagation()');
+    expect(site).toContain('prefetch={false}');
     expect(site).toContain('initialSeed');
   });
 

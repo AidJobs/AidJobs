@@ -547,8 +547,10 @@ function JobRow({
         <div className="line-clamp-2 lg:line-clamp-1" style={{ fontSize: 13, fontWeight: 560, lineHeight: 1.35 }}>
           <Link
             href={jobPath(job.title, job.id)}
+            prefetch={false}
             style={{ color: 'inherit', textDecoration: 'none' }}
             onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => {
+              e.stopPropagation();
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
               e.preventDefault();
               onOpen();
