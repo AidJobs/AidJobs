@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import type { ReactElement } from 'react';
+import { cache, type ReactElement } from 'react';
 import JobPageView from '@/components/site/JobPageView';
 import JsonLdScript from '@/components/site/JsonLdScript';
 import { jobPath, parseJobSlugId, slugifyJobTitle } from '@/lib/site/jobPath';
@@ -27,7 +27,7 @@ type PageProps = { params: Promise<{ slugId: string }> };
  * `noindex` through `generateMetadata`. A true 410 needs a route handler or the proxy layer.
  */
 
-async function loadForParams(slugId: string) {
+const loadForParams = cache(async (slugId: string) => {
   const parsed = parseJobSlugId(slugId);
   if (!parsed) return { parsed: null as null, result: null as null };
   const result = await loadPublicJob(parsed.id, {
@@ -35,7 +35,7 @@ async function loadForParams(slugId: string) {
     timeoutMs: process.env.NEXT_PHASE === 'phase-production-build' ? 40_000 : 20_000,
   });
   return { parsed, result };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slugId } = await params;

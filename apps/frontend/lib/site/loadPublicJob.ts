@@ -1,3 +1,4 @@
+import { PAGE_REVALIDATE_S } from './catalogueCache';
 import { EMPTY_FACTS, parseFacts, type Facts } from './facts';
 import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
@@ -98,15 +99,22 @@ export async function loadPublicJob(
   const origin = options?.origin ?? backendOrigin();
   const timeoutMs = options?.timeoutMs ?? 20_000;
   const fetchImpl = options?.fetchImpl ?? fetch;
+  const serverIsr = fetchImpl === fetch && typeof window === 'undefined';
   const signal =
     typeof AbortSignal.timeout === 'function'
       ? AbortSignal.timeout(timeoutMs)
       : undefined;
   try {
-    const res = await fetchImpl(`${origin}/api/jobs/${encodeURIComponent(id)}/public`, {
+    const init: RequestInit & { next?: { revalidate: number } } = {
       signal,
-      headers: await edgeRateHeaders({ accept: 'application/json' }),
-    });
+      headers: await edgeRateHeaders(
+        { accept: 'application/json' },
+        serverIsr ? { omitClientIp: true } : undefined,
+      ),
+    };
+    // Job leaves stay untagged: same 6 h window as the page, never the catalogue tag.
+    if (serverIsr) init.next = { revalidate: PAGE_REVALIDATE_S };
+    const res = await fetchImpl(`${origin}/api/jobs/${encodeURIComponent(id)}/public`, init);
     if (res.status === 404) return { kind: 'missing' };
     if (res.status === 410) return { kind: 'gone' };
     if (!res.ok) return { kind: 'error', message: `public job answered ${res.status}` };

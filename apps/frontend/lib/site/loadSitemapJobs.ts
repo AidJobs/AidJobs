@@ -142,9 +142,13 @@ async function fetchFeedPage(
       throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
     }
     const url = `${origin}/api/sitemap/jobs?offset=${offset}&limit=${limit}`;
+    const serverIsr = fetchImpl === fetch && typeof window === 'undefined';
     const init: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
       signal,
-      headers: await edgeRateHeaders({ accept: 'application/json' }),
+      headers: await edgeRateHeaders(
+        { accept: 'application/json' },
+        serverIsr ? { omitClientIp: true } : undefined,
+      ),
     };
     if (fetchImpl === fetch) init.next = catalogueNext(SITEMAP_REVALIDATE_S);
     const res = await fetchImpl(url, init);

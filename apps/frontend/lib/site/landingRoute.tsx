@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import type { ReactElement } from 'react';
+import { cache, type ReactElement } from 'react';
 import JsonLdScript from '@/components/site/JsonLdScript';
 import LandingPageView from '@/components/site/LandingPageView';
 import {
@@ -24,12 +24,12 @@ export function generateEmptyStaticParams(): Array<Record<string, string>> {
   return [];
 }
 
-async function loadFor(kind: LandingKind, slug: string) {
+const loadFor = cache(async (kind: LandingKind, slug: string) => {
   return loadLanding(kind, slug, {
     origin: backendOrigin(),
     timeoutMs: process.env.NEXT_PHASE === 'phase-production-build' ? 40_000 : 40_000,
   });
-}
+});
 
 export function landingGenerateMetadata(kind: LandingKind) {
   return async function generateMetadata({ params }: PageProps): Promise<Metadata> {

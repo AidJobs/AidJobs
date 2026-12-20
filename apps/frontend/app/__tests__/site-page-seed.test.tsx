@@ -24,16 +24,19 @@ jest.mock('@/components/site/PublicSite', () => ({
   default: ({
     hasInitialJobs,
     openCount,
-    seoJobList,
+    initialSeed,
     closingFallback,
   }: {
     hasInitialJobs: boolean;
     openCount: number | null;
-    seoJobList?: React.ReactNode;
+    initialSeed?: { jobs: RawJob[] } | null;
     closingFallback?: React.ReactNode;
   }) => (
-    <div data-has-initial-jobs={String(hasInitialJobs)} data-open-count={String(openCount)}>
-      {seoJobList}
+    <div
+      data-has-initial-jobs={String(hasInitialJobs)}
+      data-open-count={String(openCount)}
+      data-seed-jobs={String(initialSeed?.jobs.length ?? 0)}
+    >
       {closingFallback}
     </div>
   ),
@@ -49,11 +52,6 @@ jest.mock('@/components/site/InitialJobsScript', () => ({
       data-seed={JSON.stringify(seed)}
     />
   ),
-}));
-
-jest.mock('@/components/site/InitialJobsSeoList', () => ({
-  __esModule: true,
-  default: () => <nav id="aidjobs-initial-jobs-seo" />,
 }));
 
 jest.mock('@/components/site/InitialJobsClosingSoon', () => ({
@@ -125,7 +123,8 @@ describe('SitePage discovery seed (T1-07)', () => {
     expect(html).toContain('id="aidjobs-initial-jobs"');
     expect(html).toContain('data-job-count="1"');
     expect(html).toContain('data-total="42"');
-    expect(html).toContain('id="aidjobs-initial-jobs-seo"');
+    expect(html).toContain('data-seed-jobs="1"');
+    expect(html).not.toContain('id="aidjobs-initial-jobs-seo"');
     expect(html).not.toContain('last_seen_at');
     expect(searchDiscoveryPage).toHaveBeenCalledTimes(2);
   });

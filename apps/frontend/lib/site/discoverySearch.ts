@@ -208,12 +208,16 @@ export async function searchDiscoveryPage({
     if (signal.aborted) {
       throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
     }
+    const serverIsr = fetchImpl === fetch && typeof window === 'undefined';
     const init: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
       signal,
-      headers: await edgeRateHeaders({ accept: 'application/json' }),
+      headers: await edgeRateHeaders(
+        { accept: 'application/json' },
+        serverIsr ? { omitClientIp: true } : undefined,
+      ),
     };
     // Server ISR fetches share the catalogue tag; the browser list stays live and untagged.
-    if (fetchImpl === fetch && typeof window === 'undefined') {
+    if (serverIsr) {
       init.next = catalogueNext(PAGE_REVALIDATE_S);
     }
     const res = await fetchImpl(url, init);

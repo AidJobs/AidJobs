@@ -42,6 +42,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type SetStateAction,
   type UIEvent,
@@ -106,6 +107,7 @@ import {
   type Job,
   type RawJob,
 } from '@/lib/site/jobs';
+import type { InitialJobsSeed } from '@/lib/site/initialJobsSeed';
 import { jobPath } from '@/lib/site/jobPath';
 import {
   countryLandingSlug,
@@ -538,20 +540,24 @@ function JobRow({
       className="aj-row"
       data-active={active}
       onClick={onOpen}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
       aria-label={`${job.title}, ${displayOrg(job.org)}`}
     >
       <OrgMark name={job.org} />
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 lg:line-clamp-1" style={{ fontSize: 13, fontWeight: 560, lineHeight: 1.35 }}>
-          {job.title}
+          <Link
+            href={jobPath(job.title, job.id)}
+            prefetch={false}
+            style={{ color: 'inherit', textDecoration: 'none' }}
+            onClick={(e: ReactMouseEvent<HTMLAnchorElement>) => {
+              e.stopPropagation();
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              onOpen();
+            }}
+          >
+            {job.title}
+          </Link>
         </div>
         <div className="aj-job-meta aj-muted">
           <span className="aj-job-meta-org">{displayOrg(job.org)}</span>
@@ -983,13 +989,13 @@ export default function PublicSite({
   hasInitialJobs,
   openCount: initialOpenCount = null,
   serverToday,
-  seoJobList = null,
+  initialSeed = null,
   closingFallback = null,
 }: {
   hasInitialJobs: boolean;
   openCount?: number | null;
   serverToday: number;
-  seoJobList?: ReactNode;
+  initialSeed?: InitialJobsSeed | null;
   closingFallback?: ReactNode;
 }) {
   const router = useRouter();
@@ -1047,7 +1053,9 @@ export default function PublicSite({
    * Progressive list: when `expandedListKey` matches the current query/view key, all first-page
    * rows are painted; otherwise only INTERACTIVE_LIST_FIRST (TBT). Key change resets without an effect.
    */
-  const [expandedListKey, setExpandedListKey] = useState<string | null>(null);
+  const [expandedListKey, setExpandedListKey] = useState<string | null>(
+    hasInitialJobs ? '__seed-first-page__' : null,
+  );
   const listRevealKeyRef = useRef('');
   const mainRef = useRef<HTMLDivElement>(null);
   const pillsRef = useRef<HTMLDivElement>(null);
@@ -1092,6 +1100,7 @@ export default function PublicSite({
     hasInitialJobs,
     bootPending: bootPhase === 'pending',
     initialOpenCount,
+    initialSeed,
     query: discoveryQuery,
     todayMs: clock.today,
   });
@@ -1114,7 +1123,6 @@ export default function PublicSite({
     setClosingSelectedDay,
     load,
     listStale,
-    showSeoIsland,
     loadingMore,
     hasMore,
     refresh: fetchJobs,
@@ -1285,7 +1293,8 @@ export default function PublicSite({
 
   // Progressive list paint: cut Style/Layout TBT from hydrating ~100 rich rows at once.
   const listRevealKey = `${view}:${JSON.stringify(discoveryQuery)}`;
-  const revealAllRows = expandedListKey === listRevealKey;
+  const revealAllRows =
+    expandedListKey === listRevealKey || expandedListKey === '__seed-first-page__';
   useEffect(() => {
     listRevealKeyRef.current = listRevealKey;
   }, [listRevealKey]);
@@ -2169,12 +2178,6 @@ export default function PublicSite({
             <div className="mt-3">{pills}</div>
           </div>
           <div className="aj-scroll flex-1 px-2 pb-28 lg:px-4 lg:pb-4" onScroll={onListScroll}>
-            {/*
-              SEO island only while loading: SSR / no-JS HTML still ships ~100 /jobs/… anchors.
-              Unmount when interactive list is ready (TBT: avoid double DOM of SEO + JobRows).
-              Never leave SEO Links as the clickable UI (that skipped the side panel).
-            */}
-            {showSeoIsland && load !== 'ready' ? seoJobList : null}
             {listStale && list.length > 0 && (
               <div className="flex items-center gap-2 px-3 py-2" role="status">
                 <span className="aj-muted">Updating results…</span>
