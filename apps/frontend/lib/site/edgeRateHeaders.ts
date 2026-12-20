@@ -58,12 +58,14 @@ export async function resolveVisitorClientIp(
  */
 export async function edgeRateHeaders(
   extra?: HeadersInit,
-  options?: { clientIp?: string | null },
+  options?: { clientIp?: string | null; omitClientIp?: boolean },
 ): Promise<Headers> {
   const headers = new Headers(extra);
   const secret = edgeRateSecret();
   if (!secret) return headers;
   headers.set(EDGE_KEY_HEADER, secret);
+  // ISR Data Cache keys include request headers; skip visitor IP so crawler addresses do not split the cache.
+  if (options?.omitClientIp) return headers;
   const clientIp = await resolveVisitorClientIp(options?.clientIp);
   if (clientIp) headers.set(CLIENT_IP_HEADER, clientIp);
   return headers;

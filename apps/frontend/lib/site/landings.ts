@@ -228,9 +228,13 @@ export async function loadLandingsCatalog(
   const origin = options.origin ?? backendOrigin();
   const timeoutMs = options.timeoutMs ?? 40_000;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const catalogServerIsr = fetchImpl === fetch && typeof window === 'undefined';
   const catalogInit: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
     signal: timeoutSignal(timeoutMs),
-    headers: await edgeRateHeaders({ accept: 'application/json' }),
+    headers: await edgeRateHeaders(
+      { accept: 'application/json' },
+      catalogServerIsr ? { omitClientIp: true } : undefined,
+    ),
   };
   if (fetchImpl === fetch) catalogInit.next = catalogueNext(SITEMAP_REVALIDATE_S);
   const res = await fetchImpl(`${origin}/api/public/landings`, catalogInit);
@@ -258,9 +262,13 @@ export async function loadLanding(
   const timeoutMs = options.timeoutMs ?? 40_000;
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
+    const serverIsr = fetchImpl === fetch && typeof window === 'undefined';
     const init: RequestInit & { next?: { revalidate: number; tags: string[] } } = {
       signal: timeoutSignal(timeoutMs),
-      headers: await edgeRateHeaders({ accept: 'application/json' }),
+      headers: await edgeRateHeaders(
+        { accept: 'application/json' },
+        serverIsr ? { omitClientIp: true } : undefined,
+      ),
     };
     // Cache successful landing payloads like the home list (ISR); mocks omit `next`.
     if (fetchImpl === fetch) init.next = catalogueNext(PAGE_REVALIDATE_S);

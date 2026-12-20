@@ -1,6 +1,5 @@
 import InitialJobsClosingSoon from '@/components/site/InitialJobsClosingSoon';
 import InitialJobsScript from '@/components/site/InitialJobsScript';
-import InitialJobsSeoList from '@/components/site/InitialJobsSeoList';
 import PublicSite from '@/components/site/PublicSite';
 import { utcDay } from '@/lib/site/jobs';
 import { backendOrigin, OPEN_JOBS_TIMEOUT_MS } from '@/lib/site/loadJobs';
@@ -18,11 +17,9 @@ export const revalidate = 21600;
 export const maxDuration = 60;
 
 /**
- * UX-11 PR 3: ISR seed is the first unfiltered discovery page (≤100 cards), not the full dump.
- * SEO list = that same first page (landings already cap at 100); PublicSite shows the island
- * until interactive load is ready (SSR/no-JS HTML keeps ~100 /jobs/… links; unmount after
- * ready for TBT). First ~25 JobRows paint first; the rest after idle/scroll.
- * Closing-soon panel uses a separate soon-deadline page fetch when available.
+ * UX-11 PR 3 / T6-23: ISR seed is the first unfiltered discovery page (≤100 cards).
+ * PublicSite SSR-renders that same first page as the one crawlable `/jobs/…` list.
+ * The JSON seed stays for client boot. Closing-soon may keep its own first-day links.
  */
 export default async function SitePage() {
   const building = process.env.NEXT_PHASE === 'phase-production-build';
@@ -83,7 +80,7 @@ export default async function SitePage() {
         hasInitialJobs={seed !== null}
         openCount={openCount}
         serverToday={serverToday}
-        seoJobList={seed !== null ? <InitialJobsSeoList jobs={seed.jobs} serverToday={serverToday} /> : null}
+        initialSeed={seed}
         closingFallback={
           closingJobs !== null ? (
             <InitialJobsClosingSoon jobs={closingJobs} serverToday={serverToday} />

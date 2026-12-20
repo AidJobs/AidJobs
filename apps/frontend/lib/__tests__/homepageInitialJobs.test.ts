@@ -9,10 +9,11 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
   it('page embeds a discovery seed and does not pass RawJob[] to PublicSite', () => {
     const page = fs.readFileSync(path.join(root, 'app/(site)/page.tsx'), 'utf8');
     expect(page).toContain('InitialJobsScript');
-    expect(page).toContain('InitialJobsSeoList');
+    expect(page).not.toContain('InitialJobsSeoList');
     expect(page).not.toMatch(/initialJobs=\{/);
     expect(page).toContain('hasInitialJobs');
-    expect(page).toContain('seoJobList');
+    expect(page).toContain('initialSeed');
+    expect(page).not.toContain('seoJobList');
     expect(page).toContain('openCount');
     expect(page).toContain('InitialJobsClosingSoon');
     expect(page).toContain('closingFallback');
@@ -33,13 +34,14 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     const site = fs.readFileSync(path.join(root, 'components/site/PublicSite.tsx'), 'utf8');
     expect(site).toContain('useDiscoveryList');
     expect(site).not.toMatch(/initialJobs:/);
-    expect(site).toContain('seoJobList');
+    expect(site).toContain('initialSeed');
+    expect(site).not.toContain('seoJobList');
     expect(site).toContain('openCount');
     expect(site).toContain('closingFallback');
-    // SEO island only before first interactive ready; progressive first JobRows (TBT).
+    // One crawlable JobRow list; progressive first JobRows remain for non-seed paints (TBT).
     expect(site).not.toContain('data-seo-parked');
-    expect(site).toContain('showSeoIsland');
-    expect(site).toContain('seoJobList');
+    expect(site).not.toContain('showSeoIsland');
+    expect(site).toMatch(/href=\{jobPath\(job\.title,\s*job\.id\)\}/);
     expect(site).toContain('orgCatalogCount');
     expect(site).toContain('aj-interactive-list');
     expect(site).toContain('INTERACTIVE_LIST_FIRST');
@@ -78,10 +80,10 @@ describe('homepage initial jobs (UX-17 Phase 2 / UX-11 PR 3)', () => {
     expect(site).toContain('setClosingSelectedDay');
   });
 
-  it('site.css keeps SEO island visible during boot (unmounted when ready in PublicSite)', () => {
+  it('site.css does not hide job chrome while boot is pending', () => {
     const css = fs.readFileSync(path.join(root, 'components/site/site.css'), 'utf8');
-    expect(css).toMatch(
-      /\.aj-root\[data-boot=['']pending['']\]\s+#aidjobs-initial-jobs-seo[\s\S]*visibility:\s*visible/,
+    expect(css).not.toMatch(
+      /\.aj-root\[data-boot=['']pending['']\]\s+\.aj-zoom[\s\S]*visibility:\s*hidden/,
     );
     expect(css).not.toContain('data-seo-parked');
     expect(css).not.toMatch(

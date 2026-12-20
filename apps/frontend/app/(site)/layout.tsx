@@ -3,7 +3,6 @@ import { Manrope } from 'next/font/google';
 import type { ReactNode } from 'react';
 import JsonLdScript from '@/components/site/JsonLdScript';
 import SiteChrome from '@/components/site/SiteChrome';
-import { loadPublicCatalogStats } from '@/lib/site/publicStats';
 import { HOME_PATH, SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 import '@/components/site/site.css';
 
@@ -61,7 +60,6 @@ export const viewport: Viewport = {
 const siteBase = SITE_URL.replace(/\/$/, '');
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const stats = await loadPublicCatalogStats();
   const orgJsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
@@ -70,16 +68,6 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     description: ORG_DESCRIPTION,
     logo: `${siteBase}/brand/icon-512.png`,
   };
-  if (stats) {
-    orgJsonLd.additionalProperty = [
-      { '@type': 'PropertyValue', name: 'Open roles', value: stats.openRoles },
-      {
-        '@type': 'PropertyValue',
-        name: 'Organisations with open roles',
-        value: stats.organisations,
-      },
-    ];
-  }
   const websiteJsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -87,16 +75,6 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     url: `${siteBase}/`,
     description: DESCRIPTION,
   };
-  if (stats) {
-    websiteJsonLd.additionalProperty = [
-      { '@type': 'PropertyValue', name: 'Open roles', value: stats.openRoles },
-      {
-        '@type': 'PropertyValue',
-        name: 'Organisations with open roles',
-        value: stats.organisations,
-      },
-    ];
-  }
 
   return (
     <SiteChrome fontClasses={manrope.variable}>

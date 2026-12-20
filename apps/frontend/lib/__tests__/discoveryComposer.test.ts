@@ -26,11 +26,9 @@ describe('UX-32 discovery composer (Cursor model)', () => {
     expect(site).toContain('committedMentions');
   });
 
-  it('does not remount the SEO catalogue when a ready filter yields zero matches', () => {
-    // After first interactive ready, SEO island stays off (showSeoIsland); empty state is interactive only.
+  it('does not remount a second catalogue when a ready filter yields zero matches', () => {
     expect(site).toContain("load === 'ready'");
-    expect(site).toContain('showSeoIsland');
-    expect(site).toContain('seoJobList');
+    expect(site).not.toContain('seoJobList');
     expect(site).toContain('No jobs match');
     expect(site).not.toContain('seedingInitialJobs');
   });

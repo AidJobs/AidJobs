@@ -124,7 +124,11 @@ function mergeKnown(prev: Map<string, RawJob>, items: RawJob[]): Map<string, Raw
   return next;
 }
 
-function readSeed(hasInitialJobs: boolean): InitialJobsSeed | null {
+function readSeed(
+  hasInitialJobs: boolean,
+  initialSeed?: InitialJobsSeed | null,
+): InitialJobsSeed | null {
+  if (initialSeed?.jobs) return initialSeed;
   if (!hasInitialJobs || typeof window === 'undefined') return null;
   return readInitialJobsFromDom();
 }
@@ -173,12 +177,16 @@ export function useDiscoveryList(opts: {
   hasInitialJobs: boolean;
   bootPending: boolean;
   initialOpenCount: number | null;
+  initialSeed?: InitialJobsSeed | null;
   query: DiscoveryListQuery;
   todayMs: number;
 }): DiscoveryListState {
-  const { hasInitialJobs, bootPending, initialOpenCount, query, todayMs } = opts;
+  const { hasInitialJobs, bootPending, initialOpenCount, initialSeed = null, query, todayMs } = opts;
 
-  const seed = useMemo(() => readSeed(hasInitialJobs), [hasInitialJobs]);
+  const seed = useMemo(
+    () => readSeed(hasInitialJobs, initialSeed),
+    [hasInitialJobs, initialSeed],
+  );
 
   const [listJobs, setListJobs] = useState<RawJob[]>(() => seed?.jobs ?? []);
   const [knownById, setKnownById] = useState<Map<string, RawJob>>(() => {
@@ -202,10 +210,8 @@ export function useDiscoveryList(opts: {
   const [closingMetaKey, setClosingMetaKey] = useState<string | null>(null);
   const [closingMetaFailedKey, setClosingMetaFailedKey] = useState<string | null>(null);
   const [closingDayLoading, setClosingDayLoading] = useState(false);
-  // SSR cannot read the DOM seed (`window` missing). Treat "hasInitialJobs but no
-  // seed jobs yet" as loading so PublicSite keeps InitialJobsSeoList in HTML
-  // (real /jobs/… links). Never mark ready on hasInitialJobs alone — that shipped
-  // "No jobs match" with an empty list and hid the SEO rows in the RSC flight only.
+  // Server render uses the passed seed so the first HTML includes JobRow /jobs/… links.
+  // Never mark ready on hasInitialJobs alone — that shipped "No jobs match" with an empty list.
   const [load, setLoad] = useState<'ready' | 'loading' | 'failed'>(() =>
     seed?.jobs.length ? 'ready' : 'loading',
   );

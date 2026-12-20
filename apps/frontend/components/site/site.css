@@ -91,26 +91,6 @@ body:has(.aj-root[data-theme='dark']) {
   --split: 56%;
 }
 
-/* Hide job chrome until boot completes; page background stays visible (not full-root opacity).
-   CSS fail-open matches BOOT_FAIL_OPEN_MS so a missing/hung client never blanks the site forever. */
-.aj-root[data-boot='pending'] .aj-zoom {
-  visibility: hidden;
-  animation: aj-boot-failopen 0s linear 4s forwards;
-}
-
-/* SEO island: visible during boot (child may override ancestor visibility) so LCP / no-JS
-   crawlers get real /jobs/… titles before PublicSite hydrate. Unmounted once load=ready
-   (TBT: avoid SEO + interactive double DOM). */
-.aj-root[data-boot='pending'] #aidjobs-initial-jobs-seo {
-  visibility: visible;
-}
-
-@keyframes aj-boot-failopen {
-  to {
-    visibility: visible;
-  }
-}
-
 .aj-root[data-contrast='high'] {
   --text-2: var(--text);
   --text-3: #3b4139;
@@ -293,7 +273,7 @@ body:has(.aj-root[data-theme='dark']) {
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   outline: none;
 }
 
@@ -394,7 +374,7 @@ body:has(.aj-root[data-theme='dark']) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.45;
   outline: none;
   box-shadow: none;
