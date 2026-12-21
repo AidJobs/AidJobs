@@ -7,10 +7,11 @@ import path from 'path';
 // Security plan, stage 4: every proxy route under app/api calls the backend only through
 // lib/backendProxy. The sign-in routes are exceptions; they set their own cookie and
 // already answer with fixed text (stage 2). The catalogue revalidate hook is a frontend-only
-// secret route (T6-05 quota); it must not proxy to the backend.
+// secret route (T6-05 quota), and preview-cookie-fixture is a disabled-by-default T6-26
+// preview-only cookie helper; neither proxies to the backend.
 const API_ROOT = path.join(__dirname, '../../app/api');
 const SIGN_IN = ['admin/login', 'admin/logout', 'admin/session'];
-const LOCAL_ONLY = ['internal/revalidate-catalogue'];
+const LOCAL_ONLY = ['internal/revalidate-catalogue', 'internal/preview-cookie-fixture'];
 const EXCEPTIONS = [...SIGN_IN, ...LOCAL_ONLY];
 
 function walk(dir: string): string[] {
@@ -29,8 +30,8 @@ const routes = walk(API_ROOT).map((file) => ({
 }));
 
 describe('proxy route files', () => {
-  it('are the 49 known files, so a new route cannot skip these checks unnoticed', () => {
-    expect(routes).toHaveLength(49);
+  it('are the 50 known files, so a new route cannot skip these checks unnoticed', () => {
+    expect(routes).toHaveLength(50);
   });
 
   it('name each exception, and each exception exists', () => {

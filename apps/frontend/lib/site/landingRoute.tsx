@@ -12,6 +12,7 @@ import {
 } from '@/lib/site/landings';
 import { backendOrigin } from '@/lib/site/loadJobs';
 import { omitCachedLastSeenAt } from '@/lib/site/omitCachedLastSeen';
+import { maybeThrowPreviewLg1 } from '@/lib/site/previewLg1Hook';
 import { SITE_INDEXABLE, SITE_URL } from '@/lib/site/siteUrl';
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -25,6 +26,7 @@ export function generateEmptyStaticParams(): Array<Record<string, string>> {
 }
 
 const loadFor = cache(async (kind: LandingKind, slug: string) => {
+  maybeThrowPreviewLg1(kind, slug);
   return loadLanding(kind, slug, {
     origin: backendOrigin(),
     timeoutMs: process.env.NEXT_PHASE === 'phase-production-build' ? 40_000 : 40_000,

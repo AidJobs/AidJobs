@@ -1,0 +1,14 @@
+{
+  // T6-26: AWS Amplify Gen 3 preview host-support (Next.js frontend only; no managed backend).
+  // Root npm ci runs from the repository root even if a later create uses --filter apps/frontend.
+  "name": "aidjobs-frontend",
+  "deploy": {
+    "install": "if [ -f package-lock.json ]; then npm ci; elif [ -f ../../package-lock.json ]; then (cd ../.. && npm ci); else echo 'Missing repository root package-lock.json' >&2; exit 1; fi",
+    "build": "if [ -f scripts/amplify-env-check.mjs ]; then node scripts/amplify-env-check.mjs && (cd apps/frontend && npm_config_yes=true npx @aws-amplifygen3/adapter-nextjs) && rm -rf .amplify && mv apps/frontend/.amplify .amplify; elif [ -f ../../scripts/amplify-env-check.mjs ]; then node ../../scripts/amplify-env-check.mjs && npm_config_yes=true npx @aws-amplifygen3/adapter-nextjs; else echo 'Missing scripts/amplify-env-check.mjs' >&2; exit 1; fi",
+    "output_directory": ".amplify"
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

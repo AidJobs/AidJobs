@@ -1,0 +1,39 @@
+export declare const BOOTSTRAP_PLACEHOLDER_SITE_URL: 'https://preview-bootstrap.invalid';
+
+export type AmplifyEnvIssue = {
+  name: string;
+  code: string;
+};
+
+export type AmplifyEnvValidationResult = {
+  ok: boolean;
+  mode: 'bootstrap' | 'post-bootstrap' | 'invalid';
+  issues: AmplifyEnvIssue[];
+};
+
+export type AmplifyEnvValidationOptions = {
+  requirePreviewFlag?: boolean;
+  checkServerSecrets?: boolean;
+};
+
+export declare function isAmplifyPreviewEnv(env?: NodeJS.ProcessEnv): boolean;
+
+export declare function validatePreviewApiUrl(
+  env?: NodeJS.ProcessEnv,
+): { ok: true; value: string } | { ok: false; issue: AmplifyEnvIssue };
+
+export declare function validatePreviewSiteUrl(
+  env?: NodeJS.ProcessEnv,
+): { ok: true; value: string; issues: AmplifyEnvIssue[] } | { ok: false; issues: AmplifyEnvIssue[] };
+
+export declare function validateAmplifyPreviewEnv(
+  env?: NodeJS.ProcessEnv,
+  options?: AmplifyEnvValidationOptions,
+): AmplifyEnvValidationResult;
+
+export declare function formatAmplifyEnvIssues(issues: AmplifyEnvIssue[]): string;
+
+export declare function assertAmplifyPreviewEnv(
+  env?: NodeJS.ProcessEnv,
+  options?: AmplifyEnvValidationOptions,
+): AmplifyEnvValidationResult;

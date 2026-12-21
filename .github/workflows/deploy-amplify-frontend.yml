@@ -1,0 +1,41 @@
+name: Deploy Amplify Frontend
+
+# T6-26: Path-filtered website rebuild control for AWS Amplify Gen 3.
+# Amplify Git repository tracking stays off so docs-only, AGENTS.md-only,
+# backend-only, and backend-infra-only changes never start an Amplify build.
+#
+# Production Amplify deploy stays DISABLED here (job gated with `if: false`)
+# until a later explicit cutover approval and AWS OIDC write identity exist.
+# Main stays on Vercel.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/frontend/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'amplify.jsonc'
+      - '.amplifyignore'
+      - 'scripts/amplify-env-check.mjs'
+      - '.github/workflows/deploy-amplify-frontend.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-amplify-frontend
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Amplify production deploy (disabled)
+    # Production Amplify deploy stays disabled in T6-26 host-support; no AWS write identity exists.
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production deploy disabled placeholder
+        run: |
+          echo "Production Amplify deploy is disabled until explicitly approved."
+          exit 1

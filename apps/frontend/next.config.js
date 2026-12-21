@@ -1,5 +1,11 @@
 /** @type {import('next').NextConfig} */
 const { SECURITY_HEADERS } = require('./lib/site/securityHeaders');
+const { assertAmplifyPreviewEnv, isAmplifyPreviewEnv } = require('./lib/site/amplifyPreviewEnv');
+
+// T6-26: fail closed on Amplify preview only; stub CI, local dev, and Vercel stay unchanged.
+if (isAmplifyPreviewEnv(process.env)) {
+  assertAmplifyPreviewEnv(process.env);
+}
 
 const nextConfig = {
   experimental: {
