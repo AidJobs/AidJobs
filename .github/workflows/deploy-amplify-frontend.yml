@@ -1,15 +1,12 @@
-name: Deploy Amplify Frontend
+name: Deploy Amplify frontend preview
 
-# T6-26: Path-filtered website rebuild control for AWS Amplify Gen 3.
-# Amplify Git repository tracking stays off so docs-only, AGENTS.md-only,
-# backend-only, and backend-infra-only changes never start an Amplify build.
-#
-# Production Amplify deploy stays DISABLED here (job gated with `if: false`)
-# until a later explicit cutover approval and AWS OIDC write identity exist.
-# Main stays on Vercel.
+# Source upload only. Amplify Git tracking stays off; main stays on Vercel.
+# Before enabling, restrict the environment to this protected branch and require review.
+# Scope OIDC trust to this repo/environment and deploy rights to the existing preview
+# only (no app creation, IAM, production or settings permissions).
 on:
   push:
-    branches: [main]
+    branches: [amplify-preview]
     paths:
       - 'apps/frontend/**'
       - 'packages/**'
@@ -20,22 +17,40 @@ on:
       - 'scripts/amplify-env-check.mjs'
       - '.github/workflows/deploy-amplify-frontend.yml'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: deploy-amplify-frontend
+  group: deploy-amplify-frontend-preview
   cancel-in-progress: false
 
 jobs:
-  deploy-production:
-    name: Amplify production deploy (disabled)
-    # Production Amplify deploy stays disabled in T6-26 host-support; no AWS write identity exists.
-    if: ${{ false }}
+  deploy-preview:
+    # Repository variables, absent by default. Approval does not carry to the next commit.
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'AidJobs/AidJobs' &&
+      github.event.repository.fork == false &&
+      github.event.deleted == false &&
+      github.ref == 'refs/heads/amplify-preview' &&
+      github.ref_protected &&
+      vars.AMPLIFY_PREVIEW_APPROVED_SHA == github.sha &&
+      vars.AMPLIFY_PREVIEW_ROLE_ARN != ''
+    environment: amplify-preview
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - name: Production deploy disabled placeholder
-        run: |
-          echo "Production Amplify deploy is disabled until explicitly approved."
-          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AMPLIFY_PREVIEW_ROLE_ARN }}
+          role-session-name: aidjobs-preview-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Upload approved frontend source to preview
+        run: aws amplifygen3 deploy --app aidjobs-frontend --env preview --region us-east-1 --config amplify.jsonc

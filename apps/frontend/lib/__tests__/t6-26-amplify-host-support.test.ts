@@ -6,7 +6,11 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import ignore from 'ignore';
+import { load } from 'js-yaml';
+import picomatch from 'picomatch';
 import { NextRequest } from 'next/server';
+import { adminBackendOrigin } from '@/lib/adminBackend';
 import {
   BOOTSTRAP_PLACEHOLDER_SITE_URL,
   formatAmplifyEnvIssues,
@@ -37,70 +41,6 @@ function stripJsoncLineComments(text: string): string {
     .split(/\r?\n/)
     .filter((line) => !line.trimStart().startsWith('//'))
     .join('\n');
-}
-
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*\//g, '__GLOBSTAR_SLASH__')
-    .replace(/\*\*/g, '__GLOBSTAR__')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\?/g, '[^/]')
-    .replace(/__GLOBSTAR_SLASH__/g, '(?:.*/)?')
-    .replace(/__GLOBSTAR__/g, '.*');
-  return new RegExp(`^${escaped}$`);
-}
-
-function matchesGitHubPaths(patterns: string[], filePath: string): boolean {
-  const normalized = filePath.replace(/^\/+/, '');
-  return patterns.some((p) => globToRegExp(p).test(normalized));
-}
-
-function parseWorkflowPushPaths(yamlText: string): string[] {
-  const lines = yamlText.split(/\r?\n/);
-  const paths: string[] = [];
-  let inPaths = false;
-  let pathsIndent = -1;
-  for (const line of lines) {
-    if (!inPaths) {
-      const m = line.match(/^(\s*)paths:\s*$/);
-      if (m) {
-        inPaths = true;
-        pathsIndent = m[1].length;
-      }
-      continue;
-    }
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    const indent = (line.match(/^(\s*)/)?.[1] ?? '').length;
-    if (indent <= pathsIndent) break;
-    const item = line.match(/^\s*-\s+['"]?([^'"]+?)['"]?\s*$/);
-    if (item) paths.push(item[1]);
-  }
-  return paths;
-}
-
-function matchesIgnoreRules(ignoreText: string, relPath: string): boolean {
-  const normalized = relPath.replace(/^\/+/, '');
-  let ignored = false;
-  for (const rawLine of ignoreText.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const negated = line.startsWith('!');
-    const pattern = negated ? line.slice(1) : line;
-    const isDirRule = pattern.endsWith('/');
-    const clean = pattern.replace(/^\/+/, '').replace(/\/+$/, '');
-    let matched = false;
-    if (isDirRule) {
-      matched = normalized === clean || normalized.startsWith(`${clean}/`);
-    } else if (clean.includes('/')) {
-      matched = globToRegExp(clean).test(normalized);
-    } else {
-      const base = path.posix.basename(normalized);
-      matched = globToRegExp(clean).test(base) || globToRegExp(clean).test(normalized);
-    }
-    if (matched) ignored = !negated;
-  }
-  return ignored;
 }
 
 describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
@@ -135,6 +75,7 @@ describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
 
   it('.amplifyignore excludes secrets, .env files, backend runtime, and docs while keeping frontend build inputs', () => {
     const ignoreText = fs.readFileSync(path.join(REPO_ROOT, '.amplifyignore'), 'utf8');
+    const uploadFilter = ignore().add(ignoreText);
 
     const mustExclude = [
       '.env',
@@ -146,6 +87,12 @@ describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
       'lightsail.pem',
       'private.key',
       '.aws/credentials',
+      'apps/frontend/.npmrc',
+      '.git/config',
+      'apps/frontend/.vercel/project.json',
+      'apps/frontend/lib/__tests__/fixture.test.ts',
+      'packages/sample/.env.preview',
+      'apps/frontend/node_modules/example/package.json',
       'apps/backend/main.py',
       'apps/backend/scripts/lightsail_deploy.sh',
       'infra/lightsail/Caddyfile',
@@ -160,7 +107,7 @@ describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
       'scripts/build_ledger_w_index.mjs',
     ];
     for (const file of mustExclude) {
-      expect({ file, ignored: matchesIgnoreRules(ignoreText, file) }).toEqual({
+      expect({ file, ignored: uploadFilter.ignores(file) }).toEqual({
         file,
         ignored: true,
       });
@@ -171,13 +118,14 @@ describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
       'package-lock.json',
       'amplify.jsonc',
       'apps/frontend/package.json',
+      'packages/shared/package.json',
       'apps/frontend/next.config.js',
       'apps/frontend/app/(site)/page.tsx',
       'apps/frontend/lib/site/amplifyPreviewEnv.js',
       'scripts/amplify-env-check.mjs',
     ];
     for (const file of mustKeep) {
-      expect({ file, ignored: matchesIgnoreRules(ignoreText, file) }).toEqual({
+      expect({ file, ignored: uploadFilter.ignores(file) }).toEqual({
         file,
         ignored: false,
       });
@@ -192,8 +140,11 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     NEXT_PUBLIC_SITE_URL: 'https://preview-ab12--aidjobs-frontend.amplify.app',
     AIDJOBS_AMPLIFY_VISIT_URL: 'https://preview-ab12--aidjobs-frontend.amplify.app',
     NEXT_PUBLIC_SITE_INDEXABLE: 'false',
-    AIDJOBS_EDGE_RATE_SECRET: 'sentinel-edge-secret-do-not-print-9x4k',
+    AIDJOBS_EDGE_RATE_SECRET: 'synthetic-edge',
+    AIDJOBS_REVALIDATE_SECRET: 'synthetic-preview-revalidation',
   };
+
+  afterEach(() => jest.restoreAllMocks());
 
   it('leaves stub CI and Vercel completely unchanged', () => {
     const stubCiEnv: NodeJS.ProcessEnv = {
@@ -224,6 +175,42 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     expect(backendOrigin(validPostBootstrap)).toBe('https://api.aidjobs.co');
   });
 
+  it('pins SSR, public/admin proxies and every backend rewrite to the same validated API', async () => {
+    jest.replaceProperty(process, 'env', { ...validPostBootstrap });
+    const config = require('../../next.config.js');
+    expect(backendOrigin()).toBe('https://api.aidjobs.co');
+    expect(adminBackendOrigin()).toBe(backendOrigin());
+    const rules = await config.rewrites();
+    expect(rules.filter(({ source }: { source: string }) => source.startsWith('/api/'))).toEqual(
+      ['/api/healthz', '/api/capabilities', '/api/jobs/:path*', '/api/public/:path*'].map(
+        (source) => ({ source, destination: `https://api.aidjobs.co${source}` }),
+      ),
+    );
+    // Invalid even if configuration changes after Next first loaded its config.
+    process.env.NEXT_PUBLIC_API_URL = 'https://other.invalid';
+    await expect(config.rewrites()).rejects.toThrow('NEXT_PUBLIC_API_URL (invalid_origin)');
+  });
+
+  it.each([
+    'https://other.invalid', 'https://api.aidjobs.co.other.invalid', 'http://api.aidjobs.co',
+    'https://api.aidjobs.co:8443', 'https://api.aidjobs.co:443', 'https://user@api.aidjobs.co',
+    'https://user:fixture@api.aidjobs.co', 'https://api.aidjobs.co@other.invalid',
+    'https://api.aidjobs.co/', 'https://api.aidjobs.co/api', 'https://api.aidjobs.co/x/..',
+    'https://api.aidjobs.co?query', 'https://api.aidjobs.co#fragment', 'https://api.aidjobs.co?',
+    'https://api.aidjobs.co#', ' https://api.aidjobs.co', 'https://api.aidjobs.co\n',
+  ])('rejects non-exact API setting (fixture %#) before any request', (api) => {
+    const env = { ...validPostBootstrap, NEXT_PUBLIC_API_URL: api };
+    jest.replaceProperty(process, 'env', env);
+    expect(validateAmplifyPreviewEnv(env).issues).toEqual([
+      { name: 'NEXT_PUBLIC_API_URL', code: 'invalid_origin' },
+    ]);
+    expect(backendOrigin).toThrow('NEXT_PUBLIC_API_URL (invalid_origin)');
+    expect(adminBackendOrigin).toThrow('NEXT_PUBLIC_API_URL (invalid_origin)');
+    expect(() => jest.isolateModules(() => require('../../next.config.js'))).toThrow(
+      'NEXT_PUBLIC_API_URL (invalid_origin)',
+    );
+  });
+
   it('accepts https://preview-bootstrap.invalid only in bootstrap mode', () => {
     const bootstrapEnv: NodeJS.ProcessEnv = {
       ...validPostBootstrap,
@@ -247,7 +234,62 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     );
   });
 
-  it('fails closed on missing API URL, missing SITE_URL, indexable=true, and missing edge secret', () => {
+  it.each([
+    validPostBootstrap.NEXT_PUBLIC_SITE_URL,
+    `${BOOTSTRAP_PLACEHOLDER_SITE_URL}/`, `${BOOTSTRAP_PLACEHOLDER_SITE_URL}:443`,
+    `${BOOTSTRAP_PLACEHOLDER_SITE_URL}?`, `${BOOTSTRAP_PLACEHOLDER_SITE_URL}/x/..`,
+  ])('bootstrap rejects anything but the literal placeholder (fixture %#)', (site) => {
+    const env = {
+      ...validPostBootstrap, AIDJOBS_AMPLIFY_PREVIEW_MODE: 'bootstrap', NEXT_PUBLIC_SITE_URL: site,
+    };
+    expect(validateAmplifyPreviewEnv(env).issues).toEqual([
+      { name: 'NEXT_PUBLIC_SITE_URL', code: 'bootstrap_placeholder_required' },
+    ]);
+    expect(() => resolveSiteUrl(env)).toThrow('bootstrap_placeholder_required');
+  });
+
+  it.each([
+    'https://aidjobs-frontend.amplify.app', 'https://deployment--aidjobs-frontend.amplify.app',
+    'https://preview-ab12--aidjobs-frontend.amplify.app.other.invalid',
+    ...['/', ':443', '?', '#', '/x/..', ' '].map((suffix) => validPostBootstrap.NEXT_PUBLIC_SITE_URL + suffix),
+  ])('rejects identical but invalid post-bootstrap site and Visit settings (fixture %#)', (site) => {
+    const env = {
+      ...validPostBootstrap, AIDJOBS_AMPLIFY_PREVIEW_MODE: 'post-bootstrap',
+      NEXT_PUBLIC_SITE_URL: site, AIDJOBS_AMPLIFY_VISIT_URL: site,
+    };
+    expect(validateAmplifyPreviewEnv(env).issues).toContainEqual({
+      name: 'AIDJOBS_AMPLIFY_VISIT_URL', code: 'invalid_visit_url',
+    });
+    expect(() => resolveSiteUrl(env)).toThrow('NEXT_PUBLIC_SITE_URL');
+  });
+
+  it.each(['bootstrap', 'post-bootstrap'])('requires distinct nonblank server settings in %s', (mode) => {
+    const env = {
+      ...validPostBootstrap, AIDJOBS_AMPLIFY_PREVIEW_MODE: mode,
+      NEXT_PUBLIC_SITE_URL: mode === 'bootstrap' ? BOOTSTRAP_PLACEHOLDER_SITE_URL : validPostBootstrap.NEXT_PUBLIC_SITE_URL,
+    };
+    expect(validateAmplifyPreviewEnv(env).ok).toBe(true);
+    for (const name of ['AIDJOBS_EDGE_RATE_SECRET', 'AIDJOBS_REVALIDATE_SECRET']) {
+      for (const value of [undefined, '', '   ']) {
+        expect(validateAmplifyPreviewEnv({ ...env, [name]: value }).issues).toEqual([{ name, code: 'missing' }]);
+      }
+    }
+    expect(validateAmplifyPreviewEnv({
+      ...env, AIDJOBS_REVALIDATE_SECRET: ` ${env.AIDJOBS_EDGE_RATE_SECRET} `,
+    }).issues).toEqual([{ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'must_be_distinct' }]);
+  });
+
+  it('fails closed on invalid mode and conflicting preview markers', () => {
+    for (const overrides of [
+      { AIDJOBS_AMPLIFY_PREVIEW_MODE: 'unknown' },
+      { AMPLIFY_ENV: 'production' },
+      { AMPLIFY_ENV: 'preview', AIDJOBS_AMPLIFY_PREVIEW: 'false' },
+    ]) {
+      expect(validateAmplifyPreviewEnv({ ...validPostBootstrap, ...overrides }).ok).toBe(false);
+    }
+  });
+
+  it('fails closed on missing API URL, missing SITE_URL, indexable=true, and missing secrets', () => {
     const broken: NodeJS.ProcessEnv = {
       AIDJOBS_AMPLIFY_PREVIEW: 'true',
       NEXT_PUBLIC_SITE_INDEXABLE: 'true',
@@ -260,6 +302,7 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
         { name: 'NEXT_PUBLIC_SITE_URL', code: 'missing' },
         { name: 'NEXT_PUBLIC_SITE_INDEXABLE', code: 'must_not_be_true' },
         { name: 'AIDJOBS_EDGE_RATE_SECRET', code: 'missing' },
+        { name: 'AIDJOBS_REVALIDATE_SECRET', code: 'missing' },
       ]),
     );
     expect(() => resolveSiteUrl(broken)).toThrow(/NEXT_PUBLIC_SITE_URL/);
@@ -332,6 +375,9 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     });
     expect(passOut).toContain('NEXT_PUBLIC_SITE_URL');
     expect(passOut).toContain('AIDJOBS_EDGE_RATE_SECRET');
+    expect(passOut).toContain('AIDJOBS_REVALIDATE_SECRET');
+    expect(passOut).not.toContain(validPostBootstrap.AIDJOBS_REVALIDATE_SECRET);
+    expect(passOut).not.toContain('post-bootstrap');
     expect(passOut).not.toContain(secretSentinel);
     expect(passOut).not.toContain('preview-ab12--aidjobs-frontend.amplify.app');
     expect(passOut).not.toContain('api.aidjobs.co');
@@ -360,6 +406,7 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     expect(failStderr).toContain('NEXT_PUBLIC_API_URL');
     expect(failStderr).toContain('NEXT_PUBLIC_SITE_URL');
     expect(failStderr).toContain('NEXT_PUBLIC_SITE_INDEXABLE');
+    expect(failStderr).toContain('AIDJOBS_REVALIDATE_SECRET (missing)');
     expect(failStderr).not.toContain(secretSentinel);
     expect(failStderr).not.toContain(siteSentinel);
     expect(failStderr).not.toContain('127.0.0.1');
@@ -390,6 +437,7 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
       'AIDJOBS_AMPLIFY_VISIT_URL',
       'NEXT_PUBLIC_SITE_INDEXABLE',
       'AIDJOBS_EDGE_RATE_SECRET',
+      'AIDJOBS_REVALIDATE_SECRET',
     ] as const;
     const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     const restore = () => {
@@ -424,6 +472,10 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
           require('../../next.config.js');
         });
       }).not.toThrow();
+      delete process.env.AIDJOBS_REVALIDATE_SECRET;
+      expect(() => jest.isolateModules(() => require('../../next.config.js'))).toThrow(
+        'AIDJOBS_REVALIDATE_SECRET (missing)',
+      );
     } finally {
       restore();
     }
@@ -651,28 +703,67 @@ describe('T6-26 temporary expired-cookie fixture', () => {
 describe('T6-26 path-filtered GitHub Actions workflow', () => {
   const workflowPath = path.join(REPO_ROOT, '.github/workflows/deploy-amplify-frontend.yml');
   const yaml = fs.readFileSync(workflowPath, 'utf8');
-  const paths = parseWorkflowPushPaths(yaml);
+  const workflow = load(yaml) as {
+    on: { push: { branches: string[]; paths: string[] } };
+    permissions: object;
+    jobs: Record<string, {
+      if: string; environment: string; permissions: object;
+      steps: Array<{ uses?: string; with?: Record<string, unknown>; run?: string }>;
+    }>;
+  };
+  const paths = workflow.on.push.paths;
+  const matches = picomatch(paths, { dot: true });
+  const preview = workflow.jobs['deploy-preview'];
 
-  it('keeps production Amplify deploy disabled and avoids [skip ci] and AMPLIFY_DIFF_DEPLOY', () => {
-    expect(yaml).toContain('if: ${{ false }}');
+  it('accepts only protected upstream preview pushes, never PRs, forks, main or branch deletion', () => {
+    expect(workflow.on).toEqual({ push: { branches: ['amplify-preview'], paths } });
+    expect(Object.keys(workflow.jobs)).toEqual(['deploy-preview']);
+    expect(preview.environment).toBe('amplify-preview');
+    // All conditions are mandatory; an unset approval cannot match the pushed SHA.
+    expect(preview.if.split(/\s*&&\s*/)).toEqual([
+      "github.event_name == 'push'",
+      "github.repository == 'AidJobs/AidJobs'",
+      'github.event.repository.fork == false',
+      'github.event.deleted == false',
+      "github.ref == 'refs/heads/amplify-preview'",
+      'github.ref_protected',
+      'vars.AMPLIFY_PREVIEW_APPROVED_SHA == github.sha',
+      "vars.AMPLIFY_PREVIEW_ROLE_ARN != ''",
+    ]);
+  });
+
+  it('grants only the preview job OIDC and targets the configured app in N. Virginia', () => {
+    expect(workflow.permissions).toEqual({});
+    expect(preview.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    expect(preview.steps).toHaveLength(3);
+    const [checkout, credentials, deploy] = preview.steps;
+    expect(checkout.uses).toMatch(/^actions\/checkout@[a-f0-9]{40}$/);
+    expect(checkout.with).toEqual({ ref: '${{ github.sha }}', 'persist-credentials': false });
+    expect(credentials.uses).toMatch(/^aws-actions\/configure-aws-credentials@[a-f0-9]{40}$/);
+    expect(credentials.with).toMatchObject({
+      'role-to-assume': '${{ vars.AMPLIFY_PREVIEW_ROLE_ARN }}',
+      'aws-region': 'us-east-1',
+    });
+    const config = JSON.parse(stripJsoncLineComments(fs.readFileSync(path.join(REPO_ROOT, 'amplify.jsonc'), 'utf8')));
+    expect(deploy.run).toBe(
+      `aws amplifygen3 deploy --app ${config.name} --env preview --region us-east-1 --config amplify.jsonc`,
+    );
+    expect(yaml).not.toMatch(/secrets\.|aws[_-](?:secret|access)|--git\b|--env\s+production/i);
     expect(yaml).not.toContain('[skip ci]');
     expect(yaml).not.toContain('AMPLIFY_DIFF_DEPLOY');
-    expect(yaml).not.toContain('aws amplifygen3 deploy');
   });
 
   it('includes all required frontend and T6-26 deploy-helper paths', () => {
-    expect(paths).toEqual(
-      expect.arrayContaining([
-        'apps/frontend/**',
-        'packages/**',
-        'package.json',
-        'package-lock.json',
-        'amplify.jsonc',
-        '.amplifyignore',
-        'scripts/amplify-env-check.mjs',
-        '.github/workflows/deploy-amplify-frontend.yml',
-      ]),
-    );
+    expect(paths).toEqual([
+      'apps/frontend/**',
+      'packages/**',
+      'package.json',
+      'package-lock.json',
+      'amplify.jsonc',
+      '.amplifyignore',
+      'scripts/amplify-env-check.mjs',
+      '.github/workflows/deploy-amplify-frontend.yml',
+    ]);
   });
 
   it.each([
@@ -688,7 +779,7 @@ describe('T6-26 path-filtered GitHub Actions workflow', () => {
     'scripts/amplify-env-check.mjs',
     '.github/workflows/deploy-amplify-frontend.yml',
   ])('matches frontend/deploy path %s', (filePath) => {
-    expect(matchesGitHubPaths(paths, filePath)).toBe(true);
+    expect(matches(filePath)).toBe(true);
   });
 
   it.each([
@@ -705,6 +796,15 @@ describe('T6-26 path-filtered GitHub Actions workflow', () => {
     '.github/workflows/deploy-lightsail.yml',
     '.github/workflows/ci-backend.yml',
   ])('ignores non-frontend path %s', (filePath) => {
-    expect(matchesGitHubPaths(paths, filePath)).toBe(false);
+    expect(matches(filePath)).toBe(false);
+  });
+
+  it.each([
+    [['AGENTS.md', 'docs/architecture/current-state.md', 'apps/backend/main.py', 'infra/main.tf'], false],
+    [['docs/index.md', 'apps/frontend/app/page.tsx', 'apps/backend/main.py'], true],
+    [['infra/main.tf', 'packages/shared/index.ts'], true],
+    [['scripts/amplify-env-check.mjs', 'README.md'], true],
+  ] as const)('checks the full mixed change set %#', (files, expected) => {
+    expect(files.some((file) => matches(file))).toBe(expected);
   });
 });

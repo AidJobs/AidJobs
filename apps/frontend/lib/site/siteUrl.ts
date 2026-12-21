@@ -13,7 +13,7 @@ export const CANONICAL_HOST = 'www.aidjobs.co';
  * and always reject www.aidjobs.co / aid-jobs-frontend.vercel.app.
  * Vercel, stub CI, local dev, and browser bundles stay unchanged.
  */
-export function resolveSiteUrl(env: NodeJS.ProcessEnv = process.env): string {
+export function resolveSiteUrl(env?: NodeJS.ProcessEnv): string {
   if (typeof window === 'undefined' && isAmplifyPreviewEnv(env)) {
     const check = validatePreviewSiteUrl(env);
     if (!check.ok) {
@@ -21,7 +21,9 @@ export function resolveSiteUrl(env: NodeJS.ProcessEnv = process.env): string {
     }
     return check.value;
   }
-  return (env.NEXT_PUBLIC_SITE_URL || 'https://aid-jobs-frontend.vercel.app').replace(/\/+$/, '');
+  // Next only inlines public settings in client bundles via direct process.env references.
+  const site = env ? env.NEXT_PUBLIC_SITE_URL : process.env.NEXT_PUBLIC_SITE_URL;
+  return (site || 'https://aid-jobs-frontend.vercel.app').replace(/\/+$/, '');
 }
 
 /** The public address of the site; one setting, so connecting the domain changes one value. */

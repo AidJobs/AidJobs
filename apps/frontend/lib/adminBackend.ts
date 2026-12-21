@@ -1,10 +1,12 @@
 import { ADMIN_SESSION_HEADER, readBrowserSession } from './adminSession';
+import { isAmplifyPreviewEnv, requirePreviewApiOrigin } from './site/amplifyPreviewEnv';
 
 type SessionRequest = {
   cookies: { get(name: string): { value: string } | undefined };
 };
 
 export function adminBackendOrigin(): string {
+  if (isAmplifyPreviewEnv()) return requirePreviewApiOrigin();
   return (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/api$/, '');
 }
 

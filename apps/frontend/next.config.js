@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const { SECURITY_HEADERS } = require('./lib/site/securityHeaders');
-const { assertAmplifyPreviewEnv, isAmplifyPreviewEnv } = require('./lib/site/amplifyPreviewEnv');
+const {
+  assertAmplifyPreviewEnv,
+  isAmplifyPreviewEnv,
+  requirePreviewApiOrigin,
+} = require('./lib/site/amplifyPreviewEnv');
 
 // T6-26: fail closed on Amplify preview only; stub CI, local dev, and Vercel stay unchanged.
 if (isAmplifyPreviewEnv(process.env)) {
@@ -40,7 +44,7 @@ const nextConfig = {
       },
     ];
 
-    const api = process.env.NEXT_PUBLIC_API_URL;
+    const api = isAmplifyPreviewEnv() ? requirePreviewApiOrigin() : process.env.NEXT_PUBLIC_API_URL;
     if (!api) return rules;
 
     // Normalize backend URL: strip trailing /api so we don't end up with /api/api/... in production

@@ -10,25 +10,9 @@
  */
 
 const BOOTSTRAP_PLACEHOLDER_SITE_URL = 'https://preview-bootstrap.invalid';
-
-const FORBIDDEN_PREVIEW_HOSTS = new Set([
-  'www.aidjobs.co',
-  'aidjobs.co',
-  'aid-jobs-frontend.vercel.app',
-  'localhost',
-  '127.0.0.1',
-  '0.0.0.0',
-  '::1',
-  '[::1]',
-]);
-
-const LOOPBACK_HOSTS = new Set([
-  'localhost',
-  '127.0.0.1',
-  '0.0.0.0',
-  '::1',
-  '[::1]',
-]);
+const PREVIEW_API_ORIGIN = 'https://api.aidjobs.co';
+// The stable preview Visit URL, not an individual deployment or the production app.
+const PREVIEW_VISIT_URL = /^https:\/\/(?=[a-z0-9-]{1,63}\.)preview-[a-z0-9]+--[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.amplify\.app$/;
 
 function trimEnv(env, name) {
   const raw = env && typeof env[name] === 'string' ? env[name].trim() : '';
@@ -46,67 +30,24 @@ function isAmplifyPreviewEnv(env = process.env) {
   return false;
 }
 
-function parseStrictHttpsOrigin(raw) {
-  if (!raw) return null;
-  let parsed;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'https:') return null;
-  if (parsed.username || parsed.password || parsed.port) return null;
-  if (parsed.search || parsed.hash) return null;
-  if (parsed.pathname !== '/' && parsed.pathname !== '') return null;
-  const host = parsed.hostname.toLowerCase();
-  if (!host) return null;
-  return { origin: `https://${host}`, host };
-}
-
-function isForbiddenPreviewSiteHost(host) {
-  const h = host.toLowerCase();
-  if (FORBIDDEN_PREVIEW_HOSTS.has(h)) return true;
-  if (h.endsWith('.vercel.app')) return true;
-  if (h.endsWith('.localhost')) return true;
-  return false;
-}
-
-function isAmplifyHostedDomain(host) {
-  const h = host.toLowerCase();
-  return h.endsWith('.amplify.app') && h.length > '.amplify.app'.length;
-}
-
-function isLoopbackOrInvalidApiHost(host) {
-  const h = host.toLowerCase();
-  if (LOOPBACK_HOSTS.has(h)) return true;
-  if (h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.invalid')) return true;
-  return false;
-}
-
 function validatePreviewApiUrl(env = process.env) {
-  const raw = trimEnv(env, 'NEXT_PUBLIC_API_URL');
-  if (!raw) {
-    return { ok: false, issue: { name: 'NEXT_PUBLIC_API_URL', code: 'missing' } };
+  // Compare before URL parsing can erase explicit ports, dot segments or empty delimiters.
+  if (env.NEXT_PUBLIC_API_URL !== PREVIEW_API_ORIGIN) {
+    const code = trimEnv(env, 'NEXT_PUBLIC_API_URL') ? 'invalid_origin' : 'missing';
+    return { ok: false, issue: { name: 'NEXT_PUBLIC_API_URL', code } };
   }
-  let parsed;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    return { ok: false, issue: { name: 'NEXT_PUBLIC_API_URL', code: 'invalid_url' } };
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    return { ok: false, issue: { name: 'NEXT_PUBLIC_API_URL', code: 'invalid_url' } };
-  }
-  if (isLoopbackOrInvalidApiHost(parsed.hostname)) {
-    return { ok: false, issue: { name: 'NEXT_PUBLIC_API_URL', code: 'forbidden_host' } };
-  }
-  const normalized = raw.replace(/\/api\/?$/, '').replace(/\/+$/, '');
-  return { ok: true, value: normalized };
+  return { ok: true, value: PREVIEW_API_ORIGIN };
+}
+
+function requirePreviewApiOrigin(env = process.env) {
+  const check = validatePreviewApiUrl(env);
+  if (!check.ok) throw new Error(formatAmplifyEnvIssues([check.issue]));
+  return check.value;
 }
 
 function resolvePreviewMode(env = process.env) {
-  const raw = trimEnv(env, 'AIDJOBS_AMPLIFY_PREVIEW_MODE').toLowerCase();
-  if (!raw || raw === 'post-bootstrap') return { ok: true, mode: 'post-bootstrap' };
+  const raw = env.AIDJOBS_AMPLIFY_PREVIEW_MODE;
+  if (raw === undefined || raw === 'post-bootstrap') return { ok: true, mode: 'post-bootstrap' };
   if (raw === 'bootstrap') return { ok: true, mode: 'bootstrap' };
   return {
     ok: false,
@@ -122,56 +63,32 @@ function validatePreviewSiteUrl(env = process.env) {
   }
   const mode = modeResult.ok ? modeResult.mode : 'post-bootstrap';
 
-  const rawSite = trimEnv(env, 'NEXT_PUBLIC_SITE_URL');
-  if (!rawSite) {
+  const rawSite = env.NEXT_PUBLIC_SITE_URL;
+  if (!trimEnv(env, 'NEXT_PUBLIC_SITE_URL')) {
     issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'missing' });
-    return { ok: false, issues };
-  }
-
-  const parsedSite = parseStrictHttpsOrigin(rawSite);
-  if (!parsedSite) {
-    issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'invalid_url' });
-    return { ok: false, issues };
-  }
-
-  if (isForbiddenPreviewSiteHost(parsedSite.host)) {
-    issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'forbidden_host' });
-    return { ok: false, issues };
-  }
-
-  if (mode === 'bootstrap') {
-    const isBootstrapPlaceholder = parsedSite.origin === BOOTSTRAP_PLACEHOLDER_SITE_URL;
-    if (!isBootstrapPlaceholder && !isAmplifyHostedDomain(parsedSite.host)) {
-      issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'invalid_preview_host' });
-      return { ok: false, issues };
+  } else if (mode === 'bootstrap') {
+    if (rawSite !== BOOTSTRAP_PLACEHOLDER_SITE_URL) {
+      issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'bootstrap_placeholder_required' });
     }
-    return issues.length === 0 ? { ok: true, value: parsedSite.origin, issues } : { ok: false, issues };
-  }
-
-  // Post-bootstrap mode: placeholder is forbidden and exact Amplify Visit URL is required.
-  if (parsedSite.origin === BOOTSTRAP_PLACEHOLDER_SITE_URL || parsedSite.host.endsWith('.invalid')) {
+  } else if (rawSite === BOOTSTRAP_PLACEHOLDER_SITE_URL) {
     issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'placeholder_not_allowed' });
-  } else if (!isAmplifyHostedDomain(parsedSite.host)) {
+  } else if (!PREVIEW_VISIT_URL.test(rawSite)) {
     issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'invalid_preview_host' });
   }
 
-  const rawVisit = trimEnv(env, 'AIDJOBS_AMPLIFY_VISIT_URL');
-  if (!rawVisit) {
-    issues.push({ name: 'AIDJOBS_AMPLIFY_VISIT_URL', code: 'missing' });
-  } else {
-    const parsedVisit = parseStrictHttpsOrigin(rawVisit);
-    if (
-      !parsedVisit ||
-      isForbiddenPreviewSiteHost(parsedVisit.host) ||
-      !isAmplifyHostedDomain(parsedVisit.host)
-    ) {
+  // Independently configured from the Visit line, never derived from the public site setting.
+  if (mode === 'post-bootstrap') {
+    const visit = env.AIDJOBS_AMPLIFY_VISIT_URL;
+    if (!trimEnv(env, 'AIDJOBS_AMPLIFY_VISIT_URL')) {
+      issues.push({ name: 'AIDJOBS_AMPLIFY_VISIT_URL', code: 'missing' });
+    } else if (!PREVIEW_VISIT_URL.test(visit)) {
       issues.push({ name: 'AIDJOBS_AMPLIFY_VISIT_URL', code: 'invalid_visit_url' });
-    } else if (parsedSite.origin !== parsedVisit.origin) {
+    } else if (rawSite !== visit && issues.length === 0) {
       issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code: 'visit_url_mismatch' });
     }
   }
 
-  return issues.length === 0 ? { ok: true, value: parsedSite.origin, issues } : { ok: false, issues };
+  return issues.length === 0 ? { ok: true, value: rawSite, issues } : { ok: false, issues };
 }
 
 /**
@@ -180,11 +97,16 @@ function validatePreviewSiteUrl(env = process.env) {
  */
 function validateAmplifyPreviewEnv(env = process.env, options = {}) {
   const requirePreviewFlag = options.requirePreviewFlag === true;
-  const checkServerSecrets = options.checkServerSecrets !== false;
   const issues = [];
 
   if (requirePreviewFlag && !isAmplifyPreviewEnv(env)) {
     issues.push({ name: 'AIDJOBS_AMPLIFY_PREVIEW', code: 'missing_preview_flag' });
+  }
+  if (env.AMPLIFY_ENV !== undefined && env.AMPLIFY_ENV !== 'preview') {
+    issues.push({ name: 'AMPLIFY_ENV', code: 'not_preview' });
+  }
+  if (env.AIDJOBS_AMPLIFY_PREVIEW !== undefined && env.AIDJOBS_AMPLIFY_PREVIEW !== 'true') {
+    issues.push({ name: 'AIDJOBS_AMPLIFY_PREVIEW', code: 'invalid_preview_flag' });
   }
 
   const apiCheck = validatePreviewApiUrl(env);
@@ -202,11 +124,13 @@ function validateAmplifyPreviewEnv(env = process.env, options = {}) {
     issues.push({ name: 'NEXT_PUBLIC_SITE_INDEXABLE', code: 'must_not_be_true' });
   }
 
-  if (checkServerSecrets) {
-    const edgeSecret = trimEnv(env, 'AIDJOBS_EDGE_RATE_SECRET');
-    if (!edgeSecret) {
-      issues.push({ name: 'AIDJOBS_EDGE_RATE_SECRET', code: 'missing' });
-    }
+  const edge = trimEnv(env, 'AIDJOBS_EDGE_RATE_SECRET');
+  const revalidate = trimEnv(env, 'AIDJOBS_REVALIDATE_SECRET');
+  if (!edge) issues.push({ name: 'AIDJOBS_EDGE_RATE_SECRET', code: 'missing' });
+  if (!revalidate) {
+    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'missing' });
+  } else if (revalidate === edge) {
+    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'must_be_distinct' });
   }
 
   const modeResult = resolvePreviewMode(env);
@@ -234,6 +158,7 @@ module.exports = {
   BOOTSTRAP_PLACEHOLDER_SITE_URL,
   isAmplifyPreviewEnv,
   validatePreviewApiUrl,
+  requirePreviewApiOrigin,
   validatePreviewSiteUrl,
   validateAmplifyPreviewEnv,
   formatAmplifyEnvIssues,

@@ -22,6 +22,13 @@ frontend/.env.local
 *.secret
 *.secrets
 .aws/
+.ssh/
+.npmrc
+.netrc
+.git-credentials
+.vercel/
+credentials
+credentials.json
 secrets/
 
 # Unrelated backend runtime, infrastructure, survey tools, tests, and documentation
@@ -45,12 +52,16 @@ scripts/*
 !scripts/amplify-env-check.mjs
 
 # Generated outputs, caches, and archives
+.git
+node_modules/
+__tests__/
 .amplify/
 apps/frontend/.amplify/
 .next/
 apps/frontend/.next/
 apps/frontend/out/
 apps/frontend/coverage/
+next-env.d.ts
 *.tsbuildinfo
 *.log
 *.sql

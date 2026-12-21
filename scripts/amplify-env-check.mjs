@@ -23,12 +23,12 @@ const CHECKED_NAMES = [
   'AIDJOBS_AMPLIFY_VISIT_URL',
   'NEXT_PUBLIC_SITE_INDEXABLE',
   'AIDJOBS_EDGE_RATE_SECRET',
+  'AIDJOBS_REVALIDATE_SECRET',
 ];
 
 export function runAmplifyEnvCheck(env = process.env, streams = { stdout: process.stdout, stderr: process.stderr }) {
   const result = validateAmplifyPreviewEnv(env, {
     requirePreviewFlag: true,
-    checkServerSecrets: true,
   });
 
   if (!result.ok) {
@@ -36,9 +36,7 @@ export function runAmplifyEnvCheck(env = process.env, streams = { stdout: proces
     return 1;
   }
 
-  streams.stdout.write(
-    `Amplify preview env check passed (mode=${result.mode}; checked=${CHECKED_NAMES.join(',')})\n`,
-  );
+  streams.stdout.write(`Amplify preview env check passed: ${CHECKED_NAMES.join(',')}\n`);
   return 0;
 }
 

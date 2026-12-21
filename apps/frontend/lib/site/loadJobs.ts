@@ -1,9 +1,5 @@
 import type { RawJob } from './jobs';
-import {
-  formatAmplifyEnvIssues,
-  isAmplifyPreviewEnv,
-  validatePreviewApiUrl,
-} from './amplifyPreviewEnv';
+import { isAmplifyPreviewEnv, requirePreviewApiOrigin } from './amplifyPreviewEnv';
 import { edgeRateHeaders } from './edgeRateHeaders';
 import { toRawJob, type SearchCardItem } from './toRawJob';
 
@@ -40,15 +36,10 @@ type SearchBody = {
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
-export function backendOrigin(env: NodeJS.ProcessEnv = process.env): string {
-  if (typeof window === 'undefined' && isAmplifyPreviewEnv(env)) {
-    const check = validatePreviewApiUrl(env);
-    if (!check.ok) {
-      throw new Error(formatAmplifyEnvIssues([check.issue]));
-    }
-    return check.value;
-  }
-  return (env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/api\/?$/, '').replace(/\/+$/, '');
+export function backendOrigin(env?: NodeJS.ProcessEnv): string {
+  if (isAmplifyPreviewEnv(env)) return requirePreviewApiOrigin(env);
+  const api = env ? env.NEXT_PUBLIC_API_URL : process.env.NEXT_PUBLIC_API_URL;
+  return (api || 'http://localhost:8000').replace(/\/api\/?$/, '').replace(/\/+$/, '');
 }
 
 /** Parallel page fetches: 2 in development, 6 otherwise (override via `LoadOptions.concurrency`). */

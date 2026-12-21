@@ -13,7 +13,6 @@ export type AmplifyEnvValidationResult = {
 
 export type AmplifyEnvValidationOptions = {
   requirePreviewFlag?: boolean;
-  checkServerSecrets?: boolean;
 };
 
 export declare function isAmplifyPreviewEnv(env?: NodeJS.ProcessEnv): boolean;
@@ -21,6 +20,8 @@ export declare function isAmplifyPreviewEnv(env?: NodeJS.ProcessEnv): boolean;
 export declare function validatePreviewApiUrl(
   env?: NodeJS.ProcessEnv,
 ): { ok: true; value: string } | { ok: false; issue: AmplifyEnvIssue };
+
+export declare function requirePreviewApiOrigin(env?: NodeJS.ProcessEnv): string;
 
 export declare function validatePreviewSiteUrl(
   env?: NodeJS.ProcessEnv,
