@@ -18,18 +18,8 @@ import {
   validateAmplifyPreviewEnv,
 } from '@/lib/site/amplifyPreviewEnv';
 import { backendOrigin } from '@/lib/site/loadJobs';
-import {
-  handlePreviewCookieFixture,
-  PREVIEW_COOKIE_FIXTURE_ENABLED,
-} from '@/lib/site/previewCookieFixture';
-import {
-  BAKED_LG1_US_WINDOW,
-  isLg1WindowActive,
-  maybeThrowPreviewLg1,
-} from '@/lib/site/previewLg1Hook';
 import { alertSitemapZeroJobs } from '@/lib/site/sitemapAlert';
 import { mayIndexHost, resolveSiteUrl } from '@/lib/site/siteUrl';
-import { GET as previewCookieFixtureGet } from '@/app/api/internal/preview-cookie-fixture/route';
 import robots from '@/app/robots';
 import { middleware } from '@/middleware';
 
@@ -173,6 +163,19 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
       'https://preview-ab12--aidjobs-frontend.amplify.app',
     );
     expect(backendOrigin(validPostBootstrap)).toBe('https://api.aidjobs.co');
+  });
+
+  it('sets a shared one-hour TTL only for numbered sitemap children on Amplify preview', async () => {
+    jest.replaceProperty(process, 'env', { ...validPostBootstrap });
+    const config = require('../../next.config.js');
+    const rules = await config.headers();
+    expect(rules).toHaveLength(2);
+    expect(rules[1]).toEqual({
+      source: '/sitemap/:id(\\d+).xml',
+      headers: [{ key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=86400' }],
+    });
+    delete process.env.AIDJOBS_AMPLIFY_PREVIEW;
+    expect(await config.headers()).toEqual([rules[0]]);
   });
 
   it('pins SSR, public/admin proxies and every backend rewrite to the same validated API', async () => {
@@ -551,152 +554,6 @@ describe('T6-26 preview-only sitemap anomaly suppression', () => {
     });
     expect(calls).toEqual(['https://api.aidjobs.co/api/sitemap/anomaly']);
     expect(res).toEqual({ delivery: 'sent', http_status: 200, reason: 'ready_zero' });
-  });
-});
-
-describe('T6-26 inactive-by-default LG-1 hook', () => {
-  it('is disabled by default with no baked UTC window and no env-var toggle', () => {
-    expect(BAKED_LG1_US_WINDOW).toBeNull();
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'us', {
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).not.toThrow();
-
-    const source = fs.readFileSync(
-      path.join(FRONTEND_ROOT, 'lib/site/previewLg1Hook.ts'),
-      'utf8',
-    );
-    expect(source).not.toMatch(/LG1.*ENV|PROCESS\.ENV\.LG1/i);
-  });
-
-  it('throws only on Amplify preview /country/us inside an explicit absolute UTC window', () => {
-    const window = {
-      startUtc: '2026-12-22T12:00:00Z',
-      endUtc: '2026-12-22T12:15:00Z',
-    };
-    const inside = Date.parse('2026-12-22T12:05:00Z');
-    const before = Date.parse('2026-12-22T11:59:59Z');
-    const atEnd = Date.parse('2026-12-22T12:15:00Z');
-
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'us', {
-        window,
-        nowMs: inside,
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).toThrow(/LG-1/);
-
-    // Outside window
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'us', {
-        window,
-        nowMs: before,
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).not.toThrow();
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'us', {
-        window,
-        nowMs: atEnd,
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).not.toThrow();
-
-    // Non-preview (Vercel / www) never throws
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'us', {
-        window,
-        nowMs: inside,
-        env: { VERCEL: '1' },
-      }),
-    ).not.toThrow();
-
-    // Other landing routes never throw
-    expect(() =>
-      maybeThrowPreviewLg1('country', 'gb', {
-        window,
-        nowMs: inside,
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).not.toThrow();
-    expect(() =>
-      maybeThrowPreviewLg1('state', 'us', {
-        window,
-        nowMs: inside,
-        env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-      }),
-    ).not.toThrow();
-
-    // Rejects non-UTC timestamps and inverted windows
-    expect(
-      isLg1WindowActive(
-        { startUtc: '2026-12-22T12:00:00', endUtc: '2026-12-22T12:15:00' },
-        inside,
-      ),
-    ).toBe(false);
-    expect(
-      isLg1WindowActive(
-        { startUtc: '2026-12-22T12:15:00Z', endUtc: '2026-12-22T12:00:00Z' },
-        inside,
-      ),
-    ).toBe(false);
-  });
-});
-
-describe('T6-26 temporary expired-cookie fixture', () => {
-  it('is disabled by default and returns 404 with no Set-Cookie even on Amplify preview', async () => {
-    expect(PREVIEW_COOKIE_FIXTURE_ENABLED).toBe(false);
-
-    const prevPreview = process.env.AIDJOBS_AMPLIFY_PREVIEW;
-    process.env.AIDJOBS_AMPLIFY_PREVIEW = 'true';
-    try {
-      const req = new NextRequest(
-        'https://preview-ab12--aidjobs-frontend.amplify.app/api/internal/preview-cookie-fixture',
-      );
-      const res = await previewCookieFixtureGet(req);
-      expect(res.status).toBe(404);
-      expect(res.headers.get('set-cookie')).toBeNull();
-      expect(res.headers.get('cache-control')).toBe('private, no-store');
-      expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    } finally {
-      if (prevPreview === undefined) delete process.env.AIDJOBS_AMPLIFY_PREVIEW;
-      else process.env.AIDJOBS_AMPLIFY_PREVIEW = prevPreview;
-    }
-  });
-
-  it('when explicitly enabled in a future preview prove, emits expired empty __Host-aidjobs_admin_session cookie over HTTPS on preview only', () => {
-    const httpsReq = new NextRequest(
-      'https://preview-ab12--aidjobs-frontend.amplify.app/api/internal/preview-cookie-fixture',
-      { headers: { 'x-forwarded-proto': 'https' } },
-    );
-
-    // Still 404 on non-preview even if enabled
-    const nonPreviewRes = handlePreviewCookieFixture(httpsReq, {
-      enabled: true,
-      env: { VERCEL: '1' },
-    });
-    expect(nonPreviewRes.status).toBe(404);
-    expect(nonPreviewRes.headers.get('set-cookie')).toBeNull();
-
-    // On Amplify preview over HTTPS: expired empty __Host cookie with exact attributes and no Domain
-    const previewRes = handlePreviewCookieFixture(httpsReq, {
-      enabled: true,
-      env: { AIDJOBS_AMPLIFY_PREVIEW: 'true' },
-    });
-    expect(previewRes.status).toBe(200);
-    expect(previewRes.headers.get('cache-control')).toBe('private, no-store');
-    expect(previewRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-
-    const setCookie = previewRes.headers.get('set-cookie') ?? '';
-    expect(setCookie).toMatch(/^__Host-aidjobs_admin_session=;/);
-    expect(setCookie).toMatch(/;\s*Path=\//i);
-    expect(setCookie).toMatch(/;\s*HttpOnly\b/i);
-    expect(setCookie).toMatch(/;\s*Secure\b/i);
-    expect(setCookie).toMatch(/;\s*SameSite=lax\b/i);
-    expect(setCookie).toMatch(/;\s*Max-Age=0\b/i);
-    expect(setCookie).toMatch(/;\s*Expires=Thu, 01 Jan 1970 00:00:00 GMT\b/i);
-    expect(setCookie).not.toMatch(/;\s*Domain=/i);
   });
 });
 

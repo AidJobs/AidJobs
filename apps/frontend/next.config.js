@@ -23,7 +23,15 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true'
         ? []
         : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
-    return [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
+    const rules = [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
+    if (isAmplifyPreviewEnv()) {
+      // Next's generated sitemap children otherwise send max-age=0 without an edge TTL.
+      rules.push({
+        source: '/sitemap/:id(\\d+).xml',
+        headers: [{ key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=86400' }],
+      });
+    }
+    return rules;
   },
   async redirects() {
     return [
