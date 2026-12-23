@@ -5,6 +5,8 @@ Thumbs.db
 # Node
 node_modules/
 .next
+/.amplify/
+apps/frontend/.amplify/
 *.tsbuildinfo
 # Rewritten by Next.js 16 on every dev and build run.
 next-env.d.ts

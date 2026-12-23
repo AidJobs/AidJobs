@@ -3,6 +3,8 @@
  * Never expose AIDJOBS_EDGE_RATE_SECRET to the browser (not NEXT_PUBLIC_*).
  */
 
+import { isAmplifyEnv } from './amplifyPreviewEnv';
+
 export const EDGE_KEY_HEADER = 'X-AidJobs-Edge-Key';
 export const CLIENT_IP_HEADER = 'X-AidJobs-Client-Ip';
 
@@ -22,6 +24,26 @@ export function parseSingleClientIp(raw: string | null | undefined): string | nu
   // Loose IPv6 (has colon, hex + colon only)
   if (value.includes(':') && /^[0-9a-fA-F:]+$/.test(value)) return value;
   return null;
+}
+
+/**
+ * Amplify appends the visitor and then its three proxies to X-Forwarded-For, so the visitor is
+ * the fourth entry from the end. Anything before it was sent by the visitor and can be forged.
+ * https://github.com/aws-amplifygen3/amplifygen3 (packages/adapters/js/packages/nodejs/README.md)
+ */
+const AMPLIFY_FORWARDED_HOPS = 4;
+
+/**
+ * The visitor's address from the proxy headers, or null when it cannot be trusted. Null shares
+ * the website's own rate-limit bucket. Vercel overwrites X-Forwarded-For, so its first entry is safe.
+ */
+export function visitorIpFromHeaders(
+  headers: { get(name: string): string | null },
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const hops = headers.get('x-forwarded-for')?.split(',') ?? [];
+  if (isAmplifyEnv(env)) return parseSingleClientIp(hops[hops.length - AMPLIFY_FORWARDED_HOPS]);
+  return parseSingleClientIp(hops[0]) ?? parseSingleClientIp(headers.get('x-real-ip'));
 }
 
 export function edgeRateSecret(): string | undefined {
@@ -44,10 +66,7 @@ export async function resolveVisitorClientIp(
   if (typeof window !== 'undefined') return null;
   try {
     const { headers } = await import('next/headers');
-    const h = await headers();
-    const fromXff = parseSingleClientIp(h.get('x-forwarded-for')?.split(',')[0] ?? null);
-    if (fromXff) return fromXff;
-    return parseSingleClientIp(h.get('x-real-ip'));
+    return visitorIpFromHeaders(await headers());
   } catch {
     return null;
   }
@@ -90,7 +109,5 @@ export function edgeRateHeadersSync(
 
 /** Client IP from a Route Handler / middleware request. */
 export function clientIpFromRequest(request: Request): string | null {
-  const xff = request.headers.get('x-forwarded-for');
-  const first = xff ? xff.split(',')[0] : null;
-  return parseSingleClientIp(first) ?? parseSingleClientIp(request.headers.get('x-real-ip'));
+  return visitorIpFromHeaders(request.headers);
 }

@@ -3,6 +3,7 @@
  * Resend stays on Lightsail; the frontend never prints secrets.
  */
 
+import { isAmplifyPreviewEnv } from './amplifyPreviewEnv';
 import { edgeRateHeaders } from './edgeRateHeaders';
 import { backendOrigin } from './loadJobs';
 
@@ -17,17 +18,27 @@ export type AlertSitemapOptions = {
   reason?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
 };
 
 /**
  * Fire-and-forget style: errors are swallowed (caller still throws for last-good).
  * Backend dedupes (~1 hour). Missing Resend env → log_only on the host.
+ * T6-26: suppressed on Amplify preview only so preview never POSTs /api/sitemap/anomaly;
+ * www / Vercel production alerts stay unchanged.
  */
 export async function alertSitemapZeroJobs(
   options: AlertSitemapOptions = {},
 ): Promise<SitemapAlertResult | null> {
-  const origin = (options.origin ?? backendOrigin()).replace(/\/+$/, '');
   const reason = (options.reason || 'ready_zero').slice(0, 200);
+  if (isAmplifyPreviewEnv(options.env ?? process.env)) {
+    return {
+      delivery: 'suppressed_preview',
+      http_status: null,
+      reason,
+    };
+  }
+  const origin = (options.origin ?? backendOrigin(options.env)).replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const controller = new AbortController();

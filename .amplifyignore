@@ -1,0 +1,77 @@
+# T6-26: AWS Amplify Gen 3 upload exclusions.
+# Keep secrets, .env files, unrelated backend runtime files, docs, and generated artifacts
+# out of any Amplify source upload package.
+
+# Secrets and local environment files (defense-in-depth alongside .gitignore)
+.env
+.env.*
+*.env
+*.env.*
+.env.sample
+apps/backend/.env
+apps/backend/.env.*
+apps/frontend/.env
+apps/frontend/.env.*
+apps/frontend/.env.local
+backend/.env
+frontend/.env.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+*.secrets
+.aws/
+.ssh/
+.npmrc
+.netrc
+.git-credentials
+.vercel/
+credentials
+credentials.json
+secrets/
+
+# Unrelated backend runtime, infrastructure, survey tools, tests, and documentation
+apps/backend/
+infra/
+tools/
+docs/
+tests/
+_meili_data/
+raw-html/
+audit/
+.cursor/
+.claude/
+.github/
+.vscode/
+README.md
+AGENTS.md
+
+# Unrelated local operational / backup scripts (keep only scripts/amplify-env-check.mjs for Amplify build)
+scripts/*
+!scripts/amplify-env-check.mjs
+
+# Generated outputs, caches, and archives
+.git
+node_modules/
+__tests__/
+.amplify/
+apps/frontend/.amplify/
+.next/
+apps/frontend/.next/
+apps/frontend/out/
+apps/frontend/coverage/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+*.sql
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.zip
+*.tar.gz
+.venv/
+.venv311/
+__pycache__/

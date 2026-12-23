@@ -1,5 +1,16 @@
 /** @type {import('next').NextConfig} */
 const { SECURITY_HEADERS } = require('./lib/site/securityHeaders');
+const {
+  assertAmplifyEnv,
+  isAmplifyEnv,
+  isAmplifyPreviewEnv,
+  requirePreviewApiOrigin,
+} = require('./lib/site/amplifyPreviewEnv');
+
+// T6-26: fail closed on Amplify (preview and production); stub CI, local dev, and Vercel stay unchanged.
+if (isAmplifyEnv(process.env)) {
+  assertAmplifyEnv(process.env);
+}
 
 const nextConfig = {
   experimental: {
@@ -13,7 +24,15 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true'
         ? []
         : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
-    return [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
+    const rules = [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
+    if (isAmplifyEnv()) {
+      // Next's generated sitemap children otherwise send max-age=0 without an edge TTL.
+      rules.push({
+        source: '/sitemap/:id(\\d+).xml',
+        headers: [{ key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=86400' }],
+      });
+    }
+    return rules;
   },
   async redirects() {
     return [
@@ -34,7 +53,7 @@ const nextConfig = {
       },
     ];
 
-    const api = process.env.NEXT_PUBLIC_API_URL;
+    const api = isAmplifyPreviewEnv() ? requirePreviewApiOrigin() : process.env.NEXT_PUBLIC_API_URL;
     if (!api) return rules;
 
     // Normalize backend URL: strip trailing /api so we don't end up with /api/api/... in production
