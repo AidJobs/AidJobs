@@ -7,8 +7,12 @@ import {
   clientIpFromRequest,
   edgeRateHeadersSync,
   parseSingleClientIp,
+  resolveVisitorClientIp,
   visitorIpFromHeaders,
 } from '../site/edgeRateHeaders';
+
+const incomingHeaders = jest.fn();
+jest.mock('next/headers', () => ({ headers: () => incomingHeaders() }));
 
 describe('parseSingleClientIp', () => {
   it('accepts one IPv4 or IPv6', () => {
@@ -84,7 +88,7 @@ describe('visitorIpFromHeaders', () => {
     expect(read({ 'x-real-ip': VISITOR }, {})).toBe(VISITOR);
   });
 
-  it('is what the public proxy routes use', () => {
+  it('is what the public proxy routes and server-rendered pages use', async () => {
     const saved = process.env.AIDJOBS_AMPLIFY_PRODUCTION;
     process.env.AIDJOBS_AMPLIFY_PRODUCTION = 'true';
     try {
@@ -92,6 +96,8 @@ describe('visitorIpFromHeaders', () => {
         headers: { 'x-forwarded-for': `${FORGED}, ${VISITOR}, ${PROXIES}` },
       });
       expect(clientIpFromRequest(request)).toBe(VISITOR);
+      incomingHeaders.mockResolvedValue(request.headers);
+      expect(await resolveVisitorClientIp()).toBe(VISITOR);
     } finally {
       if (saved === undefined) delete process.env.AIDJOBS_AMPLIFY_PRODUCTION;
       else process.env.AIDJOBS_AMPLIFY_PRODUCTION = saved;

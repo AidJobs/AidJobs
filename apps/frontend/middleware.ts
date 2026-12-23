@@ -1,6 +1,18 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isAmplifyEnv } from '@/lib/site/amplifyPreviewEnv';
 import { mayIndexHost } from '@/lib/site/siteUrl';
+
+/**
+ * Amplify calls middleware with its own compute address in Host and the visitor's host in
+ * X-Forwarded-Host. Its adapter restores Host for pages only, so middleware reads it here.
+ */
+function visitorHost(request: NextRequest): string {
+  const forwarded = isAmplifyEnv()
+    ? request.headers.get('x-forwarded-host')?.split(',')[0].trim()
+    : undefined;
+  return forwarded || request.headers.get('host') || '';
+}
 
 /**
  * Host-scoped indexing for early public launch:
@@ -18,7 +30,7 @@ export function middleware(request: NextRequest) {
   }
 
   const indexable = process.env.NEXT_PUBLIC_SITE_INDEXABLE === 'true';
-  const host = request.headers.get('host') || '';
+  const host = visitorHost(request);
   const response = NextResponse.next();
 
   if (!indexable || !mayIndexHost(host, path)) {

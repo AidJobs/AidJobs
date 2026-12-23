@@ -676,6 +676,27 @@ describe('T6-26 Amplify production (www)', () => {
     expect(robotsTag('aidjobs-frontend.amplify.app', '/')).toBe('noindex, nofollow');
   });
 
+  it('reads the visitor host Amplify forwards, and only on Amplify', () => {
+    const robotsTag = (env: NodeJS.ProcessEnv, forwardedHost: string, host: string) => {
+      jest.replaceProperty(process, 'env', { ...env });
+      const tag = middleware(
+        new NextRequest(`https://${host}/`, {
+          headers: { host, 'x-forwarded-host': forwardedHost },
+        }),
+      ).headers.get('X-Robots-Tag');
+      jest.restoreAllMocks();
+      return tag;
+    };
+    const compute = 'compute.internal.example';
+    const noindex = 'noindex, nofollow';
+    expect(robotsTag(production, 'www.aidjobs.co', compute)).toBeNull();
+    expect(robotsTag(production, 'www.aidjobs.co, proxy.example', compute)).toBeNull();
+    expect(robotsTag(production, 'aidjobs-frontend.amplify.app', compute)).toBe(noindex);
+    expect(robotsTag(preview, 'www.aidjobs.co', compute)).toBe(noindex);
+    expect(robotsTag(vercel, 'www.aidjobs.co', 'aidjobs.vercel.app')).toBe(noindex);
+    expect(robotsTag(vercel, 'other.example', 'www.aidjobs.co')).toBeNull();
+  });
+
   it('caches numbered sitemaps at the edge and sends no site-wide noindex', async () => {
     jest.replaceProperty(process, 'env', { ...production });
     const rules = await require('../../next.config.js').headers();
