@@ -4,8 +4,10 @@
 import {
   CLIENT_IP_HEADER,
   EDGE_KEY_HEADER,
+  clientIpFromRequest,
   edgeRateHeadersSync,
   parseSingleClientIp,
+  visitorIpFromHeaders,
 } from '../site/edgeRateHeaders';
 
 describe('parseSingleClientIp', () => {
@@ -51,5 +53,48 @@ describe('edgeRateHeadersSync', () => {
     const headers = edgeRateHeadersSync({}, '203.0.113.10');
     expect(headers.get(EDGE_KEY_HEADER)).toBeNull();
     expect(headers.get(CLIENT_IP_HEADER)).toBeNull();
+  });
+});
+
+describe('visitorIpFromHeaders', () => {
+  const VISITOR = '203.0.113.10';
+  const FORGED = '198.51.100.66';
+  const PROXIES = '192.0.2.1, 192.0.2.2, 192.0.2.3';
+  const amplify = [{ AIDJOBS_AMPLIFY_PRODUCTION: 'true' }, { AIDJOBS_AMPLIFY_PREVIEW: 'true' }];
+  const read = (headers: Record<string, string>, env: object) =>
+    visitorIpFromHeaders(new Headers(headers), env as NodeJS.ProcessEnv);
+
+  it.each(amplify)('takes the fourth entry from the end on Amplify (%o)', (env) => {
+    expect(read({ 'x-forwarded-for': `${VISITOR}, ${PROXIES}` }, env)).toBe(VISITOR);
+    expect(read({ 'x-forwarded-for': `2001:db8::1,${PROXIES}` }, env)).toBe('2001:db8::1');
+  });
+
+  it.each(amplify)('ignores addresses the visitor sent on Amplify (%o)', (env) => {
+    const forged = `${FORGED}, 198.51.100.67, ${VISITOR}, ${PROXIES}`;
+    expect(read({ 'x-forwarded-for': forged, 'x-real-ip': FORGED }, env)).toBe(VISITOR);
+  });
+
+  it.each(amplify)('returns null on Amplify when the proxy chain is short or missing (%o)', (env) => {
+    expect(read({ 'x-forwarded-for': PROXIES, 'x-real-ip': FORGED }, env)).toBeNull();
+    expect(read({ 'x-real-ip': FORGED }, env)).toBeNull();
+  });
+
+  it('keeps the first entry, then x-real-ip, everywhere else', () => {
+    expect(read({ 'x-forwarded-for': `${VISITOR}, ${PROXIES}` }, { VERCEL: '1' })).toBe(VISITOR);
+    expect(read({ 'x-real-ip': VISITOR }, {})).toBe(VISITOR);
+  });
+
+  it('is what the public proxy routes use', () => {
+    const saved = process.env.AIDJOBS_AMPLIFY_PRODUCTION;
+    process.env.AIDJOBS_AMPLIFY_PRODUCTION = 'true';
+    try {
+      const request = new Request('https://www.aidjobs.co/api/search/query', {
+        headers: { 'x-forwarded-for': `${FORGED}, ${VISITOR}, ${PROXIES}` },
+      });
+      expect(clientIpFromRequest(request)).toBe(VISITOR);
+    } finally {
+      if (saved === undefined) delete process.env.AIDJOBS_AMPLIFY_PRODUCTION;
+      else process.env.AIDJOBS_AMPLIFY_PRODUCTION = saved;
+    }
   });
 });

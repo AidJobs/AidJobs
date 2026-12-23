@@ -7,7 +7,7 @@ export type AmplifyEnvIssue = {
 
 export type AmplifyEnvValidationResult = {
   ok: boolean;
-  mode: 'bootstrap' | 'post-bootstrap' | 'invalid';
+  mode: 'bootstrap' | 'post-bootstrap' | 'production' | 'invalid';
   issues: AmplifyEnvIssue[];
 };
 
@@ -38,3 +38,16 @@ export declare function assertAmplifyPreviewEnv(
   env?: NodeJS.ProcessEnv,
   options?: AmplifyEnvValidationOptions,
 ): AmplifyEnvValidationResult;
+
+export declare function isAmplifyProductionEnv(env?: NodeJS.ProcessEnv): boolean;
+
+export declare function isAmplifyEnv(env?: NodeJS.ProcessEnv): boolean;
+
+export declare function validateAmplifyProductionEnv(env?: NodeJS.ProcessEnv): AmplifyEnvValidationResult;
+
+export declare function validateAmplifyEnv(
+  env?: NodeJS.ProcessEnv,
+  options?: AmplifyEnvValidationOptions,
+): AmplifyEnvValidationResult;
+
+export declare function assertAmplifyEnv(env?: NodeJS.ProcessEnv): AmplifyEnvValidationResult;

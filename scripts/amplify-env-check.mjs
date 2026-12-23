@@ -11,23 +11,24 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const {
-  validateAmplifyPreviewEnv,
+  isAmplifyProductionEnv,
+  validateAmplifyEnv,
   formatAmplifyEnvIssues,
 } = require(path.resolve(here, '../apps/frontend/lib/site/amplifyPreviewEnv.js'));
 
-const CHECKED_NAMES = [
-  'AIDJOBS_AMPLIFY_PREVIEW',
-  'AIDJOBS_AMPLIFY_PREVIEW_MODE',
+const PREVIEW_NAMES = ['AIDJOBS_AMPLIFY_PREVIEW', 'AIDJOBS_AMPLIFY_PREVIEW_MODE', 'AIDJOBS_AMPLIFY_VISIT_URL'];
+const SHARED_NAMES = [
   'NEXT_PUBLIC_API_URL',
   'NEXT_PUBLIC_SITE_URL',
-  'AIDJOBS_AMPLIFY_VISIT_URL',
   'NEXT_PUBLIC_SITE_INDEXABLE',
   'AIDJOBS_EDGE_RATE_SECRET',
   'AIDJOBS_REVALIDATE_SECRET',
 ];
 
 export function runAmplifyEnvCheck(env = process.env, streams = { stdout: process.stdout, stderr: process.stderr }) {
-  const result = validateAmplifyPreviewEnv(env, {
+  const production = isAmplifyProductionEnv(env);
+  // With neither flag set this fails, so an unconfigured environment cannot build.
+  const result = validateAmplifyEnv(env, {
     requirePreviewFlag: true,
   });
 
@@ -36,7 +37,10 @@ export function runAmplifyEnvCheck(env = process.env, streams = { stdout: proces
     return 1;
   }
 
-  streams.stdout.write(`Amplify preview env check passed: ${CHECKED_NAMES.join(',')}\n`);
+  const names = [...(production ? ['AIDJOBS_AMPLIFY_PRODUCTION'] : PREVIEW_NAMES), ...SHARED_NAMES];
+  streams.stdout.write(
+    `Amplify ${production ? 'production' : 'preview'} env check passed: ${names.join(',')}\n`,
+  );
   return 0;
 }
 

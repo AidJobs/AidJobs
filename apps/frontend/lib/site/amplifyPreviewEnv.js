@@ -1,8 +1,8 @@
 /**
- * T6-26: Amplify Gen 3 preview-only environment validation.
+ * T6-26: Amplify Gen 3 environment validation, for preview and for production (www).
  *
- * Strictly gated so stub CI (NEXT_PUBLIC_API_URL=http://127.0.0.1:18080,
- * NEXT_PUBLIC_SITE_URL unset) and current Vercel production/preview builds
+ * Each environment opts in with its own flag, so stub CI (NEXT_PUBLIC_API_URL=
+ * http://127.0.0.1:18080, NEXT_PUBLIC_SITE_URL unset), local dev and Vercel builds
  * stay completely unchanged.
  *
  * Security rule: NEVER include any environment variable value in error messages
@@ -11,6 +11,7 @@
 
 const BOOTSTRAP_PLACEHOLDER_SITE_URL = 'https://preview-bootstrap.invalid';
 const PREVIEW_API_ORIGIN = 'https://api.aidjobs.co';
+const PRODUCTION_SITE_URL = 'https://www.aidjobs.co';
 // The stable preview Visit URL, not an individual deployment or the production app.
 const PREVIEW_VISIT_URL = /^https:\/\/(?=[a-z0-9-]{1,63}\.)preview-[a-z0-9]+--[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.amplify\.app$/;
 
@@ -28,6 +29,16 @@ function isAmplifyPreviewEnv(env = process.env) {
   if (trimEnv(env, 'AIDJOBS_AMPLIFY_PREVIEW').toLowerCase() === 'true') return true;
   if (trimEnv(env, 'AMPLIFY_ENV').toLowerCase() === 'preview') return true;
   return false;
+}
+
+/** Returns true only on the AWS Amplify Gen 3 production build/runtime that serves www. */
+function isAmplifyProductionEnv(env = process.env) {
+  return trimEnv(env, 'AIDJOBS_AMPLIFY_PRODUCTION').toLowerCase() === 'true';
+}
+
+/** Either Amplify environment. */
+function isAmplifyEnv(env = process.env) {
+  return isAmplifyPreviewEnv(env) || isAmplifyProductionEnv(env);
 }
 
 function validatePreviewApiUrl(env = process.env) {
@@ -124,14 +135,7 @@ function validateAmplifyPreviewEnv(env = process.env, options = {}) {
     issues.push({ name: 'NEXT_PUBLIC_SITE_INDEXABLE', code: 'must_not_be_true' });
   }
 
-  const edge = trimEnv(env, 'AIDJOBS_EDGE_RATE_SECRET');
-  const revalidate = trimEnv(env, 'AIDJOBS_REVALIDATE_SECRET');
-  if (!edge) issues.push({ name: 'AIDJOBS_EDGE_RATE_SECRET', code: 'missing' });
-  if (!revalidate) {
-    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'missing' });
-  } else if (revalidate === edge) {
-    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'must_be_distinct' });
-  }
+  issues.push(...validateServerSecrets(env));
 
   const modeResult = resolvePreviewMode(env);
   return {
@@ -141,13 +145,79 @@ function validateAmplifyPreviewEnv(env = process.env, options = {}) {
   };
 }
 
+/** Both server secrets are required, and one must never double as the other. */
+function validateServerSecrets(env) {
+  const issues = [];
+  const edge = trimEnv(env, 'AIDJOBS_EDGE_RATE_SECRET');
+  const revalidate = trimEnv(env, 'AIDJOBS_REVALIDATE_SECRET');
+  if (!edge) issues.push({ name: 'AIDJOBS_EDGE_RATE_SECRET', code: 'missing' });
+  if (!revalidate) {
+    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'missing' });
+  } else if (revalidate === edge) {
+    issues.push({ name: 'AIDJOBS_REVALIDATE_SECRET', code: 'must_be_distinct' });
+  }
+  return issues;
+}
+
+const PREVIEW_ONLY_NAMES = [
+  'AIDJOBS_AMPLIFY_PREVIEW',
+  'AIDJOBS_AMPLIFY_PREVIEW_MODE',
+  'AIDJOBS_AMPLIFY_VISIT_URL',
+];
+
+/**
+ * Full Amplify production fail-closed validation: www canonical, live API, indexing on.
+ * A preview setting copied into production is refused rather than ignored.
+ */
+function validateAmplifyProductionEnv(env = process.env) {
+  const issues = [];
+  if (env.AIDJOBS_AMPLIFY_PRODUCTION !== 'true') {
+    issues.push({ name: 'AIDJOBS_AMPLIFY_PRODUCTION', code: 'invalid_production_flag' });
+  }
+  for (const name of PREVIEW_ONLY_NAMES) {
+    if (env[name] !== undefined) issues.push({ name, code: 'preview_setting_in_production' });
+  }
+  if (env.AMPLIFY_ENV !== undefined && env.AMPLIFY_ENV !== 'production') {
+    issues.push({ name: 'AMPLIFY_ENV', code: 'not_production' });
+  }
+  const apiCheck = validatePreviewApiUrl(env);
+  if (!apiCheck.ok) issues.push(apiCheck.issue);
+  if (env.NEXT_PUBLIC_SITE_URL !== PRODUCTION_SITE_URL) {
+    const code = trimEnv(env, 'NEXT_PUBLIC_SITE_URL') ? 'must_be_canonical_www' : 'missing';
+    issues.push({ name: 'NEXT_PUBLIC_SITE_URL', code });
+  }
+  if (env.NEXT_PUBLIC_SITE_INDEXABLE !== 'true') {
+    issues.push({ name: 'NEXT_PUBLIC_SITE_INDEXABLE', code: 'must_be_true' });
+  }
+  issues.push(...validateServerSecrets(env));
+  return { ok: issues.length === 0, mode: issues.length === 0 ? 'production' : 'invalid', issues };
+}
+
+/**
+ * The check for whichever Amplify environment is running. The production flag wins, so
+ * settings that claim to be both fail as production.
+ */
+function validateAmplifyEnv(env = process.env, options = {}) {
+  return isAmplifyProductionEnv(env)
+    ? validateAmplifyProductionEnv(env)
+    : validateAmplifyPreviewEnv(env, options);
+}
+
 /** Format validation failures with variable names and rule codes only (never values). */
 function formatAmplifyEnvIssues(issues) {
-  return `Amplify preview env check failed: ${issues.map((i) => `${i.name} (${i.code})`).join('; ')}`;
+  return `Amplify env check failed: ${issues.map((i) => `${i.name} (${i.code})`).join('; ')}`;
 }
 
 function assertAmplifyPreviewEnv(env = process.env, options = {}) {
   const result = validateAmplifyPreviewEnv(env, options);
+  if (!result.ok) {
+    throw new Error(formatAmplifyEnvIssues(result.issues));
+  }
+  return result;
+}
+
+function assertAmplifyEnv(env = process.env) {
+  const result = validateAmplifyEnv(env);
   if (!result.ok) {
     throw new Error(formatAmplifyEnvIssues(result.issues));
   }
@@ -163,4 +233,9 @@ module.exports = {
   validateAmplifyPreviewEnv,
   formatAmplifyEnvIssues,
   assertAmplifyPreviewEnv,
+  isAmplifyProductionEnv,
+  isAmplifyEnv,
+  validateAmplifyProductionEnv,
+  validateAmplifyEnv,
+  assertAmplifyEnv,
 };

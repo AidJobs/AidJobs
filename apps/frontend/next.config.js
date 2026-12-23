@@ -1,14 +1,15 @@
 /** @type {import('next').NextConfig} */
 const { SECURITY_HEADERS } = require('./lib/site/securityHeaders');
 const {
-  assertAmplifyPreviewEnv,
+  assertAmplifyEnv,
+  isAmplifyEnv,
   isAmplifyPreviewEnv,
   requirePreviewApiOrigin,
 } = require('./lib/site/amplifyPreviewEnv');
 
-// T6-26: fail closed on Amplify preview only; stub CI, local dev, and Vercel stay unchanged.
-if (isAmplifyPreviewEnv(process.env)) {
-  assertAmplifyPreviewEnv(process.env);
+// T6-26: fail closed on Amplify (preview and production); stub CI, local dev, and Vercel stay unchanged.
+if (isAmplifyEnv(process.env)) {
+  assertAmplifyEnv(process.env);
 }
 
 const nextConfig = {
@@ -24,7 +25,7 @@ const nextConfig = {
         ? []
         : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
     const rules = [{ source: '/:path*', headers: [...SECURITY_HEADERS, ...robots] }];
-    if (isAmplifyPreviewEnv()) {
+    if (isAmplifyEnv()) {
       // Next's generated sitemap children otherwise send max-age=0 without an edge TTL.
       rules.push({
         source: '/sitemap/:id(\\d+).xml',

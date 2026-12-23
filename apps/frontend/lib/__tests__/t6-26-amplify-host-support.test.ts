@@ -1,20 +1,22 @@
 /**
  * @jest-environment node
  *
- * T6-26: AWS Amplify Gen 3 preview host-support controls.
+ * T6-26: AWS Amplify Gen 3 host-support controls, for preview and production.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import ignore from 'ignore';
 import { load } from 'js-yaml';
-import picomatch from 'picomatch';
 import { NextRequest } from 'next/server';
 import { adminBackendOrigin } from '@/lib/adminBackend';
 import {
   BOOTSTRAP_PLACEHOLDER_SITE_URL,
   formatAmplifyEnvIssues,
+  isAmplifyEnv,
   isAmplifyPreviewEnv,
+  isAmplifyProductionEnv,
+  validateAmplifyEnv,
   validateAmplifyPreviewEnv,
 } from '@/lib/site/amplifyPreviewEnv';
 import { backendOrigin } from '@/lib/site/loadJobs';
@@ -49,7 +51,11 @@ describe('T6-26 root amplify.jsonc and packaging exclusions', () => {
     expect(parsed.deploy.install).toContain('../..');
     expect(parsed.deploy.build).toContain('scripts/amplify-env-check.mjs');
     expect(parsed.deploy.build).toContain('apps/frontend');
-    expect(parsed.deploy.build).toContain('npx @aws-amplifygen3/adapter-nextjs');
+    // Pinned to the version proved on preview: the build holds secrets, so no floating release.
+    expect(parsed.deploy.build.match(/npx @aws-amplifygen3\/adapter-nextjs[^\s);]*/g)).toEqual([
+      'npx @aws-amplifygen3/adapter-nextjs@1.1.1',
+      'npx @aws-amplifygen3/adapter-nextjs@1.1.1',
+    ]);
   });
 
   it('keeps a single root lockfile, /.amplify/ out of git, and .nvmrc untouched', () => {
@@ -557,111 +563,149 @@ describe('T6-26 preview-only sitemap anomaly suppression', () => {
   });
 });
 
-describe('T6-26 path-filtered GitHub Actions workflow', () => {
-  const workflowPath = path.join(REPO_ROOT, '.github/workflows/deploy-amplify-frontend.yml');
-  const yaml = fs.readFileSync(workflowPath, 'utf8');
-  const workflow = load(yaml) as {
-    on: { push: { branches: string[]; paths: string[] } };
-    permissions: object;
-    jobs: Record<string, {
-      if: string; environment: string; permissions: object;
-      steps: Array<{ uses?: string; with?: Record<string, unknown>; run?: string }>;
-    }>;
+describe('T6-26 Amplify production (www)', () => {
+  const production: NodeJS.ProcessEnv = {
+    AIDJOBS_AMPLIFY_PRODUCTION: 'true',
+    NEXT_PUBLIC_API_URL: 'https://api.aidjobs.co',
+    NEXT_PUBLIC_SITE_URL: 'https://www.aidjobs.co',
+    NEXT_PUBLIC_SITE_INDEXABLE: 'true',
+    AIDJOBS_EDGE_RATE_SECRET: 'synthetic-edge',
+    AIDJOBS_REVALIDATE_SECRET: 'synthetic-revalidation',
   };
-  const paths = workflow.on.push.paths;
-  const matches = picomatch(paths, { dot: true });
-  const preview = workflow.jobs['deploy-preview'];
+  const preview: NodeJS.ProcessEnv = {
+    AIDJOBS_AMPLIFY_PREVIEW: 'true',
+    NEXT_PUBLIC_API_URL: 'https://api.aidjobs.co',
+    NEXT_PUBLIC_SITE_URL: 'https://preview-ab12--aidjobs-frontend.amplify.app',
+    AIDJOBS_AMPLIFY_VISIT_URL: 'https://preview-ab12--aidjobs-frontend.amplify.app',
+    AIDJOBS_EDGE_RATE_SECRET: 'synthetic-edge',
+    AIDJOBS_REVALIDATE_SECRET: 'synthetic-revalidation',
+  };
+  const vercel: NodeJS.ProcessEnv = {
+    VERCEL: '1',
+    NEXT_PUBLIC_API_URL: 'https://api.aidjobs.co',
+    NEXT_PUBLIC_SITE_URL: 'https://www.aidjobs.co',
+    NEXT_PUBLIC_SITE_INDEXABLE: 'true',
+  };
 
-  it('accepts only protected upstream preview pushes, never PRs, forks, main or branch deletion', () => {
-    expect(workflow.on).toEqual({ push: { branches: ['amplify-preview'], paths } });
-    expect(Object.keys(workflow.jobs)).toEqual(['deploy-preview']);
-    expect(preview.environment).toBe('amplify-preview');
-    // All conditions are mandatory; an unset approval cannot match the pushed SHA.
-    expect(preview.if.split(/\s*&&\s*/)).toEqual([
-      "github.event_name == 'push'",
-      "github.repository == 'AidJobs/AidJobs'",
-      'github.event.repository.fork == false',
-      'github.event.deleted == false',
-      "github.ref == 'refs/heads/amplify-preview'",
-      'github.ref_protected',
-      'vars.AMPLIFY_PREVIEW_APPROVED_SHA == github.sha',
-      "vars.AMPLIFY_PREVIEW_ROLE_ARN != ''",
-    ]);
-  });
+  afterEach(() => jest.restoreAllMocks());
 
-  it('grants only the preview job OIDC and targets the configured app in N. Virginia', () => {
-    expect(workflow.permissions).toEqual({});
-    expect(preview.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-    expect(preview.steps).toHaveLength(3);
-    const [checkout, credentials, deploy] = preview.steps;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[a-f0-9]{40}$/);
-    expect(checkout.with).toEqual({ ref: '${{ github.sha }}', 'persist-credentials': false });
-    expect(credentials.uses).toMatch(/^aws-actions\/configure-aws-credentials@[a-f0-9]{40}$/);
-    expect(credentials.with).toMatchObject({
-      'role-to-assume': '${{ vars.AMPLIFY_PREVIEW_ROLE_ARN }}',
-      'aws-region': 'us-east-1',
+  /** siteUrl reads its settings once, at import. */
+  function siteUrlWith(env: NodeJS.ProcessEnv) {
+    jest.replaceProperty(process, 'env', { ...env });
+    let loaded: { SITE_URL: string; SITE_INDEXABLE: boolean } | undefined;
+    jest.isolateModules(() => {
+      loaded = require('../site/siteUrl');
     });
-    const config = JSON.parse(stripJsoncLineComments(fs.readFileSync(path.join(REPO_ROOT, 'amplify.jsonc'), 'utf8')));
-    expect(deploy.run).toBe(
-      `aws amplifygen3 deploy --app ${config.name} --env preview --region us-east-1 --config amplify.jsonc`,
-    );
-    expect(yaml).not.toMatch(/secrets\.|aws[_-](?:secret|access)|--git\b|--env\s+production/i);
-    expect(yaml).not.toContain('[skip ci]');
-    expect(yaml).not.toContain('AMPLIFY_DIFF_DEPLOY');
+    return { url: loaded?.SITE_URL, indexable: loaded?.SITE_INDEXABLE };
+  }
+
+  it('accepts the exact production settings and is separate from preview and Vercel', () => {
+    expect(validateAmplifyEnv(production)).toEqual({ ok: true, mode: 'production', issues: [] });
+    expect(isAmplifyProductionEnv(production)).toBe(true);
+    expect(isAmplifyPreviewEnv(production)).toBe(false);
+    expect(isAmplifyEnv(preview)).toBe(true);
+    expect(isAmplifyProductionEnv(preview)).toBe(false);
+    expect(isAmplifyEnv(vercel)).toBe(false);
   });
 
-  it('includes all required frontend and T6-26 deploy-helper paths', () => {
-    expect(paths).toEqual([
-      'apps/frontend/**',
-      'packages/**',
-      'package.json',
-      'package-lock.json',
-      'amplify.jsonc',
-      '.amplifyignore',
-      'scripts/amplify-env-check.mjs',
-      '.github/workflows/deploy-amplify-frontend.yml',
+  it.each([
+    ['NEXT_PUBLIC_API_URL', undefined, 'missing'],
+    ['NEXT_PUBLIC_API_URL', 'https://api.aidjobs.co/', 'invalid_origin'],
+    ['NEXT_PUBLIC_SITE_URL', undefined, 'missing'],
+    ['NEXT_PUBLIC_SITE_URL', 'https://aidjobs.co', 'must_be_canonical_www'],
+    ['NEXT_PUBLIC_SITE_URL', 'https://www.aidjobs.co/', 'must_be_canonical_www'],
+    ['NEXT_PUBLIC_SITE_URL', 'https://aidjobs-frontend.amplify.app', 'must_be_canonical_www'],
+    ['NEXT_PUBLIC_SITE_INDEXABLE', undefined, 'must_be_true'],
+    ['NEXT_PUBLIC_SITE_INDEXABLE', 'false', 'must_be_true'],
+    ['AIDJOBS_EDGE_RATE_SECRET', ' ', 'missing'],
+    ['AIDJOBS_REVALIDATE_SECRET', undefined, 'missing'],
+    ['AIDJOBS_REVALIDATE_SECRET', 'synthetic-edge', 'must_be_distinct'],
+    ['AIDJOBS_AMPLIFY_PRODUCTION', 'TRUE', 'invalid_production_flag'],
+    ['AIDJOBS_AMPLIFY_PREVIEW', 'true', 'preview_setting_in_production'],
+    ['AIDJOBS_AMPLIFY_PREVIEW_MODE', 'post-bootstrap', 'preview_setting_in_production'],
+    ['AIDJOBS_AMPLIFY_VISIT_URL', 'https://www.aidjobs.co', 'preview_setting_in_production'],
+    ['AMPLIFY_ENV', 'preview', 'not_production'],
+  ])('refuses to build when %s is %s', (name, value, code) => {
+    const env = { ...production, [name]: value };
+    expect(validateAmplifyEnv(env).issues).toEqual([{ name, code }]);
+    jest.replaceProperty(process, 'env', env);
+    expect(() => jest.isolateModules(() => require('../../next.config.js'))).toThrow(
+      `${name} (${code})`,
+    );
+  });
+
+  it('names the production settings it checked, never their values, and needs one of the flags', () => {
+    const scriptPath = path.join(REPO_ROOT, 'scripts/amplify-env-check.mjs');
+    const run = (env: NodeJS.ProcessEnv) =>
+      execFileSync(process.execPath, [scriptPath], {
+        env: { PATH: process.env.PATH, ...env },
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    const out = run(production);
+    expect(out).toContain('Amplify production env check passed: AIDJOBS_AMPLIFY_PRODUCTION,');
+    expect(out).not.toMatch(/synthetic|https:|AMPLIFY_PREVIEW/);
+    expect(() => run({ ...production, AIDJOBS_AMPLIFY_PRODUCTION: undefined })).toThrow(
+      'AIDJOBS_AMPLIFY_PREVIEW (missing_preview_flag)',
+    );
+  });
+
+  it('publishes www canonicals and turns indexing on only for production', () => {
+    expect(siteUrlWith(production)).toEqual({ url: 'https://www.aidjobs.co', indexable: true });
+    jest.restoreAllMocks();
+    expect(siteUrlWith(vercel)).toEqual({ url: 'https://www.aidjobs.co', indexable: true });
+    jest.restoreAllMocks();
+    expect(siteUrlWith({ ...production, NEXT_PUBLIC_SITE_INDEXABLE: 'false' }).indexable).toBe(false);
+  });
+
+  it('keeps SITE_INDEXABLE off on preview even when the setting says true', () => {
+    expect(siteUrlWith({ ...preview, NEXT_PUBLIC_SITE_INDEXABLE: 'true' })).toEqual({
+      url: preview.NEXT_PUBLIC_SITE_URL,
+      indexable: false,
+    });
+  });
+
+  it('indexes www but not the production amplify.app address or admin pages', () => {
+    jest.replaceProperty(process, 'env', { ...production });
+    const robotsTag = (host: string, pathname: string) =>
+      middleware(
+        new NextRequest(new URL(pathname, `https://${host}`), { headers: { host } }),
+      ).headers.get('X-Robots-Tag');
+    expect(robotsTag('www.aidjobs.co', '/')).toBeNull();
+    expect(robotsTag('www.aidjobs.co', '/admin')).toBe('noindex, nofollow');
+    expect(robotsTag('aidjobs-frontend.amplify.app', '/')).toBe('noindex, nofollow');
+  });
+
+  it('caches numbered sitemaps at the edge and sends no site-wide noindex', async () => {
+    jest.replaceProperty(process, 'env', { ...production });
+    const rules = await require('../../next.config.js').headers();
+    expect(rules).toHaveLength(2);
+    expect(rules[0].headers.map(({ key }: { key: string }) => key)).not.toContain('X-Robots-Tag');
+    expect(rules[1].headers).toEqual([
+      { key: 'Cache-Control', value: 'public, s-maxage=3600, stale-while-revalidate=86400' },
     ]);
   });
 
-  it.each([
-    'apps/frontend/app/(site)/page.tsx',
-    'apps/frontend/lib/site/siteUrl.ts',
-    'apps/frontend/next.config.js',
-    'apps/frontend/package.json',
-    'packages/shared/index.ts',
-    'package.json',
-    'package-lock.json',
-    'amplify.jsonc',
-    '.amplifyignore',
-    'scripts/amplify-env-check.mjs',
-    '.github/workflows/deploy-amplify-frontend.yml',
-  ])('matches frontend/deploy path %s', (filePath) => {
-    expect(matches(filePath)).toBe(true);
+  it('still reports an empty sitemap from production', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response('{}', { status: 500 }));
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await alertSitemapZeroJobs({ fetchImpl: fetchMock as unknown as typeof fetch, env: production });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.aidjobs.co/api/sitemap/anomaly');
   });
+});
 
-  it.each([
-    'docs/architecture/progress-ledger.md',
-    'docs/architecture/current-state.md',
-    'README.md',
-    'AGENTS.md',
-    'apps/backend/main.py',
-    'apps/backend/scripts/lightsail_deploy.sh',
-    'infra/lightsail/Caddyfile',
-    'infra/lightsail/aidjobs-backend.service',
-    'tools/survey/run.py',
-    'scripts/backup-aws-db.ps1',
-    '.github/workflows/deploy-lightsail.yml',
-    '.github/workflows/ci-backend.yml',
-  ])('ignores non-frontend path %s', (filePath) => {
-    expect(matches(filePath)).toBe(false);
-  });
-
-  it.each([
-    [['AGENTS.md', 'docs/architecture/current-state.md', 'apps/backend/main.py', 'infra/main.tf'], false],
-    [['docs/index.md', 'apps/frontend/app/page.tsx', 'apps/backend/main.py'], true],
-    [['infra/main.tf', 'packages/shared/index.ts'], true],
-    [['scripts/amplify-env-check.mjs', 'README.md'], true],
-  ] as const)('checks the full mixed change set %#', (files, expected) => {
-    expect(files.some((file) => matches(file))).toBe(expected);
+describe('T6-26 one deploy path', () => {
+  it('leaves Amplify deploys to its Git connection, never a GitHub workflow', () => {
+    const dir = path.join(REPO_ROOT, '.github/workflows');
+    const files = fs.readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const { jobs } = load(fs.readFileSync(path.join(dir, file), 'utf8')) as { jobs: object };
+      expect({ file, amplify: /amplifygen3/i.test(JSON.stringify(jobs)) }).toEqual({
+        file,
+        amplify: false,
+      });
+    }
   });
 });
