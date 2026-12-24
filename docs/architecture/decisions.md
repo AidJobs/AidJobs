@@ -17,7 +17,7 @@
 | D-9 | 404 vs 410 | Keep **404**; true 410 deferred. | TD plan |
 | D-10 | Server/DB location | Not decided yet — measure from US after caching work. | TD plan |
 | D-11 | Lightsail snapshots | **On** (keep 7). | TD plan; ledger |
-| D-12 | Frontend host | Production frontend is Amplify Gen 3 `aidjobs-frontend` (us-east-1), Amplify Pro (USD 20 a month, overage off). Canonical `https://www.aidjobs.co`; apex 308 to www. Vercel Git disconnected; Vercel project kept until the owner decides to remove it. Replaced 24 December 2026. | TD plan |
+| D-12 | Frontend host | Production frontend is Amplify Gen 3 `aidjobs-frontend` (us-east-1), Amplify Pro (USD 20 a month, overage off). Canonical `https://www.aidjobs.co`; apex 308 to www. Vercel Git disconnected; Vercel project kept until the owner decides to remove it. #605 produced no Amplify deployment; auto-deploy unproved until a later `main` push creates one. 21 December goal: notes-only and backend-only merges should not rebuild the website; Amplify Gen 3 does not currently skip those merges by path. Replaced 24 December 2026. | TD plan |
 | D-13 | Two protected files | Left untouched; not decided. | TD plan |
 | D-14 | Docs-only CI lane | Optional; unused unless owner asks. | TD plan |
 | D-15 | Brand name | “AidJobs” final for now. | TD plan; brand-positioning |

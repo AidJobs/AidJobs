@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 24 December 2026 (after #604 T6-26 Amplify cutover). Live tip when written: `ea83b571` (PR #604; prior #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`, #599 docs `e0b6e642`).
+**Last refreshed:** 24 December 2026 (after #605 docs catch-up). Repository tip when written: `7bb01699` (PR #605; prior #604 T6-26 `ea83b571`, #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`). #605 was docs-only and did not redeploy Lightsail; healthz `git_sha` stays `cd540fef`. Amplify production is still #604 deployment `ir6uu1xng6` from `ea83b571`. #605 produced no Amplify deployment; auto-deploy is unproved until a later `main` push creates one. **20 Dec weekly+deletes still open.**
 
 ---
 
