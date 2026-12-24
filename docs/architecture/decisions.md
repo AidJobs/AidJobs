@@ -2,7 +2,7 @@
 
 **Purpose:** Short pointers to durable product/ops decisions. Authoritative wording and evidence live in `technical-debt-plan.md` (Part 1 decision table) and, where amended, `aidjobs-migration-contract.md`. Do not duplicate essay-length history here.
 
-**Last indexed:** 18 December 2026 (T7-01a stubs).
+**Last indexed:** 24 December 2026 (D-12 replaced: Amplify Gen 3).
 
 | ID | Title | One-line summary | Where recorded |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@
 | D-9 | 404 vs 410 | Keep **404**; true 410 deferred. | TD plan |
 | D-10 | Server/DB location | Not decided yet — measure from US after caching work. | TD plan |
 | D-11 | Lightsail snapshots | **On** (keep 7). | TD plan; ledger |
-| D-12 | Vercel plan | Stay Hobby for now; Hobby/Pro vs AWS ~mid-Feb 2027. | TD plan |
+| D-12 | Frontend host | Production frontend is Amplify Gen 3 `aidjobs-frontend` (us-east-1), Amplify Pro (USD 20 a month, overage off). Canonical `https://www.aidjobs.co`; apex 308 to www. Vercel Git disconnected; Vercel project kept until the owner decides to remove it. Replaced 24 December 2026. | TD plan |
 | D-13 | Two protected files | Left untouched; not decided. | TD plan |
 | D-14 | Docs-only CI lane | Optional; unused unless owner asks. | TD plan |
 | D-15 | Brand name | “AidJobs” final for now. | TD plan; brand-positioning |

@@ -2,7 +2,7 @@
 
 **Purpose:** One-page production reality for agents. Refresh when the tip, host, database, search, or catalogue facts change. Historical narrative lives under `ledger-archive/` (T7-01b); active handover is `progress-ledger.md` → **Now**.
 
-**Last refreshed:** 20 December 2026 (after #596 T2-08 PR1; repository tip from `origin/main`).
+**Last refreshed:** 24 December 2026 (after #604 T6-26 Amplify cutover; repository tip from `origin/main`).
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `2424b7e7` — PR #596 (T2-08 PR1: empty `jobs.last_checked_at` / `link_status`; no probe backfill) |
-| Prior tips | `7fc0ef46` #595 T8-03; `b8144d98` #598 T6-05 ISR quota; `2d2271e8` #591 T6-04; `4fb270d9` #590 T8-09/T8-10 |
-| Healthz `git_sha` | Frontend/docs tip may lag Lightsail; check `GET /api/healthz` when backend paths change |
+| Repository tip (`origin/main`) | `ea83b571` — PR #604 (T6-26: Amplify Gen 3 host support and the live www cutover) |
+| Prior tips | `f74130f5` #602 T6-23; `cd540fef` #600 T2-08 PR2; `e0b6e642` #599 docs catch-up; `2424b7e7` #596 T2-08 PR1 |
+| Healthz `git_sha` | `cd540fef` (Lightsail; frontend/docs tip may lead the backend). Check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
 | Debt calendar | `debt-register.md` |
@@ -26,7 +26,9 @@
 | Item | State |
 | --- | --- |
 | Backend host | AWS Lightsail Singapore 2 GB (`aidjobs-backend`, static IP `47.131.100.91`); Caddy TLS for `https://api.aidjobs.co`; uvicorn on loopback `:8000`; auto-deploy from `main` via `Deploy Lightsail` |
-| Frontend | Vercel; canonical site `https://www.aidjobs.co` (apex → www). Render is **suspended** and unused |
+| Frontend | AWS Amplify Gen 3 app `aidjobs-frontend`, us-east-1, account `097040011453`, Amplify Pro (USD 20 a month, overage off). Canonical `https://www.aidjobs.co`; apex `aidjobs.co` 308 to www. Production tracks `main`; preview tracks nothing. Live since 24 December 2026. Vercel Git is disconnected; the unused Vercel project is kept only as the fallback until the owner decides to remove it. Render is **suspended** and unused |
+| DNS | Spaceship. `www` CNAME `aidjobs-frontend.amplify.app`; apex A `3.173.23.204`; TTLs 1800. MX, SPF, Zoho, DKIM, Google and `api` records unchanged |
+| Frontend checks (24 Dec 2026) | www 200 via CloudFront, `index, follow`, no `X-Robots-Tag`; `/admin` `noindex, nofollow`. Owner signed in on www admin, opened one read-only page, and signed out. Owner confirmed mail send and receive |
 | Health | `GET https://api.aidjobs.co/api/healthz` → `status: ok`, `search_index: ready`, `git_sha` as above. `/api/healthz` does **not** touch the database |
 | DB liveness | `GET https://api.aidjobs.co/api/db/status` → `{"ok":true}` (through PgBouncer) |
 | Brand | Hiring/talent **platform** for nonprofit / global development — not a “job board” (`brand-positioning.md`) |
@@ -73,8 +75,11 @@ UN / Edify / Project Hope are **absent** from the EIN-verified nonprofit hub coh
 ## Known gaps (short)
 
 - Historical ledger body is under `ledger-archive/` (T7-01b Done). Debt calendar / P0–P1 queue: `debt-register.md` (T7-03).
-- T2-08 PR1 (#596): `jobs.last_checked_at` / `link_status` applied and empty (0/5381). Persist + admin review is PR2.
+- T2-08 PR2 (#600, Lightsail `cd540fef`): persist `last_checked_at` / `link_status` and admin review.
 - T6-05 ISR follow-up (#598): revalidate 21600 / sitemap 3600 live; 12h/48h after-measure still due.
+- Catalogue revalidate log after the next catalogue change is still open.
+- 20 December weekly dump and deletes are still open.
+- Vercel project removal is an owner decision later.
 - Growth plan §7 international-first order is **on hold** (D-1); USA-first / tech-debt plan governs.
 - Stale cells in `ledger-archive/current-state-legacy.md` (e.g. “86 live sources”) are superseded by this page.
 
