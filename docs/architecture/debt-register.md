@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 20 December 2026 (after #596 T2-08 PR1). Live tip when written: `2424b7e7` (PR #596 T2-08 PR1; prior #595 T8-03 `7fc0ef46`, #598 T6-05 ISR quota `b8144d98`).
+**Last refreshed:** 24 December 2026 (after #604 T6-26 Amplify cutover). Live tip when written: `ea83b571` (PR #604; prior #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`, #599 docs `e0b6e642`).
 
 ---
 
@@ -13,7 +13,7 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T-ID | Pri | Status | Note |
 | --- | --- | --- | --- |
 | T1-01 | P0 | Open | Deploy gate / rollback — **Deferred** (owner); do not start until named |
-| T2-08 | P1 | Open | PR1 DDL applied — #596 `2424b7e7`: `jobs.last_checked_at` / `link_status` exist and stay empty (0/5381; no probe backfill). **PR2 persist + admin review still open** (unstarted until this docs merge unless the control room says otherwise) |
+| T2-08 | P1 | Done | PR1 #596 `2424b7e7` (empty columns). PR2 persist + admin review — #600 `cd540fef`. Lightsail healthz `git_sha` `cd540fef` |
 | T8-03 / T6-08 | P1 | Done | Deleted unused public AI search routes — #595 `7fc0ef46`. Live: parse/autocomplete **404**; facets kept |
 | T6-05 follow-up | P0 ops | Done | ISR / Hobby write quota — #598 `b8144d98`: revalidate **21600** / sitemap **3600** + catalogue hook live. **12h/48h after-measure still due** |
 | T6-04 | P1 | Done | Visitor vs edge rate limits (app-first) — #591 `2d2271e8`. Caddy untouched / not in that PR |
@@ -37,6 +37,8 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T1-06 | P1 | Done | CI test-list guard |
 | T1-07 / T1-08 | P1 | Done | Frontend typecheck / stub build / goldens (#568–#569) |
 | T6-06 | P1 | Done | Sitemap feed + index (#571–#572) |
+| T6-23 | P1 | Done | ISR caching close-out — #602 `f74130f5` |
+| T6-26 | P1 | Done | Amplify Gen 3 host support and live www cutover — #604 `ea83b571`. D-12 replaced 24 December 2026 |
 
 Other open P1/P2 rows remain in the TD plan tables; promote into this queue when they become Next.
 
@@ -47,7 +49,8 @@ Other open P1/P2 rows remain in the TD plan tables; promote into this queue when
 | Risk | Acceptance | Expiry / next review | Action if expired |
 | --- | --- | --- | --- |
 | Dev-tool Dependabot advisories (`deepmerge`, `glob`, `minimatch` / related dismissals) | Accepted for development-only tools; monthly check via Dependency audit | **1 Feb 2027** renew or end | Reopen alerts; propose bump plan |
-| Vercel **Hobby** plan (non-commercial; usage limits) | Stay Hobby for now (D-12); usage alert; decide Hobby/Pro vs AWS | **~14 Feb 2027** (after January AWS invoice + real traffic) | Decide Pro vs AWS; Pro before sponsored listings |
+| Amplify Pro usage (USD 20 a month, overage off) | Production frontend on Amplify Gen 3 (D-12, 24 December 2026). Watch CDN and compute on the monthly review | Monthly | If usage approaches a Pro limit, report to the owner before any plan change |
+| Unused Vercel project kept as fallback | Owner decision later; Git disconnected | Until the owner decides | Remove only with a separate approval |
 | Four tables excluded from weekly DB backup | Explicit T1-02 decision | Review with restore runbook / next backup audit | Revisit exclusion list |
 | T1-01 deploy hardening deferred | Owner deferral | Until control room names T1-01 | Build only when approved |
 
@@ -61,7 +64,7 @@ Other open P1/P2 rows remain in the TD plan tables; promote into this queue when
 | ~10 Jan 2027 | Propose deleting paused Supabase (needs separate approval) | Reminder | Reminder only — do not delete without approve |
 | January 2027 | First AWS invoice check | Reminder | First working session of January |
 | 1 Feb 2027 | Renew or end accepted dev-tool advisories | Accepted-risk expiry | Monthly checklist + Dependency audit |
-| ~14 Feb 2027 | Vercel Hobby/Pro vs AWS (D-12) | Decision due | After January invoice + traffic |
+| Later | Remove the unused Vercel project (D-12 fallback) | Owner decision later | Do not remove without a separate approval |
 | 2 Oct 2027 | AWS credits slice (~$116.53) + Python 3.11 EOL window | Far calendar | Mid-2027 planning |
 | 17 Jan 2028 | Paused Supabase no longer resumable | Far calendar | Before this date if keeping data |
 | 31 Oct 2028 | Activate $1,000 credit expires | Far calendar | Track in AWS console |
@@ -77,7 +80,7 @@ First working session of each month (owner + agent):
 1. **Dependabot / accepted risks** — latest weekly Dependency audit + dismissed alerts; record date; reopen if a trigger fires (through 1 Feb 2027).
 2. **AWS invoice / credits** — spend vs Activate balance; note unusual lines.
 3. **Backup age** — weekly off-server dump present and not stale; S3 / local second copy as configured in T1-02.
-4. **Vercel usage** — Hobby limits vs traffic (feeds D-12).
+4. **Amplify usage** — Pro limits vs traffic (D-12). Note the unused Vercel project only as the kept fallback.
 5. **Dated obligations** — any row in the table above that is past-due or due this month.
 6. **Open P0/P1 queue** — update Status column; point Next at control-room Now tip.
 7. **Snapshots** — D-11 automatic snapshots still on for `aidjobs-backend` (keep 7).
