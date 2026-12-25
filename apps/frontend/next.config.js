@@ -10,6 +10,7 @@ const {
 // T6-26: fail closed on Amplify (preview and production); stub CI, local dev, and Vercel stay unchanged.
 // Amplify Git trigger test 24 December 2026. No visitor-facing change.
 // Amplify Git trigger proof after reconnect 25 December 2026. No visitor-facing change.
+// Amplify Git trigger proof on aidjobs-frontend-2 25 December 2026. No visitor-facing change.
 if (isAmplifyEnv(process.env)) {
   assertAmplifyEnv(process.env);
 }
