@@ -2187,6 +2187,23 @@ def test_a_saved_jobs_listing_row_never_clears_what_its_page_gave(db, monkeypatc
     )
 
 
+def test_a_saved_jobs_listing_row_with_nothing_new_is_not_an_update(db, monkeypatch):
+    """Q-3: fields read from the full advert are not re-derived from a listing row."""
+    source = _add_source()
+    _store_job(source["id"], 1, deadline="2999-01-31")
+    _sql("UPDATE jobs SET location_raw = 'Nairobi, Kenya', country = 'Kenya',"
+         " country_iso = 'KE', city = 'Nairobi', work_modality = 'hybrid',"
+         " advert_language = 'fr'")
+    before = _job_state()
+    row = {**_thin(1), "location_raw": "Nairobi, Kenya", "deadline": "2999-01-31"}
+    run_id, opened = _html_crawl(source, [row], monkeypatch)
+    assert opened == [], "a saved job far from its deadline and not in rotation"
+    assert _sql("SELECT updated FROM crawl_logs WHERE id = %s", (run_id,))[0][0] == 0
+    stored = _sql("SELECT work_modality, advert_language, country, country_iso FROM jobs")[0]
+    assert tuple(stored) == ("hybrid", "fr", "Kenya", "KE")
+    assert _job_state() == before, "only last_seen_at is written"
+
+
 TRACKED = "https://example.org/jobs/1?utm_source=newsletter"
 
 
