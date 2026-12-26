@@ -426,6 +426,42 @@ def test_send_resend_never_returns_body(monkeypatch):
     ) == 202
 
 
+def test_send_resend_sends_explicit_user_agent(monkeypatch):
+    # Resend refused the default Python-urllib User-Agent with HTTP 403 (Q-4).
+    seen = {}
+
+    class _Resp:
+        status = 200
+
+        def read(self):
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_open(req, timeout=None):
+        seen["user_agent"] = req.get_header("User-agent")
+        seen["authorization"] = req.get_header("Authorization")
+        seen["content_type"] = req.get_header("Content-type")
+        return _Resp()
+
+    monkeypatch.setattr(ch._RESEND_OPENER, "open", fake_open)
+    assert ch.send_resend(
+        api_key="test-key",
+        to_addr="a@b.c",
+        from_addr=ch.DEFAULT_FROM,
+        subject="s",
+        text="t",
+    ) == 200
+    assert seen["user_agent"] == "AidJobs-crawl-health/1.0"
+    assert seen["user_agent"] == ch.RESEND_USER_AGENT
+    assert seen["authorization"] == "Bearer test-key"
+    assert seen["content_type"] == "application/json"
+
+
 def test_scheduler_calls_crawl_health_without_stopping_on_error():
     source = inspect.getsource(CrawlerOrchestrator.scheduler_loop)
     assert "crawl_health_once" in source
