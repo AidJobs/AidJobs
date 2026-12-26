@@ -186,6 +186,62 @@ def test_a_two_digit_year_is_this_century(crawler, raw, expected):
     assert crawler._parse_deadline(raw) == expected
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "2027-01-31",
+        "Closing date: 2027-01-31",
+        "Closing: 2027-01-31",
+        "Closing date 2027-01-31",
+        "Application deadline: 2027-01-31",
+        "Apply before 2027-01-31",
+        "Monday 2027-01-31",
+        "2027-01-31.",
+        "2027-01-31T23:59:00Z",
+        "Closes 2027-01-31T23:59:00Z",
+        "Deadline 2027-01-31 23:59",
+        "2027/01/31",
+        "Apply by 2027/01/31",
+    ],
+)
+def test_an_iso_date_is_year_first_wherever_it_sits(crawler, raw):
+    """Q-6: an own-site page's "2027-01-31" was stored as 27 January 2031.
+
+    dateparser (DMY) reads none of these; the day-first fallback found "27-01-31" inside them.
+    """
+    assert crawler._parse_deadline(raw) == "2027-01-31"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["2027-01-31", "Closing: 2027-01-31", "Apply before 2027-01-31", "2027/01/31"],
+)
+def test_an_iso_date_never_gives_a_year_from_its_last_digits(crawler, raw):
+    parsed = crawler._parse_deadline(raw)
+    assert parsed is not None and not parsed.startswith("2031")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("31/01/2027", "2027-01-31"),
+        ("31-01-2027", "2027-01-31"),
+        ("Closing: 31/01/2027", "2027-01-31"),
+        ("31 January 2027", "2027-01-31"),
+        ("January 31, 2027", "2027-01-31"),
+        # Ambiguous numeric dates stay day-first: 3 April, not 4 March.
+        ("03/04/2027", "2027-04-03"),
+        ("Closing: 03/04/2027", "2027-04-03"),
+    ],
+)
+def test_day_first_and_month_name_dates_are_unchanged(crawler, raw, expected):
+    assert crawler._parse_deadline(raw) == expected
+
+
+def test_an_impossible_iso_date_is_not_read_day_first(crawler):
+    assert crawler._parse_deadline("Closing: 2027-02-30") is None
+
+
 def test_headings_are_rejected_quickly(crawler):
     started = time.perf_counter()
     for _ in range(100):
