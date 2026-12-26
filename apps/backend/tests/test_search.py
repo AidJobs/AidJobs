@@ -320,15 +320,10 @@ class TestSearchCardView:
     async def test_view_card_strips_enrichment_fields(self, monkeypatch):
         from app.search import SEARCH_CARD_VIEW_KEYS, search_service
 
-        async def fake_meili(*_args, **_kwargs):
-            return None
-
         async def fake_db(*_args, **_kwargs):
             return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
 
-        monkeypatch.setattr(search_service, "meili_enabled", False)
         monkeypatch.setattr(search_service, "db_enabled", True)
-        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
         monkeypatch.setattr(search_service, "_search_database", fake_db)
 
         result = await search_service.search_query(view="card")
@@ -345,15 +340,10 @@ class TestSearchCardView:
     async def test_default_view_keeps_enrichment_fields(self, monkeypatch):
         from app.search import search_service
 
-        async def fake_meili(*_args, **_kwargs):
-            return None
-
         async def fake_db(*_args, **_kwargs):
             return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
 
-        monkeypatch.setattr(search_service, "meili_enabled", False)
         monkeypatch.setattr(search_service, "db_enabled", True)
-        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
         monkeypatch.setattr(search_service, "_search_database", fake_db)
 
         result = await search_service.search_query()
@@ -364,15 +354,10 @@ class TestSearchCardView:
     def test_query_view_card_http_param(self, monkeypatch):
         from app.search import search_service
 
-        async def fake_meili(*_args, **_kwargs):
-            return None
-
         async def fake_db(*_args, **_kwargs):
             return {"items": [dict(_FAT_SEARCH_ITEM)], "total": 1, "page": 1, "size": 20}
 
-        monkeypatch.setattr(search_service, "meili_enabled", False)
         monkeypatch.setattr(search_service, "db_enabled", True)
-        monkeypatch.setattr(search_service, "_search_meilisearch", fake_meili)
         monkeypatch.setattr(search_service, "_search_database", fake_db)
 
         response = client.get("/api/search/query?view=card")

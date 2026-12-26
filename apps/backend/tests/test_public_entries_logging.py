@@ -1,20 +1,18 @@
 """Security stage 3, phase 3, PR 2: the last three guard entries, on public paths.
 
-The health check's answer is unchanged; a failing AI or Meilisearch call logs its errors masked
-and keeps no exception text (search status and the remaining AI call path).
+The health check's answer is unchanged; a failing AI call logs its errors masked and keeps no
+exception text.
 
 Every secret here is fake and assembled at runtime, so the secret scanner has nothing to match.
 """
 import json
 import logging
-import time
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app import ai_service as ai_module
-from app import search as search_module
 from app.log_safety import refresh_secrets
 
 FAKE_KEY = "fakekey-" + "Pub7" + "entries4242"
@@ -202,52 +200,3 @@ def test_the_raw_exception_check_finds_one():
         path.write_text(source, encoding="utf-8")
         assert _raw_exception_logs(path) == [5, 6]
 
-
-def _search_service(index_error, reconnects):
-    service = search_module.SearchService.__new__(search_module.SearchService)
-
-    class Index:
-        def search(self, *args, **kwargs):
-            raise index_error
-
-    class Client:
-        def index(self, name):
-            return Index()
-
-    service.meili_client = Client()
-    service.meili_index_name = "jobs"
-    service._last_health_check = time.time()
-    service._health_check_interval = 3600
-    service._connection_retry_count = 0
-    service._max_retries = 3
-    service._init_meilisearch = lambda retry=False: reconnects.append(retry)
-    return service
-
-
-@pytest.mark.parametrize("text, reconnect", [(LEAK, True), (f"bad filter {FAKE_KEY}", False)])
-def test_a_failing_meilisearch_search_logs_no_secret_and_falls_back(text, reconnect, monkeypatch,
-                                                                   caplog):
-    import asyncio
-
-    reconnects = []
-    service = _search_service(RuntimeError(text), reconnects)
-
-    async def no_wait(seconds):
-        return None
-
-    monkeypatch.setattr(search_module.asyncio, "sleep", no_wait)
-    with caplog.at_level(logging.DEBUG, logger="app.search"):
-        result = asyncio.run(service._search_meilisearch("nurse", 1, 20, {}))
-    assert result is None
-    assert bool(reconnects) is reconnect
-    messages = [r.getMessage() for r in caplog.records]
-    assert any("falling back to database" in m for m in messages)
-    _clean(messages)
-
-
-@pytest.mark.parametrize("text, expected", [
-    ("Connection refused", True), ("read TIMEOUT", True), ("host unreachable", True),
-    ("connection reset by peer", True), ("invalid filter expression", False), ("", False),
-])
-def test_a_lost_connection_is_recognised_by_its_words(text, expected):
-    assert search_module._connection_failure(RuntimeError(text)) is expected

@@ -85,8 +85,6 @@ def test_single_job_lookup_never_reads_raw_metadata(monkeypatch, env):
     monkeypatch.setattr(search.db_config, "get_connection_params", lambda: {"host": "test"})
     service = search.SearchService.__new__(search.SearchService)
     service.db_enabled = True
-    service.meili_enabled = False
-    service.meili_client = None
 
     try:
         result = asyncio.run(service.get_job_by_id("job-1"))
@@ -96,44 +94,6 @@ def test_single_job_lookup_never_reads_raw_metadata(monkeypatch, env):
     assert result["data"]["id"] == "job-1"
     assert len(sql_log) == 1
     assert "raw_metadata" not in sql_log[0]
-
-
-@pytest.mark.parametrize("env", ["dev", "production"])
-def test_single_job_from_meilisearch_drops_raw_and_internal_fields(monkeypatch, env):
-    monkeypatch.setenv("AIDJOBS_ENV", env)
-
-    class _Index:
-        def get_document(self, job_id):
-            return {
-                "id": job_id,
-                "title": "Officer",
-                "status": "active",
-                "deleted_at": None,
-                "deadline": None,
-                "raw_metadata": {"html": "x"},
-                "_rankingScore": 1,
-            }
-
-    class _Client:
-        def index(self, name):
-            return _Index()
-
-    service = search.SearchService.__new__(search.SearchService)
-    service.db_enabled = False
-    service.meili_enabled = True
-    service.meili_client = _Client()
-    service.meili_index_name = "jobs_index"
-
-    result = asyncio.run(service.get_job_by_id("job-2"))
-
-    data = result["data"]
-    assert data["id"] == "job-2"
-    assert data["title"] == "Officer"
-    assert "raw_metadata" not in data
-    assert "_rankingScore" not in data
-    # W-42: title facts attached after the public fields are chosen.
-    assert isinstance(data.get("facts"), dict)
-    assert data["facts"]["language"] == "English"
 
 
 DRIVER_ERROR = (
@@ -146,8 +106,6 @@ LEAK_MARKERS = ["pooler.db.example.internal", "203.0.113.7", "5432", "FATAL", "E
 def _db_service():
     service = search.SearchService.__new__(search.SearchService)
     service.db_enabled = True
-    service.meili_enabled = False
-    service.meili_client = None
     return service
 
 
@@ -251,45 +209,15 @@ def test_admin_db_status_detail_is_unchanged(monkeypatch):
     }
 
 
-def _meili_service(**attrs):
-    service = search.SearchService.__new__(search.SearchService)
-    service.meili_index_name = "jobs_index"
-    service.last_reindexed_at = None
-    for name, value in attrs.items():
-        setattr(service, name, value)
-    return service
-
-
-def test_search_status_keeps_not_configured_and_hides_meilisearch_errors(monkeypatch):
-    not_configured = _meili_service(meili_enabled=False, meili_client=None, meili_error=None)
-    assert asyncio.run(not_configured.get_search_status()) == {
-        "enabled": False,
-        "error": "Meilisearch not configured",
-    }
-
-    failed_init = _meili_service(
-        meili_enabled=False,
-        meili_client=None,
-        meili_error=f"Connection refused: http://10.0.0.5:7700 {SECRET_DETAIL}",
-    )
-    monkeypatch.setattr(main_module, "search_service", failed_init)
+def test_public_search_status_keeps_its_not_configured_answer(monkeypatch):
+    """The answer production gives today, whatever old search settings are present."""
+    monkeypatch.setenv("MEILISEARCH_URL", f"http://10.0.0.5:7700/{SECRET_DETAIL}")
+    monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
+    monkeypatch.setattr(main_module, "search_service", search.SearchService())
     response = TestClient(app).get("/api/search/status")
-    assert response.json() == {"enabled": False, "error": "Meilisearch unavailable"}
+    assert response.status_code == 200
+    assert response.json() == {"enabled": False, "error": "Meilisearch not configured"}
     assert SECRET_DETAIL not in response.text
-    assert "10.0.0.5" not in response.text
-
-    class _BrokenIndex:
-        def get_stats(self):
-            raise RuntimeError(SECRET_DETAIL)
-
-    class _BrokenClient:
-        def index(self, name):
-            return _BrokenIndex()
-
-    unreachable = _meili_service(meili_enabled=True, meili_client=_BrokenClient(), meili_error=None)
-    unreachable._init_meilisearch = lambda: None
-    result = asyncio.run(unreachable.get_search_status())
-    assert result == {"enabled": False, "error": "Meilisearch unavailable"}
 
 
 def test_deleted_public_ai_search_routes_return_404():

@@ -2,21 +2,19 @@
 
 import { useState, useEffect } from 'react';
 import { RefreshCw, CheckCircle, AlertCircle, XCircle, Info, MinusCircle } from 'lucide-react';
-import { aiKeyStatus, databaseStatus, meiliSetupStatus, type SearchStatus, type Tone } from '@/lib/admin/status';
+import { aiKeyStatus, databaseStatus, type Tone } from '@/lib/admin/status';
 import { adminDateTime } from '@/lib/dates';
 
 type ProviderStatus = 'ok' | 'warn' | 'fail';
 
 type SetupStatus = {
   database: ProviderStatus;
-  meili: ProviderStatus;
   ai: boolean;
   timestamp: string;
 };
 
 export default function AdminSetupPage() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
-  const [searchStatus, setSearchStatus] = useState<SearchStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -27,11 +25,7 @@ export default function AdminSetupPage() {
     setLoading(true);
     setError(null);
     try {
-      const [res, searchBody] = await Promise.all([
-        fetch('/api/admin/setup/status', { credentials: 'include' }),
-        fetch('/api/search/status').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]);
-      setSearchStatus(searchBody);
+      const res = await fetch('/api/admin/setup/status', { credentials: 'include' });
       
       console.log('[Setup] Response:', res.status, res.ok);
       
@@ -120,7 +114,6 @@ export default function AdminSetupPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {[
           { name: 'Database (AWS)', ...databaseStatus(status.database) },
-          { name: 'Meilisearch', ...meiliSetupStatus(status.meili, searchStatus) },
           { name: 'AI', ...aiKeyStatus(status.ai) },
         ].map((card) => (
           <div key={card.name} className={`border rounded-lg p-6 ${getStatusColor(card.tone)}`}>

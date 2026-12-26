@@ -5,7 +5,6 @@ Provides comprehensive job search, filtering, bulk operations, and deletion capa
 Works even when sources are deleted.
 """
 import contextlib
-import os
 import logging
 import json
 from typing import Optional, List, Dict, Any
@@ -22,14 +21,6 @@ from app.errors import InternalError, log_failure
 from app.log_safety import current_request_id
 
 logger = logging.getLogger(__name__)
-
-# Try to import Meilisearch for index updates
-try:
-    import meilisearch  # type: ignore[reportMissingImports]
-    MEILISEARCH_AVAILABLE = True
-except ImportError:
-    meilisearch = None  # type: ignore[assignment]
-    MEILISEARCH_AVAILABLE = False
 
 router = APIRouter(prefix="/api/admin/jobs", tags=["job_management"])
 
@@ -655,11 +646,7 @@ async def bulk_delete_jobs(
         
         conn.commit()
         logger.info(f"[bulk_delete] Transaction committed. {deleted_count} jobs deleted.")
-        
-        # Small delay to ensure transaction is fully committed before Meilisearch update
-        import time
-        time.sleep(0.1)  # 100ms delay
-        
+
         # UX-11: drop soft/hard-deleted ids from the PublicSite in-memory index immediately
         # (crawl-finish rebuild remains the full refresh).
         if deleted_ids:
@@ -671,32 +658,6 @@ async def bulk_delete_jobs(
                 dropped,
             )
 
-        # Remove deleted jobs from Meilisearch index (both hard and soft deletes)
-        # Soft-deleted jobs should also be removed from search since they're filtered out
-        if deleted_ids and MEILISEARCH_AVAILABLE:
-            try:
-                meili_host = os.getenv("MEILISEARCH_URL") or os.getenv("MEILI_HOST")
-                meili_key = os.getenv("MEILISEARCH_KEY") or os.getenv("MEILI_API_KEY")
-                meili_index_name = os.getenv("MEILI_JOBS_INDEX", "jobs_index")
-                
-                if meili_host and meili_key and meilisearch:
-                    client = meilisearch.Client(meili_host, meili_key)  # type: ignore[union-attr]
-                    index = client.index(meili_index_name)
-                    
-                    # Delete in batches of 100 (Meilisearch limit)
-                    batch_size = 100
-                    for i in range(0, len(deleted_ids), batch_size):
-                        batch = deleted_ids[i:i + batch_size]
-                        try:
-                            index.delete_documents(batch)
-                            logger.info(f"Deleted {len(batch)} jobs from Meilisearch index")
-                        except Exception as e:
-                            logger.warning(f"Failed to delete some jobs from Meilisearch: {e}")
-                            # Continue with other batches even if one fails
-            except Exception as e:
-                logger.warning(f"Failed to update Meilisearch after deletion: {e}")
-                # Don't fail the entire operation if Meilisearch update fails
-        
         logger.info(f"[bulk_delete] Bulk deleted {deleted_count} jobs (type: {request.deletion_type})")
         
         # If no jobs were deleted, return a warning but still success (might be expected)

@@ -214,7 +214,6 @@ def test_open_checks_ignore_the_servers_local_day(monkeypatch):
     assert open_job.server_today() == DAY
     source = (BACKEND / "app" / "search.py").read_text(encoding="utf-8")
     assert "is_open_job(job, today=server_today())" in source
-    assert "is_open_job(doc, today=server_today())" in source
     assert not re.search(r"is_open_job\((?:job|doc)\)", source)
 
 
@@ -272,11 +271,6 @@ CANONICAL_COPIES = {
 
 # Open-set tests that are not the canonical text, each with the reason it is allowed to differ.
 OTHER_OPEN_COPIES = {
-    "app/search.py": (
-        2,
-        "two Meilisearch filters (dead path, key unset in production) that have no hidden test; "
-        "not rewritten in T2-01 step 2",
-    ),
     "contracts/d7.py": (
         1,
         "SHELF_DUE_WHERE also allows D-7 unread-suppressed rows (deleted_at set) so shelf "
@@ -335,7 +329,6 @@ def test_the_scripts_hold_only_the_known_copies_of_the_open_rule():
 # the code compares a deadline with the day, per file (running service only). It catches a new
 # copy whatever its status test looks like (status IN (...), LOWER(status), a parameter).
 DEADLINE_COMPARISONS = {
-    "app/search.py": 1,  # Meilisearch comment; the filters themselves stay (out of scope)
     "contracts/expiry.py": 3,  # passed-deadline half, description drop, return on sight
     "contracts/open_job.py": 1,
 }

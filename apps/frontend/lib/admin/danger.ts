@@ -2,7 +2,6 @@
  * Admin delete safety (UX-06). Confirmations compare the typed value exactly, without trimming
  * or case folding, so nothing but the exact text enables a destructive action.
  */
-import { MEILI_NOT_CONFIGURED, type SearchStatus } from './status';
 
 export function confirmationMatches(typed: string, required: string): boolean {
   return required.length > 0 && typed === required;
@@ -73,14 +72,6 @@ export function countText(impact: ImpactCount, noun: string): string {
   if (impact.state === 'error') return impact.message;
   const n = impact.atLeast ? `at least ${impact.count}` : String(impact.count);
   return `${n} ${noun}${impact.count === 1 && !impact.atLeast ? '' : 's'}`;
-}
-
-/**
- * Meilisearch buttons (sync, initialise) are hidden only when the backend confirms Meilisearch is
- * not configured. Any other state, including an error, keeps them visible as before.
- */
-export function meiliControlsVisible(status: SearchStatus | null, loadError: string | null): boolean {
-  return !(!loadError && status && !status.enabled && status.error === MEILI_NOT_CONFIGURED);
 }
 
 function errorText(body: unknown, fallback: string): string {

@@ -298,8 +298,6 @@ def _admin_service():
 
     service = search.SearchService.__new__(search.SearchService)
     service.db_enabled = True
-    service.meili_enabled = False
-    service.meili_client = None
     return service
 
 

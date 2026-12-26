@@ -48,35 +48,6 @@ export function adminErrorMessage(text: string): string | null {
   return null;
 }
 
-export type SearchStatus = { enabled: boolean; error?: string; index?: unknown };
-
-/** The backend's answer from `/api/search/status` when no Meilisearch settings are present. */
-export const MEILI_NOT_CONFIGURED = 'Meilisearch not configured';
-
-/**
- * Search always runs on the database (`/api/search/query` answers `source: "db"`); Meilisearch is an
- * optional extra. Not configuring it is not a fault. A configured Meilisearch that fails, or a status
- * that cannot be read, is still reported as an error.
- */
-export function searchSummary(status: SearchStatus | null, loadError: string | null): { text: string; tone: Tone } {
-  if (loadError || !status) return { text: 'Could not read the search status.', tone: 'error' };
-  if (status.enabled) return { text: 'Meilisearch connected; the database also answers searches.', tone: 'ok' };
-  if (status.error === MEILI_NOT_CONFIGURED) {
-    return { text: 'Search runs on the database (Meilisearch not used).', tone: 'neutral' };
-  }
-  return { text: `Meilisearch is configured but not working: ${status.error || 'no details'}. Search still runs on the database.`, tone: 'error' };
-}
-
-/** Settings card for Meilisearch, read together with `/api/search/status`. */
-export function meiliSetupStatus(setup: 'ok' | 'warn' | 'fail', search: SearchStatus | null): { text: string; tone: Tone } {
-  if (setup === 'ok') return { text: 'Connected', tone: 'ok' };
-  if (search && !search.enabled && search.error === MEILI_NOT_CONFIGURED) {
-    return { text: 'Not used: search runs on the database', tone: 'neutral' };
-  }
-  if (setup === 'warn') return { text: 'Settings present, not connected', tone: 'warn' };
-  return { text: 'Not responding', tone: 'error' };
-}
-
 /**
  * Dashboard health: the database and the crawler, each counted when its status loaded, as before.
  * Search is not counted: it runs on the database, which is already counted.

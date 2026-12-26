@@ -1,19 +1,13 @@
-"""Gate 7 search projection. Fakes only: no live Postgres and no live Meilisearch."""
+"""Gate 7 search: crawl saves commit, and public search has no Meilisearch path. Fakes only."""
+import ast
 import asyncio
-import inspect
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from app.search import SearchService
-from app.search_projection import (
-    commit_and_schedule,
-    compose_public_page,
-    project_committed_jobs,
-    projection_actions,
-    stale_document_ids,
-)
+from app.search_projection import commit_and_schedule
 from contracts.identity import algorithm_a, algorithm_b
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
@@ -85,21 +79,6 @@ def _record(cursor, **kwargs):
     return outcome, recorded, cursor.statements
 
 
-def test_projection_actions_follow_the_commit_outcome():
-    project_ids, remove_ids = projection_actions(
-        [
-            {"outcome": "created", "job_id": "c"},
-            {"outcome": "updated", "job_id": "u"},
-            {"outcome": "seen_again", "job_id": "s"},
-            {"outcome": "unchanged", "job_id": "n"},
-            {"outcome": "rejected", "job_id": "r"},
-            {"outcome": "identity_conflict", "job_id": "x"},
-        ]
-    )
-    assert project_ids == ["c", "u"]
-    assert remove_ids == ["s"]
-
-
 def test_created_records_the_inserted_row_id():
     outcome, recorded, statements = _record(FakeCursor([]))
     assert outcome == "created"
@@ -154,185 +133,32 @@ def test_unchanged_rejected_and_conflict_are_not_projected():
     assert recorded == []
 
 
-def test_commit_happens_before_projection_is_scheduled():
-    order = []
+class _Loop:
+    def __init__(self):
+        self.scheduled = []
+
+    def call_soon_threadsafe(self, callback, *args):
+        self.scheduled.append(callback)
+
+
+def test_the_crawl_save_commits_and_schedules_nothing():
     conn = Conn()
+    loop = _Loop()
+    commit_and_schedule(conn, [{"outcome": "created", "job_id": "job-1"}], loop=loop)
+    assert conn.committed is True
+    assert loop.scheduled == []
 
-    async def projector(project_ids, remove_ids):
-        order.append(("project", conn.committed, list(project_ids), list(remove_ids)))
-
-    async def run():
-        import app.search_projection as projection
-
-        original = projection.project_committed_jobs
-        projection.project_committed_jobs = projector
-        try:
-            commit_and_schedule(
-                conn,
-                [{"outcome": "created", "job_id": "job-1"}],
-            )
-            await asyncio.sleep(0)
-        finally:
-            projection.project_committed_jobs = original
-
-    asyncio.run(run())
-    assert order == [("project", True, ["job-1"], [])]
-    source = inspect.getsource(commit_and_schedule)
-    assert source.index("conn.commit()") < source.index("schedule_after_commit")
+    failing = Conn(fail=True)
+    with pytest.raises(RuntimeError, match="commit failed"):
+        commit_and_schedule(failing, [{"outcome": "updated", "job_id": "job-1"}], loop=loop)
+    assert failing.committed is False
+    assert loop.scheduled == []
 
 
-def test_failed_commit_does_not_schedule_projection():
-    called = []
-
-    async def projector(project_ids, remove_ids):
-        called.append(project_ids)
-
-    async def run():
-        import app.search_projection as projection
-
-        original = projection.project_committed_jobs
-        projection.project_committed_jobs = projector
-        try:
-            conn = Conn(fail=True)
-            with pytest.raises(RuntimeError, match="commit failed"):
-                commit_and_schedule(conn, [{"outcome": "updated", "job_id": "job-1"}])
-            assert conn.committed is False
-            await asyncio.sleep(0)
-        finally:
-            projection.project_committed_jobs = original
-
-    asyncio.run(run())
-    assert called == []
-
-
-def test_projection_failure_does_not_raise_or_write_jobs():
-    writes = []
-
-    async def projector(project_ids, remove_ids):
-        writes.append("ran")
-        raise RuntimeError("meili down")
-
-    async def run():
-        import app.search_projection as projection
-
-        original = projection.project_committed_jobs
-        projection.project_committed_jobs = projector
-        try:
-            commit_and_schedule(Conn(), [{"outcome": "created", "job_id": "job-9"}])
-            await asyncio.sleep(0)
-        finally:
-            projection.project_committed_jobs = original
-
-    asyncio.run(run())
-    assert writes == ["ran"]
-    # The stand-in raised. The scheduled task swallowed it, so this test returned.
-    source = inspect.getsource(project_committed_jobs)
-    assert "UPDATE" not in source
-    assert "DELETE FROM" not in source
-    assert "INSERT" not in source
-    committed = inspect.getsource(SearchService.project_committed)
-    assert "UPDATE " not in committed
-    assert "INSERT " not in committed
-    assert "DELETE FROM" not in committed
-
-
-def test_stale_meili_cannot_hide_or_expose_a_job():
-    hidden = {"id": "suppressed", "title": "Old role"}
-    visible = {"id": "new", "title": "New Role"}
-    page = compose_public_page([hidden], set(), [visible], 20)
-    assert page == [visible]
-
-    closed = compose_public_page([hidden], None, [visible], 20)
-    assert closed == [visible]
-
-    kept = compose_public_page([visible], {"new"}, [], 20)
-    assert kept == [visible]
-
-
-def test_search_query_uses_eligibility_and_sql_supplement():
-    class Stub:
-        meili_enabled = True
-        db_enabled = True
-
-        def _normalize_filters(self, **_kwargs):
-            return {}
-
-        async def _search_meilisearch(self, *_args, **_kwargs):
-            return {"items": [{"id": "suppressed", "title": "Old role"}], "facets": {}}
-
-        async def _search_database(self, *_args, **_kwargs):
-            return {
-                "items": [{"id": "new", "title": "New Role"}],
-                "total": 1,
-                "page": 1,
-                "size": 20,
-            }
-
-        async def _eligible_ids(self, hit_ids):
-            assert hit_ids == ["suppressed"]
-            return set()
-
-    result = asyncio.run(SearchService.search_query(Stub(), q="New Role"))
-    items = result["data"]["items"]
-    assert [item["id"] for item in items] == ["new"]
-    assert result["data"]["source"] == "meili"
-    assert result["data"]["total"] == 1
-
-    class Closed(Stub):
-        async def _eligible_ids(self, hit_ids):
-            return None
-
-    closed = asyncio.run(SearchService.search_query(Closed(), q="New Role"))
-    assert [item["id"] for item in closed["data"]["items"]] == ["new"]
-    assert closed["data"]["source"] == "db"
-
-    meili_source = inspect.getsource(SearchService._search_meilisearch)
-    assert "include all results" not in meili_source
-    assert "deleted_at IS NULL" not in meili_source
-
-
-def test_rebuild_deletes_stale_documents_without_wiping_first():
-    class Index:
-        def __init__(self):
-            self.deleted = []
-            self.wiped = False
-
-        def delete_all_documents(self):
-            self.wiped = True
-
-        def get_documents(self, _params):
-            return {"results": [{"id": "keep"}, {"id": "stale"}]}
-
-        def delete_documents(self, ids):
-            self.deleted.extend(ids)
-
-    index = Index()
-    service = SearchService.__new__(SearchService)
-    removed = service._remove_stale_documents(index, ["keep"])
-    assert removed == 1
-    assert index.deleted == ["stale"]
-    assert index.wiped is False
-    assert stale_document_ids(["keep", "stale"], []) == ["keep", "stale"]
-
-    source = inspect.getsource(SearchService.reindex_jobs)
-    assert "delete_all" not in source
-    assert source.index("add_documents") < source.index("_remove_stale_documents")
-    assert "UPDATE " not in source
-    assert "DELETE FROM" not in source
-
-
-def test_crawlers_schedule_projection_after_commit_and_do_not_reindex():
-    projection = (ROOT / "app" / "search_projection.py").read_text(encoding="utf-8")
-    assert "UPDATE" not in projection
-    assert "DELETE FROM" not in projection
-    commit = projection.split("def commit_and_schedule", 1)[1]
-    commit = commit.split("def schedule_after_commit", 1)[0]
-    assert commit.index("conn.commit()") < commit.index("schedule_after_commit")
-
+def test_crawlers_commit_through_one_step_and_never_reindex():
     html = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
     assert "commit_and_schedule" in html
     assert "reindex_jobs" not in html
-    assert "recorded=recorded" in html
     # W-35 3b: RSS/API use the one HTML save step (no private commit_and_schedule).
     for name in ("rss_crawler.py", "api_crawler.py"):
         text = (ROOT / "crawler_v2" / name).read_text(encoding="utf-8")
@@ -341,3 +167,61 @@ def test_crawlers_schedule_projection_after_commit_and_do_not_reindex():
         assert "reindex_jobs" not in text
     orchestrator = (ROOT / "orchestrator.py").read_text(encoding="utf-8")
     assert "reindex_jobs" not in orchestrator
+
+
+def _imported_modules(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module.split(".")[0])
+    return names
+
+
+@pytest.mark.parametrize(
+    "module", ["app/search.py", "app/search_projection.py", "app/job_management.py"]
+)
+def test_the_search_and_job_modules_import_no_meilisearch_client(module):
+    assert "meilisearch" not in _imported_modules(ROOT / module)
+
+
+def test_visitor_filters_reach_only_the_database_search(monkeypatch):
+    """T8-11: no Meilisearch filter is built from visitor input, even with the old settings set."""
+    monkeypatch.setenv("MEILISEARCH_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
+    hostile = "x' OR status = 'expired"
+    calls = []
+
+    class Service(SearchService):
+        def __init__(self):
+            self.db_enabled = True
+
+        async def _search_database(self, q, page, size, filters, sort=None):
+            calls.append((q, dict(filters)))
+            return {"items": [{"id": "job-1", "title": TITLE}], "total": 1, "page": page,
+                    "size": size}
+
+    result = asyncio.run(
+        Service().search_query(q=hostile, org_type=hostile, mission_tags=[hostile])
+    )
+
+    assert result["status"] == "ok"
+    assert result["data"]["source"] == "db"
+    assert [item["id"] for item in result["data"]["items"]] == ["job-1"]
+    assert len(calls) == 1
+    assert calls[0][0] == hostile
+    assert not hasattr(SearchService, "_search_meilisearch")
+
+
+def test_the_old_search_settings_do_not_start_a_search_engine(monkeypatch):
+    monkeypatch.setenv("MEILISEARCH_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
+    service = SearchService()
+    assert service.meili_enabled is False
+    assert service.meili_client is None
+    not_configured = {"enabled": False, "error": "Meilisearch not configured"}
+    assert asyncio.run(service.get_search_status()) == not_configured
+    assert asyncio.run(service.get_search_settings()) == not_configured
+

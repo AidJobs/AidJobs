@@ -36,7 +36,6 @@ async function fakeBackend(url: string, init?: RequestInit) {
   requests.push({ url, init });
   if (url === '/api/admin/db/status') return reply(adminDetail);
   if (url === '/api/db/status') return reply({ ok: true });
-  if (url === '/api/search/status') return reply({ enabled: false, error: 'Meilisearch not configured' });
   if (url === '/api/admin/crawl/status') return reply({ status: 'ok', data: { running: true, in_flight: 0, due_count: 0, locked: 0 } });
   if (url.startsWith('/api/admin/crawl/logs')) return reply({ status: 'ok', data: [] });
   return reply({ detail: 'Not found' }, 404);
@@ -107,5 +106,15 @@ describe('admin dashboard database card (security stage 7)', () => {
     const text = databaseCard()?.textContent ?? '';
     expect(text).toContain('HTTP 401: Authentication required');
     expect(text).not.toContain('{');
+  });
+
+  it('asks for no search engine status and shows no search engine card or controls', async () => {
+    await render();
+
+    expect(requests.map((r) => r.url)).not.toContain('/api/search/status');
+    const headings = Array.from(container.querySelectorAll('h2')).map((h) => h.textContent);
+    expect(headings).toEqual(expect.arrayContaining(['Database', 'Crawler']));
+    expect(headings).not.toContain('Search');
+    expect(container.textContent).not.toMatch(/meilisearch|reindex|initiali[sz]e index/i);
   });
 });
