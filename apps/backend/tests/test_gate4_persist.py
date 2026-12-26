@@ -629,6 +629,69 @@ def test_listing_locations_changing_re_derives_work_modality_without_a_descripti
     assert _bound(*_writes(cursor)[0])["work_modality"] == "remote"
 
 
+def test_a_location_format_change_without_a_description_keeps_work_modality():
+    """Detail reader and listing write the same place differently after a rotation read."""
+    changed = {}
+    cursor = FakeCursor([_stored(location_raw="COLOMBIA", work_modality="hybrid")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Bogota, Colombia"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    assert "work_modality" not in _bound(*_writes(cursor)[0])
+    assert changed == {"location_raw": 1}
+
+
+def test_reordered_locations_without_a_description_keep_work_modality():
+    cursor = FakeCursor([_stored(locations=["Nairobi, Kenya", "Geneva"],
+                                 work_modality="hybrid")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(locations=["Geneva", "Nairobi, Kenya"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    assert "work_modality" not in _bound(*_writes(cursor)[0])
+
+
+def test_a_snippet_saying_remote_without_a_description_keeps_work_modality():
+    """is_remote set from snippet text is not the listing's own remote marker."""
+    cursor = FakeCursor([_stored(is_remote=None, work_modality="hybrid",
+                                 description_snippet="This is a remote role.")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(description_snippet="This is a remote role."),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["is_remote"] is True
+    assert "work_modality" not in changes
+
+
+def test_a_listing_remote_marker_without_a_description_re_derives_work_modality():
+    cursor = FakeCursor([_stored(is_remote=False, work_modality="onsite")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(is_remote=True),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["is_remote"] is True
+    assert "work_modality" in changes
+
+
 def test_an_unchanged_listing_location_without_a_description_keeps_work_modality():
     stored = _stored(location_raw="Nairobi, Kenya", locations=["Nairobi, Kenya"],
                      work_modality="hybrid", advert_language="fr")

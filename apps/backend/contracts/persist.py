@@ -15,7 +15,7 @@ from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.open_job import is_open
 from contracts.organisations import organisation_id_columns_ready
-from contracts.remote_modality import apply_remote_modality, plain_text
+from contracts.remote_modality import apply_remote_modality, classify_work_modality, plain_text
 from contracts.upsert import calendar_day, compared_fields, upsert
 from contracts.us_state import us_state_columns_ready
 from contracts.validate import rejection_reason
@@ -137,6 +137,7 @@ def persist_candidate(
     if organisation_id is not None and "organisation_id" not in payload:
         payload["organisation_id"] = organisation_id
     published_language = map_advert_language(payload.get("advert_language"))
+    listing_remote = payload.get("is_remote") is True
     full_description = bool(plain_text(payload.get("description")))
     # Package R: one modality detector for every save path (full JD + title + location).
     apply_remote_modality(payload)
@@ -184,7 +185,9 @@ def persist_candidate(
                     title, apply_url, reference, heuristics=heuristics
                 )
     if not full_description:
-        _keep_stored_derived(payload, catalog, healed_keyset, published_language)
+        _keep_stored_derived(
+            payload, catalog, healed_keyset, published_language, listing_remote
+        )
     before = {row.get("id"): dict(row) for row in catalog}
     crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
     state_fields = compared_fields(include_us_state=state_ready)
@@ -343,14 +346,17 @@ def persist_candidate(
     return decision
 
 
-def _keep_stored_derived(payload: dict, catalog: list, keyset: set, published_language) -> None:
+def _keep_stored_derived(
+    payload: dict, catalog: list, keyset: set, published_language, listing_remote: bool
+) -> None:
     """Without a description, a matched job keeps its stored text-derived fields.
 
     The detectors would otherwise re-derive them from the title and listing snippet alone and
     the compare would rewrite what the full advert gave on every listing-only crawl (Q-3). A
     stored NULL is still filled, once. A new job keeps the derived values: nothing is stored.
-    work_modality is still re-derived when the listing's own location changes or now says
-    remote: that save is already an update, and the public Remote filter reads work_modality.
+    work_modality is still re-derived when the listing's own place now reads as a different
+    arrangement, or the listing itself marks the job remote: the public Remote filter reads
+    work_modality. A reworded or reordered place, or a snippet saying remote, is not enough.
     """
     matched = [row for row in catalog if row.get("canonical_hash") in keyset]
     if len({row.get("id") for row in matched}) != 1:
@@ -359,7 +365,7 @@ def _keep_stored_derived(payload: dict, catalog: list, keyset: set, published_la
     for name in TEXT_DERIVED_FIELDS:
         if name == "advert_language" and published_language is not None:
             continue
-        if name == "work_modality" and _listing_place_changed(payload, stored):
+        if name == "work_modality" and _listing_place_changed(payload, stored, listing_remote):
             continue
         value = stored.get(name)
         if value is None or (isinstance(value, str) and not value.strip()):
@@ -367,19 +373,27 @@ def _keep_stored_derived(payload: dict, catalog: list, keyset: set, published_la
         payload.pop(name, None)
 
 
-def _listing_place_changed(payload: dict, stored: dict) -> bool:
-    """The listing's location or places differ from the stored row, or it now says remote."""
-    for name in ("location_raw", "locations"):
-        if name not in payload:
-            continue
-        incoming, current = payload[name], stored.get(name)
-        if isinstance(incoming, tuple):
-            incoming = list(incoming)
-        if isinstance(current, tuple):
-            current = list(current)
-        if incoming != current:
-            return True
-    return payload.get("is_remote") is True and stored.get("is_remote") is not True
+def _listing_place_changed(payload: dict, stored: dict, listing_remote: bool) -> bool:
+    """The listing's place alone classifies differently from the stored place, or the listing
+    marks the job remote and the stored row does not."""
+    if listing_remote and stored.get("is_remote") is not True:
+        return True
+    location = payload["location_raw"] if "location_raw" in payload else stored.get("location_raw")
+    places = payload["locations"] if "locations" in payload else stored.get("locations")
+    return _place_modality(location, places) != _place_modality(
+        stored.get("location_raw"), stored.get("locations")
+    )
+
+
+def _place_modality(location, places) -> str:
+    """work_modality read from a location and its places only, as apply_remote_modality
+    passes them to the classifier."""
+    bits = [location]
+    if isinstance(places, (list, tuple)):
+        bits.extend(place for place in places if place)
+    elif isinstance(places, str):
+        bits.append(places)
+    return classify_work_modality(None, None, location=location, places=bits)
 
 
 def _count_changes(changed_fields, job_id, names) -> None:
