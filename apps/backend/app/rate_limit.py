@@ -13,9 +13,11 @@ import logging
 import os
 from typing import Optional
 
-from slowapi import Limiter
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from starlette.requests import Request
+from starlette.responses import Response
 
 EDGE_KEY_HEADER = "X-AidJobs-Edge-Key"
 CLIENT_IP_HEADER = "X-AidJobs-Client-Ip"
@@ -98,5 +100,40 @@ def rate_limit_key(request: Request) -> str:
     logger.debug("rate_limit key_class=direct")
     return key
 
+
+def public_limit(key: str) -> str:
+    """
+    Limit for public read routes: the website's own bucket gets RATE_LIMIT_WEBSITE,
+    visitors and direct callers RATE_LIMIT_SEARCH. slowapi passes the request's key
+    only because the parameter is named ``key``. Read at request time, not import.
+    """
+    if rate_limit_key_class(key) == "website":
+        return RATE_LIMIT_WEBSITE
+    return RATE_LIMIT_SEARCH
+
+
+def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> Response:
+    """slowapi's 429 answer, unchanged, plus one log line: bucket type and path only."""
+    try:
+        bucket = rate_limit_key_class(rate_limit_key(request))
+    except Exception:
+        bucket = "unknown"
+    logger.warning(
+        "rate_limit exceeded bucket=%s path=%s limit=%s",
+        bucket,
+        request.url.path,
+        exc.detail,
+    )
+    return _rate_limit_exceeded_handler(request, exc)
+
+
+class _DropExceededWithKey(logging.Filter):
+    """slowapi's own 429 warning carries the key (a visitor's address); ours replaces it."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "exceeded at endpoint" not in str(record.msg)
+
+
+logging.getLogger("slowapi").addFilter(_DropExceededWithKey())
 
 limiter = Limiter(key_func=rate_limit_key)

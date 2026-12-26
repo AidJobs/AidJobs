@@ -46,10 +46,21 @@ export function visitorIpFromHeaders(
   return parseSingleClientIp(hops[0]) ?? parseSingleClientIp(headers.get('x-real-ip'));
 }
 
+let warnedMissingSecret = false;
+
 export function edgeRateSecret(): string | undefined {
   if (typeof window !== 'undefined') return undefined;
   const value = process.env.AIDJOBS_EDGE_RATE_SECRET;
-  if (!value || !value.trim()) return undefined;
+  if (!value || !value.trim()) {
+    if (!warnedMissingSecret) {
+      warnedMissingSecret = true;
+      console.warn(
+        'AIDJOBS_EDGE_RATE_SECRET is not set: server requests to the API carry no edge key, ' +
+          'so the backend rate-limits them as direct callers.',
+      );
+    }
+    return undefined;
+  }
   return value.trim();
 }
 

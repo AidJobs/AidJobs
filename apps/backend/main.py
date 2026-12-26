@@ -29,9 +29,13 @@ from app.search import search_service
 from app.sources import router as sources_router
 from app.analytics import analytics_tracker
 from app.admin_auth_routes import router as admin_auth_router
-from app.rate_limit import limiter, RATE_LIMIT_SEARCH, RATE_LIMIT_SUBMIT, RATE_LIMIT_WEBSITE
+from app.rate_limit import (
+    RATE_LIMIT_WEBSITE,
+    limiter,
+    public_limit,
+    rate_limit_exceeded_handler,
+)
 from slowapi.errors import RateLimitExceeded
-from slowapi import _rate_limit_exceeded_handler
 from security.admin_auth import admin_required
 from security.admin_gate import AdminGateMiddleware
 import psycopg2
@@ -119,8 +123,8 @@ app = FastAPI(
 # Add rate limiter state
 app.state.limiter = limiter
 
-# Rate limit exceeded handler
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Rate limit exceeded handler: slowapi's answer, logged by bucket type (Q-1)
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 
 # Error masking middleware
@@ -278,7 +282,7 @@ async def db_status(response: Response):
 
 
 @app.get("/api/search/query")
-@limiter.limit(RATE_LIMIT_SEARCH)
+@limiter.limit(public_limit)
 async def search_query(
     request: Request,
     q: Optional[str] = Query(None, description="Search query"),
@@ -382,8 +386,21 @@ async def search_facets():
     return await search_service.get_facets()
 
 
+# Job answers only (Q-1): 404/410/503 stay uncached, so a job that appears, or a lookup
+# that recovers, is visible at once.
+PUBLIC_JOB_CACHE_CONTROL = "public, max-age=60, s-maxage=300"
+
+
+def _cacheable_job_answer(response: Response) -> None:
+    # The CORS middleware adds Vary: Origin only for allowed origins, so a cached copy
+    # without CORS headers could otherwise be replayed to another origin. Merged, not set.
+    response.headers["Cache-Control"] = PUBLIC_JOB_CACHE_CONTROL
+    response.headers.add_vary_header("Origin")
+
+
 @app.get("/api/jobs/{job_id}/public")
-async def get_public_job_by_id(job_id: str):
+@limiter.limit(public_limit)
+async def get_public_job_by_id(request: Request, response: Response, job_id: str):
     """Public job page (UX-24): open or recently closed only; 410 after the grace window.
 
     DB/pool/timeout failures answer 503 (T6-01) so the site never caches a false 404.
@@ -396,6 +413,7 @@ async def get_public_job_by_id(job_id: str):
         raise HTTPException(status_code=404, detail="Job not found")
     if result.get("lifecycle") == "gone":
         raise HTTPException(status_code=410, detail="Job gone")
+    _cacheable_job_answer(response)
     return result
 
 
@@ -464,7 +482,7 @@ def _landings_warming_response() -> JSONResponse:
 
 
 @app.get("/api/public/landings")
-@limiter.limit(RATE_LIMIT_SEARCH)
+@limiter.limit(public_limit)
 async def public_landings_catalog(request: Request):
     """UX-25: catalog of org/country/hub/state/sector/function/role landings (count >= 1).
 
@@ -489,7 +507,7 @@ async def public_landings_catalog(request: Request):
 
 
 @app.get("/api/public/landings/{kind}/{slug}")
-@limiter.limit(RATE_LIMIT_SEARCH)
+@limiter.limit(public_limit)
 async def public_landing_detail(request: Request, kind: str, slug: str):
     """UX-25: one landing page payload; 404 when count is zero or unknown.
 
@@ -515,7 +533,8 @@ async def public_landing_detail(request: Request, kind: str, slug: str):
 
 
 @app.get("/api/jobs/{job_id}")
-async def get_job_by_id(job_id: str):
+@limiter.limit(public_limit)
+async def get_job_by_id(request: Request, response: Response, job_id: str):
     """Open job by ID for the public surface (404 when missing, deleted, or closed).
 
     DB/pool/timeout failures answer 503 (T6-01), never a false 404.
@@ -526,6 +545,7 @@ async def get_job_by_id(job_id: str):
         raise HTTPException(status_code=503, detail="Job lookup temporarily unavailable")
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    _cacheable_job_answer(response)
     return result
 
 
