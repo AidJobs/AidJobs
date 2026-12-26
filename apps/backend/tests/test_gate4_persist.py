@@ -1,6 +1,7 @@
 """Gate 4 persistence. A fake cursor, no database connection."""
 import hashlib
 import json
+import logging
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -764,21 +765,31 @@ def test_the_field_change_count_names_fields_never_values(caplog):
 
 class KeyedCursor(FakeCursor):
     """Answers the identity reads by key (md5 of the description for the save's bulk read) and
-    raises once on each statement a fail predicate picks."""
+    raises once on each statement a fail predicate picks. Ids in gone were hard-deleted after the
+    bulk read: the sightings write does not return them and the per-row write updates 0 rows."""
 
-    def __init__(self, rows, fail=()):
+    def __init__(self, rows, fail=(), gone=()):
         super().__init__(rows)
         self.fail = list(fail)
+        self.gone = set(gone)
         self._result = []
+        self.rowcount = -1
 
     def execute(self, sql, params=None):
         self.statements.append((sql, params))
         self._sql = sql
         self._result = []
+        self.rowcount = -1
         for check in list(self.fail):
             if check(sql, params):
                 self.fail.remove(check)
                 raise RuntimeError("test failure")
+        if sql.startswith("UPDATE jobs AS j") and "RETURNING j.id" in sql:
+            self._result = [(job_id,) for job_id in params[0] if job_id not in self.gone]
+            return
+        if sql == "UPDATE jobs SET last_seen_at = %s WHERE id = %s":
+            self.rowcount = 0 if params[1] in self.gone else 1
+            return
         if sql.lstrip().upper().startswith("SELECT") and "canonical_hash = ANY" in sql:
             keys = set(params[0])
             for row in self.rows:
@@ -1015,6 +1026,107 @@ def test_c3_a_failed_bulk_read_falls_back_to_the_per_job_path(monkeypatch):
     assert [s for s, _ in _job_updates(cursor)] == [
         "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
     ] * 2
+
+
+def test_c3_an_error_in_the_batch_decision_saves_the_job_through_the_per_job_path(
+    monkeypatch, caplog
+):
+    """The batch is only a shortcut: if deciding on its rows raises, the job is read and
+    written one by one, as without it, and the save does not count a failure."""
+    import contracts.persist as persist_module
+
+    real_upsert = persist_module.upsert
+
+    def upsert_that_fails_on_batch_rows(catalog, *args, **kwargs):
+        if any(isinstance(row.get("description"), persist_module._TextDigest) for row in catalog):
+            raise KeyError("unexpected")
+        return real_upsert(catalog, *args, **kwargs)
+
+    monkeypatch.setattr(persist_module, "upsert", upsert_that_fails_on_batch_rows)
+    text = "Duties for this post."
+    cursor = KeyedCursor([_stored_n(n, description=text) for n in (1, 2)])
+    with caplog.at_level(logging.WARNING, logger="contracts.persist"):
+        counts = _save_through_crawler(
+            monkeypatch, cursor, [_job_n(n, description=text) for n in (1, 2)]
+        )
+    assert counts["failed"] == 0 and counts["attempted"] == 2
+    assert counts["seen_active"] == ["row-1", "row-2"]
+    assert len(_bulk_reads(cursor)) == 1
+    assert len(_job_reads(cursor)) == 2, "each job is read again, one by one"
+    assert [s for s, _ in _job_updates(cursor)] == [
+        "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+    ] * 2
+    warnings = [r for r in caplog.records if r.name == "contracts.persist"]
+    assert len(warnings) == 1, "one warning per save, not one per job"
+    assert "KeyError" in warnings[0].getMessage()
+    assert "unexpected" not in warnings[0].getMessage()
+
+
+def test_c3_the_description_digest_never_raises_and_is_not_a_security_hash(monkeypatch):
+    import contracts.persist as persist_module
+
+    digest = persist_module._TextDigest(hashlib.md5(b"text").hexdigest())
+
+    class Unreadable(str):
+        def encode(self, *args, **kwargs):
+            raise ValueError("cannot encode")
+
+    assert (digest == Unreadable("text")) is False
+    assert (digest == "\ud800") is False
+    assert digest == "text" and digest != "other"
+    calls = []
+
+    class Hashlib:
+        @staticmethod
+        def md5(data, **kwargs):
+            calls.append(kwargs)
+            return hashlib.md5(data, **kwargs)
+
+    monkeypatch.setattr(persist_module, "hashlib", Hashlib)
+    assert digest == "text"
+    assert calls == [{"usedforsecurity": False}]
+
+
+def test_c3_the_sightings_write_locks_rows_in_id_order(monkeypatch):
+    from datetime import timedelta
+
+    from contracts.persist import SIGHTINGS_SQL
+    from crawler_v2 import simple_crawler
+
+    class Clock(datetime):
+        calls = 0
+
+        @classmethod
+        def now(cls, tz=None):
+            cls.calls += 1
+            return WHEN + timedelta(seconds=cls.calls)
+
+    monkeypatch.setattr(simple_crawler, "datetime", Clock)
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2, 3)])
+    _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (3, 1, 2)])
+    [(sql, (ids, seen_at))] = _job_updates(cursor)
+    assert sql == SIGHTINGS_SQL
+    assert ids == ["row-1", "row-2", "row-3"], "a stable lock order whatever the listing order"
+    by_id = dict(zip(ids, seen_at))
+    assert by_id["row-3"] < by_id["row-1"] < by_id["row-2"], "each job keeps its own time"
+
+
+@pytest.mark.parametrize("bulk_fails", [False, True], ids=["one-write", "per-row-fallback"])
+def test_c3_a_job_hard_deleted_during_the_save_is_not_counted_seen(
+    bulk_fails, monkeypatch, caplog
+):
+    """A row deleted outright after the bulk read (admin hard delete) gets no sighting; it is
+    dropped from seen, logged, and not counted as a failed save."""
+    from contracts.persist import SIGHTINGS_SQL
+
+    fail = [lambda sql, _params: sql == SIGHTINGS_SQL] if bulk_fails else []
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2, 3)], fail=fail, gone={"row-2"})
+    with caplog.at_level(logging.WARNING):
+        counts = _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (1, 2, 3)])
+    assert counts["seen_active"] == ["row-1", "row-3"]
+    assert counts["failed"] == 0
+    assert any("row-2" in r.getMessage() and "no longer" in r.getMessage()
+               for r in caplog.records)
 
 
 def test_persist_source_has_no_second_writer():

@@ -200,21 +200,30 @@ def persist_candidate(
         return decision, before
 
     if batch is not None:
-        stored = batch.rows_for(keys, load_cols)
-        if stored is not None:
-            decision, before = decide(stored, dict(payload))
-            if decision == "unchanged":
-                row = _matched_row(stored, healed_keyset)
-                prior = before.get(row["id"]) or {}
-                if (
-                    not (healed.action == "healed" and original_url != apply_url)
-                    and prior.get("status") != "expired"
-                    and not _fills_organisation(org_id_ready, payload, prior)
-                ):
-                    listed = _note_seen(seen, not_open, prior, payload.get("source_id"),
-                                        _open_on(open_on, observed_at))
-                    batch.see(row["id"], observed_at, listed, title, apply_url)
-                    return decision
+        sighted = None
+        try:
+            stored = batch.rows_for(keys, load_cols)
+            if stored is not None:
+                decision, before = decide(stored, dict(payload))
+                if decision == "unchanged":
+                    row = _matched_row(stored, healed_keyset)
+                    prior = before.get(row["id"]) or {}
+                    if (
+                        not (healed.action == "healed" and original_url != apply_url)
+                        and prior.get("status") != "expired"
+                        and not _fills_organisation(org_id_ready, payload, prior)
+                    ):
+                        sighted = (row["id"], prior)
+        except Exception as error:
+            # Never a failed job: the per-job read below decides it as without the batch.
+            batch.fell_back(error)
+            sighted = None
+        if sighted is not None:
+            job_id, prior = sighted
+            listed = _note_seen(seen, not_open, prior, payload.get("source_id"),
+                                _open_on(open_on, observed_at))
+            batch.see(job_id, observed_at, listed, title, apply_url)
+            return "unchanged"
         batch.write_keys(keys)
 
     cursor.execute(
@@ -432,20 +441,23 @@ class _TextDigest:
         if isinstance(other, _TextDigest):
             return self.hexdigest == other.hexdigest
         if isinstance(other, str):
+            # Not equal is always safe: the job is then read again in full.
             try:
-                return hashlib.md5(other.encode("utf-8")).hexdigest() == self.hexdigest
-            except UnicodeEncodeError:
+                text = other.encode("utf-8")
+                return hashlib.md5(text, usedforsecurity=False).hexdigest() == self.hexdigest
+            except Exception:
                 return False
         return NotImplemented
 
     __hash__ = None
 
 
-# One statement for every unchanged job's sighting; each job keeps its own observed_at.
+# One statement for every unchanged job's sighting; each job keeps its own observed_at. Ids are
+# sent sorted, so concurrent writers lock the rows in one order.
 SIGHTINGS_SQL = (
     "UPDATE jobs AS j SET last_seen_at = s.seen_at"
     " FROM unnest(%s::uuid[], %s::timestamptz[]) AS s(id, seen_at)"
-    " WHERE j.id = s.id"
+    " WHERE j.id = s.id RETURNING j.id"
 )
 SIGHTING_SQL = "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
 
@@ -469,6 +481,7 @@ class SaveBatch:
         self._by_key = {row.get("canonical_hash"): row for row in rows}
         self._written = set()
         self._log = []
+        self.fallbacks = 0
 
     @classmethod
     def load(cls, cursor, keys) -> "SaveBatch":
@@ -501,6 +514,17 @@ class SaveBatch:
         """This job takes the per-job read and writes: read its keys from the database from now."""
         self._written.update(keys)
 
+    def fell_back(self, error) -> None:
+        """Deciding a job on the batch rows raised; it is read again one by one. Warns once per
+        save, with the error's type only (its text can carry stored values)."""
+        self.fallbacks += 1
+        if self.fallbacks == 1:
+            logger.warning(
+                "A saved job was not decided from the save's one read (%s); it and any later"
+                " such job are read again one by one",
+                type(error).__name__,
+            )
+
     def see(self, job_id, observed_at, listed, title, apply_url) -> None:
         self._log.append(("seen", str(job_id), observed_at, listed, title, apply_url))
 
@@ -526,19 +550,28 @@ class SaveBatch:
             item["sightings"].append((listed, title, apply_url))
         return pending
 
-    def flush(self, cursor) -> None:
-        """Write every pending sighting in one UPDATE."""
+    def flush(self, cursor) -> dict:
+        """Write every pending sighting in one UPDATE. Returns the pending sightings of jobs the
+        UPDATE did not find (deleted outright after the bulk read), keyed by job id."""
         pending = self.pending()
+        missing: dict = {}
         if pending:
-            ids = list(pending)
+            ids = sorted(pending)
             cursor.execute(SIGHTINGS_SQL, (ids, [pending[job_id]["seen_at"] for job_id in ids]))
+            found = {str(_returned_id(record)) for record in cursor.fetchall()}
+            missing = {job_id: pending[job_id] for job_id in ids if job_id not in found}
         self._log.clear()
+        return missing
 
     def take(self) -> dict:
         """The pending sightings, removed from the batch (to write them one by one)."""
         pending = self.pending()
         self._log.clear()
-        return pending
+        return {job_id: pending[job_id] for job_id in sorted(pending)}
+
+
+def _returned_id(record):
+    return record.get("id") if isinstance(record, dict) else record[0]
 
 
 def _keep_stored_derived(

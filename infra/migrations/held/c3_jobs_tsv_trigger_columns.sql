@@ -10,6 +10,8 @@
 -- CREATE OR REPLACE TRIGGER (PostgreSQL 14 and later) swaps the definition in place under
 -- SHARE ROW EXCLUSIVE: reads of jobs carry on, writes wait at most lock_timeout, and there is
 -- no moment without the trigger. The application must not execute this file.
+-- Before applying, follow the C-3 checks in held/README.md: after this change a stale or NULL
+-- search_tsv is no longer refreshed by the next crawl's UPDATE, so any such row is a stop.
 
 BEGIN;
 
@@ -17,6 +19,9 @@ SET LOCAL lock_timeout = '5s';
 
 -- The function must still be exactly the one these four columns were read from (the
 -- baseline's, whitespace aside). If it reads anything else, refuse and change nothing.
+-- The comparison drops all whitespace, so it cannot tell array_to_string(..., ' ') from
+-- array_to_string(..., ''); it still proves which columns the function reads, which is what
+-- the narrowing depends on.
 DO $$
 BEGIN
     IF (

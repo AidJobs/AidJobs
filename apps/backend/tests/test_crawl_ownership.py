@@ -3137,6 +3137,7 @@ def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db,
 
 C3_SOURCE = "00000000-0000-4000-8000-0000000000c3"
 C3_OTHER = "00000000-0000-4000-8000-0000000000c4"
+C3_ORGANISATION = "00000000-0000-4000-8000-0000000000c5"
 C3_FIXED = "2026-06-01 12:00:00+00"
 C3_TRIGGER = "c3_jobs_tsv_trigger_columns.sql"
 C3_TRIGGER_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
@@ -3216,7 +3217,10 @@ def _c3_save(monkeypatch, jobs, source_id, run_id, *, bulk, log=None):
 
 def _c3_scenario(monkeypatch, *, bulk):
     """The same stored rows each time, then one save of every kind of listed row."""
-    _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources CASCADE")
+    _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources, organisations CASCADE")
+    # Every save below is for org_name "Example": its jobs get this organisation_id (T2-13).
+    _sql("INSERT INTO organisations (id, name, slug) VALUES (%s, 'Example', 'example')",
+         (C3_ORGANISATION,))
     for source_id, name in ((C3_SOURCE, "Example"), (C3_OTHER, "Other")):
         added = _add_source(name)
         _sql("UPDATE sources SET id = %s WHERE id = %s", (source_id, added["id"]))
@@ -3227,7 +3231,7 @@ def _c3_scenario(monkeypatch, *, bulk):
     past = _sql("SELECT (CURRENT_DATE - 3)::text")[0][0]
     # A tracking parameter: the two identity algorithms give job 9 two different keys.
     url = "https://example.org/jobs/9?utm_source=newsletter"
-    stored = [_c3_job(n) for n in (1, 2, 3, 4, 6, 7, 11, 12)]
+    stored = [_c3_job(n) for n in (1, 2, 3, 4, 6, 7, 11, 12, 13, 14, 15)]
     stored += [_c3_job(9, apply_url=url), _c3_job(10, deadline=past)]
     _c3_save(monkeypatch, stored, C3_SOURCE, run_id, bulk=False)
     _c3_save(monkeypatch, [_c3_job(8)], C3_OTHER, other_run, bulk=False)
@@ -3248,6 +3252,9 @@ def _c3_scenario(monkeypatch, *, bulk):
          " WHERE title = 'Programme Officer 4'", (C3_FIXED,))
     _sql("UPDATE jobs SET status = 'expired', expired_at = %s WHERE title = 'Programme Officer 10'",
          (C3_FIXED,))
+    _sql("UPDATE jobs SET organisation_id = NULL WHERE title = 'Programme Officer 13'")
+    _sql("UPDATE jobs SET description = NULL"
+         " WHERE title IN ('Programme Officer 14', 'Programme Officer 15')")
     listed = [
         _c3_job(1),                                          # unchanged
         _c3_job(2, location_raw="Geneva, Switzerland"),      # updated
@@ -3261,6 +3268,9 @@ def _c3_scenario(monkeypatch, *, bulk):
         _c3_job(10, deadline=past),                          # expired by deadline, stays
         _c3_job(11, description=None, page_not_read=True),   # listing only (Q-3)
         _c3_job(12, description="A different advert."),     # description changed
+        _c3_job(13),                                         # organisation_id filled (T2-13)
+        _c3_job(14, description=None, page_not_read=True),   # stored NULL description, listing
+        _c3_job(15),                                         # stored NULL description, full advert
     ]
     log = []
     counts = _c3_save(monkeypatch, listed, C3_SOURCE, run_id, bulk=bulk, log=log)
@@ -3278,8 +3288,14 @@ def _c3_scenario(monkeypatch, *, bulk):
 def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
     per_job = _c3_scenario(monkeypatch, bulk=False)
     bulk = _c3_scenario(monkeypatch, bulk=True)
+    # 13 got its organisation; 14 kept its stored NULL description; 15 got the full advert.
+    assert _sql(
+        "SELECT organisation_id::text, description IS NULL FROM jobs WHERE title = ANY(%s)"
+        " ORDER BY title",
+        (["Programme Officer 13", "Programme Officer 14", "Programme Officer 15"],),
+    ) == [(C3_ORGANISATION, False), (C3_ORGANISATION, True), (C3_ORGANISATION, False)]
     rows, totals, lists, log = per_job
-    assert totals["inserted"] == 1 and totals["updated"] == 3 and totals["failed"] == 0
+    assert totals["inserted"] == 1 and totals["updated"] == 5 and totals["failed"] == 0
     assert len(lists["returned_ids"]) == 1
     assert bulk[:3] == per_job[:3], "same rows, same counts, same seen/not-open/returned ids"
 
@@ -3291,10 +3307,11 @@ def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
     assert len([s for s in job_reads(bulk[3]) if "md5(description)" in s]) == 1
     # Only the rows that are not plainly unchanged are read again, one by one: the update, the
     # return, the hidden job, the new job, the second row of 7, the conflict, the job expired by
-    # its deadline and the changed description. Unchanged 1, 6, 6, 7, 8 and 11 cost no query.
-    assert len([s for s in job_reads(bulk[3]) if "md5(description)" not in s]) == 8
+    # its deadline, the changed description, the organisation fill and the description over a
+    # stored NULL. Unchanged 1, 6, 6, 7, 8, 11 and 14 (a stored NULL, listing only) cost no query.
+    assert len([s for s in job_reads(bulk[3]) if "md5(description)" not in s]) == 10
     assert len(sightings) == 1
-    assert len(job_reads(log)) == 14 and not [s for s in log if "md5(description)" in s]
+    assert len(job_reads(log)) == 17 and not [s for s in log if "md5(description)" in s]
     assert not [s for s in log if s.startswith("UPDATE jobs AS j")]
 
     migrate, forward, rollback = _c3_migrate()

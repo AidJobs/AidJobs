@@ -2224,30 +2224,52 @@ class SimpleCrawler:
     ) -> int:
         """Write the unchanged jobs' last_seen_at in one UPDATE (C-3). If it fails, write each
         job's as before, in its own savepoint, so a database error loses only that job's
-        sighting (dropped from seen and not-open, and counted failed). Returns the failures."""
+        sighting (dropped from seen and not-open, and counted failed). Returns the failures.
+        A job deleted outright during the save gets no sighting and is dropped from seen and
+        not-open too, but is not a failed save."""
+
+        def unsee(job_id, pending):
+            for listed, _title, _apply_url in pending["sightings"]:
+                ids = {"seen": seen_active, "not_open": not_open}.get(listed)
+                if ids is not None and job_id in ids:
+                    ids.remove(job_id)
+
+        def gone(missing):
+            for job_id, pending in missing.items():
+                unsee(job_id, pending)
+            if missing:
+                logger.warning(
+                    "Jobs no longer in the database at the sightings write (deleted during the"
+                    " save), not counted seen: %s", ", ".join(missing),
+                )
+
         cur.execute("SAVEPOINT job_sightings")
         try:
-            batch.flush(cur)
+            missing = batch.flush(cur)
             cur.execute("RELEASE SAVEPOINT job_sightings")
-            return 0
         except Exception as e:
             cur.execute("ROLLBACK TO SAVEPOINT job_sightings")
             logger.error("Sightings not written in one update: %s", redact_exception(e))
+        else:
+            gone(missing)
+            return 0
         failed = 0
+        missing = {}
         for job_id, pending in batch.take().items():
             cur.execute("SAVEPOINT job_sighting")
             try:
                 cur.execute(SIGHTING_SQL, (pending["seen_at"], job_id))
+                if cur.rowcount == 0:
+                    missing[job_id] = pending
                 cur.execute("RELEASE SAVEPOINT job_sighting")
                 continue
             except Exception as e:
                 cur.execute("ROLLBACK TO SAVEPOINT job_sighting")
+                missing.pop(job_id, None)
                 error_msg = f"Unexpected error processing job: {stored_text(e)}"
                 logger.error(f"Error processing job: {error_msg}")
-            for listed, title, apply_url in pending["sightings"]:
-                ids = {"seen": seen_active, "not_open": not_open}.get(listed)
-                if ids is not None and job_id in ids:
-                    ids.remove(job_id)
+            unsee(job_id, pending)
+            for _listed, title, apply_url in pending["sightings"]:
                 failed += 1
                 failed_inserts.append({
                     'title': (title or '')[:100],
@@ -2256,6 +2278,7 @@ class SimpleCrawler:
                     'payload': {},
                     'operation': 'process'
                 })
+        gone(missing)
         return failed
 
     def _saved_jobs_for_pages(self, source_id: str, run_token) -> Tuple[Dict, int, Any]:
