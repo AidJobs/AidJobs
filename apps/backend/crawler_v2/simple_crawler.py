@@ -231,11 +231,13 @@ _MONTH_WORD = (
     r'(?<![A-Za-z])(?:january|february|march|april|may|june|july|august|september|october'
     r'|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?(?![A-Za-z])'
 )
-# A day-first numeric or month-name date, which the later steps read.
+_YEAR_AFTER = r'[\s,\-/]+(?:\d{4}|\d{2})(?!\d)'
+# A day-first numeric or month-name date with a year, which the later steps read. Without
+# the year, words such as "Up to 3 may" or "Top 10 dec" would count as a date.
 _OTHER_DATE = re.compile(
     rf'(?<!\d)\d{{1,2}}[-/.]\d{{1,2}}[-/.]\d{{2,4}}(?!\d)'
-    rf'|(?<!\d)\d{{1,2}}(?:st|nd|rd|th)?\.?[\s\-/]+(?:of\s+)?{_MONTH_WORD}'
-    rf'|{_MONTH_WORD}[\s\-/]+\d{{1,2}}(?!\d)',
+    rf'|(?<!\d)\d{{1,2}}(?:st|nd|rd|th)?\.?[\s\-/]+(?:of\s+)?{_MONTH_WORD}{_YEAR_AFTER}'
+    rf'|{_MONTH_WORD}[\s\-/]+\d{{1,2}}(?!\d){_YEAR_AFTER}',
     re.IGNORECASE,
 )
 

@@ -247,10 +247,26 @@ def test_day_first_and_month_name_dates_are_unchanged(crawler, raw, expected):
         ("31-Jan-2027, updated 2026-12-01", "2027-01-31"),
         ("Closing date: 2027-01-31 (posted 01/12/2026)", "2027-01-31"),
         ("Closing date: 2027-01-31 (posted 1 December 2026)", "2027-01-31"),
+        ("Closing date: 31 January 2027 | Posted: 2026-12-01", "2027-01-31"),
     ],
 )
 def test_the_first_written_date_wins_over_a_later_iso_date(crawler, raw, expected):
     assert crawler._parse_deadline(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Up to 3 may be shortlisted; apply by 2027-01-31",
+        "May 5 applicants; closing 2027-01-31",
+        "Friday, 31 January: 2027-01-31",
+        "Jan 31 (2027-01-31)",
+        "Top 10 dec 2027-01-31",
+        "Grade P-3 Mar 2027-01-31",
+    ],
+)
+def test_a_month_word_without_a_year_does_not_block_an_iso_date(crawler, raw):
+    assert crawler._parse_deadline(raw) == "2027-01-31"
 
 
 def test_a_month_first_date_before_an_iso_date_is_not_replaced_by_it(crawler):
