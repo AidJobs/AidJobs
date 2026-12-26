@@ -244,6 +244,9 @@ def test_quota_response_queues_remaining(monkeypatch, data_dir, google_ready, st
 
 def test_newest_update_is_sent_when_budget_is_one(monkeypatch, data_dir, google_ready):
     monkeypatch.setattr(indexing, "_pacific_today", lambda: date(2026, 12, 15))
+    # The queued updates must stay younger than UPDATE_MAX_AGE whatever today is.
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(indexing, "_utc_now", lambda: now)
     posts = []
 
     class Capturing(FakeClient):
