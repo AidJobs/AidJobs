@@ -391,6 +391,13 @@ async def search_facets():
 PUBLIC_JOB_CACHE_CONTROL = "public, max-age=60, s-maxage=300"
 
 
+def _cacheable_job_answer(response: Response) -> None:
+    # The CORS middleware adds Vary: Origin only for allowed origins, so a cached copy
+    # without CORS headers could otherwise be replayed to another origin. Merged, not set.
+    response.headers["Cache-Control"] = PUBLIC_JOB_CACHE_CONTROL
+    response.headers.add_vary_header("Origin")
+
+
 @app.get("/api/jobs/{job_id}/public")
 @limiter.limit(public_limit)
 async def get_public_job_by_id(request: Request, response: Response, job_id: str):
@@ -406,7 +413,7 @@ async def get_public_job_by_id(request: Request, response: Response, job_id: str
         raise HTTPException(status_code=404, detail="Job not found")
     if result.get("lifecycle") == "gone":
         raise HTTPException(status_code=410, detail="Job gone")
-    response.headers["Cache-Control"] = PUBLIC_JOB_CACHE_CONTROL
+    _cacheable_job_answer(response)
     return result
 
 
@@ -538,7 +545,7 @@ async def get_job_by_id(request: Request, response: Response, job_id: str):
         raise HTTPException(status_code=503, detail="Job lookup temporarily unavailable")
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    response.headers["Cache-Control"] = PUBLIC_JOB_CACHE_CONTROL
+    _cacheable_job_answer(response)
     return result
 
 

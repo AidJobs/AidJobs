@@ -260,6 +260,21 @@ def test_job_routes_send_public_cache_header_on_200(job_routes, path):
     assert res.headers["Cache-Control"] == PUBLIC_JOB_CACHE
 
 
+def _vary_tokens(res):
+    return {t.strip().lower() for v in res.headers.get_list("vary") for t in v.split(",")}
+
+
+@pytest.mark.parametrize("path", JOB_PATHS)
+@pytest.mark.parametrize("origin", [None, "https://www.aidjobs.co", "https://elsewhere.example"])
+def test_job_routes_vary_on_origin_when_cacheable(job_routes, path, origin):
+    res = job_routes.get(path, headers={"Origin": origin} if origin else {})
+    assert res.status_code == 200
+    assert res.headers["Cache-Control"] == PUBLIC_JOB_CACHE
+    assert "origin" in _vary_tokens(res)
+    if origin == "https://www.aidjobs.co":
+        assert res.headers["Access-Control-Allow-Origin"] == origin
+
+
 @pytest.mark.parametrize(
     "path",
     ["/api/jobs/00000000-0000-0000-0000-000000000000",
