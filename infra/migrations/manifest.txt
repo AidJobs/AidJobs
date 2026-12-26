@@ -35,3 +35,4 @@ c1_jobs_source_id_index.sql
 
 [held]
 c3_jobs_tsv_trigger_columns.sql
+s2_safety_tables.sql

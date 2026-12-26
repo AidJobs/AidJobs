@@ -429,15 +429,19 @@ def test_two_processes_writing_the_state_file_lose_no_notice(data_dir, tmp_path)
            if not k.startswith(("GOOGLE_INDEXING", "INDEXNOW"))}
     env.update(AIDJOBS_DATA_DIR=str(data_dir), PYTHONPATH=str(BACKEND))
     writers, count = ("a", "b", "c"), 60
-    children = [
-        subprocess.Popen([sys.executable, "-c", _WRITER, name, str(count), str(go)],
-                         cwd=BACKEND, env=env, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.PIPE, text=True)
-        for name in writers
-    ]
+    # Files, not pipes: a child blocked on a full pipe would stall with the lock held.
+    logs = [tmp_path / f"{name}.log" for name in writers]
+    children = []
+    for name, log in zip(writers, logs):
+        with log.open("w", encoding="utf-8") as err:
+            children.append(subprocess.Popen(
+                [sys.executable, "-c", _WRITER, name, str(count), str(go)],
+                cwd=BACKEND, env=env, stdout=subprocess.DEVNULL, stderr=err))
     time.sleep(1.0)  # let every child import and wait at the start line
     go.write_text("go", encoding="utf-8")
-    errors = [child.communicate(timeout=120)[1] for child in children]
+    for child in children:
+        child.wait(timeout=120)
+    errors = [log.read_text(encoding="utf-8") for log in logs]
     assert [child.returncode for child in children] == [0, 0, 0], errors
     assert not [e for e in errors if "could not write Google state file" in e], errors
     queued = {item["url"] for item in _state(data_dir)["queue"]}

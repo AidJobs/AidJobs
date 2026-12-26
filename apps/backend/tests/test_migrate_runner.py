@@ -462,7 +462,7 @@ def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows
     created = re.findall(r"CREATE TABLE IF NOT EXISTS public\.(\w+) \(", forward)
     assert created == list(S2_TABLES)
     assert len(re.findall(r"CREATE TABLE", forward)) == 3
-    for index in re.findall(r"CREATE (?:UNIQUE )?INDEX (\S+ \S+ \S+)", forward):
+    for index in re.findall(r"CREATE (?:UNIQUE )?INDEX (\S+ \S+ \S+ \S+)", forward):
         assert index.startswith("IF NOT EXISTS "), index
     # Additive only: no row writes and no change to an existing table.
     for word in ("INSERT ", "UPDATE ", "DELETE ", "TRUNCATE", "ALTER TABLE", "DROP "):
@@ -494,8 +494,10 @@ def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows
     dump = baseline.split("--\n-- PostgreSQL database dump", 1)[1]
     for table in S2_TABLES:
         assert table not in dump
-    assert "Unapplied (held; S-2 needs its own production-apply approval): s2_safety_tables.sql" in (
-        baseline.split("--\n-- PostgreSQL database dump", 1)[0]
+    header = baseline.split("--\n-- PostgreSQL database dump", 1)[0]
+    assert (
+        "Unapplied (held; S-2 needs its own production-apply approval): s2_safety_tables.sql"
+        in header
     )
 
 

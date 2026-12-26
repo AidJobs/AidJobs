@@ -9,15 +9,23 @@ The used count and a durable queue live in a state file under AIDJOBS_DATA_DIR
 (chat 1: /var/lib/aidjobs on the server). If that directory is missing or not
 writable, Google notify fails closed (IndexNow still runs). No new database
 table. Quota raise deferred; work within 200.
+
+S-2: every read-modify-write of the state file holds an exclusive lock on a lock file
+beside it (search_indexing_google.json.lock), so two processes (the website and, after
+S-5, the crawl program) cannot lose each other's notices; each write goes to its own
+temporary file, flushed to disk, then replaces the state file in one step.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
+import tempfile
 import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
@@ -27,6 +35,15 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.job_url import absolute_job_url, public_site_url
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:  # POSIX
+    msvcrt = None
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +60,12 @@ STATE_FILENAME = "search_indexing_google.json"
 # closing rules only to chase the Pacific-day Google quota (D-7 / W-69).
 STATE_VERSION = 1
 UPDATE_MAX_AGE = timedelta(days=7)
+# How long a writer waits for another process's write before skipping Google this time.
+STATE_LOCK_TIMEOUT_S = 10.0
+_STATE_LOCK_POLL_S = 0.02
 
+# In-process state. Taken only after the state file lock, never while waiting for it: the
+# event loop takes it too (schedule_notify_after_finish).
 _lock = threading.Lock()
 _notify_busy = False
 _notify_pending: list[tuple[list[str], list[str]]] = []
@@ -154,12 +176,79 @@ def _load_state(path: Path, day: date) -> dict[str, Any]:
     }
 
 
+class StateFileBusy(Exception):
+    """Another process held the state file lock for longer than the wait allowed."""
+
+
+def _try_lock(fd: int) -> bool:
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        elif msvcrt is not None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        return True
+    except (BlockingIOError, PermissionError):
+        return False
+    except OSError as exc:
+        # msvcrt reports a held lock as EDEADLOCK (36) or EACCES (13).
+        if exc.errno in (13, 36):
+            return False
+        raise
+
+
+def _unlock(fd: int) -> None:
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    elif msvcrt is not None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+
+@contextlib.contextmanager
+def _state_file_lock(path: Path, timeout: Optional[float] = None):
+    """Exclusive lock across processes (flock on Linux, a byte-range lock on Windows) on a
+    lock file beside the state file. The lock file is never replaced or deleted, unlike the
+    state file. Each call opens its own descriptor, so threads exclude each other too.
+    Raises StateFileBusy after `timeout` seconds (default STATE_LOCK_TIMEOUT_S)."""
+    wait = STATE_LOCK_TIMEOUT_S if timeout is None else timeout
+    lock_path = path.with_name(path.name + ".lock")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        give_up = time.monotonic() + wait
+        while not _try_lock(fd):
+            if time.monotonic() >= give_up:
+                raise StateFileBusy(f"{lock_path.name} held for over {wait:g}s")
+            time.sleep(_STATE_LOCK_POLL_S)
+        try:
+            yield
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)
+
+
 def _save_state(path: Path, state: dict[str, Any]) -> None:
+    """Write to a temporary file of its own in the same directory, flush it to disk, then
+    replace the state file with it: a reader sees the old file or the new one, never part."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
     payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False)
-    tmp.write_text(payload, encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.chmod(tmp, 0o644)  # as the file was before (mkstemp makes it 0600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
 
 
 def _parse_at(value: Any) -> datetime:
@@ -420,31 +509,41 @@ def _enqueue_and_drain_google(
 
     day = _pacific_today()
     now = _utc_now()
-    with _lock:
-        state = _load_state(path, day)
-        state["queue"] = _merge_queue(
-            list(state.get("queue") or []),
-            update_urls=update_urls,
-            delete_urls=delete_urls,
-            now=now,
-        )
-        try:
-            _save_state(path, state)
-        except OSError:
-            logger.exception("[search_indexing] could not write Google state file")
-            return
-        budget = max(0, GOOGLE_DAILY_PUBLISH_CAP - int(state.get("used") or 0))
-        ordered = _ordered_queue(list(state["queue"]))
-        if budget <= 0:
-            logger.warning(
-                "[search_indexing] Google Pacific-day quota full (%s); %d notice(s) queued",
-                day.isoformat(),
-                len(ordered),
+    try:
+        with _state_file_lock(path), _lock:
+            state = _load_state(path, day)
+            state["queue"] = _merge_queue(
+                list(state.get("queue") or []),
+                update_urls=update_urls,
+                delete_urls=delete_urls,
+                now=now,
             )
-            return
-        if not ordered:
-            return
-        to_send = list(ordered)
+            try:
+                _save_state(path, state)
+            except OSError:
+                logger.exception("[search_indexing] could not write Google state file")
+                return
+            budget = max(0, GOOGLE_DAILY_PUBLISH_CAP - int(state.get("used") or 0))
+            ordered = _ordered_queue(list(state["queue"]))
+            if budget <= 0:
+                logger.warning(
+                    "[search_indexing] Google Pacific-day quota full (%s); %d notice(s) queued",
+                    day.isoformat(),
+                    len(ordered),
+                )
+                return
+            if not ordered:
+                return
+            to_send = list(ordered)
+    except (StateFileBusy, OSError) as exc:
+        logger.warning(
+            "[search_indexing] Google state file busy or its lock unusable (%s); "
+            "%d update(s) and %d delete(s) not queued for Google this time (IndexNow sent)",
+            exc,
+            len(update_urls),
+            len(delete_urls),
+        )
+        return
 
     token = _google_access_token(info)
     if not token:
@@ -490,34 +589,42 @@ def _enqueue_and_drain_google(
         logger.exception("[search_indexing] Google publish request failed")
 
     sent_set = set(sent_keys)
-    with _lock:
-        state = _load_state(path, day)
-        # Drop only what Google accepted; keep the rest (including a failed item).
-        remaining = [
-            item
-            for item in (state.get("queue") or [])
-            if (item.get("url"), item.get("type")) not in sent_set
-        ]
-        state["queue"] = remaining
-        if quota_hit:
-            state["used"] = GOOGLE_DAILY_PUBLISH_CAP
-        else:
-            state["used"] = min(
-                GOOGLE_DAILY_PUBLISH_CAP, int(state.get("used") or 0) + len(sent_keys)
-            )
-        try:
-            _save_state(path, state)
-        except OSError:
-            logger.exception("[search_indexing] could not write Google state file")
-        if sent_keys or remaining:
-            logger.info(
-                "[search_indexing] Google sent=%d used=%d/%d queued=%d pacific_day=%s",
-                len(sent_keys),
-                state["used"],
-                GOOGLE_DAILY_PUBLISH_CAP,
-                len(state["queue"]),
-                day.isoformat(),
-            )
+    try:
+        with _state_file_lock(path), _lock:
+            state = _load_state(path, day)
+            # Drop only what Google accepted; keep the rest (including a failed item).
+            remaining = [
+                item
+                for item in (state.get("queue") or [])
+                if (item.get("url"), item.get("type")) not in sent_set
+            ]
+            state["queue"] = remaining
+            if quota_hit:
+                state["used"] = GOOGLE_DAILY_PUBLISH_CAP
+            else:
+                state["used"] = min(
+                    GOOGLE_DAILY_PUBLISH_CAP, int(state.get("used") or 0) + len(sent_keys)
+                )
+            try:
+                _save_state(path, state)
+            except OSError:
+                logger.exception("[search_indexing] could not write Google state file")
+            if sent_keys or remaining:
+                logger.info(
+                    "[search_indexing] Google sent=%d used=%d/%d queued=%d pacific_day=%s",
+                    len(sent_keys),
+                    state["used"],
+                    GOOGLE_DAILY_PUBLISH_CAP,
+                    len(state["queue"]),
+                    day.isoformat(),
+                )
+    except (StateFileBusy, OSError) as exc:
+        logger.warning(
+            "[search_indexing] Google state file busy or its lock unusable (%s); "
+            "%d sent notice(s) stay queued and may be sent again",
+            exc,
+            len(sent_keys),
+        )
 
 
 def _submit_indexnow(urls: Sequence[str]) -> None:

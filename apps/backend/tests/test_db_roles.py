@@ -208,7 +208,8 @@ def _code_needs(tables=PRODUCTION_TABLES):
             needs.setdefault(table, set()).update(privileges)
         relative = path.relative_to(BACKEND).as_posix()
         for table, privileges in DYNAMIC_TABLES.get(relative, {}).items():
-            needs.setdefault(table, set()).update(privileges)
+            if table in tables:
+                needs.setdefault(table, set()).update(privileges)
     for privileges in needs.values():
         privileges.add("SELECT")  # WHERE and RETURNING read the rows they write
     return needs

@@ -837,17 +837,17 @@ def test_renewal_failures_keep_rounds_running_only_while_the_lease_is_still_vali
     lease_orch.running = True
     lease_orch._lease_ok = asyncio.Event()
 
-    def note(outcome):
-        lease_orch._note_lease(outcome, clock["now"])
+    def note(outcome, failure=None):
+        lease_orch._note_lease(outcome, clock["now"], failure)
 
     note({"state": orchestrator.LEASE_HELD, "expires_at": DB_NOW + TTL, "prior": None})
     assert lease_orch._lease_ok.is_set()
-    error = {"state": orchestrator.LEASE_ERROR, "error": psycopg2.OperationalError("down")}
+    error, down = {"state": orchestrator.LEASE_ERROR}, psycopg2.OperationalError("down")
     clock["now"] += orchestrator.LEASE_TTL_SECONDS - orchestrator.LEASE_RENEW_SECONDS - 1
-    note(error)
+    note(error, down)
     assert lease_orch._lease_state == orchestrator.LEASE_HELD and lease_orch._lease_ok.is_set()
     clock["now"] += 1
-    note(error)  # within one renewal of lapsing: no new round may start
+    note(error, down)  # within one renewal of lapsing: no new round may start
     assert lease_orch._lease_state == orchestrator.LEASE_ERROR
     assert not lease_orch._lease_ok.is_set()
     warnings = [m for level, m in _lease_logs(caplog) if level == logging.WARNING]
