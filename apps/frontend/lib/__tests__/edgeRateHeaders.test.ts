@@ -60,6 +60,54 @@ describe('edgeRateHeadersSync', () => {
   });
 });
 
+describe('missing edge secret warning', () => {
+  const ENV_NAME = 'AIDJOBS_EDGE_RATE_SECRET';
+  let warn: jest.SpyInstance;
+
+  // A fresh module each time, so the once-per-process flag starts unset.
+  const freshModule = async () => {
+    let mod!: typeof import('../site/edgeRateHeaders');
+    await jest.isolateModulesAsync(async () => {
+      mod = await import('../site/edgeRateHeaders');
+    });
+    return mod;
+  };
+
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    delete process.env[ENV_NAME];
+  });
+
+  it('warns once per process, naming the variable', async () => {
+    delete process.env[ENV_NAME];
+    const mod = await freshModule();
+    mod.edgeRateHeadersSync({}, '203.0.113.10');
+    await mod.edgeRateHeaders({}, { clientIp: '203.0.113.10' });
+    expect(mod.edgeRateSecret()).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain(ENV_NAME);
+  });
+
+  it('treats a blank value as missing', async () => {
+    process.env[ENV_NAME] = '   ';
+    const mod = await freshModule();
+    mod.edgeRateSecret();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn when the secret is set, and never logs its value', async () => {
+    process.env[ENV_NAME] = 'q1-frontend-test-edge-secret';
+    const mod = await freshModule();
+    mod.edgeRateHeadersSync({}, '203.0.113.10');
+    await mod.edgeRateHeaders({}, { clientIp: '203.0.113.10' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('visitorIpFromHeaders', () => {
   const VISITOR = '203.0.113.10';
   const FORGED = '198.51.100.66';

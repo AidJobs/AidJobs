@@ -1,6 +1,8 @@
 """T6-04: trusted edge key + visitor/website/direct rate-limit keys."""
 from __future__ import annotations
 
+import logging
+
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -160,3 +162,72 @@ def test_http_burst_isolates_website_and_visitor_buckets(monkeypatch):
         CLIENT_IP_HEADER: "203.0.113.11",
     }
     assert client.get("/probe", headers=other).status_code == 200
+
+
+VISITOR_IP = "203.0.113.10"
+VISITOR_HEADERS = {EDGE_KEY_HEADER: SECRET, CLIENT_IP_HEADER: VISITOR_IP}
+WEBSITE_HEADERS = {EDGE_KEY_HEADER: SECRET}
+
+
+def test_public_limit_gives_website_bucket_the_website_limit():
+    assert rl.public_limit(WEBSITE_KEY) == rl.RATE_LIMIT_WEBSITE
+    assert rl.public_limit(f"visitor:{VISITOR_IP}") == rl.RATE_LIMIT_SEARCH
+    assert rl.public_limit("direct:198.51.100.50") == rl.RATE_LIMIT_SEARCH
+
+
+@pytest.fixture
+def small_limits(monkeypatch):
+    """Visitor limit 2, website limit 4, against main's app with its routes stubbed."""
+    import app.landings as landings_pkg
+    import main as main_module
+
+    async def fake_search(**_kwargs):
+        return {"status": "ok", "data": {"items": []}}
+
+    monkeypatch.setenv("AIDJOBS_EDGE_RATE_SECRET", SECRET)
+    monkeypatch.setattr(rl, "RATE_LIMIT_SEARCH", "2/minute")
+    monkeypatch.setattr(rl, "RATE_LIMIT_WEBSITE", "4/minute")
+    monkeypatch.setattr(main_module.search_service, "search_query", fake_search)
+    monkeypatch.setattr(landings_pkg, "get_live_catalog", lambda: [])
+    return TestClient(main_module.app, raise_server_exceptions=False)
+
+
+def _allowed_before_429(client, path, headers, ceiling=10):
+    for count in range(ceiling):
+        if client.get(path, headers=headers).status_code == 429:
+            return count
+    return ceiling
+
+
+WEBSITE_LIMITED_PATHS = [
+    "/api/search/query",
+    "/api/public/landings",
+    "/api/public/landings/country/us",
+]
+
+
+@pytest.mark.parametrize("path", WEBSITE_LIMITED_PATHS)
+def test_website_bucket_gets_website_limit_visitors_keep_theirs(small_limits, path):
+    assert _allowed_before_429(small_limits, path, WEBSITE_HEADERS) == 4
+    assert _allowed_before_429(small_limits, path, VISITOR_HEADERS) == 2
+    assert _allowed_before_429(small_limits, path, {}) == 2
+
+
+def test_429_log_names_bucket_and_path_never_address_or_key(small_limits, caplog):
+    caplog.set_level(logging.DEBUG)
+    for _ in range(3):
+        refused = small_limits.get("/api/search/query", headers=VISITOR_HEADERS)
+    assert refused.status_code == 429
+    assert refused.json() == {"error": "Rate limit exceeded: 2 per 1 minute"}
+    for _ in range(5):
+        small_limits.get("/api/public/landings", headers=WEBSITE_HEADERS)
+    for _ in range(3):
+        small_limits.get("/api/public/landings/country/us")
+
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.rate_limit"]
+    assert any("bucket=visitor" in m and "path=/api/search/query" in m for m in lines)
+    assert any("bucket=website" in m and "path=/api/public/landings" in m for m in lines)
+    assert any("bucket=direct" in m and "path=/api/public/landings/country/us" in m for m in lines)
+    everything = "\n".join(r.getMessage() for r in caplog.records)
+    for leaked in (VISITOR_IP, f"visitor:{VISITOR_IP}", WEBSITE_KEY, "direct:testclient", SECRET):
+        assert leaked not in everything

@@ -222,6 +222,78 @@ def test_open_job_by_id_http_db_failure_is_503_not_404(monkeypatch):
     assert res.status_code == 503
 
 
+PUBLIC_JOB_CACHE = "public, max-age=60, s-maxage=300"
+EDGE_SECRET = "q1-test-edge-secret-not-a-real-value"
+JOB_ID = "11111111-1111-1111-1111-111111111111"
+
+
+@pytest.fixture
+def job_routes(monkeypatch):
+    """main's job routes over stubbed lookups: JOB_ID is open, anything else missing."""
+    from fastapi.testclient import TestClient
+
+    import app.rate_limit as rl
+    import main as main_module
+
+    async def fake_open(job_id: str):
+        return {"status": "ok", "data": {"id": job_id}} if job_id == JOB_ID else None
+
+    async def fake_public(job_id: str):
+        if job_id != JOB_ID:
+            return None
+        return {"status": "ok", "lifecycle": "open", "data": {"id": job_id}}
+
+    monkeypatch.setattr(main_module.search_service, "get_job_by_id", fake_open)
+    monkeypatch.setattr(main_module.search_service, "get_public_job_by_id", fake_public)
+    rl.limiter.reset()
+    yield TestClient(main_module.app, raise_server_exceptions=False)
+    rl.limiter.reset()
+
+
+JOB_PATHS = [f"/api/jobs/{JOB_ID}", f"/api/jobs/{JOB_ID}/public"]
+
+
+@pytest.mark.parametrize("path", JOB_PATHS)
+def test_job_routes_send_public_cache_header_on_200(job_routes, path):
+    res = job_routes.get(path)
+    assert res.status_code == 200
+    assert res.headers["Cache-Control"] == PUBLIC_JOB_CACHE
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/jobs/00000000-0000-0000-0000-000000000000",
+     "/api/jobs/00000000-0000-0000-0000-000000000000/public"],
+)
+def test_job_routes_do_not_cache_missing_jobs(job_routes, path):
+    res = job_routes.get(path)
+    assert res.status_code == 404
+    assert "public" not in res.headers.get("Cache-Control", "")
+
+
+@pytest.mark.parametrize("path", JOB_PATHS)
+def test_job_routes_are_rate_limited_per_bucket(job_routes, monkeypatch, path):
+    import app.rate_limit as rl
+
+    monkeypatch.setenv("AIDJOBS_EDGE_RATE_SECRET", EDGE_SECRET)
+    monkeypatch.setattr(rl, "RATE_LIMIT_SEARCH", "2/minute")
+    monkeypatch.setattr(rl, "RATE_LIMIT_WEBSITE", "4/minute")
+    visitor = {rl.EDGE_KEY_HEADER: EDGE_SECRET, rl.CLIENT_IP_HEADER: "203.0.113.10"}
+    website = {rl.EDGE_KEY_HEADER: EDGE_SECRET}
+
+    def allowed(headers):
+        statuses = [job_routes.get(path, headers=headers).status_code for _ in range(6)]
+        assert set(statuses) <= {200, 429}
+        return statuses.count(200)
+
+    assert allowed(visitor) == 2
+    assert allowed(website) == 4
+    assert allowed({}) == 2
+    refused = job_routes.get(path, headers=visitor)
+    assert refused.status_code == 429
+    assert "public" not in refused.headers.get("Cache-Control", "")
+
+
 def test_public_job_sync_db_error_raises_unavailable(monkeypatch):
     """T6-01: the sync public lookup raises JobLookupUnavailable on connect failure."""
     import asyncio
