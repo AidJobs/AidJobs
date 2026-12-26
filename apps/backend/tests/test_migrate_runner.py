@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "t206_consecutive_empty.sql",
         "t208_apply_link_health.sql",
     ]
-    assert sections["held"] == []
+    assert sections["held"] == ["c1_jobs_source_id_index.sql"]
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -90,6 +91,166 @@ def test_t208_ddl_has_no_row_writes_and_names_the_constraint():
     jobs_create = baseline.split("CREATE TABLE public.jobs (", 1)[1].split(");", 1)[0]
     assert "last_checked_at" not in jobs_create
     assert "link_status" not in jobs_create
+
+
+C1 = "c1_jobs_source_id_index.sql"
+C1_ROLLBACK = "c1_jobs_source_id_index_rollback.sql"
+
+
+def test_c1_index_is_held_not_active():
+    """C-1: the index rides no deploy until a separate production-apply approval promotes it."""
+    mod = _load()
+    sections = mod.load_manifest()
+    assert C1 in sections["held"]
+    assert C1 not in sections["active"]
+    assert C1_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
+    assert (HELD / C1).is_file()
+    assert (HELD / C1_ROLLBACK).is_file()
+    assert not (MIGRATIONS / C1).is_file()
+    assert not (MIGRATIONS / C1_ROLLBACK).is_file()
+    assert C1 in mod.held_files_on_disk()
+    with pytest.raises(SystemExit, match="missing"):
+        mod.resolve_active(C1)
+
+
+def test_c1_sql_builds_concurrently_outside_a_transaction_and_heals_an_invalid_leftover():
+    forward = (HELD / C1).read_text(encoding="utf-8")
+    rollback = (HELD / C1_ROLLBACK).read_text(encoding="utf-8")
+    baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    statements = re.sub(r"--[^\n]*", "", forward)
+    # CONCURRENTLY refuses to run inside a transaction block; migrate.py runs psql -f bare.
+    # (The DO block's BEGIN ... END is PL/pgSQL, not a transaction.)
+    assert not re.search(r"^\s*(BEGIN|COMMIT|START\s+TRANSACTION)\s*;", statements, re.I | re.M)
+    assert "SET LOCAL" not in statements
+    assert re.search(
+        r"CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_source_id\s+"
+        r"ON public\.jobs \(source_id\);",
+        statements,
+    )
+    assert "SET lock_timeout = '30s';" in statements
+    # An INVALID leftover from a failed build is dropped first, then validity is asserted.
+    assert "NOT i.indisvalid" in statements and "\\gset" in statements
+    assert "\\if :c1_invalid_index" in statements and "\\endif" in statements
+    assert "DROP INDEX CONCURRENTLY IF EXISTS public.idx_jobs_source_id;" in statements
+    assert "RAISE EXCEPTION" in statements
+    for word in ("UPDATE ", "INSERT ", "DELETE ", "ALTER TABLE", "DROP TABLE", "TRUNCATE"):
+        assert word not in statements.upper(), word
+    rollback_statements = re.sub(r"--[^\n]*", "", rollback)
+    assert not re.search(r"^\s*(BEGIN|COMMIT)\s*;", rollback_statements, re.I | re.M)
+    assert "DROP INDEX CONCURRENTLY IF EXISTS public.idx_jobs_source_id;" in rollback_statements
+    assert "CREATE" not in rollback_statements.upper()
+    # Not in the baseline: CI and production get it only through a later approved apply.
+    assert "idx_jobs_source_id" not in baseline.split("--\n-- PostgreSQL database dump", 1)[1]
+    assert "Unapplied (held; C-1" in baseline
+
+
+class _FakeCursor:
+    def __init__(self, conn):
+        self.conn = conn
+        self.rowcount = 0
+        self._result = []
+
+    def execute(self, sql, params=None):
+        text = " ".join(sql.split())
+        self.conn.statements.append(text)
+        if text.startswith("SELECT to_regclass"):
+            self._result = [(f"public.{self.conn.table}",)]
+        elif text.startswith("SELECT filename, checksum, kind"):
+            self._result = [(name, checksum, kind)
+                            for name, (checksum, kind) in sorted(self.conn.rows.items())]
+        elif text.startswith("INSERT INTO"):
+            name = params[0]
+            self.rowcount = 0 if name in self.conn.rows else 1
+            kind = "applied" if "'applied'" in text else "absorbed"
+            self.conn.rows.setdefault(name, (params[1], kind))
+        else:
+            self._result = []
+
+    def fetchone(self):
+        return self._result[0]
+
+    def fetchall(self):
+        return list(self._result)
+
+
+class _FakeConn:
+    def __init__(self, table, rows=None):
+        self.table = table
+        self.rows = dict(rows or {})
+        self.statements = []
+        self.autocommit = False
+
+    def cursor(self):
+        return _FakeCursor(self)
+
+    def set_session(self, **kwargs):
+        pass
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _point_runner_at_fake_db(mod, monkeypatch, conn):
+    """No database: a fake connection and a psql stand-in that records each applied file."""
+    ran = []
+    monkeypatch.setenv("AIDJOBS_MIGRATE_DB_URL", "postgresql://migrate@127.0.0.1:5432/fake_test")
+    monkeypatch.setattr(mod, "connect", lambda url: conn)
+    monkeypatch.setattr(mod, "_run_psql_file", lambda url, path: ran.append(path))
+    return ran
+
+
+def test_deploy_apply_never_runs_the_held_c1_index(monkeypatch):
+    """lightsail_deploy.sh runs migrate.py apply on every deploy; C-1 must not be among them,
+    whether the database has applied nothing yet or every [active] file already."""
+    mod = _load()
+    active = mod.load_manifest()["active"]
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 0
+    assert [p.name for p in ran] == active
+    assert all(HELD not in p.parents for p in ran)
+    assert C1 not in [p.name for p in ran] and C1 not in conn.rows
+    ran.clear()
+    assert mod.main(["apply"]) == 0
+    assert ran == []
+    assert C1 not in conn.rows
+
+
+def test_check_passes_on_a_database_without_the_held_c1_index(monkeypatch, capsys):
+    """Production after merge: every [active] file applied, C-1 never; check must exit 0."""
+    mod = _load()
+    manifest = mod.load_manifest()
+    rows = {name: (mod._sha256(MIGRATIONS / name), "applied") for name in manifest["active"]}
+    for name in manifest["absorbed"]:
+        path = MIGRATIONS / name
+        checksum = (mod._sha256(path) if path.is_file()
+                    else hashlib.sha256(f"missing:{name}".encode()).hexdigest())
+        rows[name] = (checksum, "absorbed")
+    _point_runner_at_fake_db(mod, monkeypatch, _FakeConn(mod.TABLE, rows))
+    assert mod.main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert "pending_active=[]" in out
+    assert f"held on disk (non-rollback)=['{C1}']" in out
+    assert "warning" not in out
+
+
+def test_check_refuses_c1_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
+    mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(f"[absorbed]\n\n[active]\n{C1}\n\n[held]\n{C1}\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "MANIFEST", fake)
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 1
+    assert ran == []
 
 
 def test_absorbed_list_matches_baseline_header_names():

@@ -1,4 +1,5 @@
 """Which job pages a crawl opens (W-09, W-36) and the observation path (W-36). No database."""
+import sys
 from datetime import date, datetime, timezone
 
 import pytest
@@ -12,6 +13,7 @@ from crawler_v2.job_pages import (
     SITES_WAF_EARLY_STOP_KNOWN_CAP,
     SITES_WAF_ENRICH_QUIET_SECONDS,
     SITES_WAF_LISTING_PAGE_SKIP,
+    STRIP_WHITESPACE,
     PagePlan,
     blank_desc_enrich_candidate,
     choose_pages,
@@ -217,6 +219,54 @@ def test_blank_description_saved_jobs_rotate_within_the_known_cap():
     for run_number in range(5):
         opened |= _plan(rows, saved, run_number=run_number, known_cap=1).open
     assert opened == set(range(5))
+
+
+# C-1: the page plan asks the database "is the description blank" with
+# btrim(description, STRIP_WHITESPACE) = '' instead of reading the description. The rule it
+# replaced was Python's: not (isinstance(description, str) and description.strip()).
+DESCRIPTIONS = [
+    None, "", " ", "   ", "\t\n\r", "\x0b\x0c", "\x1c\x1d\x1e\x1f", "\x85", "\u00a0",
+    "\u1680", "\u2000\u2005\u200a", "\u2028\u2029", "\u202f\u205f\u3000",
+    "\u200b", "\ufeff", "\u180e", "Duties", "  Duties\n", "\u00a0x\u00a0", "\u3000.\u3000",
+]
+
+
+def _python_blank(description) -> bool:
+    return not (isinstance(description, str) and description.strip())
+
+
+def _sql_blank(description) -> bool:
+    """What (description IS NULL OR btrim(description, STRIP_WHITESPACE) = '') answers."""
+    return description is None or description.strip(STRIP_WHITESPACE) == ""
+
+
+def test_strip_whitespace_is_exactly_what_python_strip_removes():
+    every_space = "".join(c for c in map(chr, range(sys.maxunicode + 1)) if c.isspace())
+    assert STRIP_WHITESPACE == every_space
+    assert "\x00" not in STRIP_WHITESPACE  # PostgreSQL text cannot hold NUL
+
+
+@pytest.mark.parametrize("description", DESCRIPTIONS)
+def test_the_sql_blank_rule_is_the_python_rule(description):
+    assert _sql_blank(description) is _python_blank(description)
+
+
+def test_the_page_plan_makes_the_same_choices_with_the_sql_blank_rule():
+    rows = [_row(n) for n in range(1, len(DESCRIPTIONS) + 1)]
+
+    def plan(rule):
+        saved = {
+            row["apply_url"]: saved_job(f"c1-{i}", None, hidden=False,
+                                        description_blank=rule(description))
+            for i, (row, description) in enumerate(zip(rows, DESCRIPTIONS))
+        }
+        return [_plan(rows, saved, run_number=n, known_cap=3) for n in range(4)]
+
+    assert plan(_sql_blank) == plan(_python_blank)
+    blank = {i for i, d in enumerate(DESCRIPTIONS) if _python_blank(d)}
+    assert blank == set(range(13))
+    for one in plan(_sql_blank):
+        assert one.open <= blank
 
 
 def test_sites_waf_skip_job_pages_from_listing_length():

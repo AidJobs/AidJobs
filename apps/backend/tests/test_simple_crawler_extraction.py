@@ -16,7 +16,12 @@ import pytest
 from bs4 import BeautifulSoup
 
 from crawler_v2 import simple_crawler
-from crawler_v2.job_pages import BLANK_DESC_ENRICH_RUN_KIND, link_key, saved_job
+from crawler_v2.job_pages import (
+    BLANK_DESC_ENRICH_RUN_KIND,
+    STRIP_WHITESPACE,
+    link_key,
+    saved_job,
+)
 from crawler_v2.simple_crawler import (
     LISTING_STRATEGY,
     SimpleCrawler,
@@ -435,10 +440,11 @@ class _Conn:
 
 
 def test_saved_jobs_for_pages_reads_jobs_by_link_and_the_runs_turn_and_day(crawler):
+    # C-1: the database answers "is the description blank", never the description itself.
     conn = _Conn(
-        [(11, "https://relief.example/careers/jobs/1", date(2027, 1, 31), None, "Duties"),
-         (12, "https://relief.example/careers/jobs/1", None, datetime(2026, 12, 1), "  "),
-         (13, "https://relief.example/careers/jobs/2", "2027-02-01", None, None)],
+        [(11, "https://relief.example/careers/jobs/1", date(2027, 1, 31), None, False),
+         (12, "https://relief.example/careers/jobs/1", None, datetime(2026, 12, 1), True),
+         (13, "https://relief.example/careers/jobs/2", "2027-02-01", None, True)],
         (6, date(2026, 12, 26)),
     )
     crawler._get_db_conn = lambda: conn
@@ -453,11 +459,25 @@ def test_saved_jobs_for_pages_reads_jobs_by_link_and_the_runs_turn_and_day(crawl
     assert (run_number, run_day) == (6, date(2026, 12, 26))
     timeout, jobs_sql, count_sql = conn.statements
     assert timeout == ("SET LOCAL statement_timeout = '30s'", None)
-    assert jobs_sql == ("SELECT id, apply_url, deadline, deleted_at, description FROM jobs "
-                        "WHERE source_id = %s", ("42",))
+    assert jobs_sql == (
+        "SELECT id, apply_url, deadline, deleted_at, "
+        "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+        "FROM jobs WHERE source_id = %s",
+        (STRIP_WHITESPACE, "42"),
+    )
+    assert "description," not in jobs_sql[0].replace("btrim(description,", "")
     assert count_sql[1] == ("run-token", "42", BLANK_DESC_ENRICH_RUN_KIND)
     assert "run_kind IS NULL OR run_kind <> %s" in count_sql[0]
     assert (conn.rolled_back, conn.closed) == (1, 1)
+
+
+@pytest.mark.parametrize("blank", [True, False, None])
+def test_saved_jobs_for_pages_passes_the_databases_blank_answer_through(crawler, blank):
+    conn = _Conn([(21, "https://relief.example/careers/jobs/9", None, None, blank)], (0, None))
+    crawler._get_db_conn = lambda: conn
+    saved, _, _ = crawler._saved_jobs_for_pages("s", "t")
+    [job] = saved[link_key("https://relief.example/careers/jobs/9")]
+    assert job.description_blank is bool(blank)
 
 
 def test_saved_jobs_for_pages_counts_no_crawl_as_turn_zero(crawler):

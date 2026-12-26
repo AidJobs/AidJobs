@@ -45,6 +45,15 @@ SITES_WAF_ENRICH_QUIET_SECONDS = 3600
 BLANK_DESC_ENRICH_RUN_KIND = "blank_desc_enrich"
 UNICEF_SITES_HOST = "jobs.unicef.org"
 
+# Every character Python's str.strip() removes (str.isspace()), for SQL btrim(description, ...):
+# a stored description is blank exactly when it is NULL or made only of these. Plain btrim()
+# strips spaces alone, so tabs, newlines and no-break spaces would count as text.
+STRIP_WHITESPACE = (
+    "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+
 # Detail fields that may fill a stored blank on enrich; never send empty values (would clear).
 _BLANK_DESC_ENRICH_FILL_FIELDS = (
     "description",
