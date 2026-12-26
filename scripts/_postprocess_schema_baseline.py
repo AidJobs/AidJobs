@@ -26,10 +26,26 @@ ABSORBED = [
     "w53_sources_type_check.sql",
     "w69_d7_first_seen.sql",
 ]
-UNAPPLIED = [
-    "gate8_organisations.sql",
-    "gate8_organisation_foreign_keys.sql",
-]
+MANIFEST = Path(__file__).resolve().parents[1] / "infra" / "migrations" / "manifest.txt"
+
+
+def held_from_manifest(text: str) -> list[str]:
+    """Names under [held] in infra/migrations/manifest.txt (never applied by deploy)."""
+    held: list[str] = []
+    section = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"^\[(\w+)\]$", line)
+        if m:
+            section = m.group(1).lower()
+        elif section == "held":
+            held.append(line)
+    return held
+
+
+UNAPPLIED = held_from_manifest(MANIFEST.read_text(encoding="utf-8"))
 
 
 def clean(raw: str) -> str:
@@ -72,8 +88,8 @@ def clean(raw: str) -> str:
         "-- Already-applied infra/migrations/*.sql absorbed into this file (do not re-run\n"
         "-- on a fresh DB built from this baseline):\n"
         f"--   {', '.join(ABSORBED)}\n"
-        f"-- Unapplied (left for T1-05 / Gate 8): {', '.join(UNAPPLIED)}\n"
-        "--\n\n"
+        + (f"-- Unapplied (held): {', '.join(UNAPPLIED)}\n" if UNAPPLIED else "")
+        + "--\n\n"
     )
     out = header + prefix + func_block + suffix
     out = re.sub(r"\n{3,}", "\n\n", out)

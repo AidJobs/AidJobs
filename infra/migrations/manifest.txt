@@ -31,6 +31,6 @@ gate8_organisations.sql
 gate8_organisation_foreign_keys.sql
 t206_consecutive_empty.sql
 t208_apply_link_health.sql
+c1_jobs_source_id_index.sql
 
 [held]
-c1_jobs_source_id_index.sql

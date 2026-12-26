@@ -11,7 +11,8 @@
 --   migration_fix_sources_table.sql, add_country_city_columns.sql, add_job_deletion_audit.sql, add_operation_index.sql, phase2_observability.sql, phase4_geocoding.sql, phase4_quality_scoring.sql, unicef_blank_desc_enrich_run_kind.sql, w06_crawl_run_lifecycle.sql, w37_captured_fields.sql, w39_crawl_health_mail.sql, w39_listing_ids_hash.sql, w52_sources_status_check.sql, w53_sources_type_check.sql, w69_d7_first_seen.sql
 -- Gate 8: gate8_organisations.sql applied (#560). gate8_organisation_foreign_keys.sql
 -- is [active] (FK promote; apply on Lightsail deploy when AIDJOBS_MIGRATE_DB_URL set).
--- Unapplied (held; C-1 needs its own production-apply approval): c1_jobs_source_id_index.sql
+-- C-1: c1_jobs_source_id_index.sql is [active] (promote; applied on Lightsail deploy by
+-- migrate.py apply). Index only; not in this dump.
 --
 
 --

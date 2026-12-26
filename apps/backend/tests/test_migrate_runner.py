@@ -46,8 +46,9 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "gate8_organisation_foreign_keys.sql",
         "t206_consecutive_empty.sql",
         "t208_apply_link_health.sql",
+        "c1_jobs_source_id_index.sql",
     ]
-    assert sections["held"] == ["c1_jobs_source_id_index.sql"]
+    assert sections["held"] == []
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -97,24 +98,28 @@ C1 = "c1_jobs_source_id_index.sql"
 C1_ROLLBACK = "c1_jobs_source_id_index_rollback.sql"
 
 
-def test_c1_index_is_held_not_active():
-    """C-1: the index rides no deploy until a separate production-apply approval promotes it."""
+def test_c1_index_is_promoted_to_active_last_and_its_rollback_stays_held():
+    """C-1 promote (owner approved 27 Dec 2026): the deploy's apply builds the index once."""
     mod = _load()
     sections = mod.load_manifest()
-    assert C1 in sections["held"]
-    assert C1 not in sections["active"]
+    assert sections["active"][-1] == C1
+    assert sections["active"].count(C1) == 1
+    assert C1 not in sections["held"] + sections["absorbed"]
     assert C1_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
-    assert (HELD / C1).is_file()
+    assert (MIGRATIONS / C1).is_file()
+    assert not (HELD / C1).is_file()
     assert (HELD / C1_ROLLBACK).is_file()
-    assert not (MIGRATIONS / C1).is_file()
     assert not (MIGRATIONS / C1_ROLLBACK).is_file()
-    assert C1 in mod.held_files_on_disk()
+    assert mod.held_files_on_disk() == []
+    assert mod.resolve_active(C1) == MIGRATIONS / C1
     with pytest.raises(SystemExit, match="missing"):
-        mod.resolve_active(C1)
+        mod.resolve_active(C1_ROLLBACK)
+    with pytest.raises(SystemExit, match="refused manifest entry"):
+        mod._parse_manifest(f"[active]\n{C1_ROLLBACK}\n")
 
 
 def test_c1_sql_builds_concurrently_outside_a_transaction_and_heals_an_invalid_leftover():
-    forward = (HELD / C1).read_text(encoding="utf-8")
+    forward = (MIGRATIONS / C1).read_text(encoding="utf-8")
     rollback = (HELD / C1_ROLLBACK).read_text(encoding="utf-8")
     baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
     statements = re.sub(r"--[^\n]*", "", forward)
@@ -144,9 +149,11 @@ def test_c1_sql_builds_concurrently_outside_a_transaction_and_heals_an_invalid_l
     assert not re.search(r"^\s*(BEGIN|COMMIT)\s*;", rollback_statements, re.I | re.M)
     assert "DROP INDEX CONCURRENTLY IF EXISTS public.idx_jobs_source_id;" in rollback_statements
     assert "CREATE" not in rollback_statements.upper()
-    # Not in the baseline: CI and production get it only through a later approved apply.
+    # Not in the baseline DDL: CI and production get it through migrate.py apply. A baseline
+    # refresh that dumps the index should also move C-1 to [absorbed].
     assert "idx_jobs_source_id" not in baseline.split("--\n-- PostgreSQL database dump", 1)[1]
-    assert "Unapplied (held; C-1" in baseline
+    assert "-- C-1: c1_jobs_source_id_index.sql is [active]" in baseline
+    assert "Unapplied (held; C-1" not in baseline
 
 
 class _FakeCursor:
@@ -210,43 +217,96 @@ def _point_runner_at_fake_db(mod, monkeypatch, conn):
     return ran
 
 
-def test_deploy_apply_never_runs_the_held_c1_index(monkeypatch):
-    """lightsail_deploy.sh runs migrate.py apply on every deploy; C-1 must not be among them,
-    whether the database has applied nothing yet or every [active] file already."""
+def _production_rows(mod, *, without=()):
+    """Tracking rows as production has them: every absorbed and [active] file except `without`."""
+    manifest = mod.load_manifest()
+    rows = {
+        name: (mod._sha256(MIGRATIONS / name), "applied")
+        for name in manifest["active"]
+        if name not in without
+    }
+    for name in manifest["absorbed"]:
+        path = MIGRATIONS / name
+        checksum = (mod._sha256(path) if path.is_file()
+                    else hashlib.sha256(f"missing:{name}".encode()).hexdigest())
+        rows[name] = (checksum, "absorbed")
+    return rows
+
+
+def test_deploy_apply_runs_c1_once_last_then_skips_it(monkeypatch, capsys):
+    """lightsail_deploy.sh runs migrate.py apply on every deploy: a fresh database gets every
+    [active] file in order with C-1 last; the next deploy applies nothing."""
     mod = _load()
     active = mod.load_manifest()["active"]
     conn = _FakeConn(mod.TABLE)
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
+    assert ran[-1] == MIGRATIONS / C1
     assert all(HELD not in p.parents for p in ran)
-    assert C1 not in [p.name for p in ran] and C1 not in conn.rows
+    assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
+    assert C1_ROLLBACK not in conn.rows
     ran.clear()
+    capsys.readouterr()
     assert mod.main(["apply"]) == 0
     assert ran == []
-    assert C1 not in conn.rows
+    assert f"skip already applied: {C1}" in capsys.readouterr().out
 
 
-def test_check_passes_on_a_database_without_the_held_c1_index(monkeypatch, capsys):
-    """Production after merge: every [active] file applied, C-1 never; check must exit 0."""
+def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
+    monkeypatch, capsys
+):
+    """Production at merge: every other [active] file already applied. The deploy's apply runs
+    C-1 alone (the log lines the live check looks for), check is clean, a re-deploy skips it."""
     mod = _load()
-    manifest = mod.load_manifest()
-    rows = {name: (mod._sha256(MIGRATIONS / name), "applied") for name in manifest["active"]}
-    for name in manifest["absorbed"]:
-        path = MIGRATIONS / name
-        checksum = (mod._sha256(path) if path.is_file()
-                    else hashlib.sha256(f"missing:{name}".encode()).hexdigest())
-        rows[name] = (checksum, "absorbed")
-    _point_runner_at_fake_db(mod, monkeypatch, _FakeConn(mod.TABLE, rows))
+    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={C1}))
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["check"]) == 1  # before the deploy's apply: C-1 is pending
+    assert f"pending_active=['{C1}']" in capsys.readouterr().out
+    assert mod.main(["apply"]) == 0
+    assert ran == [MIGRATIONS / C1]
+    out = capsys.readouterr().out
+    assert f"\napply {C1}\nok {C1}\n" in out
+    assert out.count("\napply ") == 1
+    assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
     assert "pending_active=[]" in out
-    assert f"held on disk (non-rollback)=['{C1}']" in out
+    assert "held on disk (non-rollback)=[]" in out
     assert "warning" not in out
+    ran.clear()
+    assert mod.main(["apply"]) == 0
+    assert ran == []
 
 
-def test_check_refuses_c1_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
+def test_a_failed_c1_build_stops_the_deploy_and_records_nothing(monkeypatch, capsys):
+    """If psql fails (e.g. lock_timeout), apply exits non-zero so lightsail_deploy.sh stops
+    before the restart; no tracking row is written, so the next deploy retries the file."""
     mod = _load()
+    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={C1}))
+    _point_runner_at_fake_db(mod, monkeypatch, conn)
+
+    def failing_psql(url, path):
+        raise SystemExit(f"psql failed for {path.name} (exit 3)")
+
+    monkeypatch.setattr(mod, "_run_psql_file", failing_psql)
+    with pytest.raises(SystemExit, match=f"psql failed for {C1}") as failed:
+        mod.main(["apply"])
+    assert failed.value.code not in (0, 2, None)  # deploy treats 2 as "URL unset, skipped"
+    assert C1 not in conn.rows
+    capsys.readouterr()
+    assert mod.main(["check"]) == 1
+    assert f"pending_active=['{C1}']" in capsys.readouterr().out
+
+
+def test_runner_refuses_c1_while_a_copy_sits_under_held(tmp_path, monkeypatch):
+    """The held guard still works for C-1's name: listed [active] with a copy under held/,
+    check and apply both refuse and nothing runs."""
+    mod = _load()
+    held = tmp_path / "held"
+    held.mkdir()
+    (held / C1).write_text("-- decoy\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "HELD_DIR", held)
     fake = tmp_path / "manifest.txt"
     fake.write_text(f"[absorbed]\n\n[active]\n{C1}\n\n[held]\n{C1}\n", encoding="utf-8")
     monkeypatch.setattr(mod, "MANIFEST", fake)
@@ -256,6 +316,7 @@ def test_check_refuses_c1_listed_active_while_it_is_still_held(tmp_path, monkeyp
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 1
     assert ran == []
+    assert conn.rows == {}
 
 
 def test_absorbed_list_matches_baseline_header_names():
@@ -270,6 +331,42 @@ def test_absorbed_list_matches_baseline_header_names():
         assert path.is_file() or (REPO / "infra" / name).is_file(), name
     assert "w39_crawl_health_mail.sql" in absorbed
     assert "w69_d7_first_seen.sql" in absorbed
+
+
+def _load_baseline_postprocess():
+    path = REPO / "scripts" / "_postprocess_schema_baseline.py"
+    spec = importlib.util.spec_from_file_location("aidjobs_baseline_postprocess", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
+    """The next baseline refresh writes its header from the manifest, so promoted files
+    (Gate 8, C-1) are never again listed as unapplied."""
+    post = _load_baseline_postprocess()
+    sections = _load().load_manifest()
+    assert post.UNAPPLIED == sections["held"] == []
+    assert post.ABSORBED == sections["absorbed"]
+    assert post.held_from_manifest(
+        "# x\n[absorbed]\na.sql\n[active]\nb.sql\n\n[held]\nc.sql\nd.sql\n"
+    ) == ["c.sql", "d.sql"]
+    raw = (
+        "CREATE OR REPLACE FUNCTION public.jobs_tsv_update() RETURNS trigger\n"
+        " LANGUAGE plpgsql AS $function$ BEGIN RETURN NEW; END\n$function$;\n\n"
+        "CREATE TABLE public.jobs (id uuid);\n\n"
+        "CREATE TRIGGER jobs_tsv_trigger BEFORE INSERT ON public.jobs"
+        " FOR EACH ROW EXECUTE FUNCTION public.jobs_tsv_update();\n"
+    )
+    out = post.clean(raw)
+    post.validate(out)
+    header = out.split("\n\n", 1)[0]
+    assert "w69_d7_first_seen.sql" in header
+    assert "Unapplied" not in header
+    for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", C1):
+        assert name not in header
+    post.UNAPPLIED = ["c9_example.sql"]  # a module loaded for this test only
+    assert "-- Unapplied (held): c9_example.sql\n" in post.clean(raw)
 
 
 def test_check_without_url_and_pending_active_fails_closed(tmp_path, monkeypatch):

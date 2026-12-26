@@ -1,7 +1,7 @@
 -- C-1: index jobs.source_id (per-source crawler reads, source health, expiry).
--- HELD: lives under infra/migrations/held/ and is listed under [held], so neither
--- migrate.py apply nor the Lightsail deploy runs it. Production apply needs its own
--- named owner approval (promote to [active] per held/README.md). No row writes.
+-- Promoted to [active] (last); the Lightsail deploy's migrate.py apply runs it once and
+-- records it in aidjobs_schema_migrations. Do not edit after it is applied: check
+-- refuses a changed checksum. No row writes.
 -- Rollback: held/c1_jobs_source_id_index_rollback.sql (not listed in the manifest).
 --
 -- psql only, and no BEGIN/COMMIT: CREATE INDEX CONCURRENTLY cannot run inside a

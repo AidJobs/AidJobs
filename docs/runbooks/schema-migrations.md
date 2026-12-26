@@ -8,7 +8,7 @@ Runner: `apps/backend/scripts/migrate.py`. Authority for shape remains `infra/sc
 |---|---|
 | `infra/migrations/manifest.txt` | `[absorbed]` / `[active]` / `[held]` |
 | `infra/migrations/*.sql` | Historical + future active files |
-| `infra/migrations/held/` | **Never** auto-applied (rollback companions may remain here; Gate 8 orgs + FK are under `[active]`) |
+| `infra/migrations/held/` | **Never** auto-applied (rollback companions may remain here; Gate 8 orgs + FK and C-1 are under `[active]`) |
 | `infra/roles/05_migrate_role.sql` | Create `aidjobs_migrate` — **ask before production** |
 
 ## Commands
@@ -36,7 +36,8 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 
 ## Promoting a held migration (e.g. Gate 8)
 
-1. Explicit owner apply approval (W-69 / D-7 applied under W-72; Gate 8 organisations under #560; Gate 8 FK promote is merge-tied when migrate URL is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`).
+1. Explicit owner apply approval (W-69 / D-7 applied under W-72; Gate 8 organisations under #560; Gate 8 FK promote is merge-tied when migrate URL is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`; C-1 `idx_jobs_source_id` promote, owner approved 27 December 2026, is merge-tied the same way).
+   - A file that uses `CREATE INDEX CONCURRENTLY` (C-1) must have no `BEGIN`/`COMMIT`: the runner applies it with `psql -f` outside any transaction. If the build fails, the deploy stops before the restart and leaves an INVALID index; the file drops such a leftover and rebuilds on the next deploy.
 2. Move file(s) from `held/` to `infra/migrations/`.
 3. Add name(s) under `[active]` (and remove from `[held]`).
 4. PR + merge; deploy **applies then checks** when migrate URL is set — or run `apply` once with approval.
