@@ -486,6 +486,48 @@ def test_an_edit_cannot_activate_a_pending_source(routes):
     assert rows[0][0] == "pending_validation"
 
 
+# The weekly paused retry (T2-06, Q-2) ------------------------------------------------------
+
+def _states():
+    return {
+        row[0]: row[1:]
+        for row in _sql("SELECT id::text, status, consecutive_failures, last_crawl_message "
+                        "FROM sources")
+    }
+
+
+def test_the_weekly_paused_retry_activates_an_old_paused_source_and_one_failure_pauses_it(
+    db,  # noqa: F811
+):
+    """Against uuid ids, as in production: the retry's UPDATE must not fail on uuid = text."""
+    old = _add_source("Old Paused", status="paused", failures=5)
+    recent = _add_source("Recent Paused", status="paused", failures=5)
+    active = _add_source("Active", failures=2)
+    _sql("UPDATE sources SET updated_at = NOW() - interval '8 days' WHERE id IN (%s, %s)",
+         (old["id"], active["id"]))
+    orch = _orch()
+    summary = orch._paused_retry_once()
+    assert (summary["retried"], summary["org_names"]) == (1, ["Old Paused"])
+    states = _states()
+    assert states[old["id"]] == ("active", 4, "weekly paused retry")
+    assert states[recent["id"]] == ("paused", 5, None)
+    assert states[active["id"]] == ("active", 2, None)
+    assert orch._paused_retry_once() is None
+
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor() as cur:
+            orch._update_source(cur, old["id"], outcome="fail", run_status="fail",
+                                message="HTTP 404", counts={}, health=None,
+                                failure_class="source")
+        conn.commit()
+    finally:
+        conn.close()
+    status, failures, message = _states()[old["id"]]
+    assert (status, failures) == ("paused", 5)
+    assert message.endswith("(auto-paused after 5 failures)")
+
+
 # The migrations ----------------------------------------------------------------------------
 
 def _undo_all():

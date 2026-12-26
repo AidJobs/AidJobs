@@ -5,6 +5,7 @@ concurrency or isolation; tests/test_crawl_ownership.py does that against Postgr
 """
 import asyncio
 import inspect
+import uuid
 from datetime import datetime, timezone
 
 import pytest
@@ -689,55 +690,120 @@ def test_the_lock_lifetime_must_exceed_the_limit_plus_six_minutes(
             crawl_time_settings()
 
 
-def test_paused_retry_activates_capped_paused_sources():
-    class _PausedCursor:
-        def __init__(self):
-            self.statements = []
-            self._rows = [
-                {"id": "p1", "org_name": "Paused One"},
-                {"id": "p2", "org_name": "Paused Two"},
-            ]
+class _PausedCursor:
+    def __init__(self, rows):
+        self.statements = []
+        self._rows = rows
 
-        def __enter__(self):
-            return self
+    def __enter__(self):
+        return self
 
-        def __exit__(self, *a):
-            return False
+    def __exit__(self, *a):
+        return False
 
-        def execute(self, sql, params=None):
-            self.statements.append((" ".join(sql.split()), params))
+    def execute(self, sql, params=None):
+        self.statements.append((" ".join(sql.split()), params))
 
-        def fetchall(self):
-            return list(self._rows)
+    def fetchall(self):
+        return list(self._rows)
 
-    class _PausedConn:
-        def __init__(self):
-            self.cursor_obj = _PausedCursor()
-            self.commits = 0
 
-        def cursor(self, cursor_factory=None):
-            return self.cursor_obj
+class _PausedConn:
+    def __init__(self, rows):
+        self.cursor_obj = _PausedCursor(rows)
+        self.commits = 0
 
-        def commit(self):
-            self.commits += 1
+    def cursor(self, cursor_factory=None):
+        return self.cursor_obj
 
-        def rollback(self):
-            return None
+    def commit(self):
+        self.commits += 1
 
-        def close(self):
-            return None
+    def rollback(self):
+        return None
 
+    def close(self):
+        return None
+
+
+def _paused_retry(rows):
     orch = CrawlerOrchestrator("postgresql://example")
-    conn = _PausedConn()
+    conn = _PausedConn(rows)
     orch._get_db_conn = lambda: conn
     summary = orch._paused_retry_once()
-    assert summary["retried"] == 2
-    assert conn.commits == 1
-    update = next(
-        params for sql, params in conn.cursor_obj.statements if sql.startswith("UPDATE sources")
+    return summary, conn
+
+
+def _retry_update(conn):
+    return next(
+        (sql, params)
+        for sql, params in conn.cursor_obj.statements
+        if sql.startswith("UPDATE sources")
     )
-    assert update[0] == "weekly paused retry"
-    assert update[1] == ["p1", "p2"]
+
+
+P1 = "11111111-1111-1111-1111-111111111111"
+P2 = "22222222-2222-2222-2222-222222222222"
+
+
+def test_paused_retry_activates_capped_paused_sources():
+    summary, conn = _paused_retry(
+        [{"id": P1, "org_name": "Paused One"}, {"id": P2, "org_name": "Paused Two"}]
+    )
+    assert summary["retried"] == 2
+    assert summary["org_names"] == ["Paused One", "Paused Two"]
+    assert conn.commits == 1
+    _, params = _retry_update(conn)
+    assert params[1] == "weekly paused retry"
+    assert params[-1] == [P1, P2]
+
+
+def test_paused_retry_casts_the_ids_to_uuid_array():
+    """sources.id is uuid and psycopg2 sends a list of str as text[]: without the cast,
+    PostgreSQL refuses `uuid = text` (live fault, 26 December 2026)."""
+    summary, conn = _paused_retry([{"id": uuid.UUID(P1), "org_name": None}])
+    select = next(sql for sql, _p in conn.cursor_obj.statements if sql.startswith("SELECT"))
+    assert "FROM sources WHERE status = 'paused'" in select
+    assert "FOR NO KEY UPDATE SKIP LOCKED" in select
+    sql, params = _retry_update(conn)
+    assert "WHERE id = ANY(%s::uuid[])" in sql
+    assert "status = 'active'" in sql and "next_run_at = NOW()" in sql
+    assert params[-1] == [P1] and all(type(i) is str for i in params[-1])
+    assert summary["org_names"] == [P1]
+
+
+def _retry_failures():
+    """The consecutive_failures the weekly retry writes."""
+    _summary, conn = _paused_retry([{"id": P1, "org_name": "Paused One"}])
+    sql, params = _retry_update(conn)
+    assert "consecutive_failures = %s" in sql
+    assert params[0] == orchestrator_module.PAUSED_RETRY_FAILURES
+    return params[0]
+
+
+def _finished_after_retry(failures, status, **kwargs):
+    """(consecutive_failures, status) the real finish writes for an active source."""
+    _finished, statements, _conn = _finish(
+        status, source_row=_source_row(failures=failures), **kwargs
+    )
+    _sql, params = _source_update(statements)
+    return params[2], params[6]
+
+
+def test_after_a_paused_retry_one_source_failure_pauses_again():
+    failures = _retry_failures()
+    fail = {"failure_class": "source", "message": "HTTP 404"}
+    assert _finished_after_retry(failures, "fail", **fail) == (failures + 1, "paused")
+    # Exactly one below the pause: one fewer would need two failures to pause.
+    assert _finished_after_retry(failures - 1, "fail", **fail) == (failures, "active")
+
+
+def test_after_a_paused_retry_an_infra_failure_or_a_success_does_not_pause():
+    failures = _retry_failures()
+    infra = {"failure_class": "infra", "message": "connection refused"}
+    assert _finished_after_retry(failures, "fail", **infra) == (failures, "active")
+    ok = {"counts": {"found": 3, "inserted": 1, "updated": 0, "skipped": 0}}
+    assert _finished_after_retry(failures, "ok", **ok) == (0, "active")
 
 
 def test_run_due_returns_at_once_and_does_not_queue_a_source_twice():
