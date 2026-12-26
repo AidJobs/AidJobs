@@ -776,8 +776,8 @@ def _retry_failures():
     """The consecutive_failures the weekly retry writes."""
     _summary, conn = _paused_retry([{"id": P1, "org_name": "Paused One"}])
     sql, params = _retry_update(conn)
-    assert "SET status = 'active', consecutive_failures = %s," in sql
-    assert isinstance(params[0], int)
+    assert "consecutive_failures = %s" in sql
+    assert params[0] == orchestrator_module.PAUSED_RETRY_FAILURES
     return params[0]
 
 
