@@ -63,12 +63,20 @@ def log_cause(error: BaseException) -> str:
     return type(error).__name__
 
 
+def fresh_login() -> dict:
+    """connect() options that bypass the connection pool, so a status check proves a new login."""
+    from app.db_connect import RollbackOnCloseConnection
+
+    return {"connection_factory": RollbackOnCloseConnection}
+
+
 def _select_one() -> dict:
     """Blocking; runs on the check's worker thread."""
     params = db_config.get_connection_params()
     if not params:
         return UNAVAILABLE
-    conn = psycopg2.connect(**params, connect_timeout=CONNECT_TIMEOUT_SECONDS, **KEEPALIVES)
+    conn = psycopg2.connect(**params, connect_timeout=CONNECT_TIMEOUT_SECONDS, **KEEPALIVES,
+                            **fresh_login())
     try:
         cursor = conn.cursor()
         # LOCAL: the setting ends with this transaction, so it never reaches a pooled session.
