@@ -410,6 +410,351 @@ def test_quality_issues_stay_a_list_on_insert_and_update():
     assert isinstance(changed["quality_issues"], list)
 
 
+# --- Q-3: a crawl that did not read the full description keeps the text-derived fields ------
+
+FULL_ADVERT = (
+    "<p>Chargé de suivi et évaluation pour le Tchad.</p>"
+    "<p>Hybrid role: two days a week in the office.</p>"
+    "<p>Duty Station: Addis Ababa, Ethiopia</p>"
+)
+FROM_FULL_ADVERT = {
+    "description": FULL_ADVERT,
+    "work_modality": "hybrid",
+    "advert_language": "fr",
+    "country": "Ethiopia",
+    "country_iso": "ET",
+    "description_snippet": "Location: Bosnia & Herzegovina",
+}
+
+
+def _save_through_crawler(monkeypatch, cursor, jobs):
+    """The real save step and writer over a fake cursor; returns the save's counts."""
+    from crawler_v2 import simple_crawler
+
+    class Context:
+        def __enter__(self):
+            return cursor
+
+        def __exit__(self, *exc):
+            return False
+
+    class Connection:
+        def cursor(self):
+            return Context()
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    crawler = simple_crawler.SimpleCrawler("postgresql://example")
+    crawler._get_db_conn = Connection
+    crawler.extraction_logger = None
+    monkeypatch.setattr(simple_crawler, "confirm_running", lambda *args, **kwargs: None)
+    monkeypatch.setattr(simple_crawler, "commit_and_schedule", lambda *args, **kwargs: None)
+    return crawler.save_jobs(jobs, "src-1", "Example", run_token="run-1")
+
+
+def _listing_only_job(**overrides):
+    """A saved job's listing row the crawl did not open the page for (choose_pages marks it)."""
+    job = {
+        "title": TITLE,
+        "apply_url": URL,
+        "description_snippet": FROM_FULL_ADVERT["description_snippet"],
+        "page_not_read": True,
+        "admitted": True,
+    }
+    job.update(overrides)
+    return job
+
+
+def test_listing_only_crawl_of_a_saved_job_is_not_an_update(monkeypatch, caplog):
+    import logging
+
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    job = _listing_only_job()
+    enrich_jobs([job])
+    with caplog.at_level(logging.INFO, logger="crawler_v2.simple_crawler"):
+        counts = _save_through_crawler(monkeypatch, cursor, [job])
+    assert counts["updated"] == 0
+    updates = [sql for sql, _ in _writes(cursor) if sql.startswith("UPDATE jobs")]
+    assert updates == ["UPDATE jobs SET last_seen_at = %s WHERE id = %s"], (
+        "stored work_modality, advert_language and country are kept, not rewritten or nulled"
+    )
+    assert "changed fields: none" in caplog.text
+
+
+def test_listing_only_text_never_replaces_the_stored_text_derived_fields():
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(description_snippet=FROM_FULL_ADVERT["description_snippet"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "unchanged"
+    [(sql, _params)] = _writes(cursor)
+    assert sql == "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+
+
+def test_a_real_change_on_a_listing_only_crawl_is_one_update_of_that_field_only():
+    changed = {}
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(title=TITLE.lower(), deadline="2026-12-31"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    [(sql, params)] = _writes(cursor)
+    assert "title = %s" in sql and "deadline = %s" in sql
+    for name in ("work_modality", "advert_language", "country", "description"):
+        assert f"{name} =" not in sql, name
+    assert TITLE.lower() in params
+    assert changed == {"title": 1, "deadline": 1}
+
+
+def test_a_real_title_change_through_the_save_step_is_exactly_one_update(monkeypatch, caplog):
+    import logging
+
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    job = _listing_only_job(title=TITLE.upper())
+    enrich_jobs([job])
+    with caplog.at_level(logging.INFO, logger="crawler_v2.simple_crawler"):
+        counts = _save_through_crawler(monkeypatch, cursor, [job])
+    assert counts["updated"] == 1
+    [update] = [sql for sql, _ in _writes(cursor) if sql.startswith("UPDATE jobs")]
+    assert "title = %s" in update
+    for name in ("work_modality", "advert_language", "country"):
+        assert f"{name} =" not in update, name
+    assert "changed fields: title=1" in caplog.text
+
+
+def test_a_full_description_still_recomputes_the_text_derived_fields():
+    changed = {}
+    stale = dict(FROM_FULL_ADVERT, work_modality="unknown", advert_language="en")
+    cursor = FakeCursor([_stored(**stale)])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(description=FULL_ADVERT,
+                   description_snippet=FROM_FULL_ADVERT["description_snippet"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["work_modality"] == "hybrid"
+    assert changes["advert_language"] == "fr"
+    assert changed == {"is_remote": 1, "work_modality": 1, "advert_language": 1}
+
+
+def test_a_listing_only_crawl_fills_a_null_text_derived_field_once():
+    cursor = FakeCursor([_stored(**dict(FROM_FULL_ADVERT, work_modality=None))])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(description_snippet=FROM_FULL_ADVERT["description_snippet"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["work_modality"] == "unknown"
+    assert "advert_language" not in changes
+
+
+def test_a_published_advert_language_is_still_compared_without_a_description():
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(advert_language="es-ES",
+                   description_snippet=FROM_FULL_ADVERT["description_snippet"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["advert_language"] == "es"
+    assert "work_modality" not in changes
+
+
+def test_a_listing_location_turning_remote_re_derives_work_modality_without_a_description():
+    changed = {}
+    stored = _stored(location_raw="Nairobi, Kenya", work_modality="onsite", is_remote=False,
+                     advert_language="fr")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Remote"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    [(sql, params)] = _writes(cursor)
+    changes = _bound(sql, params)
+    assert changes["work_modality"] == "remote"
+    assert changes["is_remote"] is True
+    assert "advert_language" not in changes
+    assert changed == {"location_raw": 1, "is_remote": 1, "work_modality": 1}
+
+
+def test_listing_locations_changing_re_derives_work_modality_without_a_description():
+    stored = _stored(locations=["Nairobi, Kenya"], work_modality="onsite")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(locations=["Remote, United States"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    assert _bound(*_writes(cursor)[0])["work_modality"] == "remote"
+
+
+def test_a_location_format_change_without_a_description_keeps_work_modality():
+    """Detail reader and listing write the same place differently after a rotation read."""
+    changed = {}
+    cursor = FakeCursor([_stored(location_raw="COLOMBIA", work_modality="hybrid")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Bogota, Colombia"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    assert "work_modality" not in _bound(*_writes(cursor)[0])
+    assert changed == {"location_raw": 1}
+
+
+def test_reordered_locations_without_a_description_keep_work_modality():
+    cursor = FakeCursor([_stored(locations=["Nairobi, Kenya", "Geneva"],
+                                 work_modality="hybrid")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(locations=["Geneva", "Nairobi, Kenya"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    assert "work_modality" not in _bound(*_writes(cursor)[0])
+
+
+def test_a_snippet_saying_remote_without_a_description_keeps_work_modality():
+    """is_remote set from snippet text is not the listing's own remote marker."""
+    cursor = FakeCursor([_stored(is_remote=None, work_modality="hybrid",
+                                 description_snippet="This is a remote role.")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(description_snippet="This is a remote role."),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["is_remote"] is True
+    assert "work_modality" not in changes
+
+
+def test_a_listing_remote_marker_without_a_description_re_derives_work_modality():
+    cursor = FakeCursor([_stored(is_remote=False, work_modality="onsite")])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(is_remote=True),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    changes = _bound(*_writes(cursor)[0])
+    assert changes["is_remote"] is True
+    assert "work_modality" in changes
+
+
+def test_an_unchanged_listing_location_without_a_description_keeps_work_modality():
+    stored = _stored(location_raw="Nairobi, Kenya", locations=["Nairobi, Kenya"],
+                     work_modality="hybrid", advert_language="fr")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Nairobi, Kenya", locations=["Nairobi, Kenya"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "unchanged"
+    [(sql, _params)] = _writes(cursor)
+    assert sql == "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+
+
+def test_a_new_job_without_a_description_still_gets_its_derived_fields():
+    cursor = FakeCursor([])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(title="Programme Officer (Remote)"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "created"
+    inserted = _bound(*_writes(cursor)[0])
+    assert inserted["work_modality"] == "remote"
+    assert inserted["advert_language"] == "en"
+
+
+def test_the_field_change_count_names_fields_never_values(caplog):
+    import logging
+
+    changed = {"city": 2}
+    cursor = FakeCursor([_stored(city="Nairobi")])
+    with caplog.at_level(logging.DEBUG, logger="contracts.persist"):
+        persist_candidate(
+            cursor,
+            _candidate(city="Mombasa"),
+            observed_at=WHEN,
+            heuristics=True,
+            reference=REFERENCE,
+            changed_fields=changed,
+        )
+    assert changed == {"city": 3}
+    [record] = [r for r in caplog.records if r.name == "contracts.persist"]
+    assert record.levelno == logging.DEBUG
+    assert record.getMessage() == "Job row-1 updated: city"
+    for value in ("Mombasa", "Nairobi", TITLE, URL):
+        assert value not in caplog.text, value
+    unchanged = {}
+    persist_candidate(
+        FakeCursor([_stored(city="Nairobi")]),
+        _candidate(city="Nairobi"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=unchanged,
+    )
+    assert unchanged == {}
+
+
 def test_persist_source_has_no_second_writer():
     text = (ROOT / "contracts" / "persist.py").read_text(encoding="utf-8")
     assert "jobs_side" not in text

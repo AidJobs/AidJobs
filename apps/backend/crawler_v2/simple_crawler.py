@@ -138,6 +138,8 @@ def place_job(job: Dict) -> None:
        description.
     After the country is known, `read_us_state` stores `us_state` and `us_state_basis`.
     A remote job with no state named stays empty. The employer's organisation state is not read.
+    A saved job whose page this crawl did not read (`page_not_read`) guesses no country from its
+    title or snippet: the stored country stays (Q-3). Its own location is still read.
     """
     normalized = job.get('location_normalized')
     normalized = normalized if isinstance(normalized, dict) else {}
@@ -153,7 +155,8 @@ def place_job(job: Dict) -> None:
         from_fallback = True
     if reading is None:
         return
-    if not (job.get('country') or job.get('country_iso')):
+    guessed_for_saved_job = from_fallback and job.get('page_not_read')
+    if not guessed_for_saved_job and not (job.get('country') or job.get('country_iso')):
         for name in ('country', 'country_iso'):
             if not job.get(name):
                 job[name] = reading[name]
@@ -1783,6 +1786,7 @@ class SimpleCrawler:
         not_open = []
         returned = []  # ids of expired jobs this save made open again (contract §6)
         recorded = []
+        changed_fields = {}  # field name -> updates that wrote it (names only, never values)
         failed_inserts = []  # Track failed inserts for logging
         
         logger.info(f"Saving {len(jobs)} jobs to database for source {source_id} ({org_name})")
@@ -1980,6 +1984,7 @@ class SimpleCrawler:
                         cur.execute("SAVEPOINT job_save")
                         in_savepoint = True
                         attempted += 1
+                        job_changes = {}
                         outcome = persist_candidate(
                             cur,
                             candidate,
@@ -1996,8 +2001,11 @@ class SimpleCrawler:
                             open_on=open_on,
                             returned=returned,
                             update_only=update_only,
+                            changed_fields=job_changes,
                         )
                         cur.execute("RELEASE SAVEPOINT job_save")
+                        for name, count in job_changes.items():
+                            changed_fields[name] = changed_fields.get(name, 0) + count
                         in_savepoint = False
                         if outcome == "created":
                             inserted += 1
@@ -2088,7 +2096,10 @@ class SimpleCrawler:
                         unrecorded += 1
                 
                 commit_and_schedule(conn, recorded, loop=loop)
-                logger.info(f"Successfully saved jobs: {inserted} inserted, {updated} updated, {observed} observed, {skipped} skipped, {failed} failed")
+                field_counts = ", ".join(
+                    f"{name}={changed_fields[name]}" for name in sorted(changed_fields)
+                ) or "none"
+                logger.info(f"Successfully saved jobs: {inserted} inserted, {updated} updated, {observed} observed, {skipped} skipped, {failed} failed; changed fields: {field_counts}")
         
         except Exception as e:
             logger.error(f"Error saving jobs (batch): {redact_exception(e)}", exc_info=True)

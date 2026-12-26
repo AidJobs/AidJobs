@@ -2187,6 +2187,37 @@ def test_a_saved_jobs_listing_row_never_clears_what_its_page_gave(db, monkeypatc
     )
 
 
+def test_a_saved_jobs_listing_row_with_nothing_new_is_not_an_update(db, monkeypatch):
+    """Q-3: fields read from the full advert are not re-derived from a listing row."""
+    source = _add_source()
+    snippet = "Location: Bosnia & Herzegovina"
+    for n in (1, 2):
+        _store_job(source["id"], n, deadline="2999-01-31")
+    _sql("UPDATE jobs SET work_modality = 'hybrid', advert_language = 'fr'")
+    _sql("UPDATE jobs SET location_raw = 'Nairobi, Kenya', country = 'Kenya',"
+         " country_iso = 'KE', city = 'Nairobi' WHERE apply_url LIKE %s", ("%/jobs/1",))
+    # Job 2's country came from its full advert; its listing has no location, and its snippet
+    # would guess another country.
+    _sql("UPDATE jobs SET country = 'Ethiopia', country_iso = 'ET', description_snippet = %s"
+         " WHERE apply_url LIKE %s", (snippet, "%/jobs/2"))
+    before = _job_state()
+    rows = [
+        {**_thin(1), "location_raw": "Nairobi, Kenya", "deadline": "2999-01-31"},
+        {**_thin(2), "location_raw": "", "deadline": "2999-01-31",
+         "description_snippet": snippet},
+    ]
+    run_id, opened = _html_crawl(source, rows, monkeypatch)
+    assert opened == [], "saved jobs far from their deadline and not in rotation"
+    assert _sql("SELECT updated FROM crawl_logs WHERE id = %s", (run_id,))[0][0] == 0
+    stored = _sql("SELECT work_modality, advert_language, country, country_iso FROM jobs"
+                  " ORDER BY title")
+    assert [tuple(r) for r in stored] == [
+        ("hybrid", "fr", "Kenya", "KE"),
+        ("hybrid", "fr", "Ethiopia", "ET"),
+    ]
+    assert _job_state() == before, "only last_seen_at is written"
+
+
 TRACKED = "https://example.org/jobs/1?utm_source=newsletter"
 
 

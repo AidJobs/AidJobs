@@ -4,9 +4,10 @@ This module does not open a connection, commit, roll back, or take a lock.
 The crawler that already owns the transaction calls it and keeps that boundary.
 """
 import json
+import logging
 from datetime import date, datetime, timezone
 
-from contracts.advert_language import apply_advert_language
+from contracts.advert_language import apply_advert_language, map_advert_language
 from contracts.apply_url_heal import heal_apply_url
 from contracts.apply_url_shape import has_error as apply_url_has_shape_error
 from contracts.expiry import return_on_sight
@@ -14,11 +15,13 @@ from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.open_job import is_open
 from contracts.organisations import organisation_id_columns_ready
-from contracts.remote_modality import apply_remote_modality
+from contracts.remote_modality import apply_remote_modality, classify_work_modality, plain_text
 from contracts.upsert import calendar_day, compared_fields, upsert
 from contracts.us_state import us_state_columns_ready
 from contracts.validate import rejection_reason
 from core.extraction_heuristics import normalize_url
+
+logger = logging.getLogger(__name__)
 
 # Read set for the match. Geocoding and quality are not loaded and are not
 # part of the unchanged-versus-updated decision.
@@ -78,6 +81,11 @@ SUPPLEMENTARY_FIELDS = (
 
 _JSON_FIELDS = frozenset({"quality_factors"})
 
+# Derived at persist from the advert's text (title, location, description or snippet). Without
+# a full description a matched job keeps its stored value; a published advert_language is not
+# derived and is still compared (Q-3).
+TEXT_DERIVED_FIELDS = ("work_modality", "advert_language")
+
 
 def persist_candidate(
     cursor,
@@ -96,6 +104,7 @@ def persist_candidate(
     open_on: date | None = None,
     returned: list | None = None,
     update_only: bool = False,
+    changed_fields: dict | None = None,
 ) -> str:
     """Validate, decide with the contract upsert, then write that decision.
 
@@ -112,6 +121,7 @@ def persist_candidate(
     careers_url is the source board URL used to heal deterministic Apply-URL shape
     mistakes before identity (apply-link auto-heal plan).
     update_only: when True, a hash miss is not inserted (blank-desc enrich must not create).
+    changed_fields, when given, counts the field names each update wrote (never their values).
     """
     if candidate.get("admitted") is not True:
         return "rejected"
@@ -126,6 +136,9 @@ def persist_candidate(
         payload["org_name"] = org_name
     if organisation_id is not None and "organisation_id" not in payload:
         payload["organisation_id"] = organisation_id
+    published_language = map_advert_language(payload.get("advert_language"))
+    listing_remote = payload.get("is_remote") is True
+    full_description = bool(plain_text(payload.get("description")))
     # Package R: one modality detector for every save path (full JD + title + location).
     apply_remote_modality(payload)
     # Package B2: one advert-language detector for every save path (never null).
@@ -171,6 +184,10 @@ def persist_candidate(
                 legacy[0]["canonical_hash"] = write_key(
                     title, apply_url, reference, heuristics=heuristics
                 )
+    if not full_description:
+        _keep_stored_derived(
+            payload, catalog, healed_keyset, published_language, listing_remote
+        )
     before = {row.get("id"): dict(row) for row in catalog}
     crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
     state_fields = compared_fields(include_us_state=state_ready)
@@ -224,6 +241,7 @@ def persist_candidate(
             )
             row["organisation_id"] = resolved_org
             _remember(recorded, "updated", row.get("id"))
+            _count_changes(changed_fields, row.get("id"), ("organisation_id",))
             _note_seen(
                 seen,
                 not_open,
@@ -249,6 +267,7 @@ def persist_candidate(
                 allow_hash=True,
             )
             _remember(recorded, "updated", row.get("id"))
+            _count_changes(changed_fields, row.get("id"), ("apply_url",))
             _note_seen(
                 seen,
                 not_open,
@@ -276,6 +295,7 @@ def persist_candidate(
         for name in state_fields
         if row.get(name) != prior.get(name)
     }
+    changed = list(assignments)
     # T2-13: fill a NULL organisation_id when the crawl resolved one (upsert keeps it frozen).
     resolved_org = payload.get("organisation_id")
     if (
@@ -286,6 +306,7 @@ def persist_candidate(
     ):
         assignments["organisation_id"] = resolved_org
         row["organisation_id"] = resolved_org
+        changed.append("organisation_id")
     assignments["last_seen_at"] = observed_at
     assignments["updated_at"] = observed_at
     # D-7: keep working_end_at aligned when the stored deadline appears or clears.
@@ -313,13 +334,78 @@ def persist_candidate(
             title, apply_url, reference, heuristics=heuristics
         )
         allow_hash = True
+        if "apply_url" not in changed:
+            changed.append("apply_url")
     for name in SUPPLEMENTARY_FIELDS:
         if name in payload and payload[name] is not None:
             assignments[name] = payload[name]
     _update(cursor, row["id"], assignments, allow_hash=allow_hash)
     _remember(recorded, decision, row.get("id"))
+    _count_changes(changed_fields, row.get("id"), changed)
     _return_if_expired(cursor, prior, returned)
     return decision
+
+
+def _keep_stored_derived(
+    payload: dict, catalog: list, keyset: set, published_language, listing_remote: bool
+) -> None:
+    """Without a description, a matched job keeps its stored text-derived fields.
+
+    The detectors would otherwise re-derive them from the title and listing snippet alone and
+    the compare would rewrite what the full advert gave on every listing-only crawl (Q-3). A
+    stored NULL is still filled, once. A new job keeps the derived values: nothing is stored.
+    work_modality is still re-derived when the listing's own place now reads as a different
+    arrangement, or the listing itself marks the job remote: the public Remote filter reads
+    work_modality. A reworded or reordered place, or a snippet saying remote, is not enough.
+    """
+    matched = [row for row in catalog if row.get("canonical_hash") in keyset]
+    if len({row.get("id") for row in matched}) != 1:
+        return
+    stored = matched[0]
+    for name in TEXT_DERIVED_FIELDS:
+        if name == "advert_language" and published_language is not None:
+            continue
+        if name == "work_modality" and _listing_place_changed(payload, stored, listing_remote):
+            continue
+        value = stored.get(name)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        payload.pop(name, None)
+
+
+def _listing_place_changed(payload: dict, stored: dict, listing_remote: bool) -> bool:
+    """The listing's place alone classifies differently from the stored place, or the listing
+    marks the job remote and the stored row does not."""
+    if listing_remote and stored.get("is_remote") is not True:
+        return True
+    location = payload["location_raw"] if "location_raw" in payload else stored.get("location_raw")
+    places = payload["locations"] if "locations" in payload else stored.get("locations")
+    return _place_modality(location, places) != _place_modality(
+        stored.get("location_raw"), stored.get("locations")
+    )
+
+
+def _place_modality(location, places) -> str:
+    """work_modality read from a location and its places only, as apply_remote_modality
+    passes them to the classifier."""
+    bits = [location]
+    if isinstance(places, (list, tuple)):
+        bits.extend(place for place in places if place)
+    elif isinstance(places, str):
+        bits.append(places)
+    return classify_work_modality(None, None, location=location, places=bits)
+
+
+def _count_changes(changed_fields, job_id, names) -> None:
+    """Count the field names an update wrote; log them with the job id. Never the values."""
+    names = [name for name in names if name]
+    if not names:
+        return
+    logger.debug("Job %s updated: %s", job_id, ", ".join(names))
+    if changed_fields is None:
+        return
+    for name in names:
+        changed_fields[name] = changed_fields.get(name, 0) + 1
 
 
 def _return_if_expired(cursor, prior, returned) -> None:

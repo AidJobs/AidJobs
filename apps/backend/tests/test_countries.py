@@ -1009,6 +1009,33 @@ def test_fallback_reads_title_and_structured_description_only_when_location_blan
     assert read_location_fallback("Consultant", long_prose) is None
 
 
+def test_a_saved_job_whose_page_was_not_read_guesses_no_country_from_its_text():
+    """Q-3: the stored country stays; a listing's title or snippet never re-guesses it."""
+    from crawler_v2.simple_crawler import place_job
+
+    listing = {
+        "title": "Field Officer",
+        "location_raw": None,
+        "description_snippet": "<p>Location: Bosnia &amp; Herzegovina</p>",
+        "page_not_read": True,
+    }
+    place_job(listing)
+    assert "country" not in listing and "country_iso" not in listing
+    assert listing.get("city") is None
+
+    new_vacancy = {key: value for key, value in listing.items() if key != "page_not_read"}
+    place_job(new_vacancy)
+    assert new_vacancy["country_iso"] == "BA", "a job not yet saved still gets the guess"
+
+    published = dict(listing, location_raw="Nairobi, Kenya")
+    place_job(published)
+    assert published["country_iso"] == "KE", "a listing's own location is still read"
+
+    supplied = dict(listing, country="Kenya", country_iso="KE")
+    place_job(supplied)
+    assert (supplied["country"], supplied["country_iso"]) == ("Kenya", "KE")
+
+
 @pytest.mark.parametrize(
     ("location", "title", "is_remote", "country_iso", "expected"),
     [
