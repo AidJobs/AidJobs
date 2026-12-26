@@ -528,6 +528,115 @@ def test_the_weekly_paused_retry_activates_an_old_paused_source_and_one_failure_
     assert message.endswith("(auto-paused after 5 failures)")
 
 
+# The health score (C-2: ids compared as uuid) ----------------------------------------------
+
+def _add_health_rows(source_id, *, apply_urls, status="active"):
+    for apply_url in apply_urls:
+        job_id = str(uuid.uuid4())
+        _sql(
+            """
+            INSERT INTO jobs (id, source_id, title, canonical_hash, status, apply_url)
+            VALUES (%s, %s, 'Programme Officer', %s, %s, %s)
+            """,
+            (job_id, source_id, f"hash-{job_id}", status, apply_url),
+        )
+
+
+def _add_run(source_id, status, *, days_ago=1, found=10, inserted=2, updated=1, run_kind=None):
+    _sql(
+        """
+        INSERT INTO crawl_logs (source_id, ran_at, status, found, inserted, updated, run_kind)
+        VALUES (%s, NOW() - make_interval(days => %s), %s, %s, %s, %s, %s)
+        """,
+        (source_id, days_ago, status, found, inserted, updated, run_kind),
+    )
+
+
+def test_the_health_score_reads_only_its_sources_rows_by_uuid(db):  # noqa: F811
+    from app.source_health import SourceHealthScorer
+
+    source = _add_source("Scored")
+    other = _add_source("Other")
+    _add_health_rows(source["id"], apply_urls=[None, "https://scored.example.org/apply/1",
+                                               "https://scored.example.org/apply/2",
+                                               "https://scored.example.org/apply/3"])
+    _add_health_rows(source["id"], apply_urls=[None], status="expired")
+    _add_health_rows(other["id"], apply_urls=[None, "https://other.example.org/careers"])
+    for _ in range(3):
+        _add_run(source["id"], "ok")
+    _add_run(source["id"], "fail", found=0, inserted=0, updated=0)
+    _add_run(source["id"], "ok", run_kind="blank_desc_enrich", found=50, inserted=50)
+    _add_run(source["id"], "ok", days_ago=40, found=50, inserted=50)
+    for _ in range(4):
+        _add_run(other["id"], "fail", found=0, inserted=0, updated=0)
+
+    scorer = SourceHealthScorer(TEST_URL)
+    health = scorer.calculate_health_score(source["id"])
+    # Reliability 3 ok of 4 runs; activity 9 changes of 30 found (2.7 a crawl, 50 + 13.5);
+    # quality 1 empty link of 4 active jobs; engagement is fixed at 50.
+    assert health["components"] == {
+        "reliability": 75.0, "activity": 63.5, "quality": 75.0, "engagement": 50.0,
+    }
+    assert health["score"] == 67.8
+    # The admin route passes the source row; the same rows are read.
+    row = _sql("SELECT org_type, consecutive_failures FROM sources WHERE id = %s",
+               (source["id"],))[0]
+    given = scorer.calculate_health_score(
+        source["id"], {"org_type": row[0], "consecutive_failures": row[1]})
+    assert given == health
+    # id::text matched only the lower-case form; any other spelling still finds nothing.
+    assert scorer.calculate_health_score(source["id"].upper())["score"] == 0.0
+    assert scorer.calculate_health_score("not-a-uuid")["score"] == 0.0
+
+
+def test_the_health_score_queries_can_use_the_id_indexes(db):  # noqa: F811
+    """The uuid columns are compared bare, so the planner can use sources_pkey and
+    idx_crawl_logs_source_id; id::text = %s could not."""
+    from psycopg2.extras import RealDictCursor
+
+    from app.source_health import SourceHealthScorer
+
+    source = _add_source("Planned")
+    _add_run(source["id"], "ok")
+    seen = []
+
+    class _Recording(RealDictCursor):
+        def execute(self, query, vars=None):
+            seen.append((query, vars))
+            return super().execute(query, vars)
+
+    real = psycopg2.connect(TEST_URL)
+
+    class _Conn:
+        def cursor(self, cursor_factory=None):
+            return real.cursor(cursor_factory=_Recording)
+
+        def close(self):
+            real.close()
+
+    scorer = SourceHealthScorer(TEST_URL)
+    scorer._get_db_conn = _Conn
+    scorer.calculate_health_score(source["id"])
+    assert len(seen) == 4
+
+    conn = psycopg2.connect(ADMIN_URL)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL enable_seqscan = off")
+            plans = []
+            for query, params in seen:
+                cur.execute("EXPLAIN " + query, params)
+                plans.append("\n".join(r[0] for r in cur.fetchall()))
+    finally:
+        conn.rollback()
+        conn.close()
+    sources_plan, reliability_plan, activity_plan, _quality_plan = plans
+    assert "sources_pkey" in sources_plan and "(id = '" in sources_plan, sources_plan
+    for plan in (reliability_plan, activity_plan):
+        assert "idx_crawl_logs_source_id" in plan and "(source_id = '" in plan, plan
+    assert all("(id)::text" not in p and "(source_id)::text" not in p for p in plans), plans
+
+
 # The migrations ----------------------------------------------------------------------------
 
 def _undo_all():
