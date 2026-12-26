@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 26 December 2026 (after #611 and the 20 December backup inventory). Repository tip when written: `37e3bb91` (PR #611; prior #610 `f4276029`, #609 `3c2dcb82`, #608 `222471e5`, #607 `2a336fba`, #606 `d286467c`, #605 `7bb01699`, #604 T6-26 `ea83b571`, #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`). #605–#611 changed no backend paths; healthz `git_sha` stays `cd540fef`. Live Amplify production is `ks8g2b56cv` (#611, `37e3bb9`). Amplify Git auto-deploy is restored (#609, #610, #611); cause unproved. `aidjobs-frontend-2` is a spare app (no domain) with deploy-on-push off since 26 December 2026, proven by #611 (no app2 row). **20 Dec obligation:** server temp copies deleted 20 December (owner-approved); the 20 December dump and its S3 copy exist, but the **scheduled** weekly run failed that day, so the first scheduled weekly backup is still unconfirmed (next run Sunday 27 December 10:00 IST).
+**Last refreshed:** 26 December 2026 (after #612, the Step 1 live server measure and the owner-approved tech-debt close-out plan, `td-closeout-plan-2026-12-26.md`). Repository tip when written: `2b3c5d91` (PR #612; prior #611 `37e3bb91`, #610 `f4276029`, #609 `3c2dcb82`, #608 `222471e5`, #607 `2a336fba`, #606 `d286467c`, #605 `7bb01699`, #604 T6-26 `ea83b571`, #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`). #605–#612 changed no backend paths; healthz `git_sha` stays `cd540fef` (live 26 December 2026 20:40 IST: ok / ready / `cd540fef`). Live Amplify production is `hvrit098mi` (#612, `2b3c5d9`). Amplify Git auto-deploy is restored (#609–#612); cause unproved. `aidjobs-frontend-2` is a spare app (no domain) with deploy-on-push off since 26 December 2026, proven by #611 and #612 (no app2 row). **20 Dec obligation:** server temp copies deleted 20 December (owner-approved); the 20 December dump and its S3 copy exist, but the **scheduled** weekly run failed that day, so the first scheduled weekly backup is still unconfirmed (next run Sunday 27 December 10:00 IST).
 
 ---
 
@@ -15,7 +15,13 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T1-01 | P0 | Open | Deploy gate / rollback — **Deferred** (owner); do not start until named |
 | T2-08 | P1 | Done | PR1 #596 `2424b7e7` (empty columns). PR2 persist + admin review — #600 `cd540fef`. Lightsail healthz `git_sha` `cd540fef` |
 | T8-03 / T6-08 | P1 | Done | Deleted unused public AI search routes — #595 `7fc0ef46`. Live: parse/autocomplete **404**; facets kept |
-| T6-05 follow-up | P0 ops | Done | ISR / Hobby write quota — #598 `b8144d98`: revalidate **21600** / sitemap **3600** + catalogue hook live. **12h/48h after-measure still due** |
+| T6-05 follow-up | P0 ops | Done | ISR / Hobby write quota — #598 `b8144d98`: revalidate **21600** / sitemap **3600** + catalogue hook live. **12h/48h after-measure closed 26 December 2026** — replaced by the Amplify cache check (prerendered with `s-maxage=21600`, served from Amplify's stored copy, no CloudFront edge Hit). Catalogue revalidate hook **found and working** (361 of 362 calls answered 200); the "revalidate log after the next catalogue change" leftover is closed |
+| T6-18 (part) | P1 | Done | Greenhouse detail re-fetch of saved jobs, Workday boards over 480 jobs (live boards have 78 and 16) and the 40-page own-site cap: **not a problem** (Step 1 measure, 26 December 2026). Throughput work continues under the close-out plan |
+| Close-out DOC-1 | — | Building | Records the close-out plan, Step 1 results, owner decisions and #612 (this docs PR) |
+| Close-out INV-1 / Q-4 | P1 | Building | Daily crawl-health mail refused (HTTP 403) every day since at least 19 December. INV-1 read-only investigation first; Q-4 is the smallest fix (own approval if a server setting) |
+| Close-out Q-2 | P1 | Building | Paused-source retry fails every scheduler loop (`uuid = text`); fix the id cast and re-pause after one failure |
+| Close-out Q-1 | P1 | Building | Website's own server requests refused 138 times (429); website bucket limits, 429 log, job-route cache headers |
+| Close-out Q-3 / Q-5 / T-1 | P1 | Building | False updates; warm restart (facts cache saved to disk); missing crawler tests. Wave 1 PRs |
 | T6-04 | P1 | Done | Visitor vs edge rate limits (app-first) — #591 `2d2271e8`. Caddy untouched / not in that PR |
 | T8-09 / T8-10 | P2 | Done | Feedparser bytes + apply_url http(s) allowlist — #590 `4fb270d9` |
 | T2-09 | P1 | Done | Slice A: field / detection / score harness — #585 `0b5eba2c` (**no** public Remote UX). **Still queued (separate approve):** D-18 visible UI + production `work_modality` backfill/export |
@@ -41,6 +47,16 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T6-26 | P1 | Done | Amplify Gen 3 host support and live www cutover — #604 `ea83b571`. D-12 replaced 24 December 2026; auto-deploy restored 26 Dec 2026 (#609) |
 
 Other open P1/P2 rows remain in the TD plan tables; promote into this queue when they become Next.
+
+---
+
+## Tech-debt close-out plan (owner approved 26 December 2026)
+
+Full text: `td-closeout-plan-2026-12-26.md` (do not duplicate here).
+
+- **Step 1 results (section 1; read-only live measure, 26 December 2026):** keep the 2 GB server (two backend programs fit; about 1 GB spare today, about 500 MB at 25,000 jobs, estimate); revalidate hook found; T6-05 leftover closed; three live faults (mail 403, paused retry `uuid = text`, 429 bursts); waste that grows with volume (false updates, per-job row rewrites, whole-catalogue rebuilds, 95 s restart re-read, landing refresh about 50 times a day, repeated detail downloads, one database connection per query, scheduler scoring every loop); throughput about 600–900 sources fresh daily today, target 1,000+ sources and 25,000 jobs.
+- **Owner decisions (section 2):** eleven, including two new ones — landing pages refresh only when their own jobs change (R-2), and public search answers may be cached at the edge for about 1 minute. Kept: the 8 recent ops scripts, the ten empty personal-data tables and `takedowns`. Admin controls that do nothing are removed, not relabelled. Workday budget change parked. Not now: parallel crawls, conditional requests, in-memory trimming.
+- **Waves:** 0 record and investigate (DOC-1, INV-1); 1 quick fixes (Q-1 to Q-5, T-1); 2 crawl/website split (lane S) and crawler real-work-only (lane C); 3 change-only search refresh (lane R) and website edge caching (lane W); deletions (lane X); 4 prove it holds (P-1, P-2); 5 crawler file splits (lane F); then the employer wave. Merge queue: plan section 6, one at a time. Each production migration, the S-5 cutover, any server settings change and any data write need a separate named approval.
 
 ---
 
