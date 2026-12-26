@@ -29,6 +29,7 @@ DROP INDEX CONCURRENTLY IF EXISTS public.idx_jobs_source_id;
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_source_id
     ON public.jobs (source_id);
 
+-- IF NOT EXISTS also skips a same-named index with another definition; refuse that too.
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -39,7 +40,10 @@ BEGIN
         WHERE n.nspname = 'public'
           AND c.relname = 'idx_jobs_source_id'
           AND i.indisvalid
+          AND i.indrelid = 'public.jobs'::regclass
+          AND pg_get_indexdef(i.indexrelid)
+              = 'CREATE INDEX idx_jobs_source_id ON public.jobs USING btree (source_id)'
     ) THEN
-        RAISE EXCEPTION 'idx_jobs_source_id is missing or invalid after the build';
+        RAISE EXCEPTION 'idx_jobs_source_id is missing, invalid or not btree (source_id) on public.jobs';
     END IF;
 END $$;

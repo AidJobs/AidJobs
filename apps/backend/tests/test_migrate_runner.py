@@ -133,6 +133,11 @@ def test_c1_sql_builds_concurrently_outside_a_transaction_and_heals_an_invalid_l
     assert "\\if :c1_invalid_index" in statements and "\\endif" in statements
     assert "DROP INDEX CONCURRENTLY IF EXISTS public.idx_jobs_source_id;" in statements
     assert "RAISE EXCEPTION" in statements
+    assert "i.indrelid = 'public.jobs'::regclass" in statements
+    assert (
+        "= 'CREATE INDEX idx_jobs_source_id ON public.jobs USING btree (source_id)'"
+        in statements
+    )
     for word in ("UPDATE ", "INSERT ", "DELETE ", "ALTER TABLE", "DROP TABLE", "TRUNCATE"):
         assert word not in statements.upper(), word
     rollback_statements = re.sub(r"--[^\n]*", "", rollback)

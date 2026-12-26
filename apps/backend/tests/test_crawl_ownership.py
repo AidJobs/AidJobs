@@ -1748,6 +1748,16 @@ def test_held_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db)
         assert _c1_index_state() is None
         migrate._run_psql_file(ADMIN_URL, rollback)  # IF EXISTS: a re-run is a no-op
         assert _c1_index_state() is None
+        # A valid same-named index on another column: IF NOT EXISTS skips it; the check refuses.
+        _sql("CREATE INDEX idx_jobs_source_id ON public.jobs (deadline)")
+        with pytest.raises(SystemExit, match="psql failed"):
+            migrate._run_psql_file(ADMIN_URL, forward)
+        assert "(deadline)" in _sql(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
+        )[0][0]
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c1_index_state() is None
     finally:
         _sql("DROP INDEX IF EXISTS public.idx_jobs_source_id")
 
