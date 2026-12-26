@@ -593,6 +593,58 @@ def test_a_published_advert_language_is_still_compared_without_a_description():
     assert "work_modality" not in changes
 
 
+def test_a_listing_location_turning_remote_re_derives_work_modality_without_a_description():
+    changed = {}
+    stored = _stored(location_raw="Nairobi, Kenya", work_modality="onsite", is_remote=False,
+                     advert_language="fr")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Remote"),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+        changed_fields=changed,
+    )
+    assert outcome == "updated"
+    [(sql, params)] = _writes(cursor)
+    changes = _bound(sql, params)
+    assert changes["work_modality"] == "remote"
+    assert changes["is_remote"] is True
+    assert "advert_language" not in changes
+    assert changed == {"location_raw": 1, "is_remote": 1, "work_modality": 1}
+
+
+def test_listing_locations_changing_re_derives_work_modality_without_a_description():
+    stored = _stored(locations=["Nairobi, Kenya"], work_modality="onsite")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(locations=["Remote, United States"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "updated"
+    assert _bound(*_writes(cursor)[0])["work_modality"] == "remote"
+
+
+def test_an_unchanged_listing_location_without_a_description_keeps_work_modality():
+    stored = _stored(location_raw="Nairobi, Kenya", locations=["Nairobi, Kenya"],
+                     work_modality="hybrid", advert_language="fr")
+    cursor = FakeCursor([stored])
+    outcome = persist_candidate(
+        cursor,
+        _candidate(location_raw="Nairobi, Kenya", locations=["Nairobi, Kenya"]),
+        observed_at=WHEN,
+        heuristics=True,
+        reference=REFERENCE,
+    )
+    assert outcome == "unchanged"
+    [(sql, _params)] = _writes(cursor)
+    assert sql == "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+
+
 def test_a_new_job_without_a_description_still_gets_its_derived_fields():
     cursor = FakeCursor([])
     outcome = persist_candidate(
@@ -608,18 +660,26 @@ def test_a_new_job_without_a_description_still_gets_its_derived_fields():
     assert inserted["advert_language"] == "en"
 
 
-def test_the_field_change_count_names_fields_never_values():
+def test_the_field_change_count_names_fields_never_values(caplog):
+    import logging
+
     changed = {"city": 2}
     cursor = FakeCursor([_stored(city="Nairobi")])
-    persist_candidate(
-        cursor,
-        _candidate(city="Mombasa"),
-        observed_at=WHEN,
-        heuristics=True,
-        reference=REFERENCE,
-        changed_fields=changed,
-    )
+    with caplog.at_level(logging.DEBUG, logger="contracts.persist"):
+        persist_candidate(
+            cursor,
+            _candidate(city="Mombasa"),
+            observed_at=WHEN,
+            heuristics=True,
+            reference=REFERENCE,
+            changed_fields=changed,
+        )
     assert changed == {"city": 3}
+    [record] = [r for r in caplog.records if r.name == "contracts.persist"]
+    assert record.levelno == logging.DEBUG
+    assert record.getMessage() == "Job row-1 updated: city"
+    for value in ("Mombasa", "Nairobi", TITLE, URL):
+        assert value not in caplog.text, value
     unchanged = {}
     persist_candidate(
         FakeCursor([_stored(city="Nairobi")]),

@@ -344,11 +344,13 @@ def persist_candidate(
 
 
 def _keep_stored_derived(payload: dict, catalog: list, keyset: set, published_language) -> None:
-    """Without a full description, a matched job keeps its stored text-derived fields.
+    """Without a description, a matched job keeps its stored text-derived fields.
 
     The detectors would otherwise re-derive them from the title and listing snippet alone and
     the compare would rewrite what the full advert gave on every listing-only crawl (Q-3). A
     stored NULL is still filled, once. A new job keeps the derived values: nothing is stored.
+    work_modality is still re-derived when the listing's own location changes or now says
+    remote: that save is already an update, and the public Remote filter reads work_modality.
     """
     matched = [row for row in catalog if row.get("canonical_hash") in keyset]
     if len({row.get("id") for row in matched}) != 1:
@@ -357,10 +359,27 @@ def _keep_stored_derived(payload: dict, catalog: list, keyset: set, published_la
     for name in TEXT_DERIVED_FIELDS:
         if name == "advert_language" and published_language is not None:
             continue
+        if name == "work_modality" and _listing_place_changed(payload, stored):
+            continue
         value = stored.get(name)
         if value is None or (isinstance(value, str) and not value.strip()):
             continue
         payload.pop(name, None)
+
+
+def _listing_place_changed(payload: dict, stored: dict) -> bool:
+    """The listing's location or places differ from the stored row, or it now says remote."""
+    for name in ("location_raw", "locations"):
+        if name not in payload:
+            continue
+        incoming, current = payload[name], stored.get(name)
+        if isinstance(incoming, tuple):
+            incoming = list(incoming)
+        if isinstance(current, tuple):
+            current = list(current)
+        if incoming != current:
+            return True
+    return payload.get("is_remote") is True and stored.get("is_remote") is not True
 
 
 def _count_changes(changed_fields, job_id, names) -> None:
