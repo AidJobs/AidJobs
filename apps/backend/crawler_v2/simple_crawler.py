@@ -69,6 +69,7 @@ from crawler_v2.job_pages import (
     BLANK_DESC_ENRICH_RUN_KIND,
     SITES_WAF_BLANK_DESC_ENRICH_CAP,
     SITES_WAF_LISTING_PAGE_SKIP,
+    STRIP_WHITESPACE,
     SavedJob,
     blank_desc_enrich_candidate,
     choose_pages,
@@ -2204,19 +2205,19 @@ class SimpleCrawler:
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL statement_timeout = '30s'")
                 cur.execute(
-                    "SELECT id, apply_url, deadline, deleted_at, description "
+                    "SELECT id, apply_url, deadline, deleted_at, "
+                    "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
                     "FROM jobs WHERE source_id = %s",
-                    (str(source_id),),
+                    (STRIP_WHITESPACE, str(source_id)),
                 )
                 saved: Dict[str, List[SavedJob]] = {}
-                for job_id, apply_url, deadline, deleted_at, description in cur.fetchall():
-                    blank = not (isinstance(description, str) and description.strip())
+                for job_id, apply_url, deadline, deleted_at, blank in cur.fetchall():
                     saved.setdefault(link_key(apply_url), []).append(
                         saved_job(
                             job_id,
                             deadline,
                             hidden=deleted_at is not None,
-                            description_blank=blank,
+                            description_blank=bool(blank),
                         )
                     )
                 # Listing crawls only: enrich rows must not advance choose_pages rotation.

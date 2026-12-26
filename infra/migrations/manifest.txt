@@ -33,3 +33,4 @@ t206_consecutive_empty.sql
 t208_apply_link_health.sql
 
 [held]
+c1_jobs_source_id_index.sql

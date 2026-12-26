@@ -1658,6 +1658,110 @@ def _store_job(
     )
 
 
+# C-1: descriptions whose blankness the database must judge exactly as Python's strip() did.
+C1_DESCRIPTIONS = [
+    None, "", "   ", "\t\n\r", "\x0b\x0c\x1c\x1d\x1e\x1f", "\x85\u00a0", "\u1680\u2000\u200a",
+    "\u2028\u2029\u202f\u205f\u3000", "\u200b", "\ufeff", "Duties", "  Duties\n",
+    "\u00a0x\u00a0",
+]
+
+
+def test_page_plan_asks_postgresql_whether_the_description_is_blank(db):
+    """The page plan's read answers description_blank in SQL; same answer as the old Python."""
+    from crawler_v2.job_pages import link_key
+
+    source = _add_source()
+    for n, description in enumerate(C1_DESCRIPTIONS, start=1):
+        _store_job(source["id"], n, description=description)
+    _store_job(source["id"], 99, hidden=True, description=" ")
+    saved, run_number, run_day = _crawler()._saved_jobs_for_pages(
+        source["id"], str(uuid.uuid4())
+    )
+    assert (run_number, run_day) == (0, None)
+    for n, description in enumerate(C1_DESCRIPTIONS, start=1):
+        [job] = saved[link_key(f"https://example.org/jobs/{n}")]
+        expected = not (isinstance(description, str) and description.strip())
+        assert job.description_blank is expected, (n, repr(description))
+        assert job.hidden is False
+    [hidden] = saved[link_key("https://example.org/jobs/99")]
+    assert (hidden.hidden, hidden.description_blank) == (True, True)
+
+
+def _c1_index_state():
+    rows = _sql(
+        "SELECT i.indisvalid FROM pg_index i"
+        " JOIN pg_class c ON c.oid = i.indexrelid"
+        " JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE n.nspname = 'public' AND c.relname = 'idx_jobs_source_id'"
+    )
+    return None if not rows else ("valid" if rows[0][0] else "invalid")
+
+
+def test_held_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db):
+    """The held C-1 files run as migrate.py would run them once promoted (psql -f, no outer
+    transaction): build, re-run, heal an INVALID leftover, use, and roll back."""
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "aidjobs_migrate_c1", root / "apps" / "backend" / "scripts" / "migrate.py"
+    )
+    migrate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migrate)
+    if not migrate._find_psql():
+        pytest.fail("psql is required to apply the held C-1 files")
+    held = root / "infra" / "migrations" / "held"
+    forward = held / "c1_jobs_source_id_index.sql"
+    rollback = held / "c1_jobs_source_id_index_rollback.sql"
+    assert _c1_index_state() is None  # baseline + [active] never create it
+    try:
+        migrate._run_psql_file(ADMIN_URL, forward)
+        assert _c1_index_state() == "valid"
+        migrate._run_psql_file(ADMIN_URL, forward)  # IF NOT EXISTS: a re-run is a no-op
+        assert _c1_index_state() == "valid"
+        definition = _sql(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
+        )[0][0]
+        assert definition == (
+            "CREATE INDEX idx_jobs_source_id ON public.jobs USING btree (source_id)"
+        )
+        plan = "\n".join(
+            r[0] for r in _sql(
+                "SET enable_seqscan = off;"
+                " EXPLAIN SELECT id FROM jobs WHERE source_id = %s",
+                (str(uuid.uuid4()),),
+            )
+        )
+        assert "idx_jobs_source_id" in plan
+        superuser = _sql("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")[0][0]
+        if superuser:
+            # What a failed CONCURRENTLY build leaves behind; the forward file must heal it.
+            _sql(
+                "UPDATE pg_index SET indisvalid = false"
+                " WHERE indexrelid = 'public.idx_jobs_source_id'::regclass"
+            )
+            assert _c1_index_state() == "invalid"
+            migrate._run_psql_file(ADMIN_URL, forward)
+            assert _c1_index_state() == "valid"
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c1_index_state() is None
+        migrate._run_psql_file(ADMIN_URL, rollback)  # IF EXISTS: a re-run is a no-op
+        assert _c1_index_state() is None
+        # A valid same-named index on another column: IF NOT EXISTS skips it; the check refuses.
+        _sql("CREATE INDEX idx_jobs_source_id ON public.jobs (deadline)")
+        with pytest.raises(SystemExit, match="psql failed"):
+            migrate._run_psql_file(ADMIN_URL, forward)
+        assert "(deadline)" in _sql(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
+        )[0][0]
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c1_index_state() is None
+    finally:
+        _sql("DROP INDEX IF EXISTS public.idx_jobs_source_id")
+
+
 def _lifecycle(run_id):
     row = _sql(
         f"SELECT {', '.join(LIFECYCLE_COLUMNS)} FROM crawl_logs WHERE id = %s", (run_id,)
