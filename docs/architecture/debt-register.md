@@ -2,7 +2,7 @@
 
 **Purpose:** Operational front matter for open tech debt. Package design and full T-ID essays stay in `technical-debt-plan.md`. Agents and the owner open **this file** for the monthly calendar and P0/P1 queue.
 
-**Last refreshed:** 24 December 2026 (after #605 docs catch-up). Repository tip when written: `7bb01699` (PR #605; prior #604 T6-26 `ea83b571`, #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`). #605 was docs-only and did not redeploy Lightsail; healthz `git_sha` stays `cd540fef`. Amplify production is still #604 deployment `ir6uu1xng6` from `ea83b571`. #605 produced no Amplify deployment; auto-deploy is unproved until a later `main` push creates one. **20 Dec weekly+deletes still open.**
+**Last refreshed:** 26 December 2026 (after #609). Repository tip when written: `3c2dcb82` (PR #609; prior #608 `222471e5`, #607 `2a336fba`, #606 `d286467c`, #605 `7bb01699`, #604 T6-26 `ea83b571`, #602 T6-23 `f74130f5`, #600 T2-08 PR2 `cd540fef`). #605–#609 changed no backend paths; healthz `git_sha` stays `cd540fef`. Live Amplify production is `zhly91w15e` (#609, `3c2dcb8`). Amplify Git auto-deploy is restored (#609 auto-deployed both apps); cause unproved. `aidjobs-frontend-2` is a spare app (no domain). **20 Dec weekly+deletes still open.**
 
 ---
 
@@ -38,7 +38,7 @@ Statuses: **Open** / **Building** / **Done**. Tip pointer: `current-state.md` + 
 | T1-07 / T1-08 | P1 | Done | Frontend typecheck / stub build / goldens (#568–#569) |
 | T6-06 | P1 | Done | Sitemap feed + index (#571–#572) |
 | T6-23 | P1 | Done | ISR caching close-out — #602 `f74130f5` |
-| T6-26 | P1 | Done | Amplify Gen 3 host support and live www cutover — #604 `ea83b571`. D-12 replaced 24 December 2026 |
+| T6-26 | P1 | Done | Amplify Gen 3 host support and live www cutover — #604 `ea83b571`. D-12 replaced 24 December 2026; auto-deploy restored 26 Dec 2026 (#609) |
 
 Other open P1/P2 rows remain in the TD plan tables; promote into this queue when they become Next.
 
