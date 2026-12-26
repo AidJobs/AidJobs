@@ -2,8 +2,9 @@
 
 Composes failed / partial / refused-challenge / overdue / half-matched sources and
 sends via Resend when secrets are set. Missing key or recipient → compose and log
-only. Never raises into the crawl scheduler. Logs HTTP status codes only — never
-the API key, Authorization header, or provider response body.
+only. Never raises into the crawl scheduler. Logs HTTP status codes and, on an
+error, a short safe label — never the API key, Authorization header, or provider
+response body.
 
 T2-06: dedicated Zero jobs / sharp drop section (Agent C). T2-07 duplicate-rate
 lines (Agent B) append via duplicate_lines — do not invent those metrics here.
@@ -24,6 +25,11 @@ logger = logging.getLogger(__name__)
 
 RESEND_URL = "https://api.resend.com/emails"
 DEFAULT_FROM = "AidJobs Health <onboarding@resend.dev>"
+# Resend refuses urllib's default Python-urllib/x.y User-Agent with HTTP 403.
+RESEND_USER_AGENT = "AidJobs-crawl-health/1.0"
+# Error bodies are only inspected for a short label; never logged whole.
+_ERROR_BODY_LIMIT = 2048
+_RESEND_ERROR_NAME_RE = re.compile(r"[a-z_]{1,40}")
 
 _REFUSAL_RE = re.compile(
     r"refus(ed|al)|challenge|aws\s*waf|\bHTTP\s+202\b|\bHTTP\s+429\b",
@@ -326,8 +332,25 @@ class _NoRedirect(request.HTTPRedirectHandler):
 _RESEND_OPENER = request.build_opener(_NoRedirect())
 
 
+def resend_error_label(body: bytes) -> str:
+    """Short safe label for an error body: Resend's JSON `name`, a Cloudflare 1010, or unknown."""
+    text = (body or b"")[:_ERROR_BODY_LIMIT].decode("utf-8", errors="replace")
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        name = parsed.get("name")
+        if isinstance(name, str) and _RESEND_ERROR_NAME_RE.fullmatch(name):
+            return name
+    if "error code: 1010" in text:
+        return "cloudflare_1010"
+    return "unknown"
+
+
 def send_resend(*, api_key: str, to_addr: str, from_addr: str, subject: str, text: str) -> int:
-    """POST to Resend. Returns the HTTP status code. Never logs the key or response body.
+    """POST to Resend. Returns the HTTP status code. Never logs the key or response body;
+    a non-2xx status logs only the status and resend_error_label(body).
 
     Redirects are refused (3xx becomes HTTPError). Authorization is unredirected as a
     second defence so a future opener change cannot copy the Bearer token.
@@ -342,21 +365,29 @@ def send_resend(*, api_key: str, to_addr: str, from_addr: str, subject: str, tex
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": RESEND_USER_AGENT,
         },
     )
     # Unredirected: even if redirects were allowed, the key would not follow.
     req.add_unredirected_header("Authorization", f"Bearer {api_key}")
+    body = b""
     try:
         with _RESEND_OPENER.open(req, timeout=30) as resp:
-            # Drain without keeping the body for logs.
-            resp.read()
+            # Drained; only used for the error label, never logged.
+            body = resp.read()
             status = int(resp.status)
     except error.HTTPError as exc:
         try:
-            exc.read()
+            body = exc.read(_ERROR_BODY_LIMIT)
         except Exception:
             pass
         status = int(exc.code)
+    if not 200 <= status < 300:
+        logger.warning(
+            "[resend] provider error; http_status=%s; error_label=%s",
+            status,
+            resend_error_label(body),
+        )
     # Treat any redirect status as failure even if a custom opener returned it.
     if 300 <= status < 400:
         return status

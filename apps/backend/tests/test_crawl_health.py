@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import inspect
+import io
 from datetime import date, datetime, timezone
 from unittest.mock import MagicMock
 from urllib import error
+
+import pytest
 
 from app import crawl_health as ch
 from orchestrator import CrawlerOrchestrator
@@ -424,6 +427,101 @@ def test_send_resend_never_returns_body(monkeypatch):
         subject="s",
         text="t",
     ) == 202
+
+
+def test_send_resend_sends_explicit_user_agent(monkeypatch):
+    # Resend refused the default Python-urllib User-Agent with HTTP 403 (Q-4).
+    seen = {}
+
+    class _Resp:
+        status = 200
+
+        def read(self):
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_open(req, timeout=None):
+        seen["user_agent"] = req.get_header("User-agent")
+        seen["authorization"] = req.get_header("Authorization")
+        seen["content_type"] = req.get_header("Content-type")
+        return _Resp()
+
+    monkeypatch.setattr(ch._RESEND_OPENER, "open", fake_open)
+    assert ch.send_resend(
+        api_key="test-key",
+        to_addr="a@b.c",
+        from_addr=ch.DEFAULT_FROM,
+        subject="s",
+        text="t",
+    ) == 200
+    assert seen["user_agent"] == "AidJobs-crawl-health/1.0"
+    assert seen["user_agent"] == ch.RESEND_USER_AGENT
+    assert seen["authorization"] == "Bearer test-key"
+    assert seen["content_type"] == "application/json"
+
+
+@pytest.mark.parametrize(
+    "body, label",
+    [
+        (
+            b'{"statusCode":403,"name":"invalid_api_key","message":"API key is invalid"}',
+            "invalid_api_key",
+        ),
+        (b"error code: 1010", "cloudflare_1010"),
+        (b"<html>not json test-key</html>", "unknown"),
+        (b'{"name":"Not A Safe Label test-key"}', "unknown"),
+    ],
+)
+def test_send_resend_error_logs_only_safe_label(monkeypatch, caplog, body, label):
+    def fake_open(req, timeout=None):
+        raise error.HTTPError(ch.RESEND_URL, 403, "Forbidden", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(ch._RESEND_OPENER, "open", fake_open)
+    with caplog.at_level("DEBUG", logger="app.crawl_health"):
+        status = ch.send_resend(
+            api_key="test-key",
+            to_addr="a@b.c",
+            from_addr=ch.DEFAULT_FROM,
+            subject="s",
+            text="t",
+        )
+    assert status == 403
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == [
+        f"[resend] provider error; http_status=403; error_label={label}"
+    ]
+    assert "test-key" not in caplog.text
+    assert "Bearer" not in caplog.text
+
+
+def test_send_resend_success_logs_nothing(monkeypatch, caplog):
+    class _Resp:
+        status = 200
+
+        def read(self):
+            return b'{"id":"x"}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(ch._RESEND_OPENER, "open", lambda *a, **k: _Resp())
+    with caplog.at_level("DEBUG", logger="app.crawl_health"):
+        assert ch.send_resend(
+            api_key="test-key",
+            to_addr="a@b.c",
+            from_addr=ch.DEFAULT_FROM,
+            subject="s",
+            text="t",
+        ) == 200
+    assert caplog.records == []
 
 
 def test_scheduler_calls_crawl_health_without_stopping_on_error():
