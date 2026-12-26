@@ -135,6 +135,8 @@ EMPTY_FAILURE_STREAK = 3
 PAUSED_RETRY_MIN_AGE = timedelta(days=7)
 MAX_PAUSED_RETRIES_PER_DAY = 5
 WEEKLY_PAUSED_RETRY_MESSAGE = "weekly paused retry"
+# One below _update_source's auto-pause at 5 failures, so one more source failure pauses again.
+PAUSED_RETRY_FAILURES = 4
 
 RECOVERY_INTERVAL_SECONDS = 300
 ORPHAN_RUN_AGE = timedelta(minutes=2)
@@ -2162,8 +2164,9 @@ class CrawlerOrchestrator:
         """Activate a capped set of paused sources for a clean weekly probe (T2-06).
 
         Soft per-process daily cap (MAX_PAUSED_RETRIES_PER_DAY). Selects paused sources
-        whose updated_at is at least PAUSED_RETRY_MIN_AGE ago, clears consecutive_failures
-        to 0, sets status active and next_run_at=NOW(), stamps last_crawl_message.
+        whose updated_at is at least PAUSED_RETRY_MIN_AGE ago, sets consecutive_failures to
+        PAUSED_RETRY_FAILURES (one more source failure pauses again), status active and
+        next_run_at=NOW(), stamps last_crawl_message.
         """
         day = datetime.now(timezone.utc).date()
         if self._paused_retry_day != day:
@@ -2193,18 +2196,18 @@ class CrawlerOrchestrator:
                 if not rows:
                     conn.rollback()
                     return None
-                ids = [row["id"] for row in rows]
+                ids = [str(row["id"]) for row in rows]
                 cur.execute(
                     """
                     UPDATE sources SET
                         status = 'active',
-                        consecutive_failures = 0,
+                        consecutive_failures = %s,
                         next_run_at = NOW(),
                         last_crawl_message = %s,
                         updated_at = NOW()
-                    WHERE id = ANY(%s)
+                    WHERE id = ANY(%s::uuid[])
                     """,
-                    (WEEKLY_PAUSED_RETRY_MESSAGE, ids),
+                    (PAUSED_RETRY_FAILURES, WEEKLY_PAUSED_RETRY_MESSAGE, ids),
                 )
             conn.commit()
             self._paused_retry_count += len(ids)
