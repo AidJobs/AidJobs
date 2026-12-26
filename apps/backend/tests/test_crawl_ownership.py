@@ -1912,6 +1912,15 @@ def test_held_s2_tables_apply_through_the_runner_and_roll_back(db):
         assert _sql("SELECT count(*) FROM scheduler_lease")[0][0] == 0  # no rows written
         assert _sql("SELECT count(*) FROM catalogue_signals")[0][0] == 0
         assert _sql("SELECT count(*) FROM crawl_requests")[0][0] == 0
+        assert [r[0] for r in _sql(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'"
+            " AND tablename = ANY(%s) ORDER BY indexname", (list(S2_TABLES),),
+        )] == [
+            "catalogue_signals_pkey", "crawl_requests_pkey", "idx_catalogue_signals_pending",
+            "idx_catalogue_signals_run_id", "idx_catalogue_signals_source_id",
+            "idx_crawl_requests_queued", "idx_crawl_requests_run_id",
+            "idx_crawl_requests_source_id", "scheduler_lease_pkey", "uq_crawl_requests_open",
+        ]
         grants = _sql(
             "SELECT grantee, table_name, string_agg(privilege_type, ',' ORDER BY privilege_type)"
             " FROM information_schema.role_table_grants"
@@ -1931,6 +1940,14 @@ def test_held_s2_tables_apply_through_the_runner_and_roll_back(db):
         # A same-named table of another shape: IF NOT EXISTS skips it; the check refuses, and
         # the one transaction leaves nothing behind.
         _sql("CREATE TABLE public.scheduler_lease (name text PRIMARY KEY)")
+        with pytest.raises(SystemExit, match="psql failed"):
+            migrate._run_psql_file(ADMIN_URL, forward)
+        assert _s2_tables_present() == ["scheduler_lease"]
+        # The same column names with one other type are refused too.
+        _drop_s2_tables()
+        _sql("CREATE TABLE public.scheduler_lease (name text PRIMARY KEY, holder_id text,"
+             " holder_host text, holder_pid text, holder_boot_id text, holder_role text,"
+             " acquired_at timestamptz, renewed_at timestamptz, expires_at timestamptz)")
         with pytest.raises(SystemExit, match="psql failed"):
             migrate._run_psql_file(ADMIN_URL, forward)
         assert _s2_tables_present() == ["scheduler_lease"]
@@ -2069,6 +2086,18 @@ def test_the_scheduler_lease_on_postgresql(s2_tables):
     gone = _lease_claim(me, alive=False)
     assert gone["state"] == LEASE_HELD and gone["took_over_dead"] is True
     assert _lease_row()[0] == me.holder_id
+
+
+def test_a_database_clock_stepped_back_does_not_stop_renewals(s2_tables):
+    """acquired_at is kept across renewals; after the database's clock steps back it is later
+    than now(), and a renewal must still be accepted."""
+    a = _holder("host-a", 101)
+    assert _lease_claim(a, check_table=True)["state"] == LEASE_HELD
+    _sql("UPDATE scheduler_lease SET acquired_at = now() + interval '1 hour'")
+    assert _lease_claim(a, held=True)["state"] == LEASE_HELD
+    holder, acquired, renewed, expires, lifetime = _lease_row()
+    assert holder == a.holder_id and acquired > renewed
+    assert lifetime == timedelta(seconds=240)
 
 
 def test_two_processes_claiming_a_free_lease_at_once_get_one_holder(s2_tables):

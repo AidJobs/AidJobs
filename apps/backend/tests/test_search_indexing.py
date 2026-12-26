@@ -564,6 +564,79 @@ def test_waiting_for_the_file_lock_never_holds_the_in_process_lock(data_dir, goo
     assert [i["url"] for i in _state(data_dir)["queue"]] == ["https://www.aidjobs.co/jobs/x-1"]
 
 
+def test_writing_the_state_file_never_holds_the_in_process_lock(
+    monkeypatch, data_dir, google_ready
+):
+    """schedule_notify_after_finish takes _lock on the event loop, so reading and writing the
+    state file must not hold it: only the file lock serialises the writers."""
+    path = data_dir / indexing.STATE_FILENAME
+    day = indexing._pacific_today().isoformat()
+    indexing._save_state(path, {"version": 1, "pacific_day": day, "used": 200, "queue": []})
+    writing, release = threading.Event(), threading.Event()
+    real_save = indexing._save_state
+
+    def slow_save(target, state):
+        writing.set()
+        release.wait(5)  # a slow disk
+        real_save(target, state)
+
+    monkeypatch.setattr(indexing, "_save_state", slow_save)
+    worker = threading.Thread(
+        target=indexing._enqueue_and_drain_google,
+        kwargs={"delete_urls": ["https://www.aidjobs.co/jobs/x-2"]},
+    )
+    worker.start()
+    try:
+        assert writing.wait(5)
+        assert indexing._lock.acquire(timeout=0.5)
+        indexing._lock.release()
+    finally:
+        release.set()
+        worker.join(10)
+    assert [i["url"] for i in _state(data_dir)["queue"]] == ["https://www.aidjobs.co/jobs/x-2"]
+
+
+def test_threads_writing_the_state_file_take_turns_on_the_file_lock_alone(
+    data_dir, google_ready, caplog
+):
+    """Each call opens its own lock file handle, so threads exclude each other as processes do."""
+    path = data_dir / indexing.STATE_FILENAME
+    day = indexing._pacific_today().isoformat()
+    indexing._save_state(path, {"version": 1, "pacific_day": day, "used": 200, "queue": []})
+    caplog.set_level(logging.WARNING)
+
+    def writer(name):
+        for i in range(25):
+            indexing._enqueue_and_drain_google(
+                delete_urls=[f"https://www.aidjobs.co/jobs/{name}-{i}"])
+
+    threads = [threading.Thread(target=writer, args=(f"t{n}",)) for n in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    queued = {item["url"] for item in _state(data_dir)["queue"]}
+    assert queued == {f"https://www.aidjobs.co/jobs/t{n}-{i}" for n in range(4) for i in range(25)}
+    assert not [r for r in caplog.records if "could not write" in r.getMessage()
+                or "busy" in r.getMessage()]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows' byte-range lock keeps read-write")
+def test_the_lock_file_is_opened_read_only_where_flock_allows(monkeypatch, data_dir):
+    seen = []
+    real_open = os.open
+
+    def recording(target, flags, *args, **kwargs):
+        if str(target).endswith(".lock"):
+            seen.append(flags)
+        return real_open(target, flags, *args, **kwargs)
+
+    monkeypatch.setattr(indexing.os, "open", recording)
+    with indexing._state_file_lock(data_dir / indexing.STATE_FILENAME):
+        pass
+    assert seen and seen[0] & os.O_ACCMODE == os.O_RDONLY
+
+
 def test_a_failed_write_keeps_the_old_state_and_leaves_no_temp_file(monkeypatch, data_dir):
     path = data_dir / indexing.STATE_FILENAME
     old = {"version": 1, "pacific_day": "2026-12-27", "used": 7, "queue": []}

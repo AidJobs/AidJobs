@@ -477,8 +477,20 @@ def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows
     assert "source_id uuid REFERENCES public.sources (id) ON DELETE SET NULL" in forward
     assert "source_id uuid NOT NULL REFERENCES public.sources (id) ON DELETE CASCADE" in forward
     assert forward.count("REFERENCES public.crawl_logs (id) ON DELETE SET NULL") == 2
-    # A same-named table of another shape makes the apply fail instead of passing quietly.
-    assert "RAISE EXCEPTION" in forward and "information_schema.columns" in forward
+    # Deleting a source deletes its crawl_logs rows, which looks up both run_id columns.
+    for table in ("catalogue_signals", "crawl_requests"):
+        assert re.search(
+            rf"CREATE INDEX IF NOT EXISTS idx_{table}_run_id\s+ON public\.{table} \(run_id\)"
+            r"\s+WHERE run_id IS NOT NULL;", forward), table
+    # A database clock stepped back must not fail every renewal: only renewed_at < expires_at
+    # (both from one statement's now()) is checked.
+    assert "renewed_at < expires_at" in forward and "acquired_at <= renewed_at" not in forward
+    # A same-named table of another shape (column names or types) makes the apply fail instead
+    # of passing quietly.
+    assert "RAISE EXCEPTION" in forward and "format_type(" in forward
+    for column in ('"holder_pid integer"', '"expired_ids uuid[]"', '"changed boolean"',
+                   '"expires_at timestamp with time zone"', '"source_id uuid"'):
+        assert column in forward, column
     # Grants as 02_grants.sql grants a table the backend reads and writes.
     for table in S2_TABLES:
         assert (f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.{table} TO aidjobs_app;"
@@ -499,6 +511,21 @@ def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows
         "Unapplied (held; S-2 needs its own production-apply approval): s2_safety_tables.sql"
         in header
     )
+
+
+def test_the_s2_apply_notes_say_who_applies_it_when_and_what_follows():
+    """The lease loop ends for good when it finds no table, the migrate login lacks REFERENCES,
+    the foreign keys lock writes briefly, and a re-run of 02_grants.sql before the promote
+    would revoke the lease's grants."""
+    header = (HELD / S2).read_text(encoding="utf-8").split("BEGIN;", 1)[0]
+    readme = (HELD / "README.md").read_text(encoding="utf-8")
+    row = next(line for line in readme.splitlines() if f"`{S2}`" in line)
+    for text in (header, row):
+        flat = " ".join(text.replace("--", " ").split())
+        for phrase in ("restart the backend service", "crawl_scheduler", "master database user",
+                       "aidjobs_migrate", "REFERENCES", "quiet time", "02_grants.sql",
+                       "stop crawling"):
+            assert phrase in flat, (phrase, text[:80])
 
 
 def test_deploy_apply_never_runs_the_held_s2_tables(monkeypatch):

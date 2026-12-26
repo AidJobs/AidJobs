@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import types
 from datetime import datetime, timedelta, timezone
 
@@ -612,6 +613,8 @@ def lease_orch(monkeypatch):
     monkeypatch.setattr(orchestrator, "SCHEDULER_INTERVAL_SECONDS", 0.005)
     monkeypatch.setattr(orchestrator, "LEASE_RENEW_SECONDS", 0.01)
     monkeypatch.setattr(orchestrator, "LEASE_RETRY_MAX_SECONDS", 0.04)
+    # Half a renewal would be 5 ms here: too tight for a thread on a busy test machine.
+    monkeypatch.setattr(orchestrator, "LEASE_CLAIM_TIMEOUT_SECONDS", 2.0, raising=False)
     table = _LeaseTable()
     instance = CrawlerOrchestrator("postgresql://unused@127.0.0.1:5432/unused_test")
     instance._lease_holder = ME
@@ -801,30 +804,152 @@ def test_a_database_outage_at_startup_waits_warns_once_and_backs_off(lease_orch,
     assert not [r for r in caplog.records if r.exc_info]
 
 
-def test_the_retry_wait_doubles_up_to_the_cap_while_no_lease_is_held(lease_orch, monkeypatch):
+def _record_lease_waits(lease_orch, monkeypatch, count, on_wait=None):
+    """Run lease_loop alone with instant sleeps; return the first `count` waits it asked for."""
     waits = []
     real_sleep = asyncio.sleep
 
     async def sleep(seconds):
         waits.append(seconds)
+        if on_wait is not None:
+            on_wait(len(waits))
         await real_sleep(0)
 
     monkeypatch.setattr(orchestrator.asyncio, "sleep", sleep)
-    lease_orch.table.connect_error = psycopg2.OperationalError("down")
     lease_orch.running = True
     lease_orch._lease_ok = asyncio.Event()
 
     async def scenario():
         task = asyncio.ensure_future(lease_orch.lease_loop())
-        while len(waits) < 5:
+        while len(waits) < count:
             await real_sleep(0.001)
         lease_orch.running = False
         task.cancel()
 
     asyncio.run(scenario())
+    return waits
+
+
+def test_the_retry_wait_doubles_up_to_the_cap_once_the_table_has_been_found(
+    lease_orch, monkeypatch, caplog
+):
+    """A failure that is not about connecting (here: the grants were re-run and the table lost
+    them) backs off to the cap, and says at ERROR each time it waits the cap."""
+    table = lease_orch.table
+    table.put(OTHER)
+    caplog.set_level(logging.INFO, logger="orchestrator")
+
+    def lose_grants(n):
+        if n == 1:
+            table.execute_error = psycopg2.errors.InsufficientPrivilege(
+                "permission denied for table scheduler_lease")
+
+    waits = _record_lease_waits(lease_orch, monkeypatch, 7, lose_grants)
     renew, cap = orchestrator.LEASE_RENEW_SECONDS, orchestrator.LEASE_RETRY_MAX_SECONDS
     assert renew * 2 < cap < renew * 8
-    assert waits[:5] == [min(renew * 2 ** n, cap) for n in range(5)]
+    assert waits[0] == renew  # held elsewhere: checked again after one renewal
+    assert waits[1:6] == [min(renew * 2 ** n, cap) for n in range(5)]
+    errors = [m for level, m in _lease_logs(caplog) if level == logging.ERROR]
+    assert len(errors) == waits[1:].count(cap) >= 3
+    assert all("scheduler paused for" in m and "permission denied" in m for m in errors)
+
+
+def test_until_the_table_is_first_found_retries_stay_one_renewal_apart(
+    lease_orch, monkeypatch, caplog
+):
+    """A database outage at startup: the scheduler waits for the first check, so it is retried
+    every renewal, not backed off to the cap; from the second failure on, each says ERROR."""
+    lease_orch.table.connect_error = psycopg2.OperationalError("down")
+    caplog.set_level(logging.INFO, logger="orchestrator")
+    waits = _record_lease_waits(lease_orch, monkeypatch, 5)
+    assert waits[:5] == [orchestrator.LEASE_RENEW_SECONDS] * 5
+    warnings = [m for level, m in _lease_logs(caplog) if level == logging.WARNING]
+    errors = [m for level, m in _lease_logs(caplog) if level == logging.ERROR]
+    assert len(warnings) == 1 and "down" in warnings[0]
+    assert len(errors) == len(waits) - 1
+    assert all("scheduler paused for 0 min" in m for m in errors)
+
+
+def test_a_slow_renewal_closes_the_gate_before_the_database_lease_can_lapse(
+    lease_orch, monkeypatch
+):
+    """Rounds start only while the last successful claim leaves more than one renewal of the
+    lease's lifetime, even when no claim has answered since (a hung connection)."""
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(orchestrator, "time",
+                        types.SimpleNamespace(monotonic=lambda: clock["now"]))
+    monkeypatch.setattr(orchestrator, "LEASE_RENEW_SECONDS", 60)
+    held = {"state": orchestrator.LEASE_HELD, "expires_at": DB_NOW + TTL, "prior": None}
+
+    async def scenario():
+        lease_orch.running = True
+        lease_orch._lease_ok = asyncio.Event()
+        lease_orch._lease_task = asyncio.get_running_loop().create_future()  # never answers
+        lease_orch._note_lease(held, clock["now"])
+        await asyncio.wait_for(lease_orch._wait_for_lease(), 1)
+        clock["now"] += orchestrator.LEASE_TTL_SECONDS - 60 - 1
+        await asyncio.wait_for(lease_orch._wait_for_lease(), 1)
+        clock["now"] += 1  # one renewal before the database lease could lapse
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(lease_orch._wait_for_lease(), 0.05)
+        assert not lease_orch._lease_ok.is_set()
+        lease_orch._note_lease(held, clock["now"])  # the claim answers at last
+        await asyncio.wait_for(lease_orch._wait_for_lease(), 1)
+        lease_orch._lease_task.cancel()
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_that_does_not_answer_in_time_counts_as_a_failure(
+    lease_orch, monkeypatch, caplog
+):
+    table = lease_orch.table
+    monkeypatch.setattr(orchestrator, "LEASE_CLAIM_TIMEOUT_SECONDS", 0.05)
+    caplog.set_level(logging.INFO, logger="orchestrator")
+    connect = lease_orch._get_db_conn
+    hung = []
+
+    def slow_connect(retries=3, timeout=10):
+        if not hung:
+            hung.append(True)
+            time.sleep(0.4)  # the first connection hangs, inside the claim
+        return connect(retries=retries, timeout=timeout)
+
+    lease_orch._get_db_conn = slow_connect
+
+    async def scenario():
+        await lease_orch.start()
+        await _until(lambda: lease_orch._lease_failures >= 1)
+        assert lease_orch._lease_state == orchestrator.LEASE_ERROR
+        assert lease_orch.rounds == 0
+        await _until(lambda: lease_orch.rounds >= 1)  # the next claim answers
+        await lease_orch.stop()
+
+    asyncio.run(scenario())
+    warnings = [m for level, m in _lease_logs(caplog) if level == logging.WARNING]
+    assert "no answer within 0.05 s" in warnings[0]
+    assert table.row is None  # released after the hung claim finished
+    assert table.closes == len(table.connects)
+
+
+def test_a_lease_task_that_dies_says_so(lease_orch, caplog):
+    caplog.set_level(logging.INFO, logger="orchestrator")
+
+    def broken(outcome, started, failure=None):
+        raise RuntimeError("bookkeeping bug")
+
+    lease_orch._note_lease = broken
+
+    async def scenario():
+        await lease_orch.start()
+        await _until(lambda: lease_orch._lease_task.done())
+        await asyncio.sleep(0.01)
+        await lease_orch.stop()
+
+    asyncio.run(scenario())
+    errors = [m for level, m in _lease_logs(caplog) if level == logging.ERROR]
+    assert len(errors) == 1
+    assert "stopped unexpectedly" in errors[0] and "bookkeeping bug" in errors[0]
 
 
 def test_renewal_failures_keep_rounds_running_only_while_the_lease_is_still_valid(
