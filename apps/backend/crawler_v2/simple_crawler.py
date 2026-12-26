@@ -227,12 +227,27 @@ def _iso_calendar_date(text: str) -> Tuple[bool, Optional[str]]:
 
 # A year-first date among other words ("Closing: 2027-01-31", "2027/01/31").
 _ISO_DATE_IN_TEXT = re.compile(r'(?<!\d)(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?!\d)')
+_MONTH_WORD = (
+    r'(?<![A-Za-z])(?:january|february|march|april|may|june|july|august|september|october'
+    r'|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?(?![A-Za-z])'
+)
+# A day-first numeric or month-name date, which the later steps read.
+_OTHER_DATE = re.compile(
+    rf'(?<!\d)\d{{1,2}}[-/.]\d{{1,2}}[-/.]\d{{2,4}}(?!\d)'
+    rf'|(?<!\d)\d{{1,2}}(?:st|nd|rd|th)?\.?[\s\-/]+(?:of\s+)?{_MONTH_WORD}'
+    rf'|{_MONTH_WORD}[\s\-/]+\d{{1,2}}(?!\d)',
+    re.IGNORECASE,
+)
 
 
 def _iso_date_in_text(text: str) -> Optional[str]:
-    """'YYYY-MM-DD' for the first year-first date in text; None if none or impossible."""
+    """'YYYY-MM-DD' for a year-first date in text; None if none, impossible, or not first.
+
+    When another date comes before it ("31/01/2027, updated 2026-12-01"), the earlier date
+    is the one meant, so None leaves it to the later steps.
+    """
     match = _ISO_DATE_IN_TEXT.search(text)
-    if not match:
+    if not match or _OTHER_DATE.search(text, 0, match.start()):
         return None
     try:
         day = datetime(int(match.group(1)), int(match.group(3)), int(match.group(4)))
