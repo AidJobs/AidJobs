@@ -75,6 +75,15 @@ describe('readInitialJobsFromDom', () => {
     expect(readInitialJobsFromDom()).toEqual(seed);
     delete window[INITIAL_JOBS_WINDOW_KEY];
   });
+
+  it('keeps the seed answer time (W-1) and drops an invalid one', () => {
+    const base = { jobs: [], total: 0, open_count: 0, facets: {} };
+    window[INITIAL_JOBS_WINDOW_KEY] = { ...base, generated_at: 1_798_000_000_000 };
+    expect(readInitialJobsFromDom()?.generated_at).toBe(1_798_000_000_000);
+    window[INITIAL_JOBS_WINDOW_KEY] = { ...base, generated_at: 'yesterday' } as unknown as InitialJobsSeed;
+    expect(readInitialJobsFromDom()).toEqual(base);
+    delete window[INITIAL_JOBS_WINDOW_KEY];
+  });
 });
 
 describe('slimSeedFacetsForEmbed', () => {

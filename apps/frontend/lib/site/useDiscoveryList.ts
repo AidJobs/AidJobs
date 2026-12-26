@@ -23,7 +23,13 @@ import {
   type DiscoveryFilters,
   type DiscoverySort,
 } from './discoverySearch';
-import { canLoadMore, canRestoreInitialSeed, isClosingPending, listIsStale } from './discoveryListState';
+import {
+  canLoadMore,
+  canRestoreInitialSeed,
+  isClosingPending,
+  listIsStale,
+  seedIsFresh,
+} from './discoveryListState';
 import { readInitialJobsFromDom, type InitialJobsSeed } from './initialJobsSeed';
 import type { RawJob } from './jobs';
 import { scheduleIdle } from './scheduleIdle';
@@ -235,6 +241,8 @@ export function useDiscoveryList(opts: {
   const seedSettledRef = useRef((seed?.jobs.length ?? 0) > 0);
   const closingDayRef = useRef<string | null>(null);
   const fetchGenRef = useRef(0);
+  /** The mount seed only; a late DOM seed keeps the first-paint refresh. */
+  const mountSeedRef = useRef(seed?.jobs.length ? seed : null);
 
   // Seed may appear after first paint (script after PublicSite). Do not refill a
   // later empty search or a failed search with that homepage seed.
@@ -350,6 +358,34 @@ export function useDiscoveryList(opts: {
     [query, today],
   );
 
+  /** Unfiltered composer catalogue only (no list, no counts); the embedded seed omits title words. */
+  const loadCatalogue = useCallback(() => {
+    catalogAbort.current?.abort();
+    const ac = new AbortController();
+    catalogAbort.current = ac;
+    searchDiscoveryPage({
+      origin: '',
+      timeoutMs: 60_000,
+      page: 1,
+      size: 1,
+      filters: {
+        discovery: true,
+        sort: 'recommended',
+        today,
+        facets: true,
+        includeOpenCount: true,
+      },
+      signal: ac.signal,
+    })
+      .then((result) => {
+        if (ac.signal.aborted || !Object.keys(result.facets).length) return;
+        setCatalog(catalogFromFacets(result.facets));
+        const n = orgCountFromFacets(result.facets);
+        if (n > 0) setOrgCatalogCount(n);
+      })
+      .catch(() => undefined);
+  }, [today]);
+
   useEffect(() => {
     if (bootPending) return;
     if (query.savedOnly) {
@@ -365,7 +401,11 @@ export function useDiscoveryList(opts: {
     // First paint after boot: soft-revalidate one page when we already have an ISR seed.
     // Defer to idle so hydrate / first JobRows aren't competing with the network+merge (TBT).
     if (first && hasItemsRef.current) {
-      const cancelIdle = scheduleIdle(() => void runFetch(1, 'soft', key), {
+      // W-1: a seed under SEED_FRESH_MS old already answers the unfiltered mount query.
+      const mountSeed = mountSeedRef.current;
+      const fresh = mountSeed !== null && isUnfiltered(query) && seedIsFresh(mountSeed.generated_at, Date.now());
+      if (fresh && mountSeed.facets.title) return;
+      const cancelIdle = scheduleIdle(() => (fresh ? loadCatalogue() : void runFetch(1, 'soft', key)), {
         timeout: 2500,
         fallbackMs: 400,
       });
@@ -374,7 +414,7 @@ export function useDiscoveryList(opts: {
       };
     }
     void runFetch(1, 'replace', key);
-  }, [bootPending, query, runFetch]);
+  }, [bootPending, query, runFetch, loadCatalogue]);
 
   // Keep an unfiltered @ catalogue even if the user filters during boot (own abort).
   useEffect(() => {

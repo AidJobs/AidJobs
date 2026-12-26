@@ -252,6 +252,31 @@ describe('searchDiscoveryPage', () => {
     // First attempt + WARMING_MAX_ATTEMPTS retries after sleep = 13 fetches.
     expect(calls).toBe(13);
   });
+
+  describe('answered_at (W-1)', () => {
+    const okBody = JSON.stringify({
+      status: 'ok',
+      data: { items: [], total: 0, page: 1, size: 100, source: 'index', facets: {}, open_count: 0 },
+    });
+    const run = (headers: Record<string, string>) =>
+      searchDiscoveryPage({
+        origin: '',
+        timeoutMs: 5000,
+        fetchImpl: async () => new Response(okBody, { status: 200, headers }),
+      });
+
+    it('reads the backend answer time from its Date header', async () => {
+      const result = await run({ date: 'Sat, 26 Dec 2026 20:43:25 GMT' });
+      expect(result.answered_at).toBe(Date.UTC(2026, 11, 26, 20, 43, 25));
+    });
+
+    it.each([
+      ['missing', {}],
+      ['unparseable', { date: 'not a date' }],
+    ])('is null when the Date header is %s', async (_case, headers) => {
+      expect((await run(headers)).answered_at).toBeNull();
+    });
+  });
 });
 
 describe('catalogFromFacets', () => {

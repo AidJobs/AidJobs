@@ -14,6 +14,19 @@ export function canRestoreInitialSeed(opts: {
   return true;
 }
 
+/** W-1: a homepage seed younger than this skips the first-paint list refresh. */
+export const SEED_FRESH_MS = 10 * 60 * 1000;
+
+/** Visitor and server clocks differ; a seed dated further ahead than this counts as unknown. */
+export const SEED_CLOCK_SKEW_MS = 60 * 1000;
+
+/** True when the seed's answer time is known and under SEED_FRESH_MS old by the visitor's clock. */
+export function seedIsFresh(generatedAt: number | null | undefined, nowMs: number): boolean {
+  if (typeof generatedAt !== 'number' || !Number.isFinite(generatedAt)) return false;
+  const age = nowMs - generatedAt;
+  return age >= -SEED_CLOCK_SKEW_MS && age < SEED_FRESH_MS;
+}
+
 /** Closing pill count. After this query's soon count has arrived, zero stays zero. */
 export function closingCountForDisplay(opts: {
   closingTotal: number;

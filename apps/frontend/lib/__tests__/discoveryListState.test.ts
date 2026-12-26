@@ -6,9 +6,35 @@ import {
   canRestoreInitialSeed,
   canShowClosingSeedFallback,
   closingCountForDisplay,
+  SEED_CLOCK_SKEW_MS,
+  SEED_FRESH_MS,
+  seedIsFresh,
 } from '../site/discoveryListState';
 
 const root = path.join(__dirname, '..', '..');
+
+describe('seedIsFresh (W-1)', () => {
+  const now = Date.UTC(2026, 11, 27, 10, 0, 0);
+
+  it('is ten minutes', () => {
+    expect(SEED_FRESH_MS).toBe(600_000);
+  });
+
+  it.each([
+    ['just answered', now, true],
+    ['9 min 59 s old', now - SEED_FRESH_MS + 1000, true],
+    ['exactly 10 min old', now - SEED_FRESH_MS, false],
+    ['11 min old', now - SEED_FRESH_MS - 60_000, false],
+    ['6 h old', now - 6 * 3600_000, false],
+    ['slightly ahead of the visitor clock', now + SEED_CLOCK_SKEW_MS, true],
+    ['far ahead of the visitor clock', now + SEED_CLOCK_SKEW_MS + 1, false],
+    ['missing', undefined, false],
+    ['null', null, false],
+    ['not a number', Number.NaN, false],
+  ])('%s → %s', (_case, generatedAt, expected) => {
+    expect(seedIsFresh(generatedAt as number | null | undefined, now)).toBe(expected);
+  });
+});
 
 describe('discovery list empty and failed results', () => {
   it('restores the homepage seed only before the first settle', () => {

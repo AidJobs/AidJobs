@@ -129,6 +129,23 @@ describe('SitePage discovery seed (T1-07)', () => {
     expect(searchDiscoveryPage).toHaveBeenCalledTimes(2);
   });
 
+  it('dates the seed with the backend answer time when known (W-1)', async () => {
+    const jobs = [rawJob('11111111-1111-4111-8111-111111111111')];
+    const answeredAt = Date.UTC(2026, 11, 27, 4, 30, 0);
+    searchDiscoveryPage
+      .mockResolvedValueOnce({ ...okPage(jobs, 42), answered_at: answeredAt })
+      .mockResolvedValueOnce(okPage(jobs, 1));
+    const html = renderToStaticMarkup((await SitePage()) as ReactElement);
+    expect(html).toContain(`&quot;generated_at&quot;:${answeredAt}`);
+
+    searchDiscoveryPage
+      .mockResolvedValueOnce({ ...okPage(jobs, 42), answered_at: null })
+      .mockResolvedValueOnce(okPage(jobs, 1));
+    const undated = renderToStaticMarkup((await SitePage()) as ReactElement);
+    expect(undated).toContain('id="aidjobs-initial-jobs"');
+    expect(undated).not.toContain('generated_at');
+  });
+
   it('throws in production when discovery seed fails (ISR keep-last-good)', async () => {
     searchDiscoveryPage.mockRejectedValue(new Error('search answered 503'));
     await expect(SitePage()).rejects.toThrow(/search answered 503/);

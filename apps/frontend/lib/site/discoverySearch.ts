@@ -56,6 +56,11 @@ export type DiscoveryPageResult = {
   source: string;
   facets: DiscoveryFacets;
   open_count: number | null;
+  /**
+   * When the backend answered (epoch ms, from its Date header), or null. Next's fetch cache keeps
+   * the original headers, so a cached answer still reports its real age.
+   */
+  answered_at?: number | null;
 };
 
 type SearchBody = {
@@ -202,6 +207,7 @@ export async function searchDiscoveryPage({
   const url = buildDiscoveryQueryUrl(origin, { discovery: true, ...filters }, page, size);
 
   let body: SearchBody | null = null;
+  let answeredAt: number | null = null;
   let httpAttempt = 0;
   let warmingAttempt = 0;
   for (;;) {
@@ -231,6 +237,7 @@ export async function searchDiscoveryPage({
       continue;
     }
     body = (await res.json()) as SearchBody;
+    answeredAt = answeredAtFrom(res.headers?.get('date') ?? null);
     if (!body || body.status !== 'ok' || !body.data || !Array.isArray(body.data.items)) {
       throw new Error('search returned no data');
     }
@@ -270,7 +277,14 @@ export async function searchDiscoveryPage({
     source: typeof body.data.source === 'string' ? body.data.source : 'index',
     facets: parseFacets(body.data.facets),
     open_count: openCount,
+    answered_at: answeredAt,
   };
+}
+
+function answeredAtFrom(date: string | null): number | null {
+  if (!date) return null;
+  const ms = Date.parse(date);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /** YYYY-MM-DD for the visitor's local calendar (deadline buckets). */
