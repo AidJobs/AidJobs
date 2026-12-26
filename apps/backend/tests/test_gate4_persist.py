@@ -1,4 +1,5 @@
 """Gate 4 persistence. A fake cursor, no database connection."""
+import hashlib
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from contracts.d7 import set_d7_columns_ready_for_tests
-from contracts.identity import algorithm_a, algorithm_b, write_key
+from contracts.identity import algorithm_a, algorithm_b, both_keys, write_key
 from contracts.organisations import set_organisation_id_columns_ready_for_tests
 from contracts.persist import LOAD_COLUMNS, persist_candidate
 
@@ -483,9 +484,12 @@ def test_listing_only_crawl_of_a_saved_job_is_not_an_update(monkeypatch, caplog)
     with caplog.at_level(logging.INFO, logger="crawler_v2.simple_crawler"):
         counts = _save_through_crawler(monkeypatch, cursor, [job])
     assert counts["updated"] == 0
+    from contracts.persist import SIGHTINGS_SQL
+
     updates = [sql for sql, _ in _writes(cursor) if sql.startswith("UPDATE jobs")]
-    assert updates == ["UPDATE jobs SET last_seen_at = %s WHERE id = %s"], (
-        "stored work_modality, advert_language and country are kept, not rewritten or nulled"
+    assert updates == [SIGHTINGS_SQL], (
+        "stored work_modality, advert_language and country are kept, not rewritten or nulled;"
+        " the save writes only the sighting (C-3: in its one sightings UPDATE)"
     )
     assert "changed fields: none" in caplog.text
 
@@ -753,6 +757,264 @@ def test_the_field_change_count_names_fields_never_values(caplog):
         changed_fields=unchanged,
     )
     assert unchanged == {}
+
+
+# --- C-3: one bulk read and one sightings write per save -------------------------------------
+
+
+class KeyedCursor(FakeCursor):
+    """Answers the identity reads by key (md5 of the description for the save's bulk read) and
+    raises once on each statement a fail predicate picks."""
+
+    def __init__(self, rows, fail=()):
+        super().__init__(rows)
+        self.fail = list(fail)
+        self._result = []
+
+    def execute(self, sql, params=None):
+        self.statements.append((sql, params))
+        self._sql = sql
+        self._result = []
+        for check in list(self.fail):
+            if check(sql, params):
+                self.fail.remove(check)
+                raise RuntimeError("test failure")
+        if sql.lstrip().upper().startswith("SELECT") and "canonical_hash = ANY" in sql:
+            keys = set(params[0])
+            for row in self.rows:
+                if row.get("canonical_hash") not in keys:
+                    continue
+                row = dict(row)
+                if "md5(description)" in sql and row.get("description") is not None:
+                    row["description"] = hashlib.md5(row["description"].encode()).hexdigest()
+                self._result.append(row)
+
+    def fetchall(self):
+        return list(self._result)
+
+
+def _job_n(n, **overrides):
+    """A saved job's listing row as the save step receives it."""
+    job = {"title": f"{TITLE} {n}", "apply_url": f"https://example.org/jobs/{n}", "admitted": True}
+    job.update(overrides)
+    return job
+
+
+def _stored_n(n, **overrides):
+    title, url = f"{TITLE} {n}", f"https://example.org/jobs/{n}"
+    return _stored(id=f"row-{n}", title=title, apply_url=url,
+                   canonical_hash=algorithm_a(title, url), description_snippet=None,
+                   **overrides)
+
+
+def _bulk_reads(cursor):
+    return [(sql, p) for sql, p in cursor.statements
+            if sql.lstrip().startswith("SELECT") and "md5(description)" in sql]
+
+
+def _job_reads(cursor):
+    return [(sql, p) for sql, p in cursor.statements
+            if sql.lstrip().startswith("SELECT") and "canonical_hash = ANY" in sql
+            and "md5(description)" not in sql]
+
+
+def _job_updates(cursor):
+    return [(sql, p) for sql, p in cursor.statements if sql.lstrip().startswith("UPDATE jobs")]
+
+
+def test_c3_a_save_of_unchanged_jobs_is_one_read_and_one_sightings_write(monkeypatch):
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2, 3)])
+    counts = _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (1, 2, 3)])
+    assert (counts["inserted"], counts["updated"], counts["failed"]) == (0, 0, 0)
+    assert len(_bulk_reads(cursor)) == 1, "one bulk read for the whole save"
+    assert _job_reads(cursor) == [], "no per-job read for an unchanged job"
+    updates = _job_updates(cursor)
+    assert len(updates) == 1, "one sightings write instead of one UPDATE per job"
+    from contracts.persist import SIGHTINGS_SQL
+
+    sql, (ids, seen_at) = updates[0]
+    assert sql == SIGHTINGS_SQL
+    assert ids == ["row-1", "row-2", "row-3"]
+    assert len(seen_at) == 3 and all(isinstance(t, datetime) for t in seen_at)
+    assert seen_at == sorted(seen_at), "each job keeps its own sighting time"
+    assert counts["seen_active"] == ["row-1", "row-2", "row-3"]
+    [(_bulk, (keys,))] = _bulk_reads(cursor)
+    for n in (1, 2, 3):
+        title, url = f"{TITLE} {n}", f"https://example.org/jobs/{n}"
+        assert {algorithm_a(title, url), algorithm_b(title, url)} <= set(keys)
+
+
+def test_c3_new_and_changed_jobs_still_take_the_per_job_read_and_writes(monkeypatch):
+    cursor = KeyedCursor([_stored_n(1), _stored_n(2, location_raw="Nairobi")])
+    jobs = [_job_n(1), _job_n(2, location_raw="Geneva"), _job_n(3)]
+    counts = _save_through_crawler(monkeypatch, cursor, jobs)
+    assert (counts["inserted"], counts["updated"]) == (1, 1)
+    assert len(_bulk_reads(cursor)) == 1
+    assert [p[0] for _, p in _job_reads(cursor)] == [
+        list(both_keys(f"{TITLE} {n}", f"https://example.org/jobs/{n}", None)) for n in (2, 3)
+    ], "only the changed and the new job are read again, one by one, as before"
+    from contracts.persist import SIGHTINGS_SQL
+
+    updates = _job_updates(cursor)
+    assert [sql for sql, _ in updates if sql == SIGHTINGS_SQL] == [SIGHTINGS_SQL]
+    assert updates[-1] == (SIGHTINGS_SQL, (["row-1"], updates[-1][1][1]))
+    [field_update] = [u for u in updates if u[0] != SIGHTINGS_SQL]
+    assert "location_raw = %s" in field_update[0] and field_update[1][-1] == "row-2"
+    assert sum(sql.startswith("INSERT INTO jobs") for sql, _ in _writes(cursor)) == 1
+
+
+def test_c3_the_description_is_compared_by_its_digest(monkeypatch):
+    from contracts.captured import clean_description
+
+    text = clean_description("Duties: résumé, Kigali – 日本語 ✓\nLine two\u00a0and   more")
+    same = KeyedCursor([_stored_n(1, description=text)])
+    _save_through_crawler(monkeypatch, same, [_job_n(1, description=text)])
+    assert _job_reads(same) == [], "an unchanged description needs no per-job read"
+    assert len(_job_updates(same)) == 1
+    changed = KeyedCursor([_stored_n(1, description=text)])
+    counts = _save_through_crawler(monkeypatch, changed, [_job_n(1, description=text + ".")])
+    assert counts["updated"] == 1
+    assert len(_job_reads(changed)) == 1
+    [(sql, _params)] = _job_updates(changed)
+    assert "description = %s" in sql
+
+
+@pytest.mark.parametrize(
+    "stored, job",
+    [
+        ({"status": "expired"}, {}),
+        ({"deleted_at": WHEN}, {}),
+        ({"location_raw": "Nairobi"}, {"location_raw": "Geneva"}),
+        ({}, {"apply_url": "https://example.org/jobs/1#apply"}),
+    ],
+    ids=["returning-expired", "hidden-seen-again", "changed", "new-key"],
+)
+def test_c3_every_job_that_is_not_plainly_unchanged_writes_exactly_as_before(
+    stored, job, monkeypatch
+):
+    """With the batch, a job that needs more than a sighting takes today's read and writes."""
+    import uuid
+
+    from contracts import upsert as upsert_module
+    from contracts.persist import SaveBatch, batch_keys
+
+    fixed = uuid.UUID("00000000-0000-4000-8000-000000000001")
+    monkeypatch.setattr(upsert_module.uuid, "uuid4", lambda: fixed)
+
+    def run(with_batch):
+        cursor = KeyedCursor([_stored_n(1, **stored)])
+        candidate = dict(_job_n(1, **job), source_id="src-1", org_name="Example")
+        batch = None
+        if with_batch:
+            batch = SaveBatch.load(cursor, batch_keys([candidate], careers_url=None))
+            cursor.statements.clear()
+        seen, not_open, returned, recorded = [], [], [], []
+        outcome = persist_candidate(
+            cursor, candidate, observed_at=WHEN, heuristics=True, source_id="src-1",
+            seen=seen, not_open=not_open, returned=returned, recorded=recorded, batch=batch,
+        )
+        if batch is not None:
+            assert batch.pending() == {}
+        return outcome, cursor.statements, seen, not_open, returned, recorded
+
+    assert run(True) == run(False)
+
+
+def test_c3_organisation_fill_and_apply_url_heal_write_exactly_as_before():
+    from contracts.persist import SaveBatch, batch_keys
+
+    set_organisation_id_columns_ready_for_tests(True)
+    board = "https://nature.wd108.myworkdayjobs.com/ExternalCareers"
+    bad = "https://nature.wd108.myworkdayjobs.com/job/City/Role_JR1"
+
+    def run(with_batch, stored, candidate, careers_url=None):
+        cursor = KeyedCursor([stored])
+        batch = None
+        if with_batch:
+            batch = SaveBatch.load(cursor, batch_keys([candidate], careers_url=careers_url))
+            cursor.statements.clear()
+        outcome = persist_candidate(cursor, dict(candidate), observed_at=WHEN, heuristics=True,
+                                    careers_url=careers_url, batch=batch)
+        return outcome, cursor.statements
+
+    org = (_stored_n(1, organisation_id=None),
+           dict(_job_n(1), source_id="src-1", organisation_id="org-1"))
+    assert run(True, *org) == run(False, *org)
+    assert run(True, *org)[0] == "updated"
+    heal = (_stored(id="row-9", title=TITLE, apply_url=bad, canonical_hash=algorithm_a(TITLE, bad),
+                    organisation_id="org-1"),
+            {"title": TITLE, "apply_url": bad, "admitted": True, "source_id": "src-1"})
+    assert run(True, *heal, careers_url=board) == run(False, *heal, careers_url=board)
+    outcome, statements = run(True, *heal, careers_url=board)
+    assert outcome == "updated"
+    assert any("canonical_hash = %s" in sql for sql, _ in statements)
+
+
+def test_c3_a_sighting_then_a_write_of_the_same_job_leaves_only_the_write(monkeypatch):
+    cursor = KeyedCursor([_stored_n(1, location_raw="Nairobi", locations=["Nairobi"])])
+    jobs = [_job_n(1, location_raw="Nairobi"), _job_n(1, location_raw="Geneva")]
+    counts = _save_through_crawler(monkeypatch, cursor, jobs)
+    assert counts["updated"] == 1
+    from contracts.persist import SIGHTINGS_SQL
+
+    updates = _job_updates(cursor)
+    assert [sql for sql, _ in updates if sql == SIGHTINGS_SQL] == [], (
+        "the later write carries the later last_seen_at; the earlier sighting is not replayed"
+    )
+    assert len(updates) == 1 and "location_raw = %s" in updates[0][0]
+
+
+def test_c3_a_job_that_fails_after_its_sighting_drops_that_sighting(monkeypatch):
+    released = []
+
+    def second_release(sql, _params):
+        if sql == "RELEASE SAVEPOINT job_save":
+            released.append(sql)
+            return len(released) == 2
+        return False
+
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2, 3)], fail=[second_release])
+    counts = _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (1, 2, 3)])
+    assert counts["failed"] == 1
+    assert counts["seen_active"] == ["row-1", "row-3"]
+    [(_sql_text, (ids, _times))] = _job_updates(cursor)
+    assert ids == ["row-1", "row-3"]
+
+
+def test_c3_a_failed_sightings_write_falls_back_to_one_write_per_job(monkeypatch):
+    from contracts.persist import SIGHTINGS_SQL
+
+    def bulk(sql, _params):
+        return sql == SIGHTINGS_SQL
+
+    def second_job(sql, params):
+        return sql == "UPDATE jobs SET last_seen_at = %s WHERE id = %s" and params[1] == "row-2"
+
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2, 3)], fail=[bulk, second_job])
+    counts = _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (1, 2, 3)])
+    assert counts["failed"] == 1, "a database error loses only that job's sighting"
+    assert counts["seen_active"] == ["row-1", "row-3"]
+    sql = [s for s, _ in cursor.statements]
+    assert sql.index("ROLLBACK TO SAVEPOINT job_sightings") > sql.index(SIGHTINGS_SQL)
+    assert [p[1] for s, p in _job_updates(cursor) if s != SIGHTINGS_SQL] == [
+        "row-1", "row-2", "row-3"
+    ]
+    assert sql.count("ROLLBACK TO SAVEPOINT job_sighting") == 1
+
+
+def test_c3_a_failed_bulk_read_falls_back_to_the_per_job_path(monkeypatch):
+    def bulk_read(sql, _params):
+        return "md5(description)" in sql
+
+    cursor = KeyedCursor([_stored_n(n) for n in (1, 2)], fail=[bulk_read])
+    counts = _save_through_crawler(monkeypatch, cursor, [_job_n(n) for n in (1, 2)])
+    assert counts["failed"] == 0
+    sql = [s for s, _ in cursor.statements]
+    assert "ROLLBACK TO SAVEPOINT job_batch_read" in sql
+    assert len(_job_reads(cursor)) == 2
+    assert [s for s, _ in _job_updates(cursor)] == [
+        "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+    ] * 2
 
 
 def test_persist_source_has_no_second_writer():

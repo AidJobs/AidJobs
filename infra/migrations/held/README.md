@@ -5,6 +5,7 @@ Files in this directory are **not** applied by `migrate.py apply` or by Lightsai
 | File | Why held |
 |---|---|
 | `c1_jobs_source_id_index_rollback.sql` | Rollback companion for C-1; forward file is under `infra/migrations/` and `[active]`. `DROP INDEX CONCURRENTLY` (psql only, no `BEGIN`/`COMMIT`). Never listed in the manifest |
+| `c3_jobs_tsv_trigger_columns.sql` / `c3_jobs_tsv_trigger_columns_rollback.sql` | C-3 (tech-debt close-out plan, 26 Dec 2026): `jobs_tsv_trigger` fires on `INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags` (the only columns `jobs_tsv_update()` reads) instead of on every `UPDATE`; `CREATE OR REPLACE TRIGGER` in place, refusing if the function has changed. Needs its own named production-apply approval; then promote the forward file to `[active]` as below. The rollback stays here and is never listed in the manifest |
 | `t204_us_state_rollback.sql` | Rollback companion for T2-04; forward file is under `infra/migrations/` and `[active]` (PR2). Never listed in the manifest |
 | `t206_consecutive_empty_rollback.sql` | Rollback companion for T2-06; forward file is under `infra/migrations/` and `[active]`. Never listed in the manifest |
 | `t208_apply_link_health_rollback.sql` | Rollback companion for T2-08 PR1; forward file is under `infra/migrations/` and `[active]`. Never listed in the manifest |
