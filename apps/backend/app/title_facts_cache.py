@@ -4,12 +4,28 @@ In-memory title-facts cache (W-42 PR2).
 Process-local only (one uvicorn worker today; --workers would split the cache).
 Rebuilt on start-up and after each successful crawl finish. Nothing is stored
 on job rows. A failed rebuild keeps the previous map.
+
+Warm restart (Q-5): after each pass the facts and digests are saved to
+``$AIDJOBS_DATA_DIR/title_facts_cache.json.gz`` under a rules version, and the
+first pass after a restart starts from that file, so only changed jobs are read
+in full. The file only seeds the pass (it is never served); a missing,
+unreadable or other-rules file means a full rebuild.
 """
 from __future__ import annotations
 
+import ast
 import asyncio
+import gzip
+import hashlib
+import importlib.util
+import json
 import logging
+import os
+import tempfile
 import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from app.title_facts import facts_of
@@ -35,6 +51,23 @@ _digests: dict[str, str] = {}
 _lock = threading.Lock()
 _rebuilding = False
 _rebuild_pending = False
+
+SNAPSHOT_FILENAME = "title_facts_cache.json.gz"
+# Bump when the file layout changes; rule changes are picked up by _rules_version().
+SNAPSHOT_SCHEMA = 1
+# Ceiling on the decompressed file (about 1 KB a job, so room for 250,000 jobs).
+MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
+# The facts are computed by app.title_facts and the first-party modules it imports.
+_RULES_ROOT = "app.title_facts"
+_FIRST_PARTY = ("app", "contracts", "core")
+# Entries encoded per write, so saving never builds the whole file in memory.
+_SNAPSHOT_WRITE_BATCH = 500
+# Leftover temp files from a killed write older than this are removed at load.
+_STALE_TEMP_S = 600.0
+# Serialises snapshot writes; _persisted_digests is the digests map now on disk.
+_persist_lock = threading.Lock()
+_persisted_digests: Optional[dict[str, str]] = None
+_rules_version_cache: Optional[tuple[Optional[str]]] = None
 
 
 def open_jobs_sql_predicate() -> str:
@@ -328,22 +361,301 @@ def _load_open_job_facts(
     return out
 
 
+def _module_source(name: str) -> tuple[bytes, bool]:
+    """(source bytes, is a package) of a first-party module, read from its file."""
+    spec = importlib.util.find_spec(name)
+    if spec is None or not spec.origin or not spec.origin.endswith(".py"):
+        raise RuntimeError(f"no Python source for {name}")
+    return Path(spec.origin).read_bytes(), spec.submodule_search_locations is not None
+
+
+def _first_party_imports(source: bytes, name: str, is_package: bool) -> set[str]:
+    """First-party modules imported anywhere in ``source`` (including inside functions)."""
+    package = name if is_package else name.rpartition(".")[0]
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            candidates = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                base = importlib.util.resolve_name("." * node.level + base, package)
+            # ``from pkg import mod`` imports a module; ``from mod import name`` does not.
+            candidates = [base] + [f"{base}.{a.name}" for a in node.names if a.name != "*"]
+        else:
+            continue
+        for candidate in candidates:
+            if candidate.split(".")[0] not in _FIRST_PARTY:
+                continue
+            try:
+                if importlib.util.find_spec(candidate) is not None:
+                    found.add(candidate)
+            except (ImportError, ValueError):
+                continue
+    return found
+
+
+def _rules_sources() -> dict[str, bytes]:
+    """Source of every module the facts depend on: app.title_facts and its first-party
+    imports (followed transitively), plus this module (it shapes the inputs). Imports
+    this module makes for other reasons (database, data dir) are not followed."""
+    sources: dict[str, bytes] = {__name__: _module_source(__name__)[0]}
+    todo = [_RULES_ROOT]
+    while todo:
+        name = todo.pop()
+        if name in sources:
+            continue
+        source, is_package = _module_source(name)
+        sources[name] = source
+        todo.extend(_first_party_imports(source, name, is_package) - sources.keys())
+    return sources
+
+
+def _rules_version_of(sources: dict[str, bytes]) -> str:
+    digest = hashlib.sha256(f"title-facts-snapshot/{SNAPSHOT_SCHEMA}".encode())
+    for name in sorted(sources):
+        body = sources[name].replace(b"\r\n", b"\n")
+        digest.update(b"\0" + name.encode() + b"\0" + hashlib.sha256(body).digest())
+    return digest.hexdigest()[:32]
+
+
+def _rules_version() -> Optional[str]:
+    """Hash of the facts rules' source, so any rule change invalidates saved facts.
+
+    Computed once per process. None (saving and loading off) if a source is missing.
+    """
+    global _rules_version_cache
+    if _rules_version_cache is None:
+        try:
+            version: Optional[str] = _rules_version_of(_rules_sources())
+        except Exception as exc:
+            logger.warning(
+                "[title_facts] facts rules version unavailable (%s); saved facts off",
+                type(exc).__name__,
+            )
+            version = None
+        _rules_version_cache = (version,)
+    return _rules_version_cache[0]
+
+
+def _snapshot_path() -> Optional[Path]:
+    from app.search_indexing import _data_dir
+
+    base = _data_dir()
+    return None if base is None else base / SNAPSHOT_FILENAME
+
+
+def _write_entries(gz: gzip.GzipFile, batch: dict[str, list[Any]], first: bool) -> bool:
+    """Append ``"id":[digest,facts],...`` for one batch; returns False (no longer first)."""
+    body = json.dumps(batch, ensure_ascii=False, separators=(",", ":"))[1:-1]
+    gz.write((b"" if first else b",") + body.encode("utf-8"))
+    return False
+
+
+def _write_snapshot(
+    path: Path,
+    facts: dict[str, dict[str, Any]],
+    digests: dict[str, str],
+    version: str,
+) -> bool:
+    """Write the snapshot atomically: a temp file in the same directory, then rename.
+
+    Holds only job ids, digests and derived facts (no descriptions, no secrets).
+    """
+    header = {
+        "schema": SNAPSHOT_SCHEMA,
+        "rules_version": version,
+        "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{SNAPSHOT_FILENAME}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(fd, "wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=6, mtime=0) as gz:
+                # {"schema":..,"rules_version":..,"saved_at":..,"entries":{id:[digest,facts],..}}
+                gz.write(json.dumps(header, separators=(",", ":"))[:-1].encode("utf-8"))
+                gz.write(b',"entries":{')
+                first = True
+                batch: dict[str, list[Any]] = {}
+                for job_id, job_facts in facts.items():
+                    if job_id not in digests:
+                        continue
+                    batch[job_id] = [digests[job_id], job_facts]
+                    if len(batch) >= _SNAPSHOT_WRITE_BATCH:
+                        first = _write_entries(gz, batch, first)
+                        batch = {}
+                if batch:
+                    _write_entries(gz, batch, first)
+                gz.write(b"}}")
+            raw.flush()
+            os.fsync(raw.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return True
+
+
+def _remove_stale_temps(path: Path) -> None:
+    """Delete temp files a killed write left behind (never one being written now)."""
+    cutoff = time.time() - _STALE_TEMP_S
+    try:
+        for leftover in path.parent.glob(f".{SNAPSHOT_FILENAME}.*.tmp"):
+            try:
+                if leftover.stat().st_mtime < cutoff:
+                    leftover.unlink()
+            except OSError:
+                continue
+    except OSError:
+        return
+
+
+def _parse_snapshot(
+    data: Any, version: str
+) -> tuple[Optional[tuple[dict[str, dict[str, Any]], dict[str, str]]], str]:
+    """(facts, digests) or (None, why not)."""
+    if not isinstance(data, dict) or data.get("schema") != SNAPSHOT_SCHEMA:
+        return None, "unexpected layout"
+    if data.get("rules_version") != version:
+        return None, "rules version changed"
+    entries = data.get("entries")
+    if not isinstance(entries, dict):
+        return None, "unexpected layout"
+    facts: dict[str, dict[str, Any]] = {}
+    digests: dict[str, str] = {}
+    for job_id, entry in entries.items():
+        if not (
+            isinstance(entry, list)
+            and len(entry) == 2
+            and isinstance(entry[0], str)
+            and isinstance(entry[1], dict)
+        ):
+            return None, "unexpected layout"
+        digests[job_id] = entry[0]
+        facts[job_id] = entry[1]
+    return (facts, digests), ""
+
+
+def _load_snapshot() -> Optional[tuple[dict[str, dict[str, Any]], dict[str, str]]]:
+    """Saved (facts, digests) for the current rules, or None (one log line why)."""
+    path = _snapshot_path()
+    if path is None:
+        logger.info(
+            "[title_facts] AIDJOBS_DATA_DIR unset or not writable; no saved facts, full rebuild"
+        )
+        return None
+    version = _rules_version()
+    if version is None:
+        return None
+    _remove_stale_temps(path)
+    try:
+        with gzip.open(path, "rb") as fh:
+            raw = fh.read(MAX_SNAPSHOT_BYTES + 1)
+    except FileNotFoundError:
+        logger.info("[title_facts] no saved facts at %s yet; full rebuild", path)
+        return None
+    except Exception as exc:
+        logger.warning(
+            "[title_facts] saved facts unreadable (%s); full rebuild", type(exc).__name__
+        )
+        return None
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        logger.warning(
+            "[title_facts] saved facts larger than %s bytes; full rebuild", MAX_SNAPSHOT_BYTES
+        )
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError as exc:
+        logger.warning(
+            "[title_facts] saved facts unreadable (%s); full rebuild", type(exc).__name__
+        )
+        return None
+    loaded, why = _parse_snapshot(data, version)
+    if loaded is None:
+        logger.info("[title_facts] saved facts ignored (%s); full rebuild", why)
+        return None
+    logger.info("[title_facts] warm start: %s saved facts loaded from %s", len(loaded[0]), path)
+    return loaded
+
+
+def _persist_after_rebuild(facts: dict[str, dict[str, Any]], digests: dict[str, str]) -> None:
+    """Save the new map unless the file already holds these digests. Never raises."""
+    global _persisted_digests
+    with _persist_lock:
+        if _persisted_digests is not None and _persisted_digests == digests:
+            return
+        try:
+            path = _snapshot_path()
+            if path is None:
+                logger.debug("[title_facts] AIDJOBS_DATA_DIR unset or not writable; not saved")
+                return
+            version = _rules_version()
+            if version is None:
+                return
+            started = time.monotonic()
+            _write_snapshot(path, facts, digests, version)
+            size = path.stat().st_size
+        except Exception as exc:
+            logger.warning(
+                "[title_facts] could not save facts (%s: %s); the next restart rebuilds in full",
+                type(exc).__name__,
+                exc,
+            )
+            return
+        _persisted_digests = digests
+    logger.info(
+        "[title_facts] saved %s facts to %s (%.2f MB) in %.1fs",
+        len(facts),
+        path,
+        size / 1_048_576,
+        time.monotonic() - started,
+    )
+
+
 def rebuild_sync() -> int:
     """
     Replace the open-job facts map, reading in full only the jobs that changed
     since the last rebuild. On failure, keep the previous map and re-raise.
     Returns the new cache size.
+
+    Until a pass has succeeded in this process, the pass starts from the facts
+    saved by the previous process (if they match the current rules); they only
+    decide which jobs need a full read and are never served directly.
     """
-    global _cache, _digests
+    global _cache, _digests, _persisted_digests
+    started = time.monotonic()
     with _lock:
         previous_facts = _cache
         previous_digests = _digests
+    warm = False
+    if not previous_digests:
+        try:
+            loaded = _load_snapshot()
+        except Exception:
+            logger.exception("[title_facts] loading saved facts failed; full rebuild")
+            loaded = None
+        if loaded is not None:
+            previous_facts, previous_digests = loaded
+            warm = True
+            with _persist_lock:
+                _persisted_digests = previous_digests
     new_digests: dict[str, str] = {}
     new_cache = _load_open_job_facts(previous_facts, previous_digests, new_digests)
     with _lock:
         _cache = new_cache
         _digests = new_digests
-    logger.info("[title_facts] cache rebuilt: %s open jobs", len(new_cache))
+    logger.info(
+        "[title_facts] cache rebuilt: %s open jobs in %.1fs%s",
+        len(new_cache),
+        time.monotonic() - started,
+        " (warm start from saved facts)" if warm else "",
+    )
+    _persist_after_rebuild(new_cache, new_digests)
     return len(new_cache)
 
 
@@ -439,9 +751,11 @@ async def ensure_startup_rebuild(timeout_s: float = STARTUP_REBUILD_TIMEOUT_S) -
 
 # Test helpers
 def _reset_cache_for_tests(mapping: Optional[dict[str, dict[str, Any]]] = None) -> None:
-    global _cache, _digests, _rebuilding, _rebuild_pending
+    global _cache, _digests, _rebuilding, _rebuild_pending, _persisted_digests
     with _lock:
         _cache = dict(mapping or {})
         _digests = {}
         _rebuilding = False
         _rebuild_pending = False
+    with _persist_lock:
+        _persisted_digests = None
