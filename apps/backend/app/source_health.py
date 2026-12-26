@@ -9,12 +9,28 @@ Calculates health scores based on:
 - Data quality
 """
 import logging
+import uuid
 from typing import Dict, Optional
 from datetime import datetime, timedelta
 import psycopg2  # type: ignore
 from psycopg2.extras import RealDictCursor  # type: ignore
 
 logger = logging.getLogger(__name__)
+
+
+def _uuid_param(source_id) -> Optional[str]:
+    """The id as text for `= %s::uuid`, or None when `id::text = %s` could never have matched.
+
+    id::text is always the lower-case hyphenated form, so any other spelling (or a string
+    that is not a uuid) used to match no row. NULL keeps that: it matches no row and, unlike
+    the cast of a bad string, raises no error.
+    """
+    text = str(source_id)
+    try:
+        canonical = str(uuid.UUID(text))
+    except ValueError:
+        return None
+    return canonical if canonical == text else None
 
 
 class SourceHealthScorer:
@@ -58,8 +74,8 @@ class SourceHealthScorer:
                                consecutive_nochange, last_crawled_at, last_crawl_status,
                                crawl_frequency_days
                         FROM sources
-                        WHERE id::text = %s
-                    """, (source_id,))
+                        WHERE id = %s::uuid
+                    """, (_uuid_param(source_id),))
                     source_data = cur.fetchone()
                 
                 if not source_data:
@@ -124,14 +140,14 @@ class SourceHealthScorer:
             FROM (
                 SELECT status
                 FROM crawl_logs
-                WHERE source_id::text = %s
+                WHERE source_id = %s::uuid
                 AND ran_at >= NOW() - INTERVAL '30 days'
                 AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
                 ORDER BY ran_at DESC
                 LIMIT 10
             ) recent_logs
             GROUP BY status
-        """, (source_id,))
+        """, (_uuid_param(source_id),))
         recent_logs = cur.fetchall()
         
         if not recent_logs:
@@ -165,10 +181,10 @@ class SourceHealthScorer:
                 SUM(CASE WHEN status = 'ok' THEN inserted ELSE 0 END) as total_inserted,
                 SUM(CASE WHEN status = 'ok' THEN updated ELSE 0 END) as total_updated
             FROM crawl_logs
-            WHERE source_id::text = %s
+            WHERE source_id = %s::uuid
             AND ran_at >= NOW() - INTERVAL '30 days'
             AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
-        """, (source_id,))
+        """, (_uuid_param(source_id),))
         result = cur.fetchone()
         
         if not result or not result['total_found']:
@@ -208,9 +224,9 @@ class SourceHealthScorer:
                     THEN 1 
                 END) as listing_urls
             FROM jobs
-            WHERE source_id::text = %s
+            WHERE source_id = %s::uuid
             AND status = 'active'
-        """, (source_id,))
+        """, (_uuid_param(source_id),))
         result = cur.fetchone()
         
         if not result or not result['total_jobs']:
