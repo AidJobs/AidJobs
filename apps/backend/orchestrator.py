@@ -244,6 +244,8 @@ SCHEDULER_LEASE_NAME = "crawl_scheduler"
 LEASE_RENEW_SECONDS = 60
 LEASE_TTL_SECONDS = 240
 LEASE_RETRY_MAX_SECONDS = 300
+# A claim with no answer by then counts as failed; its thread is waited for, never doubled.
+LEASE_CLAIM_TIMEOUT_SECONDS = LEASE_RENEW_SECONDS / 2
 LEASE_CONNECT_TIMEOUT = 5
 LEASE_RELEASE_TIMEOUT_SECONDS = 10
 # AIDJOBS_PROCESS_ROLE arrives with S-3; until then every process is "all".
@@ -452,8 +454,13 @@ class CrawlerOrchestrator:
         self._lease_ok: Optional[asyncio.Event] = None
         self._lease_state: Optional[str] = None
         self._lease_acquired = False
-        self._lease_claiming = False
+        # The claim running in its thread, until its answer is noted; started at monotonic time.
+        self._lease_inflight: Optional[asyncio.Task] = None
+        self._lease_inflight_started = 0.0
+        # Monotonic deadline from the last successful claim: the lease is the database's until
+        # then at least. Rounds start only while more than one renewal of it is left.
         self._lease_valid_until: Optional[float] = None
+        self._lease_paused_since: Optional[float] = None
         self._lease_failures = 0
         self._lease_other_logged: Optional[str] = None
         # A release waits for a claim still running in its thread, so it cannot be undone by it.
@@ -2490,7 +2497,7 @@ class CrawlerOrchestrator:
                 )
             self._lease_state = LEASE_HELD
             self._lease_acquired = True
-            self._lease_ok.set()
+            self._open_gate()
         elif state == LEASE_NO_TABLE:
             logger.info(
                 "[orchestrator] Scheduler lease: no scheduler_lease table (the held S-2 migration"
@@ -2499,7 +2506,7 @@ class CrawlerOrchestrator:
             self._lease_state = LEASE_NO_TABLE
             self._lease_acquired = False
             self._lease_valid_until = None
-            self._lease_ok.set()
+            self._open_gate()
         elif state == LEASE_OTHER:
             holder = outcome.get("holder") or {}
             other = holder.get("holder_id")
@@ -2520,7 +2527,7 @@ class CrawlerOrchestrator:
             self._lease_state = LEASE_OTHER
             self._lease_acquired = False
             self._lease_valid_until = None
-            self._lease_ok.clear()
+            self._close_gate()
         else:
             self._lease_failures += 1
             if self._lease_failures == 1:
@@ -2528,17 +2535,29 @@ class CrawlerOrchestrator:
                     "[orchestrator] Scheduler lease check failed: %s",
                     redact_exception(failure) if failure is not None else "unknown error",
                 )
-            valid_until = self._lease_valid_until
-            if before == LEASE_HELD and valid_until is not None:
-                if time.monotonic() < valid_until - LEASE_RENEW_SECONDS:
-                    return  # still ours on the database for more than one renewal
+            if before == LEASE_HELD and self._lease_still_valid():
+                return  # still ours on the database for more than one renewal
+            if before == LEASE_HELD:
                 logger.warning(
                     "[orchestrator] Scheduler lease could not be renewed before it lapses;"
                     " scheduler rounds paused until it can"
                 )
             self._lease_state = LEASE_ERROR
             self._lease_valid_until = None
-            self._lease_ok.clear()
+            self._close_gate()
+
+    def _lease_still_valid(self) -> bool:
+        until = self._lease_valid_until
+        return until is not None and time.monotonic() < until - LEASE_RENEW_SECONDS
+
+    def _open_gate(self) -> None:
+        self._lease_paused_since = None
+        self._lease_ok.set()
+
+    def _close_gate(self) -> None:
+        if self._lease_ok.is_set() or self._lease_paused_since is None:
+            self._lease_paused_since = time.monotonic()
+        self._lease_ok.clear()
 
     async def lease_loop(self):
         """Hold the scheduler lease while this process runs (S-2).
@@ -2546,49 +2565,88 @@ class CrawlerOrchestrator:
         The first check looks the table up once; without it the gate opens for good and the loop
         ends, so the scheduler runs exactly as before the migration. Otherwise the lease is
         renewed every LEASE_RENEW_SECONDS (one statement), or retried that often while another
-        process holds it. After a failed check, retries back off to LEASE_RETRY_MAX_SECONDS unless
-        this process still holds a valid lease.
+        process holds it. A claim with no answer within LEASE_CLAIM_TIMEOUT_SECONDS counts as
+        failed; the next check waits for that same claim rather than start another. After a
+        failed check, retries back off to LEASE_RETRY_MAX_SECONDS (one renewal until the table
+        has been found once) unless this process still holds a valid lease.
         """
         check_table = True
         while self.running:
-            started = time.monotonic()
-            held = self._lease_state == LEASE_HELD
-            # Stays True if stop() cancels this task mid-claim: the claim's thread may still
-            # commit, so stop() releases after it.
-            self._lease_claiming = True
+            if self._lease_inflight is None:
+                held = self._lease_state == LEASE_HELD
+                self._lease_inflight_started = time.monotonic()
+                self._lease_inflight = asyncio.ensure_future(
+                    asyncio.to_thread(self._lease_claim_once, check_table, held)
+                )
+            inflight, started = self._lease_inflight, self._lease_inflight_started
+            done, _pending = await asyncio.wait({inflight}, timeout=LEASE_CLAIM_TIMEOUT_SECONDS)
             failure: Optional[BaseException] = None
-            try:
-                outcome = await asyncio.to_thread(self._lease_claim_once, check_table, held)
-            except Exception as e:
-                failure = e
+            if inflight in done:
+                self._lease_inflight = None
+                try:
+                    outcome = inflight.result()
+                except Exception as e:
+                    failure = e
+                    outcome = {"state": LEASE_ERROR}
+            else:
+                failure = TimeoutError(f"no answer within {LEASE_CLAIM_TIMEOUT_SECONDS:g} s")
                 outcome = {"state": LEASE_ERROR}
-            self._lease_claiming = False
             self._note_lease(outcome, started, failure)
             state = outcome["state"]
             if state == LEASE_NO_TABLE:
                 return
             if state == LEASE_ERROR and self._lease_state != LEASE_HELD:
-                delay = min(LEASE_RENEW_SECONDS * 2 ** (self._lease_failures - 1),
-                            LEASE_RETRY_MAX_SECONDS)
+                cap = LEASE_RENEW_SECONDS if check_table else LEASE_RETRY_MAX_SECONDS
+                delay = min(LEASE_RENEW_SECONDS * 2 ** (self._lease_failures - 1), cap)
+                if delay >= cap and self._lease_failures > 1:
+                    since = self._lease_paused_since
+                    paused = 0 if since is None else int((time.monotonic() - since) // 60)
+                    logger.error(
+                        "[orchestrator] Scheduler lease check failed %d times in a row (%s);"
+                        " scheduler paused for %d min, next check in %g s",
+                        self._lease_failures,
+                        redact_exception(failure) if failure is not None else "unknown error",
+                        paused, delay,
+                    )
             else:
                 if state != LEASE_ERROR:
                     check_table = False
                 delay = LEASE_RENEW_SECONDS
             await asyncio.sleep(delay)
 
+    def _lease_task_done(self, task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        failure = task.exception()
+        if failure is not None:
+            logger.error(
+                "[orchestrator] Scheduler lease task stopped unexpectedly (%s); scheduler rounds"
+                " pause once the last lease runs out", redact_exception(failure),
+            )
+
     async def _wait_for_lease(self) -> None:
-        """Return when this process may start a scheduler round. Without a lease task (the loop
-        called directly) there is nothing to wait for."""
+        """Return when this process may start a scheduler round: the gate is open and, while the
+        lease is held, more than one renewal of it is left since the last successful claim (a
+        hung renewal closes the gate before the database lease can lapse). Without a lease task
+        (the loop called directly) there is nothing to wait for."""
         if self._lease_task is None or self._lease_ok is None:
             return
-        await self._lease_ok.wait()
+        while True:
+            await self._lease_ok.wait()
+            if self._lease_state != LEASE_HELD or self._lease_still_valid():
+                return
+            self._close_gate()
 
     async def _release_lease(self) -> None:
-        """Delete this process's lease row on shutdown, so a restart takes it at once."""
-        if not (self._lease_acquired or self._lease_claiming):
+        """Delete this process's lease row on shutdown, so a restart takes it at once. A claim
+        still running in its thread may yet commit, so the release waits for it first."""
+        inflight = self._lease_inflight
+        if not (self._lease_acquired or inflight is not None):
             return
         try:
             with db_connect.budget("crawler"):
+                if inflight is not None and not inflight.done():
+                    await asyncio.wait({inflight}, timeout=LEASE_RELEASE_TIMEOUT_SECONDS)
                 released = await asyncio.wait_for(
                     asyncio.to_thread(self._lease_release_once), LEASE_RELEASE_TIMEOUT_SECONDS
                 )
@@ -2599,7 +2657,7 @@ class CrawlerOrchestrator:
             )
             return
         self._lease_acquired = False
-        self._lease_claiming = False
+        self._lease_inflight = None
         self._lease_state = None
         if released:
             logger.info(
@@ -2677,9 +2735,12 @@ class CrawlerOrchestrator:
         self._lease_ok = asyncio.Event()
         self._lease_state = None
         self._lease_failures = 0
+        self._lease_inflight = None
+        self._lease_paused_since = time.monotonic()
         with db_connect.budget("crawler"):
             self._recovery_task = asyncio.ensure_future(self.recovery_loop())
             self._lease_task = asyncio.ensure_future(self.lease_loop())
+            self._lease_task.add_done_callback(self._lease_task_done)
             self._scheduler_task = asyncio.ensure_future(self.scheduler_loop())
         logger.info("[orchestrator] Scheduler task created")
 

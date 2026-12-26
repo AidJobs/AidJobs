@@ -11,6 +11,19 @@
 -- 02_grants.sql will once it is promoted (decided 5 November 2026). No Row-Level Security:
 -- the Supabase Data API it guarded is gone (Lightsail PostgreSQL since 13 December 2026).
 -- The application must not execute this file.
+--
+-- Applying it (separate approval; held/README.md):
+-- - Apply with the master database user (production's migrate URL), not aidjobs_migrate, which
+--   lacks REFERENCES on sources and crawl_logs.
+-- - Apply at a quiet time: adding the foreign keys briefly locks writes to sources and
+--   crawl_logs (5 s lock timeout; on timeout nothing is created and a re-run is safe).
+-- - Then restart the backend service and check that the crawl_scheduler row appears in
+--   scheduler_lease and its renewed_at moves on about every 60 s: a running process looked for
+--   the table once at startup and runs without a lease until restarted.
+-- - The promote PR that applies it also adds the three tables to infra/roles/02_grants.sql
+--   (and the test table lists and CI's table count). Re-running 02_grants.sql after the apply
+--   but before that promote revokes the lease's grants and would stop crawling (the scheduler
+--   waits for a lease it can no longer read).
 
 BEGIN;
 
@@ -34,8 +47,9 @@ CREATE TABLE IF NOT EXISTS public.scheduler_lease (
     CONSTRAINT scheduler_lease_holder_pid_ck CHECK (holder_pid > 0),
     CONSTRAINT scheduler_lease_holder_role_ck
         CHECK (holder_role = ANY (ARRAY['all'::text, 'crawler'::text])),
-    CONSTRAINT scheduler_lease_times_ck
-        CHECK (acquired_at <= renewed_at AND renewed_at < expires_at)
+    -- Both from one statement's now(). acquired_at is kept across renewals, so it is not
+    -- compared: after the database's clock steps back it may be later than renewed_at.
+    CONSTRAINT scheduler_lease_times_ck CHECK (renewed_at < expires_at)
 );
 
 COMMENT ON TABLE public.scheduler_lease IS
@@ -78,6 +92,9 @@ CREATE INDEX IF NOT EXISTS idx_catalogue_signals_pending
     WHERE consumed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_catalogue_signals_source_id
     ON public.catalogue_signals (source_id);
+-- Deleting a source deletes its crawl_logs rows, which sets these run_ids to NULL.
+CREATE INDEX IF NOT EXISTS idx_catalogue_signals_run_id
+    ON public.catalogue_signals (run_id) WHERE run_id IS NOT NULL;
 
 COMMENT ON TABLE public.catalogue_signals IS
     'S-2/S-3: catalogue changes the crawl program hands to the website; consumed once.';
@@ -133,6 +150,8 @@ CREATE INDEX IF NOT EXISTS idx_crawl_requests_queued
     WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS idx_crawl_requests_source_id
     ON public.crawl_requests (source_id, requested_at DESC);
+CREATE INDEX IF NOT EXISTS idx_crawl_requests_run_id
+    ON public.crawl_requests (run_id) WHERE run_id IS NOT NULL;
 
 COMMENT ON TABLE public.crawl_requests IS
     'S-2/S-3/S-4: admin crawl-now requests the crawl program serves in order.';
@@ -141,27 +160,34 @@ COMMENT ON COLUMN public.crawl_requests.picked_by IS
 COMMENT ON COLUMN public.crawl_requests.result IS
     'Short stored message (as crawl_logs.message), never raw error text.';
 
--- IF NOT EXISTS skips a same-named table of another shape; refuse that.
+-- IF NOT EXISTS skips a same-named table of another shape (column names or types); refuse that.
 DO $$
 DECLARE
     expected constant jsonb := '{
-        "scheduler_lease": ["acquired_at", "expires_at", "holder_boot_id", "holder_host",
-                            "holder_id", "holder_pid", "holder_role", "name", "renewed_at"],
-        "catalogue_signals": ["changed", "consumed_at", "consumed_by", "created_at",
-                              "expired_ids", "id", "origin", "run_id", "source_id",
-                              "updated_ids"],
-        "crawl_requests": ["finished_at", "id", "kind", "picked_at", "picked_by",
-                           "requested_at", "requested_by", "result", "run_id", "source_id",
-                           "status"]
+        "scheduler_lease": [
+            "acquired_at timestamp with time zone", "expires_at timestamp with time zone",
+            "holder_boot_id text", "holder_host text", "holder_id text", "holder_pid integer",
+            "holder_role text", "name text", "renewed_at timestamp with time zone"],
+        "catalogue_signals": [
+            "changed boolean", "consumed_at timestamp with time zone", "consumed_by text",
+            "created_at timestamp with time zone", "expired_ids uuid[]", "id uuid",
+            "origin text", "run_id uuid", "source_id uuid", "updated_ids uuid[]"],
+        "crawl_requests": [
+            "finished_at timestamp with time zone", "id uuid", "kind text",
+            "picked_at timestamp with time zone", "picked_by text",
+            "requested_at timestamp with time zone", "requested_by text", "result text",
+            "run_id uuid", "source_id uuid", "status text"]
     }';
     tbl text;
     found jsonb;
 BEGIN
     FOR tbl IN SELECT jsonb_object_keys(expected) LOOP
-        SELECT coalesce(jsonb_agg(column_name::text ORDER BY column_name::text), '[]'::jsonb)
+        SELECT coalesce(jsonb_agg(a.attname::text || ' ' || format_type(a.atttypid, a.atttypmod)
+                                  ORDER BY a.attname::text COLLATE "C"), '[]'::jsonb)
           INTO found
-          FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = tbl;
+          FROM pg_attribute a
+         WHERE a.attrelid = format('public.%I', tbl)::regclass
+           AND a.attnum > 0 AND NOT a.attisdropped;
         IF found IS DISTINCT FROM expected -> tbl THEN
             RAISE EXCEPTION 'public.% exists with other columns: %', tbl, found;
         END IF;

@@ -64,8 +64,9 @@ UPDATE_MAX_AGE = timedelta(days=7)
 STATE_LOCK_TIMEOUT_S = 10.0
 _STATE_LOCK_POLL_S = 0.02
 
-# In-process state. Taken only after the state file lock, never while waiting for it: the
-# event loop takes it too (schedule_notify_after_finish).
+# In-process notify state only. The event loop takes it (schedule_notify_after_finish), so it is
+# never held for the state file: the file lock alone serialises its readers and writers, threads
+# included (each call opens its own handle).
 _lock = threading.Lock()
 _notify_busy = False
 _notify_pending: list[tuple[list[str], list[str]]] = []
@@ -213,7 +214,9 @@ def _state_file_lock(path: Path, timeout: Optional[float] = None):
     Raises StateFileBusy after `timeout` seconds (default STATE_LOCK_TIMEOUT_S)."""
     wait = STATE_LOCK_TIMEOUT_S if timeout is None else timeout
     lock_path = path.with_name(path.name + ".lock")
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    # flock needs no write access; msvcrt's byte-range lock is taken on a read-write handle.
+    mode = os.O_RDONLY if fcntl is not None else os.O_RDWR
+    fd = os.open(lock_path, mode | os.O_CREAT, 0o644)
     try:
         give_up = time.monotonic() + wait
         while not _try_lock(fd):
@@ -510,7 +513,7 @@ def _enqueue_and_drain_google(
     day = _pacific_today()
     now = _utc_now()
     try:
-        with _state_file_lock(path), _lock:
+        with _state_file_lock(path):
             state = _load_state(path, day)
             state["queue"] = _merge_queue(
                 list(state.get("queue") or []),
@@ -590,7 +593,7 @@ def _enqueue_and_drain_google(
 
     sent_set = set(sent_keys)
     try:
-        with _state_file_lock(path), _lock:
+        with _state_file_lock(path):
             state = _load_state(path, day)
             # Drop only what Google accepted; keep the rest (including a failed item).
             remaining = [
