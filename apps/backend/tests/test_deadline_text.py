@@ -209,6 +209,20 @@ def test_year_rollover_grace_and_posted_on_guard():
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Closing date: 2027-01-31", "2027-01-31"),
+        ("Application deadline: 2027-01-31T23:59:00Z", "2027-01-31"),
+        # Year-first with slashes is not read here; it must not be read day-first ("27/01/31").
+        ("Apply by: 2027/01/31", None),
+    ],
+)
+def test_an_iso_date_in_a_description_is_never_read_day_first(text: str, expected):
+    """Q-6: the day-first patterns have digit boundaries, so no "27-01-31" inside an ISO date."""
+    assert extract_deadline_from_text(text, today=TODAY) == expected
+
+
 def test_tier1_label_wins_over_earlier_tier2_prose():
     desc = (
         "Applicants should apply no later than 1 December 2026 for early consideration.\n"

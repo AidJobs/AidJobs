@@ -215,10 +215,6 @@ def test_links_without_heuristics_keep_job_words_and_long_titles(crawler):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Reported by T-1: 'Closing[:\\s]+' captures 'date: 2027-01-31' from 'Closing date: "
-    "2027-01-31', and _parse_deadline reads that as 2031-01-27. Not fixed here (tests only)."
-))
 def test_a_closing_date_label_gives_the_written_day(crawler):
     html = ('<ul><li><a href="/careers/jobs/401">Programme Manager, Education</a> '
             'Closing date: 2027-01-31</li></ul>')

@@ -225,6 +225,39 @@ def _iso_calendar_date(text: str) -> Tuple[bool, Optional[str]]:
     return True, day.strftime('%Y-%m-%d')
 
 
+# A year-first date among other words ("Closing: 2027-01-31", "2027/01/31").
+_ISO_DATE_IN_TEXT = re.compile(r'(?<!\d)(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?!\d)')
+_MONTH_WORD = (
+    r'(?<![A-Za-z])(?:january|february|march|april|may|june|july|august|september|october'
+    r'|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?(?![A-Za-z])'
+)
+_YEAR_AFTER = r'[\s,\-/]+(?:\d{4}|\d{2})(?!\d)'
+# A day-first numeric or month-name date with a year, which the later steps read. Without
+# the year, words such as "Up to 3 may" or "Top 10 dec" would count as a date.
+_OTHER_DATE = re.compile(
+    rf'(?<!\d)\d{{1,2}}[-/.]\d{{1,2}}[-/.]\d{{2,4}}(?!\d)'
+    rf'|(?<!\d)\d{{1,2}}(?:st|nd|rd|th)?\.?[\s\-/]+(?:of\s+)?{_MONTH_WORD}{_YEAR_AFTER}'
+    rf'|{_MONTH_WORD}[\s\-/]+\d{{1,2}}(?!\d){_YEAR_AFTER}',
+    re.IGNORECASE,
+)
+
+
+def _iso_date_in_text(text: str) -> Optional[str]:
+    """'YYYY-MM-DD' for a year-first date in text; None if none, impossible, or not first.
+
+    When another date comes before it ("31/01/2027, updated 2026-12-01"), the earlier date
+    is the one meant, so None leaves it to the later steps.
+    """
+    match = _ISO_DATE_IN_TEXT.search(text)
+    if not match or _OTHER_DATE.search(text, 0, match.start()):
+        return None
+    try:
+        day = datetime(int(match.group(1)), int(match.group(3)), int(match.group(4)))
+    except ValueError:
+        return None
+    return day.strftime('%Y-%m-%d')
+
+
 # Without a language list, dateparser tries every locale it knows on every call, on the event
 # loop: the first calls in a process took seconds each, later ones tens of milliseconds, and a
 # UNDP listing makes about a hundred. The six UN official languages, plus Portuguese, German,
@@ -1551,6 +1584,11 @@ class SimpleCrawler:
         is_iso, iso_date = _iso_calendar_date(text)
         if is_iso:
             return iso_date
+        # An ISO date after other words: dateparser (DMY) does not read it, and the day-first
+        # fallback below would read "Closing: 2027-01-31" as 27 January 2031.
+        iso_date = _iso_date_in_text(text)
+        if iso_date:
+            return iso_date
 
         # A deadline names a day, so it contains a digit. Labels and column headings
         # ("Agency", "Location"), relative words ("today"), and a bare month ("December")
@@ -1597,7 +1635,7 @@ class SimpleCrawler:
         from datetime import datetime
         
         # Format: DD-MMM-YYYY or DD/MMM/YYYY (e.g., "12-DEC-2025")
-        mmm_pattern = r'(\d{1,2})[-/]([A-Z]{3,})[-/](\d{2,4})'
+        mmm_pattern = r'(?<!\d)(\d{1,2})[-/]([A-Z]{3,})[-/](\d{2,4})(?!\d)'
         match = re.search(mmm_pattern, text.upper())
         if match:
             day, month_str, year = match.groups()
@@ -1616,7 +1654,7 @@ class SimpleCrawler:
                     pass
         
         # Format: DD/MM/YYYY or DD-MM-YYYY
-        numeric_pattern = r'(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})'
+        numeric_pattern = r'(?<!\d)(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?!\d)'
         match = re.search(numeric_pattern, text)
         if match:
             day, month, year = match.groups()

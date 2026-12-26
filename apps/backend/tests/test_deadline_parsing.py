@@ -186,6 +186,101 @@ def test_a_two_digit_year_is_this_century(crawler, raw, expected):
     assert crawler._parse_deadline(raw) == expected
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "2027-01-31",
+        "Closing date: 2027-01-31",
+        "Closing: 2027-01-31",
+        "Closing date 2027-01-31",
+        "Application deadline: 2027-01-31",
+        "Apply before 2027-01-31",
+        "Monday 2027-01-31",
+        "2027-01-31.",
+        "2027-01-31T23:59:00Z",
+        "Closes 2027-01-31T23:59:00Z",
+        "Deadline 2027-01-31 23:59",
+        "2027/01/31",
+        "Apply by 2027/01/31",
+    ],
+)
+def test_an_iso_date_is_year_first_wherever_it_sits(crawler, raw):
+    """Q-6: an own-site page's "2027-01-31" was stored as 27 January 2031.
+
+    dateparser (DMY) reads none of these; the day-first fallback found "27-01-31" inside them.
+    """
+    assert crawler._parse_deadline(raw) == "2027-01-31"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["2027-01-31", "Closing: 2027-01-31", "Apply before 2027-01-31", "2027/01/31"],
+)
+def test_an_iso_date_never_gives_a_year_from_its_last_digits(crawler, raw):
+    parsed = crawler._parse_deadline(raw)
+    assert parsed is not None and not parsed.startswith("2031")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("31/01/2027", "2027-01-31"),
+        ("31-01-2027", "2027-01-31"),
+        ("Closing: 31/01/2027", "2027-01-31"),
+        ("31 January 2027", "2027-01-31"),
+        ("January 31, 2027", "2027-01-31"),
+        # Ambiguous numeric dates stay day-first: 3 April, not 4 March.
+        ("03/04/2027", "2027-04-03"),
+        ("Closing: 03/04/2027", "2027-04-03"),
+    ],
+)
+def test_day_first_and_month_name_dates_are_unchanged(crawler, raw, expected):
+    assert crawler._parse_deadline(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # Whichever date is written first is the deadline, ISO or not.
+        ("31/01/2027, updated 2026-12-01", "2027-01-31"),
+        ("31 January 2027 (updated 2026-12-01)", "2027-01-31"),
+        ("31-Jan-2027, updated 2026-12-01", "2027-01-31"),
+        ("Closing date: 2027-01-31 (posted 01/12/2026)", "2027-01-31"),
+        ("Closing date: 2027-01-31 (posted 1 December 2026)", "2027-01-31"),
+        ("Closing date: 31 January 2027 | Posted: 2026-12-01", "2027-01-31"),
+    ],
+)
+def test_the_first_written_date_wins_over_a_later_iso_date(crawler, raw, expected):
+    assert crawler._parse_deadline(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Up to 3 may be shortlisted; apply by 2027-01-31",
+        "May 5 applicants; closing 2027-01-31",
+        "Friday, 31 January: 2027-01-31",
+        "Jan 31 (2027-01-31)",
+        "Top 10 dec 2027-01-31",
+        "Grade P-3 Mar 2027-01-31",
+    ],
+)
+def test_a_month_word_without_a_year_does_not_block_an_iso_date(crawler, raw):
+    assert crawler._parse_deadline(raw) == "2027-01-31"
+
+
+def test_a_month_first_date_before_an_iso_date_is_not_replaced_by_it(crawler):
+    """No step reads "January 31, 2027" with words after it; no day beats a wrong day.
+
+    Before Q-6 this gave 2001-12-26, from "26-12-01" inside the ISO date.
+    """
+    assert crawler._parse_deadline("January 31, 2027 (updated 2026-12-01)") is None
+
+
+def test_an_impossible_iso_date_is_not_read_day_first(crawler):
+    assert crawler._parse_deadline("Closing: 2027-02-30") is None
+
+
 def test_headings_are_rejected_quickly(crawler):
     started = time.perf_counter()
     for _ in range(100):
