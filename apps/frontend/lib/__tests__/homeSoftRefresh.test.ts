@@ -22,7 +22,9 @@ jest.mock('../site/scheduleIdle', () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const NOW = Date.UTC(2026, 11, 27, 10, 0, 0);
+/** Midday UTC, so the visitor's local day equals the UTC day in every zone from UTC-11 to UTC+11. */
+const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
+const DAY_MS = 24 * 3600_000;
 const FULL_FACETS = {
   org: { 'Example Nonprofit': 3 },
   title: { Protection: 5 },
@@ -76,6 +78,7 @@ let latest: DiscoveryListState | null = null;
 function Probe(props: {
   initialSeed: InitialJobsSeed;
   query: DiscoveryListQuery;
+  todayMs: number;
   onState: (state: DiscoveryListState) => void;
 }) {
   const { onState } = props;
@@ -85,13 +88,17 @@ function Probe(props: {
     initialOpenCount: 3,
     initialSeed: props.initialSeed,
     query: props.query,
-    todayMs: NOW,
+    todayMs: props.todayMs,
   });
   useEffect(() => onState(state), [onState, state]);
   return null;
 }
 
-async function mount(initialSeed: InitialJobsSeed, query: DiscoveryListQuery = UNFILTERED) {
+async function mount(
+  initialSeed: InitialJobsSeed,
+  query: DiscoveryListQuery = UNFILTERED,
+  todayMs: number = NOW,
+) {
   container = document.createElement('div');
   root = createRoot(container);
   await act(async () => {
@@ -99,6 +106,7 @@ async function mount(initialSeed: InitialJobsSeed, query: DiscoveryListQuery = U
       createElement(Probe, {
         initialSeed,
         query,
+        todayMs,
         onState: (state: DiscoveryListState) => {
           latest = state;
         },
@@ -161,10 +169,28 @@ describe('home first-paint refresh (W-1)', () => {
     expect(latest?.catalog.some((e) => e.kind === 'title' && e.label === 'Protection')).toBe(true);
   });
 
-  it('makes no first-paint request at all when a fresh seed already has title words', async () => {
-    await mount(seed(NOW - 60_000, { org: { 'Example Nonprofit': 3 }, title: { Officer: 2 } }));
-    expect(listRefreshes()).toHaveLength(0);
+  it.each([
+    ['ahead of', NOW + DAY_MS],
+    ['behind', NOW - DAY_MS],
+  ])('runs the refresh when the visitor day is %s the seed UTC day, even with a fresh seed', async (_case, todayMs) => {
+    await mount(seed(NOW - 60_000), UNFILTERED, todayMs);
+    expect(listRefreshes()).toHaveLength(1);
     expect(catalogueLoads()).toHaveLength(0);
+  });
+
+  it('aborts the catalogue request when the page unmounts', async () => {
+    const signals: AbortSignal[] = [];
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      if (init.signal) signals.push(init.signal);
+      return new Promise(() => undefined);
+    });
+    await mount(seed(NOW - 60_000));
+    expect(catalogueLoads()).toHaveLength(1);
+    const catalogueSignal = signals[fetchMock.mock.calls.findIndex(([url]) => /size=1&.*sort=recommended/.test(String(url)))];
+    expect(catalogueSignal.aborted).toBe(false);
+    await act(async () => root?.unmount());
+    root = null;
+    expect(catalogueSignal.aborted).toBe(true);
   });
 
   it.each([

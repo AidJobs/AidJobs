@@ -32,7 +32,21 @@ describe('seedIsFresh (W-1)', () => {
     ['null', null, false],
     ['not a number', Number.NaN, false],
   ])('%s → %s', (_case, generatedAt, expected) => {
-    expect(seedIsFresh(generatedAt as number | null | undefined, now)).toBe(expected);
+    expect(seedIsFresh(generatedAt as number | null | undefined, now, '2026-12-27')).toBe(expected);
+  });
+
+  it.each([
+    ['India after local midnight (visitor day ahead of UTC)', '2026-12-28'],
+    ['US evening (visitor day behind UTC)', '2026-12-26'],
+  ])('is not fresh when the visitor day differs from the seed UTC day: %s', (_case, visitorToday) => {
+    expect(seedIsFresh(now - 60_000, now, visitorToday)).toBe(false);
+  });
+
+  it('compares the visitor day with the UTC day the seed was answered on', () => {
+    const justBeforeUtcMidnight = Date.UTC(2026, 11, 27, 23, 58, 0);
+    const justAfter = Date.UTC(2026, 11, 28, 0, 2, 0);
+    expect(seedIsFresh(justBeforeUtcMidnight, justAfter, '2026-12-27')).toBe(true);
+    expect(seedIsFresh(justBeforeUtcMidnight, justAfter, '2026-12-28')).toBe(false);
   });
 });
 

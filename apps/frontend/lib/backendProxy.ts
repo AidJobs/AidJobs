@@ -68,7 +68,10 @@ export type ProxyCall = {
   /** An admin call: the browser's session goes with it (adminBackendFetch). */
   session?: SessionRequest;
   errorBody: ErrorBody;
-  /** A public answer that must not be stored by the browser or a cache (admin answers never are). */
+  /**
+   * A public answer that must not be stored by the browser or a cache (admin answers never are).
+   * With `sharedCaching`, it covers every answer that rule does not mark shared, errors included.
+   */
   noStore?: boolean;
   /**
    * Public calls only: Cache-Control for a 2xx JSON object answer, chosen from its body; null keeps
@@ -201,7 +204,7 @@ export async function proxyToBackend(call: ProxyCall): Promise<NextResponse> {
     }
     const parsed = parseJson(text);
     if (parsed.ok && parsed.value !== null && typeof parsed.value === 'object') {
-      const shared = admin || call.noStore ? null : (call.sharedCaching?.(parsed.value) ?? null);
+      const shared = admin ? null : (call.sharedCaching?.(parsed.value) ?? null);
       return answer(parsed.value, response.status, requestId, shared ?? caching);
     }
     logFailure(call.route, `backend ${response.status} answer not JSON`, requestId);

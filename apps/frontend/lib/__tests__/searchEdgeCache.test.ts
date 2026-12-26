@@ -88,8 +88,15 @@ describe('sharedSearchCaching', () => {
     ['not ok', { status: 'error', data: null, error: 'x' }],
     ['no data', { status: 'ok' }],
     ['no items list', { status: 'ok', data: { source: 'index' } }],
+    ['zero open jobs', { status: 'ok', data: { items: [], total: 0, source: 'index', open_count: 0 } }],
   ])('does not cache %s', (_case, body) => {
     expect(sharedSearchCaching(body)).toBeNull();
+  });
+
+  it('caches an answer that reports open jobs, or does not report the count', () => {
+    expect(
+      sharedSearchCaching({ status: 'ok', data: { items: [], total: 0, source: 'index', open_count: 12 } }),
+    ).toBe(SHARED_SEARCH_CACHING);
   });
 });
 
@@ -111,37 +118,48 @@ describe('GET /api/search/query', () => {
     ['free text', `${BROWSE}&q=water`],
     ['free text with filters', `${BROWSE}&country=US&q=program%20officer`],
     ['second q has text', `${BROWSE}&q=&q=water`],
-  ])('keeps today\'s headers (none set) for %s', async (_case, query) => {
+  ])('sends no-store for %s', async (_case, query) => {
     backend(OK_BODY);
     const response = await get(query);
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  it.each([429, 500, 503, 404, 422])('does not cache a %i answer', async (status) => {
+  it.each([429, 500, 503, 404, 422])('sends no-store on a %i answer', async (status) => {
     backend({ error: 'Rate limit exceeded: 120 per 1 minute' }, status);
     const response = await get(BROWSE);
     expect(response.status).toBe(status);
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('does not cache an unreachable backend (503) or an unreadable answer (502)', async () => {
+  it('sends no-store when the backend is unreachable (503) or unreadable (502)', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
     const down = await get(BROWSE);
     expect(down.status).toBe(503);
-    expect(down.headers.get('cache-control')).toBeNull();
+    expect(down.headers.get('cache-control')).toBe('no-store');
 
     backend('<html>not json</html>', 200);
     const unreadable = await get(BROWSE);
     expect(unreadable.status).toBe(502);
-    expect(unreadable.headers.get('cache-control')).toBeNull();
+    expect(unreadable.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('does not cache a warming index answer', async () => {
-    backend({ status: 'ok', data: { items: [], total: 0, source: 'warming' } });
+  it.each([
+    ['a warming index', { status: 'ok', data: { items: [], total: 0, source: 'warming' } }],
+    ['zero open jobs', { status: 'ok', data: { items: [], total: 0, source: 'index', open_count: 0 } }],
+  ])('sends no-store for %s', async (_case, body) => {
+    backend(body);
     const response = await get(BROWSE);
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on its own 404 for an unknown search path', async () => {
+    const req = new NextRequest('https://www.aidjobs.co/api/search/nope');
+    const response = await GET(req, { params: Promise.resolve({ path: ['nope'] }) });
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('gives every visitor the same cacheable answer and leaks no per-visitor header', async () => {
@@ -174,13 +192,13 @@ describe('GET /api/search/query', () => {
 });
 
 describe('other search routes stay uncached', () => {
-  it('GET /api/search/facets has no shared header', async () => {
+  it('GET /api/search/facets sends no-store', async () => {
     backend(OK_BODY);
     const response = await get('?country=US', {}, 'facets');
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('POST /api/search/query has no shared header', async () => {
+  it('POST /api/search/query sends no-store', async () => {
     backend(OK_BODY);
     const req = new NextRequest('https://www.aidjobs.co/api/search/query', {
       method: 'POST',
@@ -188,7 +206,17 @@ describe('other search routes stay uncached', () => {
     });
     const response = await POST(req, { params: Promise.resolve({ path: ['query'] }) });
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('POST with a body that is not JSON answers 400 with no-store', async () => {
+    const req = new NextRequest('https://www.aidjobs.co/api/search/query', {
+      method: 'POST',
+      body: '{not json',
+    });
+    const response = await POST(req, { params: Promise.resolve({ path: ['query'] }) });
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
   it('an admin call never takes the shared header', async () => {
@@ -206,14 +234,32 @@ describe('other search routes stay uncached', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
-  it('a no-store public call never takes the shared header', async () => {
-    backend(OK_BODY);
-    const response = await proxyToBackend({
+  it('noStore covers every answer the shared header does not', async () => {
+    const call = {
       route: 'GET /api/x',
       path: '/api/x',
       errorBody: statusErrorBody,
       noStore: true,
       sharedCaching: sharedSearchCaching,
+    };
+    backend(OK_BODY);
+    expect((await proxyToBackend(call)).headers.get('cache-control')).toBe(SHARED_SEARCH_CACHING);
+    backend({ status: 'ok', data: { items: [], source: 'warming' } });
+    expect((await proxyToBackend(call)).headers.get('cache-control')).toBe('no-store');
+    backend({ error: 'x' }, 500);
+    expect((await proxyToBackend(call)).headers.get('cache-control')).toBe('no-store');
+    expect((await proxyToBackend({ ...call, path: '/api/a/../b' })).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+  });
+
+  it('a no-store call without a shared rule stays no-store on success', async () => {
+    backend(OK_BODY);
+    const response = await proxyToBackend({
+      route: 'GET /api/db/status',
+      path: '/api/db/status',
+      errorBody: statusErrorBody,
+      noStore: true,
     });
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
