@@ -21,6 +21,7 @@ import importlib.util
 import json
 import logging
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -55,8 +56,8 @@ _rebuild_pending = False
 SNAPSHOT_FILENAME = "title_facts_cache.json.gz"
 # Bump when the file layout changes; rule changes are picked up by _rules_version().
 SNAPSHOT_SCHEMA = 1
-# Ceiling on the decompressed file (about 1 KB a job, so room for 250,000 jobs).
-MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
+# Ceiling on the decompressed file (about 0.5-1 KB a job; 25,000 jobs is about 13-25 MB).
+MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
 # The facts are computed by app.title_facts and the first-party modules it imports.
 _RULES_ROOT = "app.title_facts"
 _FIRST_PARTY = ("app", "contracts", "core")
@@ -411,8 +412,23 @@ def _rules_sources() -> dict[str, bytes]:
     return sources
 
 
+def _bs4_version() -> str:
+    # Rolling-deadline detection turns markup into text with BeautifulSoup.
+    import bs4
+
+    return str(bs4.__version__)
+
+
+def _python_version() -> str:
+    return f"{sys.version_info[0]}.{sys.version_info[1]}"
+
+
 def _rules_version_of(sources: dict[str, bytes]) -> str:
-    digest = hashlib.sha256(f"title-facts-snapshot/{SNAPSHOT_SCHEMA}".encode())
+    seed = (
+        f"title-facts-snapshot/{SNAPSHOT_SCHEMA}"
+        f"/bs4={_bs4_version()}/py={_python_version()}"
+    )
+    digest = hashlib.sha256(seed.encode())
     for name in sorted(sources):
         body = sources[name].replace(b"\r\n", b"\n")
         digest.update(b"\0" + name.encode() + b"\0" + hashlib.sha256(body).digest())
@@ -420,9 +436,10 @@ def _rules_version_of(sources: dict[str, bytes]) -> str:
 
 
 def _rules_version() -> Optional[str]:
-    """Hash of the facts rules' source, so any rule change invalidates saved facts.
+    """Hash of the facts rules' source plus the BeautifulSoup and Python versions, so
+    any rule change invalidates saved facts.
 
-    Computed once per process. None (saving and loading off) if a source is missing.
+    Computed once per process. None (saving and loading off) if a source or bs4 is missing.
     """
     global _rules_version_cache
     if _rules_version_cache is None:
@@ -518,7 +535,9 @@ def _parse_snapshot(
     data: Any, version: str
 ) -> tuple[Optional[tuple[dict[str, dict[str, Any]], dict[str, str]]], str]:
     """(facts, digests) or (None, why not)."""
-    if not isinstance(data, dict) or data.get("schema") != SNAPSHOT_SCHEMA:
+    schema = data.get("schema") if isinstance(data, dict) else None
+    # type() rather than isinstance(): True == 1, so a boolean must not pass.
+    if type(schema) is not int or schema != SNAPSHOT_SCHEMA:
         return None, "unexpected layout"
     if data.get("rules_version") != version:
         return None, "rules version changed"
@@ -570,7 +589,7 @@ def _load_snapshot() -> Optional[tuple[dict[str, dict[str, Any]], dict[str, str]
         return None
     try:
         data = json.loads(raw.decode("utf-8"))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         logger.warning(
             "[title_facts] saved facts unreadable (%s); full rebuild", type(exc).__name__
         )

@@ -608,6 +608,52 @@ def test_rules_version_changes_with_any_rules_source():
     assert cache._rules_version_of(crlf) == base
 
 
+def test_rules_version_changes_with_the_bs4_version(monkeypatch):
+    sources = cache._rules_sources()
+    base = cache._rules_version_of(sources)
+    monkeypatch.setattr(cache, "_bs4_version", lambda: "0.0.1-other")
+    assert cache._rules_version_of(sources) != base
+
+
+def test_rules_version_changes_with_the_python_minor_version(monkeypatch):
+    sources = cache._rules_sources()
+    base = cache._rules_version_of(sources)
+    monkeypatch.setattr(cache, "_python_version", lambda: "2.7")
+    assert cache._rules_version_of(sources) != base
+
+
+def test_bs4_unavailable_turns_saved_facts_off(jobs, derived, data_dir, monkeypatch):
+    def no_bs4():
+        raise ImportError("no bs4")
+
+    monkeypatch.setattr(cache, "_bs4_version", no_bs4)
+    monkeypatch.setattr(cache, "_rules_version_cache", None)
+    assert cache._rules_version() is None
+    assert cache.rebuild_sync() == 3
+    assert list(data_dir.iterdir()) == []
+
+
+def test_deeply_nested_snapshot_means_full_rebuild(jobs, derived, data_dir, caplog):
+    _snapshot(data_dir).write_bytes(_gz(b"[" * 100_000))
+    with caplog.at_level(logging.INFO, logger=cache.__name__):
+        assert cache._load_snapshot() is None  # handled inside, not by the caller's guard
+        assert cache.rebuild_sync() == 3
+    assert sorted(derived) == ["a", "b", "c"]
+    assert any("unreadable (RecursionError)" in r.getMessage() for r in caplog.records)
+    assert not any(r.exc_info for r in caplog.records)
+
+
+def test_boolean_schema_is_rejected(jobs, derived, data_dir):
+    payload = {**_good_payload(cache._rules_version()), "schema": True}
+    assert cache.SNAPSHOT_SCHEMA == 1  # True == 1, so only a type check rejects it
+    _snapshot(data_dir).write_bytes(_gz(json.dumps(payload).encode()))
+    assert cache._load_snapshot() is None
+
+
+def test_load_cap_is_64_mb():
+    assert cache.MAX_SNAPSHOT_BYTES == 64 * 1024 * 1024
+
+
 def test_snapshot_round_trip_keeps_facts_identical(data_dir):
     facts = {
         "a": facts_of("Education Officer, P-3, Fixed Term", "Home-based. " * 30,
