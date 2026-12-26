@@ -22,6 +22,8 @@ import threading
 import time
 from typing import Optional
 
+from app import db_connect
+
 logger = logging.getLogger(__name__)
 
 DEBOUNCE_S = 2.5
@@ -57,6 +59,7 @@ def pass_running() -> bool:
         return _pass_running
 
 
+@db_connect.uses_budget("catalogue")
 def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
     """Run one ordered pass. Each cache keeps its previous snapshot on failure.
 

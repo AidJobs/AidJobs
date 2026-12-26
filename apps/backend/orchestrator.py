@@ -2,17 +2,20 @@
 Autonomous crawler orchestrator with adaptive scheduling
 """
 import asyncio
+import functools
 import logging
 import os
 import random
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
+from urllib.parse import parse_qs, urlparse
 
 import psycopg2
 import psycopg2.errors
 from psycopg2.extras import RealDictCursor
 
+from app import db_connect
 from app.log_safety import REQUEST_ID, redact_exception, redact_text, stored_text
 from contracts.d7 import (
     SHELF_PROBE_BUDGET,
@@ -195,6 +198,29 @@ def _row_id(row):
     return row[0]
 
 
+@functools.lru_cache(maxsize=8)
+def _url_shape(db_url: str):
+    """(host name, port, sslmode in the URL, use as written) for _get_db_conn, read once per URL.
+
+    "As written" means no IPv4 lookup: no host, or a host already written as an address.
+    urlparse strips IPv6 brackets, so an IPv6 literal is still looked up (and finds no IPv4).
+    The port is None when urllib cannot read it; the URL is then tried only as written.
+    """
+    parsed = urlparse(db_url)
+    hostname = parsed.hostname
+    url_sslmode = (parse_qs(parsed.query).get("sslmode") or [""])[0].strip().lower()
+    as_written = (
+        not hostname
+        or hostname.startswith('[')
+        or (hostname.replace('.', '').replace(':', '').isdigit() and ':' not in hostname)
+    )
+    try:
+        port = parsed.port or 5432
+    except ValueError:
+        port = None
+    return hostname, port, url_sslmode, as_written
+
+
 def _ipv6_unreachable(error: BaseException) -> bool:
     text = str(error)
     return "Network is unreachable" in text or "2406:" in text or "::" in text
@@ -240,79 +266,40 @@ class CrawlerOrchestrator:
     def _get_db_conn(self, retries=3, timeout=10):
         """Get database connection with retry logic and IPv4 preference"""
         import socket
-        from urllib.parse import urlparse, urlunparse
-        
-        # Parse the connection URL
-        parsed = urlparse(self.db_url)
-        hostname = parsed.hostname
-        
+
+        hostname, port, url_sslmode, as_written = _url_shape(self.db_url)
+
         # PGSSLMODE=verify-full checks the certificate against the host name, so an address-only
         # URL would fail; libpq is given the name and finds an IPv4 or IPv6 address itself.
-        from urllib.parse import parse_qs
-        url_sslmode = (parse_qs(parsed.query).get("sslmode") or [""])[0].strip().lower()
         verify_full = (url_sslmode or os.getenv("PGSSLMODE", "").strip().lower()) == "verify-full"
 
-        # Skip IPv6 resolution if hostname is already an IP address or in brackets
-        if verify_full or not hostname or hostname.startswith('[') or (hostname.replace('.', '').replace(':', '').isdigit() and ':' not in hostname.split('@')[-1]):
-            # Already an IPv4 address or IPv6 in brackets, use as-is
-            connection_urls = [self.db_url]
-        else:
-            # Try to resolve to IPv4
-            connection_urls = []
-            
-            # First, try to get IPv4 address
+        # The URL is never rebuilt: its password stays exactly as written (a rebuilt URL encoded
+        # an already-encoded "%" again, so every IPv4 attempt failed its login). The IPv4 address
+        # goes to libpq as hostaddr; the host name stays for TLS and the password file.
+        attempts = []
+        if not (verify_full or as_written):
             try:
-                # Force IPv4 resolution
-                addr_info = socket.getaddrinfo(
-                    hostname, 
-                    parsed.port or 5432, 
-                    socket.AF_INET,  # Force IPv4
-                    socket.SOCK_STREAM
-                )
-                
+                if port is None:
+                    raise ValueError("the port in the URL cannot be read")
+                addr_info = socket.getaddrinfo(hostname, port, socket.AF_INET, socket.SOCK_STREAM)
                 if addr_info:
                     ipv4_addr = addr_info[0][4][0]
-                    # Build new URL with IPv4 address
-                    # Build netloc with IPv4 address
-                    if parsed.username and parsed.password:
-                        from urllib.parse import quote_plus
-                        # URL-encode password to handle special characters
-                        encoded_password = quote_plus(parsed.password)
-                        new_netloc = f"{parsed.username}:{encoded_password}@{ipv4_addr}"
-                    elif parsed.username:
-                        new_netloc = f"{parsed.username}@{ipv4_addr}"
-                    else:
-                        new_netloc = ipv4_addr
-                    
-                    # Add port if specified
-                    if parsed.port:
-                        new_netloc += f":{parsed.port}"
-                    
-                    ipv4_url = urlunparse((
-                        parsed.scheme,
-                        new_netloc,
-                        parsed.path,
-                        parsed.params,
-                        parsed.query,
-                        parsed.fragment
-                    ))
-                    connection_urls.append(ipv4_url)
+                    attempts.append({'hostaddr': ipv4_addr})
                     logger.info(f"[orchestrator] Resolved {hostname} to IPv4: {ipv4_addr}")
             except (socket.gaierror, ValueError, OSError) as e:
                 logger.warning(f"[orchestrator] Could not resolve {hostname} to IPv4: {redact_exception(e)}")
-            
-            # Always try original URL as fallback
-            connection_urls.append(self.db_url)
-        
-        # Try each connection URL with retries. The last exception is kept to be raised, never
-        # stored or shown as text.
+        # Always try the URL alone, as the fallback or as the only attempt.
+        attempts.append({})
+
+        # Try each way with retries. The last exception is kept to be raised, never stored or
+        # shown as text.
         failure = None
-        for url in connection_urls:
+        for extra in attempts:
             for attempt in range(retries):
                 try:
-                    # Use psycopg2 connection parameters to force IPv4
                     conn_params = {
-                        'dsn': url,
+                        'dsn': self.db_url,
+                        **extra,
                         'connect_timeout': timeout,
                     }
                     conn = psycopg2.connect(**conn_params)
@@ -323,9 +310,9 @@ class CrawlerOrchestrator:
                     
                     # Check if it's an IPv6/unreachable error
                     if _ipv6_unreachable(e):
-                        if url == connection_urls[-1] and attempt == retries - 1:
-                            # Last URL and last attempt - this is the final failure
-                            logger.error(f"[orchestrator] Database connection failed (IPv6 unreachable). Tried {len(connection_urls)} URL(s) with {retries} attempt(s) each.")
+                        if extra is attempts[-1] and attempt == retries - 1:
+                            # Last way and last attempt - this is the final failure
+                            logger.error(f"[orchestrator] Database connection failed (IPv6 unreachable). Tried {len(attempts)} way(s) with {retries} attempt(s) each.")
                             logger.error(f"[orchestrator] Error: {redact_exception(e)}")
                             logger.error(f"[orchestrator] Suggestion: Check that AIDJOBS_DB_URL points at the database (the local connection pool) and that the pool and database are up.")
                         elif attempt < retries - 1:
@@ -1315,7 +1302,8 @@ class CrawlerOrchestrator:
             await asyncio.shield(closing)
 
     def _track(self, coro) -> asyncio.Task:
-        task = asyncio.ensure_future(coro)
+        with db_connect.budget("crawler"):
+            task = asyncio.ensure_future(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return task
@@ -2303,8 +2291,9 @@ class CrawlerOrchestrator:
             return
 
         self.running = True
-        self._recovery_task = asyncio.ensure_future(self.recovery_loop())
-        self._scheduler_task = asyncio.ensure_future(self.scheduler_loop())
+        with db_connect.budget("crawler"):
+            self._recovery_task = asyncio.ensure_future(self.recovery_loop())
+            self._scheduler_task = asyncio.ensure_future(self.scheduler_loop())
         logger.info("[orchestrator] Scheduler task created")
 
     async def stop(self):

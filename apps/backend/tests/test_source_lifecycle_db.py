@@ -674,3 +674,77 @@ def test_the_two_migrations_apply_in_either_order(db, order):  # noqa: F811
             assert _state(each) == ((True, each.definition), "NO")
     finally:
         _as_production()
+
+
+# The connection pool (S-1) against a real server ------------------------------------------------
+
+def _settings(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT current_setting('statement_timeout'), current_setting('work_mem'), "
+                    "current_setting('default_transaction_read_only'), "
+                    "current_setting('application_name')")
+        return cur.fetchone()
+
+
+def test_a_pooled_connection_comes_back_rolled_back_and_reset():
+    """The next caller gets the same server session (one login), with the last caller's
+    transaction rolled back and its session as a new login has it: settings, read-only, temporary
+    table and advisory locks all gone (DISCARD ALL plus psycopg2's own settings)."""
+    from app import db_connect
+
+    pool = db_connect.ConnectionPool(reaper=False)
+    connect = db_connect.wrap(psycopg2.connect, pool=pool)  # the guarded connect of this file
+    lock = 531_001
+    fresh = psycopg2.connect(TEST_URL)
+    try:
+        as_new = _settings(fresh)
+    finally:
+        fresh.close()
+    try:
+        first = connect(TEST_URL)
+        assert isinstance(first, db_connect.PooledConnection)
+        session = first.get_backend_pid()
+        first.autocommit = True
+        with first.cursor() as cur:
+            cur.execute("CREATE TEMP TABLE s1_probe (x int)")
+            cur.execute("SET statement_timeout = '7s'")
+            cur.execute("SET work_mem = '7MB'")
+            cur.execute("SET application_name = 's1-dirty'")
+            cur.execute("SELECT pg_advisory_lock(%s)", (lock,))
+        first.set_session(readonly=True)
+        first.autocommit = False
+        with first.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (lock + 1,))
+        assert first.get_transaction_status() == psycopg2.extensions.TRANSACTION_STATUS_INTRANS
+        first.close()
+        assert first.closed == 1
+
+        second = connect(TEST_URL)
+        try:
+            assert second.get_backend_pid() == session
+            assert second.autocommit is False and second.readonly is None
+            assert second.isolation_level is None and second.deferrable is None
+            assert _settings(second) == as_new
+            with second.cursor() as cur:
+                cur.execute("SELECT to_regclass('pg_temp.s1_probe'), current_setting("
+                            "'transaction_read_only')")
+                assert cur.fetchone() == (None, "off")
+                cur.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' "
+                            "AND pid = pg_backend_pid()")
+                assert cur.fetchone()[0] == 0
+        finally:
+            second.close()
+        # Another session can take both locks: the transaction and the session really ended.
+        other = psycopg2.connect(TEST_URL)
+        try:
+            with other.cursor() as cur:
+                cur.execute("SELECT pg_try_advisory_lock(%s), pg_try_advisory_lock(%s)",
+                            (lock, lock + 1))
+                assert cur.fetchone() == (True, True)
+                cur.execute("SELECT pg_advisory_unlock_all()")
+        finally:
+            other.close()
+        stats = pool.stats()
+        assert (stats["logins"], stats["reuses"], stats["discarded"]) == (1, 1, 0)
+    finally:
+        pool.close_idle()

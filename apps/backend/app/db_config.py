@@ -5,11 +5,15 @@ The application connects with AIDJOBS_DB_URL; DATABASE_URL is ignored for applic
 
 import os
 import logging
+import time
 from urllib.parse import parse_qs, urlparse, unquote
 
 logger = logging.getLogger(__name__)
 
 URL_HINT = "Check the port, and percent-encode special characters in the password (/ as %2F)"
+# A host name's address can change (a database failover); an address or a pooler name cannot.
+RESOLVED_PARAMS_TTL_S = 60.0
+_clock = time.monotonic
 
 
 def _parse_url(url: str):
@@ -86,9 +90,25 @@ class DBConfig:
         Get database connection parameters from AIDJOBS_DB_URL.
         Returns dict with host, port, database, user, password.
         Automatically resolves hostname to IPv4 if needed.
+
+        Read once per URL and PGSSLMODE; a host name's IPv4 address is looked up again after
+        RESOLVED_PARAMS_TTL_S. Each caller gets its own copy.
         """
-        if not self.db_url:
+        key = (self.db_url, os.getenv("PGSSLMODE", ""))
+        cached = getattr(self, "_params_cache", None)
+        if cached and cached[0] == key and (cached[2] is None or _clock() < cached[2]):
+            return dict(cached[1])
+        params, looked_up = self._read_connection_params()
+        if params is None:
             return None
+        expires = _clock() + RESOLVED_PARAMS_TTL_S if looked_up else None
+        self._params_cache = (key, params, expires)
+        return dict(params)
+
+    def _read_connection_params(self) -> tuple[dict | None, bool]:
+        """(parameters, whether a host name was looked up)."""
+        if not self.db_url:
+            return None, False
         
         # Square brackets around the host are removed: postgresql://user:pass@[hostname]:port/db
         # Never let a parse error escape or be logged with its text: urllib's and libpq's
@@ -99,10 +119,10 @@ class DBConfig:
         except Exception as e:
             logger.error("[db_config] AIDJOBS_DB_URL could not be parsed (%s). %s",
                          type(e).__name__, URL_HINT)
-            return None
+            return None, False
         
         if not parsed.hostname:
-            return None
+            return None, False
         
         # Try to resolve hostname to IPv4 (for IPv6 compatibility issues)
         hostname = parsed.hostname
@@ -160,10 +180,10 @@ class DBConfig:
         if parsed.password:
             params["password"] = unquote(parsed.password)
         
-        # Called for every connection: no host or user here (security stage 7).
+        # No host or user here (security stage 7).
         logger.debug("[db_config] Database connection params read: port=%s", params['port'])
         
-        return params
+        return params, not is_ip_address and not is_pooler
     
     def get_migration_connection_params(self) -> dict | None:
         """Get database connection parameters for migrations (direct SQL)"""

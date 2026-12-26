@@ -3,8 +3,9 @@
 Covers CrawlerOrchestrator._due_sources / get_due_sources (a fake connection records the SQL and
 returns rows; a fake health scorer supplies scores), _get_db_conn (psycopg2.connect, the name
 lookup and the sleeps are monkeypatched), and crawl_source's dispatch by source type. No real
-database, no network. The connection pool (S-1) and the process split (S-2..S-5) must keep
-these answers or change these tests on purpose.
+database, no network. The process split (S-2..S-5) must keep these answers or change these tests
+on purpose. S-1 changed _get_db_conn on purpose: the URL is no longer rebuilt around the IPv4
+address (which encoded a "%" in the password twice); the address goes to libpq as hostaddr.
 """
 from __future__ import annotations
 
@@ -12,9 +13,11 @@ import asyncio
 import logging
 import socket
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import psycopg2
 import pytest
+from psycopg2.extensions import make_dsn, parse_dsn
 from psycopg2.extras import RealDictCursor
 
 import app.source_health as source_health
@@ -291,25 +294,59 @@ def test_a_host_name_is_tried_by_its_ipv4_address_first_then_as_written(monkeypa
                            psycopg2.OperationalError("x"), "conn")
     assert _connect(monkeypatch, url, connector) == "conn"
     assert connecting["lookups"] == [("db.internal.test", 6432, socket.AF_INET)]
-    assert [c["dsn"] for c in connector.calls] == [
-        "postgresql://app:secret@10.255.255.7:6432/aidjobs?application_name=crawl",
-    ] * 3 + [url]
+    # The URL is never rebuilt: the address goes to libpq as hostaddr beside it.
+    assert connector.calls == [
+        {"dsn": url, "hostaddr": "10.255.255.7", "connect_timeout": 10},
+    ] * 3 + [{"dsn": url, "connect_timeout": 10}]
 
 
-def test_the_resolved_url_keeps_a_user_without_password_and_the_default_port(monkeypatch,
-                                                                            connecting):
+def test_the_lookup_uses_the_default_port_for_a_url_without_one(monkeypatch, connecting):
     connector = _Connector("conn")
-    _connect(monkeypatch, "postgresql://app@db.internal.test/aidjobs", connector)
+    url = "postgresql://app@db.internal.test/aidjobs"
+    _connect(monkeypatch, url, connector)
     assert connecting["lookups"] == [("db.internal.test", 5432, socket.AF_INET)]
-    assert connector.calls[0]["dsn"] == "postgresql://app@10.255.255.7/aidjobs"
+    assert connector.calls == [{"dsn": url, "hostaddr": "10.255.255.7", "connect_timeout": 10}]
 
 
-def test_the_resolved_url_re_encodes_the_password_as_written(monkeypatch, connecting):
-    # A known bug, to be fixed in S-1: urlparse leaves %-escapes in place and quote_plus
-    # encodes them again, so the IPv4 URL fails its three attempts before the original is tried.
+@pytest.mark.parametrize("password", [
+    "p%ss", "p@ss", "p:ss", "p/ss", "p+ss", "p ss", "p%25ss", "a%b@c:d/e+f g%25h",
+])
+def test_an_encoded_password_reaches_the_server_as_written_at_the_first_attempt(
+    monkeypatch, connecting, password
+):
+    # Before S-1 the IPv4 URL was rebuilt with quote_plus on the still-encoded password, so a
+    # "%" was encoded twice and the three IPv4 logins failed (2 s + 4 s of sleeps) before the
+    # URL as written was tried. Fake passwords only.
+    url = f"postgresql://app:{quote(password, safe='')}@db.internal.test:6432/aidjobs"
     connector = _Connector("conn")
-    _connect(monkeypatch, "postgresql://app:p%40ss@db.internal.test:5432/db", connector)
-    assert connector.calls[0]["dsn"] == "postgresql://app:p%2540ss@10.255.255.7:5432/db"
+    assert _connect(monkeypatch, url, connector) == "conn"
+    [call] = connector.calls
+    assert call == {"dsn": url, "hostaddr": "10.255.255.7", "connect_timeout": 10}
+    assert connecting["slept"] == []
+    # What libpq receives once psycopg2 merges the arguments (no connection is made).
+    given = parse_dsn(make_dsn(**call))
+    assert given["password"] == password
+    assert (given["host"], given["hostaddr"], given["port"]) == (
+        "db.internal.test", "10.255.255.7", "6432")
+    assert given["user"] == "app" and given["dbname"] == "aidjobs"
+
+
+def test_a_url_whose_port_cannot_be_read_is_tried_only_as_written(monkeypatch, connecting):
+    # An unencoded "/" in the password: urllib reads its start as the port. libpq decides.
+    url = "postgresql://app:ab/cd@db.internal.test:5432/db"
+    connector = _Connector("conn")
+    assert _connect(monkeypatch, url, connector) == "conn"
+    assert connecting["lookups"] == []
+    assert connector.calls == [{"dsn": url, "connect_timeout": 10}]
+
+
+def test_the_url_shape_is_read_once_per_url(monkeypatch, connecting):
+    orchestrator._url_shape.cache_clear()
+    url = "postgresql://app@db.internal.test/aidjobs"
+    for _ in range(3):
+        _connect(monkeypatch, url, _Connector("conn"))
+    info = orchestrator._url_shape.cache_info()
+    assert (info.misses, info.hits) == (1, 2)
 
 
 @pytest.mark.parametrize("address", [None, "none"])
@@ -318,7 +355,7 @@ def test_no_ipv4_address_means_only_the_url_as_written(monkeypatch, connecting, 
     url = "postgresql://app:secret@db.internal.test:5432/db"
     connector = _Connector("conn")
     assert _connect(monkeypatch, url, connector) == "conn"
-    assert [c["dsn"] for c in connector.calls] == [url]
+    assert connector.calls == [{"dsn": url, "connect_timeout": 10}]
 
 
 def test_an_ipv6_literal_is_still_looked_up_for_ipv4_first(monkeypatch, connecting):
@@ -328,7 +365,7 @@ def test_an_ipv6_literal_is_still_looked_up_for_ipv4_first(monkeypatch, connecti
     connector = _Connector("conn")
     _connect(monkeypatch, url, connector)
     assert connecting["lookups"] == [("fd00::1", 5432, socket.AF_INET)]
-    assert [c["dsn"] for c in connector.calls] == [url]
+    assert connector.calls == [{"dsn": url, "connect_timeout": 10}]
 
 
 @pytest.mark.parametrize(
@@ -348,7 +385,8 @@ def test_verify_full_in_the_url_or_the_environment_skips_the_lookup(
     connector = _Connector("conn")
     _connect(monkeypatch, url, connector)
     assert bool(connecting["lookups"]) is looked_up
-    assert (connector.calls[0]["dsn"] == url) is not looked_up
+    assert connector.calls[0]["dsn"] == url
+    assert ("hostaddr" in connector.calls[0]) is looked_up
 
 
 @pytest.mark.parametrize(

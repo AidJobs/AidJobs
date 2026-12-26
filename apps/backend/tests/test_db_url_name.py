@@ -76,7 +76,7 @@ def test_verify_full_when_the_name_does_not_resolve_keeps_the_name(monkeypatch):
 
 
 def _orchestrator_urls(monkeypatch, sslmode):
-    """The URLs CrawlerOrchestrator._get_db_conn tries, in order (every attempt fails)."""
+    """(URL, hostaddr) for each way CrawlerOrchestrator._get_db_conn tries (every one fails)."""
     import psycopg2
 
     from orchestrator import CrawlerOrchestrator
@@ -84,7 +84,7 @@ def _orchestrator_urls(monkeypatch, sslmode):
     tried = []
 
     def refuse(**kwargs):
-        tried.append(kwargs["dsn"])
+        tried.append((kwargs["dsn"], kwargs.get("hostaddr")))
         raise psycopg2.errors.SyntaxError("stop")
 
     _resolve_to(monkeypatch, "10.255.255.7")
@@ -104,11 +104,86 @@ def _orchestrator_urls(monkeypatch, sslmode):
 
 def test_scheduler_tries_the_address_first_by_default(monkeypatch):
     tried = _orchestrator_urls(monkeypatch, None)
-    assert "10.255.255.7" in tried[0] and tried[-1] == URL_NAME
+    assert tried == [(URL_NAME, "10.255.255.7"), (URL_NAME, None)]
 
 
 def test_scheduler_uses_only_the_name_with_verify_full(monkeypatch):
-    assert _orchestrator_urls(monkeypatch, "verify-full") == [URL_NAME]
+    assert _orchestrator_urls(monkeypatch, "verify-full") == [(URL_NAME, None)]
+
+
+# Connection parameters are read once (S-1): get_connection_params runs for every connection.
+
+
+def _counting_lookup(monkeypatch, address="10.255.255.7"):
+    lookups = []
+
+    def lookup(host, port, *args, **kwargs):
+        lookups.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    return lookups
+
+
+def test_parameters_are_read_once_and_each_caller_gets_a_copy(monkeypatch):
+    from app import db_config as module
+
+    monkeypatch.setenv("AIDJOBS_DB_URL", URL)
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+    config = DBConfig()
+    parsed = []
+    real = module._parse_url
+    monkeypatch.setattr(module, "_parse_url", lambda url: parsed.append(1) or real(url))
+    first = config.get_connection_params()
+    first["connect_timeout"] = 1
+    second = config.get_connection_params()
+    assert parsed == [1]
+    assert second == {"host": "10.255.255.1", "port": 5432, "database": "db", "user": "user",
+                      "password": "secret"}
+
+
+def test_a_host_name_is_looked_up_again_after_a_minute(monkeypatch):
+    from app import db_config as module
+
+    lookups = _counting_lookup(monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr(module, "_clock", lambda: now[0])
+    monkeypatch.setenv("AIDJOBS_DB_URL", URL_NAME)
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+    config = DBConfig()
+    assert config.get_connection_params()["host"] == "10.255.255.7"
+    now[0] += 59
+    config.get_connection_params()
+    assert lookups == ["db.example.test"]
+    now[0] += 1
+    config.get_connection_params()
+    assert lookups == ["db.example.test"] * 2
+
+
+def test_a_changed_url_or_sslmode_is_read_again(monkeypatch):
+    lookups = _counting_lookup(monkeypatch)
+    monkeypatch.setenv("AIDJOBS_DB_URL", URL_NAME)
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+    config = DBConfig()
+    assert "hostaddr" not in config.get_connection_params()
+    monkeypatch.setenv("PGSSLMODE", "verify-full")
+    assert config.get_connection_params()["hostaddr"] == "10.255.255.7"
+    config.db_url = URL
+    assert config.get_connection_params()["host"] == "10.255.255.1"
+    assert len(lookups) == 2
+
+
+def test_an_unreadable_url_is_not_cached(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("AIDJOBS_DB_URL", "postgresql://u:12/x@127.0.0.1:5432/db")
+    config = DBConfig()
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger="app.db_config"):
+        assert config.get_connection_params() is None
+        assert config.get_connection_params() is None
+    assert sum("could not be parsed" in r.getMessage() for r in caplog.records
+               if r.levelno == logging.ERROR) == 2
 
 
 def test_sslmode_in_the_url_is_passed_on_and_beats_the_environment(monkeypatch):
