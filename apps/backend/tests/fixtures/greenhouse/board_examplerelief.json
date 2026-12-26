@@ -1,0 +1,47 @@
+{
+  "jobs": [
+    {
+      "id": 7101,
+      "internal_job_id": 8101,
+      "title": "Country Director, Sahel",
+      "updated_at": "2026-12-01T09:00:00-05:00",
+      "first_published": "2026-11-20T08:00:00Z",
+      "location": {"name": "Dakar, Senegal"},
+      "absolute_url": "https://job-boards.greenhouse.io/examplerelief/jobs/7101",
+      "language": "en",
+      "content": "&lt;p&gt;Lead the country programme.&lt;/p&gt;"
+    },
+    {
+      "id": 7102,
+      "internal_job_id": 8102,
+      "title": "Grants Compliance Manager",
+      "updated_at": "2026-12-02T09:00:00-05:00",
+      "location": {"name": "Washington, DC"},
+      "absolute_url": "https://job-boards.greenhouse.io/examplerelief/jobs/7102",
+      "language": "en",
+      "content": "&lt;p&gt;Own donor compliance across awards.&lt;/p&gt;"
+    },
+    {
+      "id": 7103,
+      "internal_job_id": 8103,
+      "title": "Senior Health Adviser",
+      "updated_at": "2026-12-03T09:00:00-05:00",
+      "first_published": "2026-11-28T08:00:00Z",
+      "location": {"name": "Remote"},
+      "absolute_url": "https://job-boards.greenhouse.io/examplerelief/jobs/7103",
+      "language": "en",
+      "content": "&lt;p&gt;Advise on primary health care programmes.&lt;/p&gt;"
+    },
+    {
+      "id": 7104,
+      "internal_job_id": 8104,
+      "title": "",
+      "updated_at": "2026-12-04T09:00:00-05:00",
+      "location": {"name": "Nairobi, Kenya"},
+      "absolute_url": "https://job-boards.greenhouse.io/examplerelief/jobs/7104",
+      "language": "en",
+      "content": "A posting with no title is not a candidate."
+    }
+  ],
+  "meta": {"total": 4}
+}
