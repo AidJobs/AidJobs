@@ -1129,6 +1129,7 @@ def test_only_known_third_parties_are_called_outside_the_fetch_policy():
                      "pipeline/ai_fallback.py"}
     assert not (BACKEND / "core" / "net.py").exists()
     assert not (BACKEND / "core" / "robots.py").exists()
+    assert not (BACKEND / "core" / "domain_limits.py").exists()
     assert not (BACKEND / "core" / "geocoder.py").exists()
     assert not (BACKEND / "core" / "ai_extractor.py").exists()
     assert not (BACKEND / "core" / "ai_normalizer.py").exists()
