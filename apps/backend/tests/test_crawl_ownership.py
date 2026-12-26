@@ -134,12 +134,18 @@ from crawler_v2.simple_crawler import SimpleCrawler  # noqa: E402
 from orchestrator import (  # noqa: E402
     EXPIRED_MESSAGE,
     GLOBAL_MAX_CONCURRENCY,
+    LEASE_HELD,
+    LEASE_NO_TABLE,
+    LEASE_OTHER,
     MANUAL_MIN_REMAINING,
     NO_SLOT_MESSAGE,
     ORPHAN_MESSAGE,
     SHUTDOWN_MESSAGE,
     CrawlerOrchestrator,
+    LeaseHolder,
+    claim_scheduler_lease,
     crawl_time_settings,
+    release_scheduler_lease,
 )
 from tests.role_grants import statements_for_tables  # noqa: E402
 
@@ -1647,6 +1653,8 @@ def test_the_real_scheduler_and_recovery_loops_run_and_stop(db, monkeypatch):
         assert orch._scheduler_task.cancelled() or orch._scheduler_task.cancelling()
         assert orch._recovery_task.cancelled() or orch._recovery_task.cancelling()
         assert not orch._tasks and not orch._closing
+        # S-2 is held: without scheduler_lease the scheduler ran as before.
+        assert orch._lease_state == LEASE_NO_TABLE
         return crawled
 
     crawled = asyncio.run(scenario())
@@ -1826,6 +1834,355 @@ def test_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db):
         _sql("DROP INDEX IF EXISTS public.idx_jobs_source_id")
         migrate._run_psql_file(ADMIN_URL, forward)
     assert _c1_index_state() == "valid"
+
+
+S2_TABLES = ("scheduler_lease", "catalogue_signals", "crawl_requests")
+
+
+def _migrate_module():
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "aidjobs_migrate_s2", root / "apps" / "backend" / "scripts" / "migrate.py"
+    )
+    migrate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migrate)
+    if not migrate._find_psql():
+        pytest.fail("psql is required to apply the held S-2 files")
+    return migrate
+
+
+def _s2_files(migrate):
+    held = migrate.HELD_DIR
+    return held / "s2_safety_tables.sql", held / "s2_safety_tables_rollback.sql"
+
+
+def _s2_tables_present():
+    rows = _sql(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname = ANY(%s)",
+        (list(S2_TABLES),),
+    )
+    return sorted(r[0] for r in rows)
+
+
+def _drop_s2_tables():
+    _sql("DROP TABLE IF EXISTS public.crawl_requests, public.catalogue_signals,"
+         " public.scheduler_lease")
+
+
+@pytest.fixture
+def s2_tables(db):
+    """The held S-2 file applied as migrate.py applies a file (psql -f), dropped afterwards."""
+    migrate = _migrate_module()
+    forward, _ = _s2_files(migrate)
+    assert _s2_tables_present() == []  # the baseline and [active] never create them
+    migrate._run_psql_file(ADMIN_URL, forward)
+    try:
+        yield migrate
+    finally:
+        _drop_s2_tables()
+
+
+def _as_app(statements):
+    """Run statements as the code's login (aidjobs_app in CI) in one transaction, rolled back."""
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor() as cur:
+            for query, params in statements:
+                cur.execute(query, params)
+            return cur.fetchall() if cur.description else None
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_held_s2_tables_apply_through_the_runner_and_roll_back(db):
+    """The held S-2 files run as migrate.py would run them once promoted: create, re-run as a
+    no-op, refuse a same-named table of another shape, roll back, and re-run the rollback."""
+    migrate = _migrate_module()
+    forward, rollback = _s2_files(migrate)
+    try:
+        assert _s2_tables_present() == []
+        migrate._run_psql_file(ADMIN_URL, forward)
+        assert _s2_tables_present() == sorted(S2_TABLES)
+        migrate._run_psql_file(ADMIN_URL, forward)  # IF NOT EXISTS: a re-run is a no-op
+        assert _s2_tables_present() == sorted(S2_TABLES)
+        assert _sql("SELECT count(*) FROM scheduler_lease")[0][0] == 0  # no rows written
+        assert _sql("SELECT count(*) FROM catalogue_signals")[0][0] == 0
+        assert _sql("SELECT count(*) FROM crawl_requests")[0][0] == 0
+        grants = _sql(
+            "SELECT grantee, table_name, string_agg(privilege_type, ',' ORDER BY privilege_type)"
+            " FROM information_schema.role_table_grants"
+            " WHERE table_schema = 'public' AND table_name = ANY(%s)"
+            " AND grantee IN ('aidjobs_app', 'aidjobs_readonly')"
+            " GROUP BY grantee, table_name ORDER BY grantee, table_name",
+            (list(S2_TABLES),),
+        )
+        if grants:  # the roles exist (CI's database job creates them)
+            assert grants == [
+                ("aidjobs_app", t, "DELETE,INSERT,SELECT,UPDATE") for t in sorted(S2_TABLES)
+            ] + [("aidjobs_readonly", t, "SELECT") for t in sorted(S2_TABLES)]
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _s2_tables_present() == []
+        migrate._run_psql_file(ADMIN_URL, rollback)  # IF EXISTS: a re-run is a no-op
+        assert _s2_tables_present() == []
+        # A same-named table of another shape: IF NOT EXISTS skips it; the check refuses, and
+        # the one transaction leaves nothing behind.
+        _sql("CREATE TABLE public.scheduler_lease (name text PRIMARY KEY)")
+        with pytest.raises(SystemExit, match="psql failed"):
+            migrate._run_psql_file(ADMIN_URL, forward)
+        assert _s2_tables_present() == ["scheduler_lease"]
+    finally:
+        _drop_s2_tables()
+
+
+def test_s2_tables_take_what_the_next_steps_write_and_refuse_the_rest(s2_tables):
+    """As the code's login: a signal, a request and a lease row go in; each CHECK, the
+    one-open-request rule and the source foreign keys hold."""
+    source = _add_source("Signals")
+    run_id = str(uuid.uuid4())
+    _sql("INSERT INTO crawl_logs (id, source_id, status) VALUES (%s, %s, 'ok')",
+         (run_id, source["id"]))
+    job = str(uuid.uuid4())
+    ok = _as_app([
+        ("INSERT INTO catalogue_signals (origin, source_id, run_id, changed, expired_ids,"
+         " updated_ids) VALUES ('crawl', %s, %s, true, %s::uuid[], '{}')",
+         (source["id"], run_id, [job])),
+        ("INSERT INTO crawl_requests (source_id, requested_by) VALUES (%s, 'admin')",
+         (source["id"],)),
+        ("UPDATE crawl_requests SET status = 'running', picked_at = now(), picked_by = 'h:1:b'",
+         None),
+        ("UPDATE catalogue_signals SET consumed_at = now(), consumed_by = 'h:2:b'", None),
+        ("SELECT (SELECT count(*) FROM catalogue_signals WHERE consumed_at IS NOT NULL),"
+         " (SELECT status FROM crawl_requests)", None),
+    ])
+    assert ok == [(1, "running")]
+    refused = [
+        # The crawl's change flag: ids always mean changed.
+        ("INSERT INTO catalogue_signals (origin, changed, expired_ids)"
+         " VALUES ('crawl', false, %s::uuid[])", ([job],)),
+        ("INSERT INTO catalogue_signals (origin, changed) VALUES ('website', true)", None),
+        ("INSERT INTO catalogue_signals (origin, changed, consumed_by)"
+         " VALUES ('crawl', true, 'x')", None),
+        ("INSERT INTO crawl_requests (source_id, status) VALUES (%s, 'done')", (source["id"],)),
+        ("INSERT INTO crawl_requests (source_id, kind) VALUES (%s, 'reindex')", (source["id"],)),
+        ("INSERT INTO crawl_requests (source_id) VALUES (%s)", (str(uuid.uuid4()),)),
+        ("INSERT INTO scheduler_lease (name, holder_id, holder_host, holder_pid, holder_role,"
+         " expires_at) VALUES ('crawl_scheduler', 'h:1:b', 'h', 1, 'web', now() + interval"
+         " '1 minute')", None),
+        ("INSERT INTO scheduler_lease (name, holder_id, holder_host, holder_pid, holder_role,"
+         " expires_at) VALUES ('crawl_scheduler', 'h:1:b', 'h', 1, 'all', now())", None),
+    ]
+    for statement in refused:
+        with pytest.raises((psycopg2.errors.CheckViolation,
+                            psycopg2.errors.ForeignKeyViolation)):
+            _as_app([statement])
+    # A second open request for the same source and kind adds nothing; a finished one may stay.
+    with pytest.raises(psycopg2.errors.UniqueViolation):
+        _as_app([
+            ("INSERT INTO crawl_requests (source_id) VALUES (%s)", (source["id"],)),
+            ("INSERT INTO crawl_requests (source_id) VALUES (%s)", (source["id"],)),
+        ])
+    assert _as_app([
+        ("INSERT INTO crawl_requests (source_id, status, picked_at, finished_at, result)"
+         " VALUES (%s, 'done', now(), now(), 'Found 3 jobs')", (source["id"],)),
+        ("INSERT INTO crawl_requests (source_id, kind) VALUES (%s, 'crawl'), (%s, 'enrich')",
+         (source["id"], source["id"])),
+        ("SELECT count(*) FROM crawl_requests", None),
+    ]) == [(3,)]
+    # Deleting the source: its requests go with it; its signals stay, without the source.
+    _sql("INSERT INTO crawl_requests (source_id) VALUES (%s)", (source["id"],))
+    _sql("INSERT INTO catalogue_signals (origin, source_id, run_id, changed, expired_ids)"
+         " VALUES ('crawl', %s, %s, true, %s::uuid[])", (source["id"], run_id, [job]))
+    _sql("DELETE FROM sources WHERE id = %s", (source["id"],))
+    assert _sql("SELECT count(*) FROM crawl_requests")[0][0] == 0
+    assert _sql("SELECT source_id, run_id, expired_ids::text[] FROM catalogue_signals") == [
+        (None, None, [job])
+    ]
+
+
+def _holder(name, pid, boot="boot-ci"):
+    return LeaseHolder(f"{name}:{pid}:{boot}", name, pid, boot, "all")
+
+
+def _lease_claim(holder, *, check_table=False, held=False, alive=True):
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor() as cur:
+            outcome = claim_scheduler_lease(
+                cur, holder, check_table=check_table, held=held, pid_alive=lambda pid: alive
+            )
+        conn.commit()
+        return outcome
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def _lease_row():
+    rows = _sql("SELECT holder_id, acquired_at, renewed_at, expires_at, expires_at - renewed_at"
+                " FROM scheduler_lease WHERE name = 'crawl_scheduler'")
+    return rows[0] if rows else None
+
+
+def _lapse_lease():
+    """What a holder that stopped renewing leaves after its lifetime: an expired row."""
+    _sql("UPDATE scheduler_lease SET acquired_at = now() - interval '10 minutes',"
+         " renewed_at = now() - interval '5 minutes', expires_at = now() - interval '1 second'")
+
+
+def test_the_scheduler_lease_on_postgresql(s2_tables):
+    a, b = _holder("host-a", 101), _holder("host-b", 202)
+    assert _lease_claim(a, check_table=True)["state"] == LEASE_HELD
+    holder, acquired, renewed, expires, lifetime = _lease_row()
+    assert holder == a.holder_id and lifetime == timedelta(seconds=240)
+    other = _lease_claim(b, check_table=True)
+    assert other["state"] == LEASE_OTHER and other["holder"]["holder_id"] == a.holder_id
+    assert other["holder"]["expired"] is False
+    time.sleep(0.05)
+    assert _lease_claim(a, held=True)["state"] == LEASE_HELD  # renewal
+    holder, acquired2, renewed2, expires2, _ = _lease_row()
+    assert acquired2 == acquired and renewed2 > renewed and expires2 > expires
+    _lapse_lease()
+    took = _lease_claim(b)
+    assert took["state"] == LEASE_HELD and took["prior"]["holder_id"] == a.holder_id
+    assert took["prior"]["expired"] is True
+    assert _lease_row()[0] == b.holder_id
+    lost = _lease_claim(a, held=True)
+    assert lost["state"] == LEASE_OTHER and lost["holder"]["holder_id"] == b.holder_id
+    # Release: only the holder's own row.
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor() as cur:
+            assert release_scheduler_lease(cur, a) is False
+            assert release_scheduler_lease(cur, b) is True
+        conn.commit()
+    finally:
+        conn.close()
+    assert _lease_row() is None
+    # A crashed process of the same host and boot is taken over before its row expires.
+    sibling, me = _holder("host-a", 300), _holder("host-a", 301)
+    assert _lease_claim(sibling)["state"] == LEASE_HELD
+    assert _lease_claim(me, alive=True)["state"] == LEASE_OTHER
+    gone = _lease_claim(me, alive=False)
+    assert gone["state"] == LEASE_HELD and gone["took_over_dead"] is True
+    assert _lease_row()[0] == me.holder_id
+
+
+def test_two_processes_claiming_a_free_lease_at_once_get_one_holder(s2_tables):
+    holders = [_holder(f"host-{n}", 400 + n) for n in range(4)]
+    barrier = threading.Barrier(len(holders))
+    outcomes = {}
+
+    def claim(holder):
+        conn = psycopg2.connect(TEST_URL)
+        try:
+            with conn.cursor() as cur:
+                barrier.wait(STEP_SECONDS)
+                outcomes[holder.holder_id] = claim_scheduler_lease(
+                    cur, holder, pid_alive=lambda pid: True
+                )["state"]
+            conn.commit()
+        finally:
+            conn.close()
+
+    threads = [threading.Thread(target=claim, args=(h,)) for h in holders]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(STEP_SECONDS)
+    winners = [h for h, state in outcomes.items() if state == LEASE_HELD]
+    assert len(outcomes) == len(holders) and len(winners) == 1
+    assert _lease_row()[0] == winners[0]
+
+
+def test_the_lease_guard_falls_back_when_the_table_is_missing_or_dropped(db):
+    """Production after this merge: no table. And the rollback file under a running process."""
+    orch = _orch()
+    assert orch._lease_claim_once(True, False) == {"state": LEASE_NO_TABLE}
+    # Without the catalogue check the claim itself meets UndefinedTable; it is rolled back,
+    # the connection closed, and the answer is the same.
+    assert orch._lease_claim_once(False, True) == {"state": LEASE_NO_TABLE}
+    assert orch._lease_release_once() is False
+    assert _sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                " AND state IN ('idle in transaction', 'idle in transaction (aborted)')"
+                )[0][0] == 0
+
+
+def test_the_real_scheduler_holds_the_lease_while_it_runs_and_releases_it(
+    s2_tables, monkeypatch
+):
+    import orchestrator as orchestrator_module
+
+    due = _add_source("Due")
+    monkeypatch.delenv("AIDJOBS_DISABLE_SCHEDULER", raising=False)
+    monkeypatch.setattr(orchestrator_module, "SCHEDULER_INTERVAL_SECONDS", 0.2)
+    monkeypatch.setattr(orchestrator_module, "RECOVERY_INTERVAL_SECONDS", 0.2)
+    monkeypatch.setattr(orchestrator_module, "LEASE_RENEW_SECONDS", 0.1)
+
+    async def scenario():
+        orch = _orch()
+        crawled = []
+
+        async def crawl(src, run):
+            crawled.append(src["org_name"])
+            return _ok()
+
+        orch.crawl_source = crawl
+        await orch.start()
+        give_up = time.monotonic() + STEP_SECONDS
+        while time.monotonic() < give_up:
+            runs = await asyncio.to_thread(_runs, due["id"])
+            if runs and runs[-1][1] == "ok":
+                break
+            await asyncio.sleep(0.1)
+        held = await asyncio.to_thread(_lease_row)
+        assert orch._lease_state == LEASE_HELD
+        assert held[0] == orch._lease_holder.holder_id
+        await asyncio.sleep(0.3)  # renewals move renewed_at on the database's clock
+        renewed = await asyncio.to_thread(_lease_row)
+        assert renewed[1] == held[1] and renewed[2] > held[2]
+        await orch.stop()
+        return crawled
+
+    assert asyncio.run(scenario()) == ["Due"]
+    assert _lease_row() is None  # released on stop
+
+
+def test_a_second_scheduler_waits_while_the_first_holds_the_lease(s2_tables, monkeypatch):
+    import orchestrator as orchestrator_module
+
+    due = _add_source("Due")
+    monkeypatch.delenv("AIDJOBS_DISABLE_SCHEDULER", raising=False)
+    monkeypatch.setattr(orchestrator_module, "SCHEDULER_INTERVAL_SECONDS", 0.2)
+    monkeypatch.setattr(orchestrator_module, "LEASE_RENEW_SECONDS", 0.1)
+    first = _holder("other-host", 999, "boot-other")
+    assert _lease_claim(first)["state"] == LEASE_HELD
+
+    async def scenario():
+        orch = _orch()
+        crawled = []
+
+        async def crawl(src, run):
+            crawled.append(src["org_name"])
+            return _ok()
+
+        orch.crawl_source = crawl
+        await orch.start()
+        await asyncio.sleep(1.0)
+        assert orch._lease_state == LEASE_OTHER and crawled == []
+        assert await asyncio.to_thread(_runs, due["id"]) == []
+        await asyncio.to_thread(_lapse_lease)  # the first process died and its lease lapsed
+        give_up = time.monotonic() + STEP_SECONDS
+        while time.monotonic() < give_up and not crawled:
+            await asyncio.sleep(0.1)
+        assert orch._lease_state == LEASE_HELD
+        await orch.stop()
+        return crawled
+
+    assert asyncio.run(scenario()) == ["Due"]
 
 
 def _lifecycle(run_id):

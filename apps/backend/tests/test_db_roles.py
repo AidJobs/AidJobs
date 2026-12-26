@@ -37,6 +37,12 @@ PRODUCTION_TABLES = frozenset("""
     policy_flags raw_pages response_phases rewards robots_cache shortlists sources
     synonyms tags takedowns users work_modalities
 """.split())
+# Created only by held migrations (infra/migrations/held/), so not yet in production. Each
+# grants itself in its held file; promoting it moves its tables to PRODUCTION_TABLES,
+# 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR.
+HELD_TABLES = {
+    "s2_safety_tables.sql": frozenset({"scheduler_lease", "catalogue_signals", "crawl_requests"}),
+}
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
 TABLES_OUTSIDE_MIGRATIONS = frozenset({"findearn_submissions"})
@@ -148,8 +154,8 @@ def _string_literals(source):
     return literals
 
 
-def _source_needs(source):
-    """{table: {privilege}} that the source's SQL literals use, for production tables."""
+def _source_needs(source, tables=PRODUCTION_TABLES):
+    """{table: {privilege}} that the source's SQL literals use, for these tables."""
     needs: dict[str, set[str]] = {}
     for text in _string_literals(source):
         found = [(privilege, m.group(1).lower())
@@ -158,7 +164,7 @@ def _source_needs(source):
         if _ROW_LOCK.search(text) and re.search(r"\bSELECT\b", text, re.I):
             found += [("UPDATE", m.group(1).lower()) for m in _STATEMENTS["SELECT"].finditer(text)]
         for privilege, table in found:
-            if table in PRODUCTION_TABLES:
+            if table in tables:
                 needs.setdefault(table, set()).add(privilege)
     return needs
 
@@ -194,11 +200,11 @@ def _migration_tables():
     return tables
 
 
-def _code_needs():
-    """{table: {privilege}} from the code's SQL, for production tables."""
+def _code_needs(tables=PRODUCTION_TABLES):
+    """{table: {privilege}} from the code's SQL, for these tables."""
     needs: dict[str, set[str]] = {}
     for path in CODE:
-        for table, privileges in _source_needs(path.read_text(encoding="utf-8")).items():
+        for table, privileges in _source_needs(path.read_text(encoding="utf-8"), tables).items():
             needs.setdefault(table, set()).update(privileges)
         relative = path.relative_to(BACKEND).as_posix()
         for table, privileges in DYNAMIC_TABLES.get(relative, {}).items():
@@ -378,9 +384,44 @@ def test_grants_name_only_production_tables_from_the_migrations():
 
 def test_production_tables_are_the_migrations_tables():
     migrations = _migration_tables()
+    held = frozenset().union(*HELD_TABLES.values())
     assert PRODUCTION_TABLES <= migrations | TABLES_OUTSIDE_MIGRATIONS
     assert not TABLES_OUTSIDE_MIGRATIONS & migrations  # once in a migration, drop it from the list
-    assert migrations - PRODUCTION_TABLES == set()  # Gate 8 organisations applied 17 Dec 2026
+    # Gate 8 organisations applied 17 Dec 2026; the rest are held (not yet in production).
+    assert migrations - PRODUCTION_TABLES == held
+    assert not held & PRODUCTION_TABLES
+
+
+def test_held_tables_are_created_only_by_their_held_files():
+    held_dir = INFRA / "migrations" / "held"
+    for path in _migration_files():
+        created = _created_tables(path.read_text(encoding="utf-8"))
+        expected = HELD_TABLES.get(path.name, frozenset()) if path.parent == held_dir else None
+        if expected is None:
+            assert not created & frozenset().union(*HELD_TABLES.values()), path.name
+        else:
+            assert created == expected, path.name
+
+
+def test_a_held_migration_grants_its_tables_what_the_code_and_the_next_steps_use():
+    """Not in 02_grants.sql yet: re-running it before the apply would fail on a missing table.
+    Each held table grants itself in its own file, as 02_grants.sql will once it is promoted."""
+    held = frozenset().union(*HELD_TABLES.values())
+    for role_grants in privileges_by_role().values():
+        assert not held & set(role_grants)
+    code = _code_needs(held)
+    for name, tables in HELD_TABLES.items():
+        sql = (INFRA / "migrations" / "held" / name).read_text(encoding="utf-8")
+        in_migration = privileges_by_role(sql)
+        assert set(in_migration["aidjobs_app"]) == tables
+        assert set(in_migration["aidjobs_readonly"]) == tables
+        for table in tables:
+            # S-3 / S-4 write, consume and prune these rows; the lease is taken and released.
+            assert in_migration["aidjobs_app"][table] == ALLOWED_PRIVILEGES
+            assert in_migration["aidjobs_readonly"][table] == {"SELECT"}
+            assert code.get(table, set()) <= in_migration["aidjobs_app"][table], table
+    # The scheduler lease guard (S-2) is the only code that uses them so far.
+    assert code == {"scheduler_lease": {"SELECT", "INSERT", "UPDATE", "DELETE"}}
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():

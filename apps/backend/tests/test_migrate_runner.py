@@ -48,7 +48,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "t208_apply_link_health.sql",
         "c1_jobs_source_id_index.sql",
     ]
-    assert sections["held"] == ["c3_jobs_tsv_trigger_columns.sql"]
+    assert sections["held"] == ["c3_jobs_tsv_trigger_columns.sql", "s2_safety_tables.sql"]
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -110,7 +110,7 @@ def test_c1_index_is_promoted_to_active_last_and_its_rollback_stays_held():
     assert not (HELD / C1).is_file()
     assert (HELD / C1_ROLLBACK).is_file()
     assert not (MIGRATIONS / C1_ROLLBACK).is_file()
-    assert mod.held_files_on_disk() == [C3]
+    assert mod.held_files_on_disk() == [C3, S2]
     assert mod.resolve_active(C1) == MIGRATIONS / C1
     with pytest.raises(SystemExit, match="missing"):
         mod.resolve_active(C1_ROLLBACK)
@@ -366,7 +366,7 @@ def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
     assert "pending_active=[]" in out
-    assert f"held on disk (non-rollback)=['{C3}']" in out
+    assert f"held on disk (non-rollback)=['{C3}', '{S2}']" in out
     assert "warning" not in out
     ran.clear()
     assert mod.main(["apply"]) == 0
@@ -426,6 +426,108 @@ def test_check_and_apply_refuse_c3_listed_active_while_it_is_still_held(tmp_path
     assert ran == []
 
 
+S2 = "s2_safety_tables.sql"
+S2_ROLLBACK = "s2_safety_tables_rollback.sql"
+S2_TABLES = ("scheduler_lease", "catalogue_signals", "crawl_requests")
+
+
+def _sql_statements(path: Path) -> str:
+    return re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
+
+
+def test_s2_tables_are_held_not_active():
+    """S-2: the three tables ride no deploy until a separate production-apply approval."""
+    mod = _load()
+    sections = mod.load_manifest()
+    assert S2 in sections["held"]
+    assert S2 not in sections["active"] + sections["absorbed"]
+    assert S2_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
+    assert (HELD / S2).is_file()
+    assert (HELD / S2_ROLLBACK).is_file()
+    assert not (MIGRATIONS / S2).is_file()
+    assert not (MIGRATIONS / S2_ROLLBACK).is_file()
+    assert S2 in mod.held_files_on_disk()
+    assert S2_ROLLBACK not in mod.held_files_on_disk()
+    with pytest.raises(SystemExit, match="missing"):
+        mod.resolve_active(S2)
+    assert f"`{S2}`" in (HELD / "README.md").read_text(encoding="utf-8")
+
+
+def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows():
+    forward = _sql_statements(HELD / S2)
+    rollback = _sql_statements(HELD / S2_ROLLBACK)
+    baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    assert re.match(r"\s*BEGIN;", forward) and forward.rstrip().endswith("COMMIT;")
+    assert "SET LOCAL lock_timeout = '5s';" in forward
+    created = re.findall(r"CREATE TABLE IF NOT EXISTS public\.(\w+) \(", forward)
+    assert created == list(S2_TABLES)
+    assert len(re.findall(r"CREATE TABLE", forward)) == 3
+    for index in re.findall(r"CREATE (?:UNIQUE )?INDEX (\S+ \S+ \S+)", forward):
+        assert index.startswith("IF NOT EXISTS "), index
+    # Additive only: no row writes and no change to an existing table.
+    for word in ("INSERT ", "UPDATE ", "DELETE ", "TRUNCATE", "ALTER TABLE", "DROP "):
+        hits = [s for s in forward.split(";") if word in s.upper()]
+        allowed = [s for s in hits if re.search(r"\bGRANT\b|\bON DELETE\b", s, re.I)]
+        assert hits == allowed, (word, hits)
+    # Keys are UUIDs: no sequence (02_grants.sql grants none).
+    for refused in ("SERIAL", "IDENTITY", "SEQUENCE"):
+        assert refused not in forward.upper(), refused
+    assert forward.count("PRIMARY KEY DEFAULT gen_random_uuid()") == 2
+    # The source foreign keys, and why each delete rule (see the file's comments).
+    assert "source_id uuid REFERENCES public.sources (id) ON DELETE SET NULL" in forward
+    assert "source_id uuid NOT NULL REFERENCES public.sources (id) ON DELETE CASCADE" in forward
+    assert forward.count("REFERENCES public.crawl_logs (id) ON DELETE SET NULL") == 2
+    # A same-named table of another shape makes the apply fail instead of passing quietly.
+    assert "RAISE EXCEPTION" in forward and "information_schema.columns" in forward
+    # Grants as 02_grants.sql grants a table the backend reads and writes.
+    for table in S2_TABLES:
+        assert (f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.{table} TO aidjobs_app;"
+                in forward)
+        assert f"GRANT SELECT ON TABLE public.{table} TO aidjobs_readonly;" in forward
+    assert forward.count("GRANT ") == 6
+    assert re.match(r"\s*BEGIN;", rollback) and rollback.rstrip().endswith("COMMIT;")
+    assert re.findall(r"DROP TABLE IF EXISTS public\.(\w+);", rollback) == list(
+        reversed(S2_TABLES)
+    )
+    assert "CREATE" not in rollback.upper()
+    # Not in the baseline's DDL: CI and production get the tables only through a later apply.
+    dump = baseline.split("--\n-- PostgreSQL database dump", 1)[1]
+    for table in S2_TABLES:
+        assert table not in dump
+    assert "Unapplied (held; S-2 needs its own production-apply approval): s2_safety_tables.sql" in (
+        baseline.split("--\n-- PostgreSQL database dump", 1)[0]
+    )
+
+
+def test_deploy_apply_never_runs_the_held_s2_tables(monkeypatch):
+    """lightsail_deploy.sh runs migrate.py apply on every deploy; S-2 must not be among them."""
+    mod = _load()
+    active = mod.load_manifest()["active"]
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 0
+    assert [p.name for p in ran] == active
+    assert S2 not in [p.name for p in ran] and S2 not in conn.rows
+    assert not any(S2_ROLLBACK in s or S2 in s for s in conn.statements)
+    ran.clear()
+    assert mod.main(["apply"]) == 0
+    assert ran == [] and S2 not in conn.rows
+
+
+def test_check_refuses_s2_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
+    mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(f"[absorbed]\n\n[active]\n{S2}\n\n[held]\n{S2}\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "MANIFEST", fake)
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+    ran = _point_runner_at_fake_db(mod, monkeypatch, _FakeConn(mod.TABLE))
+    assert mod.main(["apply"]) == 1
+    assert ran == []
+    with pytest.raises(SystemExit, match="refused"):
+        mod._parse_manifest(f"[active]\n{S2_ROLLBACK}\n")
+
+
 def test_absorbed_list_matches_baseline_header_names():
     mod = _load()
     absorbed = set(mod.load_manifest()["absorbed"])
@@ -453,7 +555,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     (Gate 8, C-1) are never again listed as unapplied."""
     post = _load_baseline_postprocess()
     sections = _load().load_manifest()
-    assert post.UNAPPLIED == sections["held"] == [C3]
+    assert post.UNAPPLIED == sections["held"] == [C3, S2]
     assert post.ABSORBED == sections["absorbed"]
     assert post.held_from_manifest(
         "# x\n[absorbed]\na.sql\n[active]\nb.sql\n\n[held]\nc.sql\nd.sql\n"
@@ -469,7 +571,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     post.validate(out)
     header = out.split("\n\n", 1)[0]
     assert "w69_d7_first_seen.sql" in header
-    assert f"-- Unapplied (held): {C3}\n" in header
+    assert f"-- Unapplied (held): {C3}, {S2}\n" in header
     for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", C1):
         assert name not in header
     post.UNAPPLIED = ["c9_example.sql"]  # a module loaded for this test only
