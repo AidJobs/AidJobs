@@ -165,6 +165,8 @@ class _FakeCursor:
     def execute(self, sql, params=None):
         text = " ".join(sql.split())
         self.conn.statements.append(text)
+        if not self.conn.autocommit:
+            self.conn.in_transaction = True  # psycopg2 opens a transaction implicitly
         if text.startswith("SELECT to_regclass"):
             self._result = [(f"public.{self.conn.table}",)]
         elif text.startswith("SELECT filename, checksum, kind"):
@@ -191,29 +193,40 @@ class _FakeConn:
         self.rows = dict(rows or {})
         self.statements = []
         self.autocommit = False
+        self.in_transaction = False
+        self.psql_inside_transaction = []
 
     def cursor(self):
         return _FakeCursor(self)
 
     def set_session(self, **kwargs):
-        pass
+        if "autocommit" in kwargs:
+            self.autocommit = kwargs["autocommit"]
 
     def commit(self):
-        pass
+        self.in_transaction = False
 
     def rollback(self):
-        pass
+        self.in_transaction = False
 
     def close(self):
         pass
 
 
 def _point_runner_at_fake_db(mod, monkeypatch, conn):
-    """No database: a fake connection and a psql stand-in that records each applied file."""
+    """No database: a fake connection and a psql stand-in that records each applied file.
+    CREATE INDEX CONCURRENTLY waits for every older transaction, the runner's own included,
+    so the stand-in records any file psql would run while the runner holds one open."""
     ran = []
+
+    def psql_stand_in(url, path):
+        if conn.in_transaction:
+            conn.psql_inside_transaction.append(path.name)
+        ran.append(path)
+
     monkeypatch.setenv("AIDJOBS_MIGRATE_DB_URL", "postgresql://migrate@127.0.0.1:5432/fake_test")
     monkeypatch.setattr(mod, "connect", lambda url: conn)
-    monkeypatch.setattr(mod, "_run_psql_file", lambda url, path: ran.append(path))
+    monkeypatch.setattr(mod, "_run_psql_file", psql_stand_in)
     return ran
 
 
@@ -243,6 +256,7 @@ def test_deploy_apply_runs_c1_once_last_then_skips_it(monkeypatch, capsys):
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
     assert ran[-1] == MIGRATIONS / C1
+    assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
     assert C1_ROLLBACK not in conn.rows
@@ -265,6 +279,7 @@ def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
     assert f"pending_active=['{C1}']" in capsys.readouterr().out
     assert mod.main(["apply"]) == 0
     assert ran == [MIGRATIONS / C1]
+    assert conn.psql_inside_transaction == []  # applied_rows' SELECT was committed first
     out = capsys.readouterr().out
     assert f"\napply {C1}\nok {C1}\n" in out
     assert out.count("\napply ") == 1

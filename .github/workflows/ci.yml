@@ -322,7 +322,7 @@ jobs:
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py check
           # C-1: the deploy path builds idx_jobs_source_id CONCURRENTLY once; a second apply re-runs nothing.
           grep -qxF "ok c1_jobs_source_id_index.sql" migrate-apply.log
-          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT indisvalid FROM pg_index WHERE indexrelid = 'public.idx_jobs_source_id'::regclass")" = t
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT indisvalid AND indisready FROM pg_index WHERE indexrelid = 'public.idx_jobs_source_id'::regclass")" = t
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py apply | tee migrate-reapply.log
           grep -qxF "skip already applied: c1_jobs_source_id_index.sql" migrate-reapply.log
           if grep -q '^apply ' migrate-reapply.log; then echo "second migrate apply re-ran a file"; exit 1; fi
