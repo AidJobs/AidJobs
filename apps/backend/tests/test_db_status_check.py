@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 import app.db_health as db_health
 import main as main_module
 from app.db_config import db_config
+from app.db_connect import RollbackOnCloseConnection
 from app.db_health import DatabaseCheck
 from main import app
 from tests.signed_in import session_headers
@@ -145,6 +146,8 @@ def test_the_public_answer_is_exactly_ok(check, monkeypatch):
     assert conns[0].kwargs["connect_timeout"] == 3
     assert conns[0].sql == ["SET LOCAL statement_timeout = 2000", "SELECT 1"]
     assert {k: conns[0].kwargs.get(k) for k in KEEPALIVES} == KEEPALIVES
+    # Its own connection class keeps it out of the connection pool: every check is a new login.
+    assert conns[0].kwargs["connection_factory"] is RollbackOnCloseConnection
 
 
 def test_the_keepalive_options_are_ones_libpq_accepts():
@@ -324,5 +327,6 @@ def test_the_admin_detail_needs_a_session_and_does_not_stall_the_server(check, m
     (conn,) = conns
     assert conn.kwargs["connect_timeout"] == 5
     assert {k: conn.kwargs.get(k) for k in KEEPALIVES} == KEEPALIVES
+    assert conn.kwargs["connection_factory"] is RollbackOnCloseConnection  # a fresh login
     assert conn.sql[0] == "SET LOCAL statement_timeout = 10000"
     assert len(conn.sql) == 5

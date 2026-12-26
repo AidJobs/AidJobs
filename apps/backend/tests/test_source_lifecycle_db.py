@@ -725,6 +725,7 @@ def test_a_pooled_connection_comes_back_rolled_back_and_reset():
             assert second.autocommit is False and second.readonly is None
             assert second.isolation_level is None and second.deferrable is None
             assert _settings(second) == as_new
+            assert second.get_parameter_status("DateStyle").startswith("ISO")
             with second.cursor() as cur:
                 cur.execute("SELECT to_regclass('pg_temp.s1_probe'), current_setting("
                             "'transaction_read_only')")
@@ -746,5 +747,40 @@ def test_a_pooled_connection_comes_back_rolled_back_and_reset():
             other.close()
         stats = pool.stats()
         assert (stats["logins"], stats["reuses"], stats["discarded"]) == (1, 1, 0)
+    finally:
+        pool.close_idle()
+
+
+def test_a_pooled_connection_the_server_ended_is_not_lent_again():
+    """The server ends an idle pooled session with a message ("terminating connection"); libpq
+    keeps it as a notice and the connection still looks open. The next caller gets a new one."""
+    from app import db_connect
+
+    pool = db_connect.ConnectionPool(reaper=False)
+    connect = db_connect.wrap(psycopg2.connect, pool=pool)
+    try:
+        first = connect(TEST_URL)
+        ended = first.get_backend_pid()
+        first.close()
+        # Its own connection class keeps this session out of the pool.
+        other = psycopg2.connect(TEST_URL, connection_factory=psycopg2.extensions.connection)
+        try:
+            other.autocommit = True
+            with other.cursor() as cur:
+                cur.execute("SELECT pg_terminate_backend(%s, 5000)", (ended,))
+                assert cur.fetchone() == (True,)
+        finally:
+            other.close()
+        time.sleep(0.2)
+        second = connect(TEST_URL)
+        try:
+            assert second.get_backend_pid() != ended
+            with second.cursor() as cur:
+                cur.execute("SELECT 1")
+                assert cur.fetchone() == (1,)
+        finally:
+            second.close()
+        stats = pool.stats()
+        assert (stats["logins"], stats["reuses"], stats["discarded"]) == (2, 0, 1)
     finally:
         pool.close_idle()

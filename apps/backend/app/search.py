@@ -8,7 +8,7 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 from app.db_config import db_config
-from app.db_health import KEEPALIVES, log_cause
+from app.db_health import KEEPALIVES, fresh_login, log_cause
 from app.log_safety import current_request_id, redact_exception
 from app.normalizer import Normalizer
 from app.analytics import analytics_tracker
@@ -1556,7 +1556,7 @@ class SearchService:
                 }
             
             conn = psycopg2.connect(**conn_params, connect_timeout=ADMIN_STATUS_CONNECT_TIMEOUT_SECONDS,
-                                    **KEEPALIVES)
+                                    **KEEPALIVES, **fresh_login())
             
             cursor = conn.cursor(cursor_factory=RealDictCursor)
             # LOCAL: the setting ends with this transaction, so it never reaches a pooled session.

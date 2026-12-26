@@ -112,16 +112,22 @@ def test_install_adds_no_timeout_for_an_old_libpq(monkeypatch):
 
 class _Cursor:
     def __init__(self, conn):
-        self.conn = conn
+        self.conn, self.closed = conn, False
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
+        self.close()
         return False
 
     def execute(self, sql, params=None):
-        self.conn.sql.append(sql)
+        if self.closed:
+            raise psycopg2.InterfaceError("cursor already closed")
+        self.conn.run(sql)
+
+    def close(self):
+        self.closed = True
 
 
 class PoolConn:
@@ -140,6 +146,20 @@ class PoolConn:
         self.sql, self.rollbacks, self.real_closes = [], 0, 0
         self.fail_rollback = self.fail_poll = False
         self.lent = False
+        # DateStyle as the server reports it; DISCARD ALL puts the server's default back.
+        self.datestyle = self.default_datestyle = "ISO, MDY"
+        self.datestyle_can_be_set = True
+        self.cursor_classes = []
+
+    def run(self, sql):
+        self.sql.append(sql)
+        if sql == "DISCARD ALL":
+            self.datestyle = self.default_datestyle
+        elif sql == "SET DATESTYLE TO 'ISO'" and self.datestyle_can_be_set:
+            self.datestyle = "ISO, " + self.default_datestyle.split(", ")[1]
+
+    def get_parameter_status(self, name):
+        return self.datestyle if name == "DateStyle" else None
 
     def get_transaction_status(self):
         return self.status
@@ -161,7 +181,8 @@ class PoolConn:
             if value is not None:
                 setattr(self, name, None if value == "DEFAULT" else value)
 
-    def cursor(self):
+    def cursor(self, name=None, cursor_factory=None):
+        self.cursor_classes.append(cursor_factory)
         return _Cursor(self)
 
     def close(self):
@@ -272,6 +293,7 @@ def test_an_open_transaction_is_rolled_back_and_the_session_reset_on_return(pool
     conn.close()
     assert raw.rollbacks == 1
     assert raw.sql == ["DISCARD ALL"]
+    assert raw.cursor_classes == [ext.cursor]  # a plain cursor, whatever class the caller chose
     assert raw.autocommit is False
     assert (raw.isolation_level, raw.readonly, raw.deferrable) == (None, None, None)
     assert raw.cursor_factory is None and raw.notices == [] and raw.notifies == []
@@ -331,6 +353,19 @@ def test_a_connection_the_server_closed_while_idle_is_replaced(pooled):
     assert len(opener.calls) == 2 and pool.stats()["reuses"] == 0
 
 
+def test_a_connection_the_server_ended_with_a_message_while_idle_is_replaced(pooled):
+    # PostgreSQL's "terminating connection" or PgBouncer's "server conn crashed?": libpq keeps
+    # the message as a notice, poll() succeeds and the connection still looks open.
+    connect, pool, opener, _ = pooled
+    conn = connect("dsn")
+    raw = _raw(conn)
+    conn.close()
+    raw.notices.append("FATAL:  terminating connection due to administrator command\n")
+    again = connect("dsn")
+    assert _raw(again) is not raw and raw.real_closes == 1
+    assert len(opener.calls) == 2 and pool.stats()["reuses"] == 0
+
+
 def test_an_old_connection_is_closed_instead_of_reused(pooled):
     connect, _, opener, clock = pooled
     conn = connect("dsn")
@@ -376,6 +411,40 @@ def test_an_exhausted_budget_waits_then_gives_an_unpooled_connection(pooled, cap
     for conn in held:
         conn.close()
     assert pool.stats()["idle"]["public"] == 2
+
+
+def test_a_full_budget_on_the_event_loop_gives_an_unpooled_connection_at_once(pooled, caplog):
+    connect, pool, opener, _ = pooled
+    pool.wait_timeout = 5
+    held = [connect("dsn"), connect("dsn")]
+
+    async def endpoint():  # an async route calling psycopg2.connect on the loop's own thread
+        started = time.monotonic()
+        conn = connect("dsn")
+        return conn, time.monotonic() - started
+
+    with caplog.at_level(logging.WARNING, logger="app.db_connect"):
+        extra, took = asyncio.run(endpoint())
+    assert took < 1 and isinstance(extra, PoolConn)
+    stats = pool.stats()
+    assert (stats["full_in_loop"], stats["unpooled"], stats["wait_timeouts"]) == (1, 1, 0)
+    assert any("[db_pool] budget full on the event loop" in r.getMessage()
+               for r in caplog.records)
+    # A worker thread started from the loop has no running loop of its own: it waits.
+    pool.wait_timeout = 0.1
+
+    async def in_a_thread():
+        return await asyncio.to_thread(connect, "dsn")
+
+    assert isinstance(asyncio.run(in_a_thread()), PoolConn)
+    assert pool.stats()["wait_timeouts"] == 1 and pool.stats()["full_in_loop"] == 1
+    for conn in held:
+        conn.close()
+    assert len(opener.calls) == 4
+
+
+def test_the_wait_for_a_full_budget_is_short():
+    assert db_connect.WAIT_TIMEOUT_S <= 0.05
 
 
 def test_a_waiting_caller_gets_the_connection_another_returns(pooled):
@@ -546,7 +615,7 @@ def test_with_block_gives_the_pooled_connection(pooled):
 
 def test_many_threads_never_share_a_connection(pooled):
     connect, pool, opener, _ = pooled
-    pool.budgets["public"] = 4
+    pool.budgets["public"] = pool.idle_per_budget = 4
     pool.wait_timeout = 5
     shared = []
 
@@ -605,5 +674,104 @@ def test_the_default_budgets_fit_under_pgbouncer():
     ini = Path(db_connect.__file__).resolve().parents[3] / "infra" / "pgbouncer" / "pgbouncer.ini"
     text = ini.read_text(encoding="utf-8")
     assert "pool_mode = session" in text and "default_pool_size = 14" in text
+    assert "reserve_pool_size = 0" in text
     assert sum(db_connect.BUDGETS.values()) <= 11
     assert set(db_connect.BUDGETS) == {"public", "crawler", "catalogue"}
+    # Idle pooled connections each hold a server connection: at most 6, leaving 8 when quiet.
+    pinned_idle = sum(min(db_connect.IDLE_PER_BUDGET, b) for b in db_connect.BUDGETS.values())
+    assert pinned_idle <= 6
+
+
+def test_at_most_two_connections_per_budget_stay_idle(pooled):
+    _, pool, opener, _ = pooled
+    pool.budgets["public"] = 4
+    connect = db_connect.wrap(opener, pool=pool)
+    held = [connect("dsn") for _ in range(4)]
+    for conn in held:
+        conn.close()
+    stats = pool.stats()
+    assert stats["idle"]["public"] == 2 and stats["discarded"] == 2
+    assert [c.real_closes for c in opener.made] == [1, 1, 0, 0]  # the least recently used go
+    assert _raw(connect("dsn")) is opener.made[3]
+
+
+def test_a_cursor_kept_after_close_cannot_reach_the_next_callers_session(pooled):
+    connect, _, _, _ = pooled
+    first = connect("dsn")
+    raw = _raw(first)
+    kept = first.cursor()
+    with first.cursor() as done:
+        done.execute("SELECT 0")
+    first.close()
+    assert kept.closed
+    second = connect("dsn")
+    assert _raw(second) is raw  # the same session, now the next caller's
+    before = list(raw.sql)
+    with pytest.raises(psycopg2.InterfaceError):
+        kept.execute("DELETE FROM jobs")
+    assert raw.sql == before
+    second.close()
+
+
+def test_closing_from_many_threads_at_once_gives_the_connection_back_once(pooled):
+    connect, pool, _, _ = pooled
+    for _ in range(20):
+        conn = connect("dsn")
+        gate = threading.Barrier(8)
+
+        def close(conn=conn, gate=gate):
+            gate.wait()
+            conn.close()
+
+        threads = [threading.Thread(target=close) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert pool.stats()["idle"]["public"] == 1
+    stats = pool.stats()
+    assert stats["discarded"] == 0 and stats["logins"] == 1 and stats["reuses"] == 19
+
+
+def test_dates_stay_iso_when_the_servers_default_is_not(pooled):
+    connect, pool, _, _ = pooled
+    conn = connect("dsn")
+    raw = _raw(conn)
+    raw.default_datestyle = "SQL, DMY"  # psycopg2 set ISO at login; DISCARD ALL undoes it
+    conn.close()
+    assert raw.sql == ["DISCARD ALL", "SET DATESTYLE TO 'ISO'"]
+    assert raw.datestyle == "ISO, DMY" and pool.stats()["idle"]["public"] == 1
+
+
+def test_a_connection_whose_dates_cannot_be_made_iso_is_closed(pooled):
+    connect, pool, _, _ = pooled
+    conn = connect("dsn")
+    raw = _raw(conn)
+    raw.default_datestyle, raw.datestyle_can_be_set = "SQL, DMY", False
+    conn.close()
+    assert raw.real_closes == 1 and pool.stats()["discarded"] == 1
+
+
+def test_the_first_use_is_logged_outside_the_pools_lock(pooled):
+    connect, pool, _, _ = pooled
+    free = []
+
+    class Check(logging.Handler):
+        def emit(self, record):
+            if "[db_pool] on:" in record.getMessage():
+                got = pool._cond.acquire(blocking=False)
+                free.append(got)
+                if got:
+                    pool._cond.release()
+
+    handler = Check()
+    logger = logging.getLogger("app.db_connect")
+    logger.addHandler(handler)
+    old = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        connect("dsn").close()
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(old)
+    assert free == [True]

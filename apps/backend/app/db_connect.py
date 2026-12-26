@@ -24,15 +24,28 @@ settings) and keeps the connection for the next caller with the same connect arg
   The kind is "public" unless the code runs under budget("crawler") (the orchestrator's tasks) or
   uses_budget("catalogue") (the catalogue pass). A caller that finds its budget in use waits up to
   WAIT_TIMEOUT_S, then logs "[db_pool] wait timeout" and gets an ordinary connection, as before.
-- A connection is closed for real when it is broken, older than MAX_AGE_S, idle longer than
-  MAX_IDLE_S, changed in a way the reset cannot undo, or after the process forked.
-- Not pooled: connections with a caller's connection class, asynchronous connections, and
-  arguments that cannot be compared.
+  A caller on the event loop's own thread never waits (that would stall every request): it gets
+  an ordinary connection at once and logs "[db_pool] budget full on the event loop".
+- At most IDLE_PER_BUDGET connections of a budget are kept idle; more are closed on return.
+- A connection is closed for real when it is broken, the server sent it a message while it was
+  idle (PgBouncer's or PostgreSQL's notice that it is ending the session), it is older than
+  MAX_AGE_S, idle longer than MAX_IDLE_S, changed in a way the reset cannot undo, or after the
+  process forked.
+- Not pooled: connections with a caller's connection class (the database status check uses
+  this to prove a fresh login), asynchronous connections, and arguments that cannot be compared.
+- After close(), the handle and every cursor made from it are closed: a late use raises
+  InterfaceError and can never reach the next caller's session.
 - PgBouncer runs in session mode (infra/pgbouncer/pgbouncer.ini): a client connection keeps its
   server connection until it disconnects, so an idle pooled connection holds one of PgBouncer's
-  14. The budgets add up to 11, and idle connections are closed after MAX_IDLE_S. PgBouncer resets
-  a server connection with DISCARD ALL when its client leaves; the pool does the same on every
-  return, because the client no longer leaves.
+  14 (default_pool_size; reserve_pool_size 0; a client waits query_wait_timeout = 30 s for one).
+  In use: at most 11 (the budgets). Idle: at most 6 (2 per budget), closed after MAX_IDLE_S. When
+  the site is quiet that leaves 8 for ordinary connections (scripts, the status check, a full
+  budget). PgBouncer resets a server connection with DISCARD ALL when its client leaves; the pool
+  does the same on every return, because the client no longer leaves.
+
+AIDJOBS_DB_POOL=0 turns off connection reuse only. Two changes made with the pool stay either way:
+db_config caches the connection parameters, and the orchestrator connects with its URL as written
+plus hostaddr.
 
 Session state found in the application (December 2026): only SET LOCAL (ends with the
 transaction) and one named cursor in title_facts_cache (closed by its with block and by the
@@ -40,6 +53,7 @@ rollback). No session-level SET, SET ROLE, LISTEN, temporary table, advisory loc
 statement or per-connection type caster. DISCARD ALL covers all of these anyway.
 """
 
+import asyncio
 import contextlib
 import contextvars
 import functools
@@ -61,7 +75,8 @@ LIBPQ_WITH_TCP_USER_TIMEOUT = 120000  # libpq 12
 POOL_SWITCH = "AIDJOBS_DB_POOL"
 BUDGETS = {"public": 5, "crawler": 4, "catalogue": 2}
 DEFAULT_BUDGET = "public"
-WAIT_TIMEOUT_S = 0.5
+WAIT_TIMEOUT_S = 0.05
+IDLE_PER_BUDGET = 2
 MAX_AGE_S = 600.0
 MAX_IDLE_S = 120.0
 REAP_EVERY_S = 30.0
@@ -94,7 +109,11 @@ def pool_enabled() -> bool:
 
 @contextlib.contextmanager
 def budget(name: str):
-    """Connections opened in this block, and in tasks and threads started from it, use `name`."""
+    """Connections opened in this block use `name`, and so do asyncio tasks and asyncio.to_thread
+    calls started from it (they copy the context). threading.Thread, executor.submit and
+    run_in_executor do not: their work counts as public. Background tasks a crawl starts with
+    asyncio (search projection and indexing, title-facts and landings refreshes) count against
+    the crawler budget."""
     token = _budget.set(name)
     try:
         yield
@@ -124,13 +143,26 @@ def _close_quietly(conn) -> None:
         logger.debug("[db_pool] close failed (%s)", type(e).__name__)
 
 
+def _in_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
 def _alive(conn) -> bool:
     """True when an idle connection can be lent again. poll() reads what the server sent while it
-    was idle without a round trip, and fails when PgBouncer or the server has closed it."""
+    was idle without a round trip, and fails when PgBouncer or the server has closed it. A server
+    that ends the session with a message ("terminating connection", "server conn crashed?")
+    leaves the connection looking open with the message stored as a notice; the reset clears the
+    notices on return, so any notice now came unasked and the connection is not trusted."""
     try:
         if conn.closed:
             return False
         conn.poll()
+        if conn.notices:
+            return False
         return conn.closed == 0 and conn.get_transaction_status() == ext.TRANSACTION_STATUS_IDLE
     except Exception:
         return False
@@ -153,6 +185,11 @@ def _type_counts(conn):
     return tuple(len(getattr(conn, name, None) or ()) for name in ("string_types", "binary_types"))
 
 
+def _datestyle_iso(conn) -> bool:
+    """From what the server last reported (no round trip)."""
+    return (conn.get_parameter_status("DateStyle") or "").startswith("ISO")
+
+
 def _reset(conn, entry) -> bool:
     """Return the connection to a fresh session; False when it cannot be lent again."""
     try:
@@ -167,9 +204,15 @@ def _reset(conn, entry) -> bool:
         conn.autocommit = False
         conn.set_session(isolation_level="DEFAULT", readonly="DEFAULT", deferrable="DEFAULT")
         conn.autocommit = True
-        with conn.cursor() as cur:
+        with conn.cursor(cursor_factory=ext.cursor) as cur:
             cur.execute("DISCARD ALL")
+            # psycopg2 sets DateStyle to ISO at login when the server's default is not ISO, and
+            # parses dates that way; DISCARD ALL puts the default back.
+            if not _datestyle_iso(conn):
+                cur.execute("SET DATESTYLE TO 'ISO'")
         conn.autocommit = False
+        if not _datestyle_iso(conn):
+            return False
         conn.cursor_factory = entry.cursor_factory
         del conn.notices[:]
         del conn.notifies[:]
@@ -183,16 +226,18 @@ def _reset(conn, entry) -> bool:
 
 
 class PooledConnection:
-    """What psycopg2.connect returns while the pool is on. Everything but close() and closed goes
-    to the real connection; after close() it behaves like a closed connection, so a second close()
-    or a late use can never touch the next caller's session."""
+    """What psycopg2.connect returns while the pool is on. Everything but cursor(), close() and
+    closed goes to the real connection. close() also closes every cursor made through it, and
+    after close() the handle behaves like a closed connection, so a second close(), a late use or
+    a kept cursor can never touch the next caller's session."""
 
-    __slots__ = ("_conn", "_entry", "_pool", "__weakref__")
+    __slots__ = ("_conn", "_entry", "_pool", "_cursors", "__weakref__")
 
     def __init__(self, conn, entry, pool):
         object.__setattr__(self, "_conn", conn)
         object.__setattr__(self, "_entry", entry)
         object.__setattr__(self, "_pool", pool)
+        object.__setattr__(self, "_cursors", weakref.WeakSet())
 
     def _live(self):
         conn = object.__getattribute__(self, "_conn")
@@ -211,12 +256,21 @@ class PooledConnection:
         conn = object.__getattribute__(self, "_conn")
         return 1 if conn is None else conn.closed
 
+    def cursor(self, *args, **kwargs):
+        cur = self._live().cursor(*args, **kwargs)
+        object.__getattribute__(self, "_cursors").add(cur)
+        return cur
+
     def close(self):
-        conn = object.__getattribute__(self, "_conn")
-        if conn is None:
-            return
-        object.__setattr__(self, "_conn", None)
-        self._pool._give_back(self, conn, self._entry)
+        pool = object.__getattribute__(self, "_pool")
+        with pool._cond:  # two threads closing at once: only one gives the connection back
+            conn = object.__getattribute__(self, "_conn")
+            if conn is None:
+                return
+            object.__setattr__(self, "_conn", None)
+        for cur in list(object.__getattribute__(self, "_cursors")):
+            _close_quietly(cur)
+        pool._give_back(self, conn, object.__getattribute__(self, "_entry"))
 
     def __enter__(self):
         self._live().__enter__()
@@ -231,10 +285,11 @@ class PooledConnection:
 
 class ConnectionPool:
     def __init__(self, budgets=None, *, wait_timeout=WAIT_TIMEOUT_S, max_age=MAX_AGE_S,
-                 max_idle=MAX_IDLE_S, summary_every=SUMMARY_EVERY_S, clock=time.monotonic,
-                 reaper=True):
+                 max_idle=MAX_IDLE_S, idle_per_budget=IDLE_PER_BUDGET,
+                 summary_every=SUMMARY_EVERY_S, clock=time.monotonic, reaper=True):
         self.budgets = dict(budgets or BUDGETS)
         self.wait_timeout, self.max_age, self.max_idle = wait_timeout, max_age, max_idle
+        self.idle_per_budget = idle_per_budget
         self.summary_every = summary_every
         self._clock = clock
         self._reaper_wanted = reaper
@@ -248,8 +303,8 @@ class ConnectionPool:
         self._borrowed = {name: weakref.WeakSet() for name in self.budgets}
         self._opening = {name: 0 for name in self.budgets}
         self._orphans = []  # connections inherited across a fork: never used, never closed
-        self.totals = dict.fromkeys(("logins", "reuses", "wait_timeouts", "unpooled",
-                                     "discarded"), 0)
+        self.totals = dict.fromkeys(("logins", "reuses", "wait_timeouts", "full_in_loop",
+                                     "unpooled", "discarded"), 0)
         self._since = dict(self.totals)
         self._last_summary = self._clock()
         self._announced = False
@@ -300,10 +355,10 @@ class ConnectionPool:
             return None
         s = self._since
         line = (
-            "[db_pool] summary: logins=%d reuses=%d wait_timeouts=%d unpooled=%d discarded=%d "
-            "in the last %.0f min; idle %s; in use %s"
-            % (s["logins"], s["reuses"], s["wait_timeouts"], s["unpooled"], s["discarded"],
-               (now - self._last_summary) / 60,
+            "[db_pool] summary: logins=%d reuses=%d wait_timeouts=%d full_in_loop=%d unpooled=%d "
+            "discarded=%d in the last %.0f min; idle %s; in use %s"
+            % (s["logins"], s["reuses"], s["wait_timeouts"], s["full_in_loop"], s["unpooled"],
+               s["discarded"], (now - self._last_summary) / 60,
                "/".join(str(len(self._idle[n])) for n in self.budgets),
                "/".join(str(len(self._borrowed[n])) for n in self.budgets))
         )
@@ -351,16 +406,11 @@ class ConnectionPool:
         limit = self.budgets[name]
         deadline = None
         while True:
-            stale, entry, handle, reserved = [], None, None, False
+            stale, entry, handle, reserved, in_loop, announce = [], None, None, False, False, False
             with self._cond:
                 if not self._announced:
-                    self._announced = True
+                    self._announced = announce = True
                     self._start_reaper()
-                    logger.info(
-                        "[db_pool] on: budgets %s; wait %.1f s; max age %.0f s; idle %.0f s",
-                        ", ".join(f"{n}={b}" for n, b in self.budgets.items()),
-                        self.wait_timeout, self.max_age, self.max_idle,
-                    )
                 while True:
                     now = self._clock()
                     entry = self._take_idle_locked(name, key, now, stale)
@@ -375,6 +425,11 @@ class ConnectionPool:
                     if self._idle[name]:  # room taken by idle connections for other arguments
                         stale.append(self._idle[name].pop(0).conn)
                         continue
+                    if _in_event_loop():  # waiting here would stall every request
+                        in_loop = True
+                        self._count("full_in_loop")
+                        self._count("unpooled")
+                        break
                     waited = time.monotonic()
                     if deadline is None:
                         deadline = waited + self.wait_timeout
@@ -385,6 +440,13 @@ class ConnectionPool:
                     self._cond.wait(min(deadline - waited, 0.05))
                 self._count("discarded", len(stale))
                 line = self._summary_locked(now)
+            if announce:
+                logger.info(
+                    "[db_pool] on: budgets %s; at most %d idle each; wait %.0f ms; "
+                    "max age %.0f s; idle %.0f s",
+                    ", ".join(f"{n}={b}" for n, b in self.budgets.items()),
+                    self.idle_per_budget, self.wait_timeout * 1000, self.max_age, self.max_idle,
+                )
             for conn in stale:
                 _close_quietly(conn)
             if line:
@@ -403,10 +465,16 @@ class ConnectionPool:
                 continue
             if reserved:
                 return self._open(name, key, open_new)
-            logger.warning(
-                "[db_pool] wait timeout: the %s budget (%d) stayed in use for %.1f s; "
-                "opening an unpooled connection", name, limit, self.wait_timeout,
-            )
+            if in_loop:
+                logger.warning(
+                    "[db_pool] budget full on the event loop: the %s budget (%d) is in use; "
+                    "opening an unpooled connection without waiting", name, limit,
+                )
+            else:
+                logger.warning(
+                    "[db_pool] wait timeout: the %s budget (%d) stayed in use for %.0f ms; "
+                    "opening an unpooled connection", name, limit, self.wait_timeout * 1000,
+                )
             return open_new()
 
     def _open(self, name, key, open_new):
@@ -434,18 +502,23 @@ class ConnectionPool:
             return
         self._check_pid()
         keep = pool_enabled() and _reset(conn, entry)
+        closing = []
         with self._cond:
             self._borrowed[entry.budget].discard(handle)
             now = self._clock()
             if keep and now - entry.born < self.max_age:
                 entry.idle_since = now
-                self._idle[entry.budget].append(entry)
-                conn = None
+                idle = self._idle[entry.budget]
+                idle.append(entry)
+                # Each idle connection holds a PgBouncer server connection (session mode).
+                while len(idle) > self.idle_per_budget:
+                    closing.append(idle.pop(0).conn)  # the least recently used
             else:
-                self._count("discarded")
+                closing.append(conn)
+            self._count("discarded", len(closing))
             self._cond.notify_all()
-        if conn is not None:
-            _close_quietly(conn)
+        for each in closing:
+            _close_quietly(each)
 
     def stats(self):
         with self._cond:
@@ -482,7 +555,10 @@ def _pool_key(args, kwargs):
 
 
 def wrap(real, pool=None):
-    """psycopg2.connect with rollback on close, a tcp_user_timeout and (unless off) reuse."""
+    """psycopg2.connect with rollback on close, a tcp_user_timeout and (unless off) reuse.
+
+    AIDJOBS_DB_POOL=0 turns off reuse only; db_config's parameter cache and the orchestrator's
+    hostaddr connect stay."""
 
     @functools.wraps(real)
     def connect(*args, **kwargs):
