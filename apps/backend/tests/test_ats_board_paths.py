@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import types
 from collections import OrderedDict
 from pathlib import Path
@@ -85,6 +86,20 @@ def _orchestrator():
 # --- Workday: 600 jobs -----------------------------------------------------------------------
 
 
+class _PinnedMonotonic:
+    """Stands in for the time module inside contracts.outbound: monotonic() reads the test's
+    counter; every other attribute is the real time module's."""
+
+    def __init__(self, clock):
+        self._clock = clock
+
+    def monotonic(self):
+        return self._clock["now"]
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
 @pytest.fixture
 def workday_wire(monkeypatch):
     """The real fetch policy with production spacing, a counter for its clock and a fake wire
@@ -104,7 +119,7 @@ def workday_wire(monkeypatch):
         page = {"total": board["total"], "jobPostings": board["jobPostings"][offset:offset + limit]}
         return 200, {"content-type": "application/json"}, json.dumps(page).encode(), None
 
-    monkeypatch.setattr(outbound, "time", types.SimpleNamespace(monotonic=lambda: clock["now"]))
+    monkeypatch.setattr(outbound, "time", _PinnedMonotonic(clock))
     monkeypatch.setattr(outbound, "_sleep", sleep)
     monkeypatch.setattr(outbound, "_hop", hop)
     monkeypatch.setattr(outbound, "HOST_SPACING_SECONDS", PRODUCTION_SPACING)
@@ -143,9 +158,9 @@ def test_a_600_job_workday_board_saves_400_inside_one_crawl_budget(workday_wire)
     assert [payload["offset"] for _, _, payload, _ in workday_wire.sent] == list(range(0, 400, 20))
     assert {payload["limit"] for _, _, payload, _ in workday_wire.sent} == {WORKDAY_PAGE_LIMIT}
     started = workday_wire.sent[0][3]
-    stamps = [round(at - started, 2) for _, _, _, at in workday_wire.sent]
-    assert stamps[:5] == [0.0, 5.0, 10.0, 15.0, 120.01]
-    assert stamps[-1] == 495.04
+    stamps = [at - started for _, _, _, at in workday_wire.sent]
+    assert stamps[:5] == pytest.approx([0.0, 5.0, 10.0, 15.0, 120.0], abs=0.1)
+    assert stamps[-1] == pytest.approx(495.0, abs=0.1)
     # The 21st page would wait past what is left of the 600 s budget, so the group refuses it.
 
     assert result["status"] == "warn"

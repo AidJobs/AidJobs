@@ -27,11 +27,11 @@ NOW_UTC = NOW.replace(tzinfo=timezone.utc)
 
 
 class _Clock(datetime):
-    hour = 3
+    hour_now = 3
 
     @classmethod
     def utcnow(cls):
-        return NOW.replace(hour=cls.hour)
+        return NOW.replace(hour=cls.hour_now)
 
     @classmethod
     def now(cls, tz=None):
@@ -92,7 +92,7 @@ class _Scorer:
 
 @pytest.fixture
 def scheduler(monkeypatch):
-    _Clock.hour = 3
+    _Clock.hour_now = 3
     _Scorer.scores, _Scorer.made, _Scorer.calls = {}, [], []
     monkeypatch.setattr(orchestrator, "datetime", _Clock)
     monkeypatch.setattr(source_health, "SourceHealthScorer", _Scorer)
@@ -188,13 +188,13 @@ def test_off_peak_order_is_the_priority_score(scheduler):
 
 
 def test_peak_hours_move_low_priority_sources_behind_medium_ones(scheduler):
-    _Clock.hour = 10
+    _Clock.hour_now = 10
     due = _due(scheduler, _Conn(_mixed_rows()))
     assert [s["id"] for s in due] == ["top", "mid", "low"]
 
 
 def test_the_limit_is_applied_after_ordering(scheduler):
-    _Clock.hour = 10
+    _Clock.hour_now = 10
     assert [s["id"] for s in _due(scheduler, _Conn(_mixed_rows()), limit=2)] == ["top", "mid"]
     assert _due(scheduler, _Conn(_mixed_rows()), limit=0) == []
 
@@ -305,7 +305,8 @@ def test_the_resolved_url_keeps_a_user_without_password_and_the_default_port(mon
 
 
 def test_the_resolved_url_re_encodes_the_password_as_written(monkeypatch, connecting):
-    # urlparse leaves %-escapes in place and quote_plus encodes them again (today's behaviour).
+    # A known bug, to be fixed in S-1: urlparse leaves %-escapes in place and quote_plus
+    # encodes them again, so the IPv4 URL fails its three attempts before the original is tried.
     connector = _Connector("conn")
     _connect(monkeypatch, "postgresql://app:p%40ss@db.internal.test:5432/db", connector)
     assert connector.calls[0]["dsn"] == "postgresql://app:p%2540ss@10.255.255.7:5432/db"

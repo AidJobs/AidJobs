@@ -223,8 +223,10 @@ jobs:
           tests/test_source_health_query.py
           tests/test_text_match.py
           tests/test_vacancy_anchor_harvest.py
-          tests/test_orchestrator_scheduling.py tests/test_orchestrator_due_sources.py
-          tests/test_ats_board_paths.py tests/test_simple_crawler_paths.py
+          tests/test_orchestrator_scheduling.py
+          tests/test_orchestrator_due_sources.py
+          tests/test_ats_board_paths.py
+          tests/test_simple_crawler_paths.py
           tests/test_simple_crawler_extraction.py
           tests/role_grants.py
           scripts/db_readonly_check.py
