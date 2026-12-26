@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 RESEND_URL = "https://api.resend.com/emails"
 DEFAULT_FROM = "AidJobs Health <onboarding@resend.dev>"
+# Resend refuses urllib's default Python-urllib/x.y User-Agent with HTTP 403.
+RESEND_USER_AGENT = "AidJobs-crawl-health/1.0"
 
 _REFUSAL_RE = re.compile(
     r"refus(ed|al)|challenge|aws\s*waf|\bHTTP\s+202\b|\bHTTP\s+429\b",
@@ -342,6 +344,7 @@ def send_resend(*, api_key: str, to_addr: str, from_addr: str, subject: str, tex
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": RESEND_USER_AGENT,
         },
     )
     # Unredirected: even if redirects were allowed, the key would not follow.
