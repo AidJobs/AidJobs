@@ -10,14 +10,14 @@
 
 | Field | Value |
 | --- | --- |
-| Repository tip (`origin/main`) | `79474b7a` — PR #625 (W1: edge cache for no-text public search; skip a fresh home soft refresh; frontend only), merged 27 December 2026 14:06:53 IST |
-| Prior tips | `d4d09485` #624 S-1; `2b5268eb` #623 C-1; `3ecf7658` #621 Q-6; `4ed966fe` #622 X-1; `6f12e589` #620 C-2; `ecd75b5e` #619 Q-4; `5ede4dba` #618 T-1; `4fd22932` #615 Q-3; `b987555c` #616 Q-1; `4bd2d738` #617 Q-5; `e0ea903f` #614 Q-2; `8f4a61ac` #613 DOC-1; `2b3c5d91` #612; `37e3bb91` #611; `f4276029` #610; `3c2dcb82` #609 |
-| Healthz `git_sha` | `d4d09485` (Lightsail; #624 S-1 was the last backend merge; #625 changed frontend paths only, so Lightsail did not redeploy). Check `GET /api/healthz` when backend paths change |
+| Repository tip (`origin/main`) | `bc9fa2a8` — PR #628 (S-2: held safety tables, scheduler lease guard, Google state file lock), merged 27 December 2026 19:25:34 IST |
+| Prior tips | `47f2b45d` #627 C-3; `20b00c3d` #626 C-1 promote; `02a3237d` #629 X-2; `79474b7a` #625 W1; `d4d09485` #624 S-1; `2b5268eb` #623 C-1; `3ecf7658` #621 Q-6; `4ed966fe` #622 X-1; `6f12e589` #620 C-2; `ecd75b5e` #619 Q-4; `5ede4dba` #618 T-1; `4fd22932` #615 Q-3; `b987555c` #616 Q-1; `4bd2d738` #617 Q-5; `e0ea903f` #614 Q-2; `8f4a61ac` #613 DOC-1; `2b3c5d91` #612; `37e3bb91` #611; `f4276029` #610; `3c2dcb82` #609 |
+| Healthz `git_sha` | `bc9fa2a8` (Lightsail; #628 S-2, live 27 December 2026 19:26 IST). Check `GET /api/healthz` when backend paths change |
 | Active handover | `progress-ledger.md` → **Now** only |
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
 | Debt calendar | `debt-register.md` |
 | Decisions index | `decisions.md` (D-1..D-18 pointers) |
-| Tech-debt order | `technical-debt-plan.md`; close-out in execution: `td-closeout-plan-2026-12-26.md` (owner approved 26 December 2026; merge queue in its section 6). Waves 0 and 1 done; Wave 2 under way (open: #626 C-1 promote, #627 C-3, #628 S-2, #629 X-2) |
+| Tech-debt order | `technical-debt-plan.md`; close-out in execution: `td-closeout-plan-2026-12-26.md` (owner approved 26 December 2026; merge queue in its section 6). Waves 0 and 1 done; Wave 2 under way (merged 27 December afternoon: #625 W1, #629 X-2, #626 C-1 promote, #627 C-3, #628 S-2; open: #631 X-3; building: C-3 promote, S-2 promote, C-4, C-5, S-3, S-6) |
 
 ---
 
@@ -30,7 +30,7 @@
 | DNS | Spaceship. `www` CNAME `aidjobs-frontend.amplify.app`; apex A `3.173.23.204`; TTLs 1800. MX, SPF, Zoho, DKIM, Google and `api` records unchanged |
 | Edge cache (27 Dec 2026) | W1 cache-key proof (close-out plan lane W, first item) (#625, read-only, about 02:10–02:25 IST): the Amplify edge cache key on www includes the full query string (case-sensitive; repeated parameters are distinct keys) and excludes cookies, for static files, ISR route handlers and dynamic responses passed through Next. `X-Amplify-Cache` (Hit/Miss) is the signal; CloudFront's `X-Cache` says Miss on every request, hits included. Since #625, a no-text `GET /api/search/query` answer may be cached at the edge (`public, s-maxage=60, stale-while-revalidate=300`); every other `/api/search/*` answer is `no-store`. Since #616, `/api/jobs/{id}` and `/api/jobs/{id}/public` 200 answers carry `public, max-age=60, s-maxage=300` |
 | Frontend checks (26 Dec 2026) | Live recheck after #612 (20:40 IST): www 200, `Server: CloudFront`; apex 308 to `https://www.aidjobs.co/`. Amplify cache check (Step 1): pages are prerendered with `s-maxage=21600` and served from Amplify's stored copy; CloudFront shows no edge Hit. Live recheck after #611 (15:20 IST): www 200, `Server: CloudFront`; apex 308 to `https://www.aidjobs.co/`; both `*.amplify.app` URLs 200 with `X-Robots-Tag: noindex, nofollow`. Amplify (control-room read): `aidjobs-frontend` `ks8g2b56cv` Active, source `37e3bb9`; `aidjobs-frontend-2` newest still `e8jhzwitd5` (source `f427602`). On 24 December: www `index, follow`, no `X-Robots-Tag`; `/admin` `noindex, nofollow`. Owner signed in on www admin, opened one read-only page, and signed out. Owner confirmed mail send and receive |
-| Health | 27 December 2026 (read-only GETs during the X-2 build, after #624): `GET https://api.aidjobs.co/api/healthz` → `git_sha` `d4d09485`, equal to `main` then. Earlier: 26 December live recheck (after #612, 20:40 IST) `status: ok`, `search_index: ready`, `git_sha` `cd540fef`. `/api/healthz` does **not** touch the database |
+| Health | 27 December 2026 19:26 IST (after #628): `GET https://api.aidjobs.co/api/healthz` → `git_sha` `bc9fa2a8`, equal to `main`; `/api/db/status` ok. Earlier: 26 December live recheck (after #612, 20:40 IST) `status: ok`, `search_index: ready`, `git_sha` `cd540fef`. `/api/healthz` does **not** touch the database |
 | Backend behaviour since the close-out merges | Warm restart: the startup facts pass reads the saved facts cache (87 s before Q-5, about 1 s after). Connection reuse (S-1): database logins about 30–40 an hour (about 150–200 before), zero pool wait timeouts. The daily crawl-health mail is delivered again (Q-4; `http_status=200` at 05:30 IST on 27 December). Paused-source retry casts ids to `uuid[]` (Q-2). Website bucket limit 600 a minute on search and landings, 429 log by bucket type (Q-1). Listing-only crawls no longer count as updates (Q-3). ISO closing dates read correctly (Q-6) |
 | DB liveness | `GET https://api.aidjobs.co/api/db/status` → `{"ok":true}` (through PgBouncer) |
 | Brand | Hiring/talent **platform** for nonprofit / global development — not a “job board” (`brand-positioning.md`) |
@@ -46,7 +46,7 @@
 | Engine | AWS Lightsail managed **PostgreSQL 17** (private), cutover **13 December 2026** (W-57) |
 | App path | Backend role `aidjobs_app` via **PgBouncer** on the Lightsail server (session mode); verified TLS to RDS from PgBouncer |
 | Checks / backups | `aidjobs_readonly` over SSH tunnel; weekly off-server dumps (T1-02 Phase B Done). Newest: `aidjobs-aws-20261227-100001.dump` (10,052,661 bytes; contains `jobs` and `sources`) locally and in S3 `aidjobs-db-backups` (uploaded 10:01:53 IST). **First scheduled weekly run confirmed 27 December 2026** (Sundays 10:00 IST; task result 0; age check OK). The 20 December scheduled run had failed on a busy port 15432; keep that port free around Sunday 10:00 IST |
-| Schema migrations held | `c1_jobs_source_id_index.sql` (held since #623; promote #626 open, which builds the index on its deploy). Further held files arrive with C-3 (#627) and S-2 (#628); each production apply is a promote PR with its own named approval |
+| Schema migrations held | `c3_jobs_tsv_trigger_columns.sql` (#627) and `s2_safety_tables.sql` (#628); each production apply is a promote PR with its own named approval. `c1_jobs_source_id_index.sql` moved to `[active]` and applied on the #626 deploy (27 December 2026 09:05:13 UTC; `idx_jobs_source_id` valid and ready) |
 | Former Supabase | **Paused**, kept aside, not used by the site; deletion needs separate approval |
 
 ---
@@ -57,7 +57,7 @@
 | --- | --- |
 | Public search | **In-memory** open-job index (catalogue rebuild), PostgreSQL authoritative |
 | Healthz | `search_index: ready` when the index is loaded |
-| Meilisearch | **Removed** from production (T3-04, 17 Dec 2026). Dead client code: part 1 is deleted by X-2 (#629, open, with T8-11); part 2 (routes in `main.py`, `crawler_admin.py`, the `meilisearch` package) goes in X-7. Production answers `/api/search/status` with `{"enabled":false,"error":"Meilisearch not configured"}` (27 December 2026) |
+| Meilisearch | **Removed** from production (T3-04, 17 Dec 2026). Dead client code: part 1 deleted by X-2 (#629 `02a3237d`, 27 December 2026, with T8-11); part 2 (routes in `main.py`, `crawler_admin.py`, the `meilisearch` package) goes in X-7. Production answers `/api/search/status` with `{"enabled":false,"error":"Meilisearch not configured"}` (27 December 2026) |
 
 ---
 
