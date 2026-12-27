@@ -13,10 +13,11 @@
 -- is [active] (FK promote; apply on Lightsail deploy when AIDJOBS_MIGRATE_DB_URL set).
 -- C-1: c1_jobs_source_id_index.sql is [active] (promote; applied on Lightsail deploy by
 -- migrate.py apply). Index only; not in this dump.
--- Unapplied (held; C-3 needs its own production-apply approval): c3_jobs_tsv_trigger_columns.sql
 -- S-2: s2_safety_tables.sql is [active] (promote; applied on Lightsail deploy by
 -- migrate.py apply). Three tables (scheduler_lease, catalogue_signals, crawl_requests); not in
 -- this dump.
+-- C-3: c3_jobs_tsv_trigger_columns.sql is [active] (promote; applied on Lightsail deploy by
+-- migrate.py apply). This dump keeps the trigger on every UPDATE until the next refresh.
 --
 
 --

@@ -326,14 +326,18 @@ jobs:
           # C-1: the deploy path builds idx_jobs_source_id CONCURRENTLY once; a second apply re-runs nothing.
           grep -qxF "ok c1_jobs_source_id_index.sql" migrate-apply.log
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT indisvalid AND indisready FROM pg_index WHERE indexrelid = 'public.idx_jobs_source_id'::regclass")" = t
-          # S-2: the deploy path creates the three tables once, last, with their grants and no rows.
+          # S-2: the deploy path creates the three tables once, with their grants and no rows.
           grep -qxF "ok s2_safety_tables.sql" migrate-apply.log
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests')")" -eq 3
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' AND table_name IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests') AND grantee IN ('aidjobs_app', 'aidjobs_readonly')")" -eq 15
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT (SELECT count(*) FROM public.scheduler_lease) + (SELECT count(*) FROM public.catalogue_signals) + (SELECT count(*) FROM public.crawl_requests)")" -eq 0
+          # C-3: the deploy path narrows jobs_tsv_trigger to the four search columns once (the only trigger on jobs).
+          grep -qxF "ok c3_jobs_tsv_trigger_columns.sql" migrate-apply.log
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal")" = "CREATE TRIGGER jobs_tsv_trigger BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags ON public.jobs FOR EACH ROW EXECUTE FUNCTION jobs_tsv_update()"
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py apply | tee migrate-reapply.log
           grep -qxF "skip already applied: c1_jobs_source_id_index.sql" migrate-reapply.log
           grep -qxF "skip already applied: s2_safety_tables.sql" migrate-reapply.log
+          grep -qxF "skip already applied: c3_jobs_tsv_trigger_columns.sql" migrate-reapply.log
           if grep -q '^apply ' migrate-reapply.log; then echo "second migrate apply re-ran a file"; exit 1; fi
           python -m pytest tests/test_crawl_ownership.py tests/test_source_lifecycle_db.py tests/test_open_job_parity_db.py -q -rs -p no:cacheprovider | tee ownership-tests.log
           if grep -qE "[0-9]+ skipped" ownership-tests.log; then
