@@ -17,7 +17,7 @@
 -- migrate.py apply). Three tables (scheduler_lease, catalogue_signals, crawl_requests); not in
 -- this dump.
 -- C-3: c3_jobs_tsv_trigger_columns.sql is [active] (promote; applied on Lightsail deploy by
--- migrate.py apply). This dump keeps the trigger on every UPDATE until a refresh absorbs it.
+-- migrate.py apply). This dump keeps the trigger on every UPDATE until the next refresh.
 --
 
 --

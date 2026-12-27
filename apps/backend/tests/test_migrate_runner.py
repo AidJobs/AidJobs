@@ -106,6 +106,13 @@ C3_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
 C3_COLUMNS = ("title", "org_name", "description_snippet", "mission_tags")
 # The forward file exactly as #627 reviewed and tested it (held); the promote only moves it.
 C3_SHA256 = "48d6bd99853ca5ae2dd8438e84460444f1ee9d64158743da4bce06f68f102163"
+# Its statements with comments removed: a header-comment edit must leave this unchanged.
+C3_STATEMENTS_SHA256 = "66c5d482fdd85a685627cfcb4a9984622226349afd689d8f2d047363013e4ad9"
+
+
+def _statements_sha256(path: Path) -> str:
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    return hashlib.sha256(re.sub(r"--[^\n]*", "", text).encode("utf-8")).hexdigest()
 
 
 def test_c1_index_is_promoted_to_active_and_its_rollback_stays_held():
@@ -113,7 +120,7 @@ def test_c1_index_is_promoted_to_active_and_its_rollback_stays_held():
     S-2's promote (#633) and C-3's are listed after it."""
     mod = _load()
     sections = mod.load_manifest()
-    assert sections["active"][-3:] == [C1, S2, C3]
+    assert sections["active"].index(C1) < sections["active"].index(C3)
     assert sections["active"].count(C1) == 1
     assert C1 not in sections["held"] + sections["absorbed"]
     assert C1_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
@@ -180,6 +187,7 @@ def test_c3_trigger_narrowing_is_promoted_to_active_last_and_its_rollback_stays_
     assert (HELD / C3_ROLLBACK).is_file()
     assert not (MIGRATIONS / C3_ROLLBACK).is_file()
     assert mod._sha256(MIGRATIONS / C3) == C3_SHA256
+    assert _statements_sha256(MIGRATIONS / C3) == C3_STATEMENTS_SHA256
     assert C3 not in mod.held_files_on_disk()
     assert mod.resolve_active(C3) == MIGRATIONS / C3
     with pytest.raises(SystemExit, match="missing"):
@@ -349,9 +357,9 @@ def test_deploy_apply_runs_c1_then_c3_once_last_then_skips_them(monkeypatch, cap
 def test_the_merge_deploy_applies_only_the_promoted_file_on_production_then_check_is_clean(
     name, monkeypatch, capsys
 ):
-    """Production at each promote's merge: every other [active] file already applied (C-1 was
-    applied on 27 Dec 2026, so C-3's merge runs C-3 alone). The deploy's apply runs that file
-    alone (the log lines the live check looks for), check is clean, a re-deploy skips it."""
+    """Every other [active] file already applied; the deploy's apply runs only the missing one
+    (C-3 at this merge: production applied C-1 on 27 Dec 2026; the C-1 case is kept from #626),
+    prints the log lines the live check looks for, check is clean, a re-deploy skips it."""
     mod = _load()
     conn = _FakeConn(mod.TABLE, _production_rows(mod, without={name}))
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)

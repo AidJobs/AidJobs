@@ -59,4 +59,23 @@ Before C-3 is applied, every `UPDATE` of a job recomputes `search_tsv`, so a sta
 
    `SET title = title` changes no value. It names a search column, so the trigger fires and recomputes `search_tsv`, before and after the narrowing alike.
 
+Also right before merging (read-only; not hard stops, but each one avoids a failed deploy):
+
+3. **The file's function guard passes** (the same comparison as the guard in `c3_jobs_tsv_trigger_columns.sql`; expected `t`). If `f`, the apply would refuse: stop and report.
+
+   ```sql
+   SELECT (SELECT regexp_replace(prosrc, '\s+', '', 'g') FROM pg_proc
+            WHERE oid = 'public.jobs_tsv_update()'::regprocedure)
+          IS NOT DISTINCT FROM 'BEGINNEW.search_tsv:=setweight(to_tsvector(''english'',COALESCE(NEW.title,'''')),''A'')||setweight(to_tsvector(''english'',COALESCE(NEW.org_name,'''')),''B'')||setweight(to_tsvector(''english'',COALESCE(NEW.description_snippet,'''')),''C'')||setweight(to_tsvector(''english'',COALESCE(array_to_string(NEW.mission_tags,''''),'''')),''D'');RETURNNEW;END;';
+   ```
+
+4. **No long transaction is open** (expected: no rows, or only short crawl saves). The change waits at most 5 s for writers on `jobs`; a longer one makes the apply fail (safely).
+
+   ```sql
+   SELECT pid, usename, state, now()-xact_start AS age, left(query,80) FROM pg_stat_activity
+    WHERE datname = current_database() AND xact_start < now() - interval '15 seconds';
+   ```
+
+If the apply fails anyway (lock timeout or guard), its transaction rolls back: the old trigger stays, no tracking row is written, and the deploy stops before the restart, so the old process keeps serving. After a lock timeout, re-run the Deploy Lightsail workflow at a quieter time.
+
 After the apply, run check 2 again (expected `0`), and the `pg_trigger` query (now `BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags`).

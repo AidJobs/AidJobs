@@ -257,9 +257,10 @@ def schema():
     reset_organisation_id_columns_ready_for_tests()
     _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
     _sql(T208_APPLY_LINK_HEALTH_MIGRATION.read_text(encoding="utf-8"))
-    _migrate_runner()._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
-    _migrate_runner()._run_psql_file(ADMIN_URL, S2_MIGRATION)
-    _migrate_runner()._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
+    migrate = _migrate_runner()
+    migrate._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
+    migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)
+    migrate._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
