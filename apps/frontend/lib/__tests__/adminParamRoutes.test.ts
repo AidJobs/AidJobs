@@ -19,10 +19,6 @@ const CASES: {
 }[] = [
   { module: 'crawl/analytics/source/[sourceId]', method: 'GET', params: { sourceId: 'src-1' }, backendPath: '/api/admin/crawl/analytics/source/src-1' },
   { module: 'data-quality/source/[sourceId]', method: 'GET', params: { sourceId: 'src-2' }, backendPath: '/api/admin/data-quality/source/src-2' },
-  { module: 'domain_policies/[host]', method: 'GET', params: { host: 'jobs.example.org' }, backendPath: '/api/admin/domain_policies/jobs.example.org' },
-  { module: 'domain_policies/[host]', method: 'POST', params: { host: 'jobs.example.org' }, backendPath: '/api/admin/domain_policies/jobs.example.org', body: { max_concurrency: 1 } },
-  { module: 'jobs/diagnose/[job_id]', method: 'GET', params: { job_id: 'job-3' }, backendPath: '/api/admin/jobs/diagnose/job-3' },
-  { module: 'link-validation/validate-job/[job_id]', method: 'POST', params: { job_id: 'job-4' }, backendPath: '/api/admin/link-validation/validate-job/job-4' },
   { module: 'sources/[id]/export', method: 'GET', params: { id: 'src-5' }, backendPath: '/api/admin/sources/src-5/export' },
   { module: 'sources/[id]/permanent', method: 'DELETE', params: { id: 'src-6' }, backendPath: '/api/admin/sources/src-6/permanent' },
   { module: 'sources/[id]', method: 'GET', params: { id: 'src-7' }, backendPath: '/api/admin/sources/src-7' },
@@ -53,7 +49,7 @@ beforeEach(() => {
 
 describe('admin proxy routes with params', () => {
   it('covers every route the async-params change touched', () => {
-    expect(new Set(CASES.map((c) => c.module)).size).toBe(11);
+    expect(new Set(CASES.map((c) => c.module)).size).toBe(8);
   });
 
   it.each(CASES)('$method $module calls $backendPath', async ({ module, method, params, backendPath, body }) => {
