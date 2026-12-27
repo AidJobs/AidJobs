@@ -26,7 +26,7 @@ import sys
 import threading
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -1142,8 +1142,10 @@ def test_a_save_deadlocked_with_an_admin_soft_delete_loses_only_that_job(db, mon
     reached, release = threading.Event(), threading.Event()
     _pause_saves_after(monkeypatch, simple_crawler_module, 1, reached, release)
     run_id, _ = orch._begin(source["id"], False)
-    save = _start(crawler.save_jobs, [_job(1), _job(2)], source["id"], "Example",
-                  run_token=run_id)
+    # Changed rows: each is written (and its row locked) at its own turn. An unchanged row's
+    # sighting waits for the save's one sightings write (C-3); see the test below.
+    changed = [dict(_job(n), location_raw="Geneva, Switzerland") for n in (1, 2)]
+    save = _start(crawler.save_jobs, changed, source["id"], "Example", run_token=run_id)
     assert reached.wait(STEP_SECONDS)
 
     def admin_second_write():
@@ -1162,6 +1164,48 @@ def test_a_save_deadlocked_with_an_admin_soft_delete_loses_only_that_job(db, mon
     assert save_failure_outcome("ok", "Found 2 jobs", save.result)[0] == "warn"
     deleted = _sql("SELECT count(*) FROM jobs WHERE deleted_at IS NOT NULL")[0][0]
     assert deleted == 2
+
+
+def test_an_admin_soft_delete_during_a_save_of_unchanged_jobs_neither_deadlocks_nor_is_lost(
+    db, monkeypatch
+):
+    """C-3: unchanged jobs hold no row lock until the save's one sightings write, so the admin's
+    writes in the middle of the save go through, and that write keeps them."""
+    source = _add_source()
+    orch = _orch()
+    crawler = _crawler()
+    first_run, _ = orch._begin(source["id"], False)
+    crawler.save_jobs([_job(1), _job(2)], source["id"], "Example", run_token=first_run)
+    orch._finish(source["id"], first_run, _ok(2, 2), mode="normal", health=None)
+    ids = {title: str(job_id) for job_id, title in _sql("SELECT id, title FROM jobs")}
+    first_id, second_id = ids["Programme Officer 1"], ids["Programme Officer 2"]
+    _sql("UPDATE jobs SET last_seen_at = '2026-01-01'")
+
+    admin = psycopg2.connect(ADMIN_URL)
+    admin_cur = admin.cursor()
+    admin_cur.execute("UPDATE jobs SET deleted_at = NOW() WHERE id = %s", (second_id,))
+    reached, release = threading.Event(), threading.Event()
+    _pause_saves_after(monkeypatch, simple_crawler_module, 1, reached, release)
+    run_id, _ = orch._begin(source["id"], False)
+    save = _start(crawler.save_jobs, [_job(1), _job(2)], source["id"], "Example",
+                  run_token=run_id)
+    assert reached.wait(STEP_SECONDS)
+
+    def admin_second_write():
+        admin_cur.execute("UPDATE jobs SET deleted_at = NOW() WHERE id = %s", (first_id,))
+        admin.commit()
+
+    admin_step = _start(admin_second_write)
+    assert _join(admin_step).error is None, "the admin does not wait for the save"
+    release.set()
+    _join(save)
+    admin.close()
+
+    assert save.error is None and save.result["failed"] == 0
+    deleted = _sql("SELECT count(*) FROM jobs WHERE deleted_at IS NOT NULL")[0][0]
+    assert deleted == 2
+    seen = _sql("SELECT count(*) FROM jobs WHERE last_seen_at > '2026-01-02'")[0][0]
+    assert seen == 2
 
 
 def test_job_rows_stay_identical_on_every_failure_path(db, monkeypatch):
@@ -3084,3 +3128,272 @@ def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db,
     outcome2 = orch._daily_pass_once()
     assert outcome2["unread_suppressed"] == 1
     assert _job_fields("Programme Officer 1")[2] is True
+
+
+# ---------------------------------------------------------------------------
+# C-3: one bulk read and one sightings write per save leave the same rows as the per-job path;
+# the held search-text trigger change leaves them the same too.
+# ---------------------------------------------------------------------------
+
+C3_SOURCE = "00000000-0000-4000-8000-0000000000c3"
+C3_OTHER = "00000000-0000-4000-8000-0000000000c4"
+C3_ORGANISATION = "00000000-0000-4000-8000-0000000000c5"
+C3_FIXED = "2026-06-01 12:00:00+00"
+C3_TRIGGER = "c3_jobs_tsv_trigger_columns.sql"
+C3_TRIGGER_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
+
+
+class _C3Clock(datetime):
+    """The save's clock: a fixed start, one microsecond more on each call."""
+
+    calls = 0
+
+    @classmethod
+    def now(cls, tz=None):
+        cls.calls += 1
+        return datetime(2026, 6, 2, 9, 0, tzinfo=timezone.utc) + timedelta(microseconds=cls.calls)
+
+
+class _C3Cursor(psycopg2.extensions.cursor):
+    log = None
+
+    def execute(self, query, vars=None):
+        if _C3Cursor.log is not None:
+            _C3Cursor.log.append(" ".join(str(query).split()))
+        return super().execute(query, vars)
+
+
+def _c3_job(n, **overrides):
+    job = {
+        "title": f"Programme Officer {n}",
+        "apply_url": f"https://example.org/jobs/{n}",
+        "location_raw": "Nairobi, Kenya",
+        "description": f"Duties for post {n}: résumé, Kigali – 日本語 ✓\nSecond line.",
+        "admitted": True,
+    }
+    job.update(overrides)
+    return job
+
+
+def _c3_migrate():
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "aidjobs_migrate_c3", root / "apps" / "backend" / "scripts" / "migrate.py"
+    )
+    migrate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migrate)
+    if not migrate._find_psql():
+        pytest.fail("psql is required to apply the held C-3 files")
+    held = root / "infra" / "migrations" / "held"
+    return migrate, held / C3_TRIGGER, held / C3_TRIGGER_ROLLBACK
+
+
+def _c3_save(monkeypatch, jobs, source_id, run_id, *, bulk, log=None):
+    import contracts.persist as persist_module
+
+    crawler = _crawler()
+    real = crawler._get_db_conn
+
+    def counted():
+        conn = real()
+        conn.cursor_factory = _C3Cursor
+        return conn
+
+    crawler._get_db_conn = counted
+    with monkeypatch.context() as patch:
+        if not bulk and hasattr(persist_module, "SaveBatch"):
+            def per_job(*args, **kwargs):
+                raise RuntimeError("the per-job path")
+
+            patch.setattr(persist_module.SaveBatch, "load", per_job)
+        _C3Cursor.log = log
+        try:
+            return crawler.save_jobs(jobs, source_id, "Example", run_token=run_id)
+        finally:
+            _C3Cursor.log = None
+
+
+def _c3_scenario(monkeypatch, *, bulk):
+    """The same stored rows each time, then one save of every kind of listed row."""
+    _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources, organisations CASCADE")
+    # Every save below is for org_name "Example": its jobs get this organisation_id (T2-13).
+    _sql("INSERT INTO organisations (id, name, slug) VALUES (%s, 'Example', 'example')",
+         (C3_ORGANISATION,))
+    for source_id, name in ((C3_SOURCE, "Example"), (C3_OTHER, "Other")):
+        added = _add_source(name)
+        _sql("UPDATE sources SET id = %s WHERE id = %s", (source_id, added["id"]))
+    _C3Clock.calls = 0
+    monkeypatch.setattr(simple_crawler_module, "datetime", _C3Clock)
+    run_id, _ = _orch()._begin(C3_SOURCE, False)
+    other_run, _ = _orch()._begin(C3_OTHER, False)
+    past = _sql("SELECT (CURRENT_DATE - 3)::text")[0][0]
+    # A tracking parameter: the two identity algorithms give job 9 two different keys.
+    url = "https://example.org/jobs/9?utm_source=newsletter"
+    stored = [_c3_job(n) for n in (1, 2, 3, 4, 6, 7, 11, 12, 13, 14, 15)]
+    stored += [_c3_job(9, apply_url=url), _c3_job(10, deadline=past)]
+    _c3_save(monkeypatch, stored, C3_SOURCE, run_id, bulk=False)
+    _c3_save(monkeypatch, [_c3_job(8)], C3_OTHER, other_run, bulk=False)
+    # Job 9's other identity key, stored under the other source: the listed row is a conflict.
+    title = "Programme Officer 9"
+    stored_key = _sql("SELECT canonical_hash FROM jobs WHERE title = %s", (title,))[0][0]
+    other_key = next(k for k in (algorithm_a(title, url), algorithm_b(title, url))
+                     if k != stored_key)
+    _sql(
+        "INSERT INTO jobs (source_id, org_name, title, apply_url, canonical_hash, status,"
+        " created_at, fetched_at, last_seen_at, updated_at, first_seen_at)"
+        " VALUES (%s, 'Other', %s, %s, %s, 'active', %s, %s, %s, %s, %s)",
+        (C3_OTHER, title, url, other_key, *[C3_FIXED] * 5),
+    )
+    _sql("UPDATE jobs SET status = 'expired', expired_at = %s WHERE title = 'Programme Officer 3'",
+         (C3_FIXED,))
+    _sql("UPDATE jobs SET deleted_at = %s, deleted_by = 'admin', deletion_reason = 'test'"
+         " WHERE title = 'Programme Officer 4'", (C3_FIXED,))
+    _sql("UPDATE jobs SET status = 'expired', expired_at = %s WHERE title = 'Programme Officer 10'",
+         (C3_FIXED,))
+    _sql("UPDATE jobs SET organisation_id = NULL WHERE title = 'Programme Officer 13'")
+    _sql("UPDATE jobs SET description = NULL"
+         " WHERE title IN ('Programme Officer 14', 'Programme Officer 15')")
+    listed = [
+        _c3_job(1),                                          # unchanged
+        _c3_job(2, location_raw="Geneva, Switzerland"),      # updated
+        _c3_job(3),                                          # expired by absence, returns
+        _c3_job(4),                                          # hidden, seen again
+        _c3_job(5),                                          # new
+        _c3_job(6), _c3_job(6),                              # unchanged, listed twice
+        _c3_job(7), _c3_job(7, location_raw="Geneva"),       # a sighting, then a write
+        _c3_job(8),                                          # another source's job
+        _c3_job(9, apply_url=url),                           # identity conflict
+        _c3_job(10, deadline=past),                          # expired by deadline, stays
+        _c3_job(11, description=None, page_not_read=True),   # listing only (Q-3)
+        _c3_job(12, description="A different advert."),     # description changed
+        _c3_job(13),                                         # organisation_id filled (T2-13)
+        _c3_job(14, description=None, page_not_read=True),   # stored NULL description, listing
+        _c3_job(15),                                         # stored NULL description, full advert
+    ]
+    log = []
+    counts = _c3_save(monkeypatch, listed, C3_SOURCE, run_id, bulk=bulk, log=log)
+    hashes = dict(_sql("SELECT id::text, canonical_hash FROM jobs"))
+    lists = {
+        name: [hashes[job_id] for job_id in counts[name]]
+        for name in ("seen_active", "not_open_ids", "created_ids", "updated_ids", "returned_ids")
+    }
+    totals = {name: value for name, value in counts.items() if name not in lists}
+    rows = _sql("SELECT canonical_hash, (to_jsonb(j) - 'id')::text FROM jobs j"
+                " ORDER BY canonical_hash")
+    return rows, totals, lists, log
+
+
+def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
+    per_job = _c3_scenario(monkeypatch, bulk=False)
+    bulk = _c3_scenario(monkeypatch, bulk=True)
+    # 13 got its organisation; 14 kept its stored NULL description; 15 got the full advert.
+    assert _sql(
+        "SELECT organisation_id::text, description IS NULL FROM jobs WHERE title = ANY(%s)"
+        " ORDER BY title",
+        (["Programme Officer 13", "Programme Officer 14", "Programme Officer 15"],),
+    ) == [(C3_ORGANISATION, False), (C3_ORGANISATION, True), (C3_ORGANISATION, False)]
+    rows, totals, lists, log = per_job
+    assert totals["inserted"] == 1 and totals["updated"] == 5 and totals["failed"] == 0
+    assert len(lists["returned_ids"]) == 1
+    assert bulk[:3] == per_job[:3], "same rows, same counts, same seen/not-open/returned ids"
+
+    def job_reads(statements):
+        return [s for s in statements
+                if s.startswith("SELECT") and "FROM jobs WHERE canonical_hash = ANY" in s]
+
+    sightings = [s for s in bulk[3] if s.startswith("UPDATE jobs AS j SET last_seen_at")]
+    assert len([s for s in job_reads(bulk[3]) if "md5(description)" in s]) == 1
+    # Only the rows that are not plainly unchanged are read again, one by one: the update, the
+    # return, the hidden job, the new job, the second row of 7, the conflict, the job expired by
+    # its deadline, the changed description, the organisation fill and the description over a
+    # stored NULL. Unchanged 1, 6, 6, 7, 8, 11 and 14 (a stored NULL, listing only) cost no query.
+    assert len([s for s in job_reads(bulk[3]) if "md5(description)" not in s]) == 10
+    assert len(sightings) == 1
+    assert len(job_reads(log)) == 17 and not [s for s in log if "md5(description)" in s]
+    assert not [s for s in log if s.startswith("UPDATE jobs AS j")]
+
+    migrate, forward, rollback = _c3_migrate()
+    try:
+        migrate._run_psql_file(ADMIN_URL, forward)
+        narrowed = _c3_scenario(monkeypatch, bulk=True)
+    finally:
+        migrate._run_psql_file(ADMIN_URL, rollback)
+    assert narrowed[:3] == per_job[:3], "the narrowed trigger leaves the same rows, search_tsv too"
+
+
+def _c3_triggerdef():
+    rows = _sql(
+        "SELECT pg_get_triggerdef(oid) FROM pg_trigger"
+        " WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal"
+        " AND tgname = 'jobs_tsv_trigger'"
+    )
+    return rows[0][0] if rows else None
+
+
+_C3_TSV = (
+    "setweight(to_tsvector('english', COALESCE(title, '')), 'A') ||"
+    " setweight(to_tsvector('english', COALESCE(org_name, '')), 'B') ||"
+    " setweight(to_tsvector('english', COALESCE(description_snippet, '')), 'C') ||"
+    " setweight(to_tsvector('english', COALESCE(array_to_string(mission_tags, ' '), '')), 'D')"
+)
+
+
+def _c3_tsv_is_current():
+    return _sql(f"SELECT bool_and(search_tsv IS NOT DISTINCT FROM ({_C3_TSV})) FROM jobs")[0][0]
+
+
+def test_held_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
+    """The held C-3 files run as migrate.py would run them once promoted (psql -f)."""
+    migrate, forward, rollback = _c3_migrate()
+    source = _add_source()
+    _store_job(source["id"], 1)
+    before = _c3_triggerdef()
+    assert "BEFORE INSERT OR UPDATE ON public.jobs FOR EACH ROW" in before
+    function = _sql("SELECT pg_get_functiondef('public.jobs_tsv_update()'::regprocedure)")[0][0]
+    narrowed = (
+        "BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags"
+        " ON public.jobs FOR EACH ROW EXECUTE FUNCTION"
+    )
+    try:
+        migrate._run_psql_file(ADMIN_URL, forward)
+        assert narrowed in _c3_triggerdef()
+        migrate._run_psql_file(ADMIN_URL, forward)  # a re-run changes nothing
+        assert narrowed in _c3_triggerdef()
+        assert _c3_tsv_is_current()
+
+        _sql("UPDATE jobs SET search_tsv = NULL")
+        _sql("UPDATE jobs SET last_seen_at = NOW(), status = 'active', deadline = NULL")
+        assert _sql("SELECT search_tsv IS NULL FROM jobs")[0][0] is True, (
+            "a sighting or other non-search write no longer recomputes search_tsv"
+        )
+        for column, value in (("title", "Programme Officer Renamed"), ("org_name", "Other Org"),
+                              ("description_snippet", "Water and sanitation"),
+                              ("mission_tags", ["health", "wash"])):
+            _sql("UPDATE jobs SET search_tsv = NULL")
+            _sql(f"UPDATE jobs SET {column} = %s", (value,))
+            assert _c3_tsv_is_current(), column
+        _sql("UPDATE jobs SET search_tsv = NULL")
+        _sql("UPDATE jobs SET title = title")  # named in SET: fires even when unchanged
+        assert _c3_tsv_is_current()
+        _store_job(source["id"], 2)
+        assert _c3_tsv_is_current(), "an insert still fills search_tsv"
+
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c3_triggerdef() == before
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c3_triggerdef() == before
+        _sql("UPDATE jobs SET search_tsv = NULL")
+        _sql("UPDATE jobs SET last_seen_at = NOW()")
+        assert _c3_tsv_is_current(), "after the rollback every UPDATE fires again"
+
+        # A function that reads another column: the forward file refuses and changes nothing.
+        _sql(function.replace("NEW.description_snippet", "NEW.description_snippet || NEW.city"))
+        with pytest.raises(SystemExit, match="psql failed"):
+            migrate._run_psql_file(ADMIN_URL, forward)
+        assert _c3_triggerdef() == before
+    finally:
+        _sql(function)
+        migrate._run_psql_file(ADMIN_URL, rollback)
+    assert _c3_triggerdef() == before

@@ -48,7 +48,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "t208_apply_link_health.sql",
         "c1_jobs_source_id_index.sql",
     ]
-    assert sections["held"] == []
+    assert sections["held"] == ["c3_jobs_tsv_trigger_columns.sql"]
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -110,7 +110,7 @@ def test_c1_index_is_promoted_to_active_last_and_its_rollback_stays_held():
     assert not (HELD / C1).is_file()
     assert (HELD / C1_ROLLBACK).is_file()
     assert not (MIGRATIONS / C1_ROLLBACK).is_file()
-    assert mod.held_files_on_disk() == []
+    assert mod.held_files_on_disk() == [C3]
     assert mod.resolve_active(C1) == MIGRATIONS / C1
     with pytest.raises(SystemExit, match="missing"):
         mod.resolve_active(C1_ROLLBACK)
@@ -154,6 +154,68 @@ def test_c1_sql_builds_concurrently_outside_a_transaction_and_heals_an_invalid_l
     assert "idx_jobs_source_id" not in baseline.split("--\n-- PostgreSQL database dump", 1)[1]
     assert "-- C-1: c1_jobs_source_id_index.sql is [active]" in baseline
     assert "Unapplied (held; C-1" not in baseline
+
+
+C3 = "c3_jobs_tsv_trigger_columns.sql"
+C3_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
+C3_COLUMNS = ("title", "org_name", "description_snippet", "mission_tags")
+
+
+def test_c3_trigger_narrowing_is_held_not_active():
+    """C-3: the trigger change rides no deploy until a separate production-apply approval."""
+    mod = _load()
+    sections = mod.load_manifest()
+    assert C3 in sections["held"]
+    assert C3 not in sections["active"]
+    assert C3_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
+    assert (HELD / C3).is_file()
+    assert (HELD / C3_ROLLBACK).is_file()
+    assert not (MIGRATIONS / C3).is_file()
+    assert not (MIGRATIONS / C3_ROLLBACK).is_file()
+    assert C3 in mod.held_files_on_disk()
+    with pytest.raises(SystemExit, match="missing"):
+        mod.resolve_active(C3)
+
+
+def test_c3_sql_replaces_the_trigger_in_place_for_exactly_the_columns_the_function_reads():
+    forward = (HELD / C3).read_text(encoding="utf-8")
+    rollback = (HELD / C3_ROLLBACK).read_text(encoding="utf-8")
+    baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    statements = re.sub(r"--[^\n]*", "", forward)
+    rollback_statements = re.sub(r"--[^\n]*", "", rollback)
+    # The columns are exactly the NEW columns the baseline function reads (it writes search_tsv).
+    function = baseline.split("CREATE OR REPLACE FUNCTION public.jobs_tsv_update()", 1)[1]
+    function = function.split("$function$", 2)[1]
+    read = set(re.findall(r"NEW\.(\w+)", function)) - {"search_tsv"}
+    assert read == set(C3_COLUMNS)
+    for text in (statements, rollback_statements):
+        assert re.search(r"^BEGIN;", text, re.M) and re.search(r"^COMMIT;", text, re.M)
+        assert "SET LOCAL lock_timeout = '5s';" in text
+        # In place, under SHARE ROW EXCLUSIVE: no DROP TRIGGER (ACCESS EXCLUSIVE, and a gap).
+        assert "CREATE OR REPLACE TRIGGER jobs_tsv_trigger" in text
+        assert "DROP TRIGGER" not in text.upper()
+        assert "FOR EACH ROW EXECUTE FUNCTION public.jobs_tsv_update();" in text
+        assert "RAISE EXCEPTION" in text and "t.tgtype = 23" in text
+        for word in ("UPDATE public", "UPDATE jobs", "INSERT INTO", "DELETE FROM", "ALTER TABLE",
+                     "DROP TABLE", "TRUNCATE"):
+            assert word not in text, word
+    columns = ", ".join(C3_COLUMNS)
+    assert f"BEFORE INSERT OR UPDATE OF {columns} ON public.jobs" in statements
+    assert f"ARRAY{sorted(C3_COLUMNS)}".replace('"', "'") in statements
+    # The function body is checked before the trigger changes: one that reads more refuses.
+    assert statements.index("jobs_tsv_update()'::regprocedure") < statements.index(
+        "CREATE OR REPLACE TRIGGER"
+    )
+    compact = "".join(function.split())
+    assert compact.replace("'", "''") in statements
+    assert "BEFORE INSERT OR UPDATE ON public.jobs" in rollback_statements
+    assert "cardinality(t.tgattr::int2[]) = 0" in rollback_statements
+    # The baseline keeps today's trigger; CI and production change only by a later apply.
+    assert (
+        "CREATE TRIGGER jobs_tsv_trigger BEFORE INSERT OR UPDATE ON public.jobs FOR EACH ROW"
+        " EXECUTE FUNCTION public.jobs_tsv_update();" in baseline
+    )
+    assert "Unapplied (held; C-3" in baseline
 
 
 class _FakeCursor:
@@ -267,6 +329,23 @@ def test_deploy_apply_runs_c1_once_last_then_skips_it(monkeypatch, capsys):
     assert f"skip already applied: {C1}" in capsys.readouterr().out
 
 
+def test_deploy_apply_never_runs_the_held_c3_trigger_change(monkeypatch):
+    """lightsail_deploy.sh runs migrate.py apply on every deploy; C-3 must not be among them,
+    whether the database has applied nothing yet or every [active] file already."""
+    mod = _load()
+    active = mod.load_manifest()["active"]
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 0
+    assert [p.name for p in ran] == active
+    assert all(HELD not in p.parents for p in ran)
+    assert C3 not in [p.name for p in ran] and C3 not in conn.rows
+    ran.clear()
+    assert mod.main(["apply"]) == 0
+    assert ran == []
+    assert C3 not in conn.rows
+
+
 def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
     monkeypatch, capsys
 ):
@@ -287,7 +366,7 @@ def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
     assert "pending_active=[]" in out
-    assert "held on disk (non-rollback)=[]" in out
+    assert f"held on disk (non-rollback)=['{C3}']" in out
     assert "warning" not in out
     ran.clear()
     assert mod.main(["apply"]) == 0
@@ -334,6 +413,19 @@ def test_runner_refuses_c1_while_a_copy_sits_under_held(tmp_path, monkeypatch):
     assert conn.rows == {}
 
 
+def test_check_and_apply_refuse_c3_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
+    mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(f"[absorbed]\n\n[active]\n{C3}\n\n[held]\n{C3}\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "MANIFEST", fake)
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 1
+    assert ran == []
+
+
 def test_absorbed_list_matches_baseline_header_names():
     mod = _load()
     absorbed = set(mod.load_manifest()["absorbed"])
@@ -361,7 +453,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     (Gate 8, C-1) are never again listed as unapplied."""
     post = _load_baseline_postprocess()
     sections = _load().load_manifest()
-    assert post.UNAPPLIED == sections["held"] == []
+    assert post.UNAPPLIED == sections["held"] == [C3]
     assert post.ABSORBED == sections["absorbed"]
     assert post.held_from_manifest(
         "# x\n[absorbed]\na.sql\n[active]\nb.sql\n\n[held]\nc.sql\nd.sql\n"
@@ -377,7 +469,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     post.validate(out)
     header = out.split("\n\n", 1)[0]
     assert "w69_d7_first_seen.sql" in header
-    assert "Unapplied" not in header
+    assert f"-- Unapplied (held): {C3}\n" in header
     for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", C1):
         assert name not in header
     post.UNAPPLIED = ["c9_example.sql"]  # a module loaded for this test only

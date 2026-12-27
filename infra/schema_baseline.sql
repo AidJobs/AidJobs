@@ -13,6 +13,7 @@
 -- is [active] (FK promote; apply on Lightsail deploy when AIDJOBS_MIGRATE_DB_URL set).
 -- C-1: c1_jobs_source_id_index.sql is [active] (promote; applied on Lightsail deploy by
 -- migrate.py apply). Index only; not in this dump.
+-- Unapplied (held; C-3 needs its own production-apply approval): c3_jobs_tsv_trigger_columns.sql
 --
 
 --

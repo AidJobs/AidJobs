@@ -62,6 +62,7 @@ from contracts.outbound import (
 )
 from contracts.persist import persist_candidate
 from contracts.persist import created_ids, observable_jobs, observe_known, updated_ids
+from contracts.persist import SIGHTING_SQL, SaveBatch, batch_keys
 from contracts.reader import Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, confirm_running, save_failure_outcome
@@ -1855,12 +1856,25 @@ class SimpleCrawler:
                             """,
                             (organisation_id, source_id),
                         )
+                # C-3: one read of every row these jobs can match. If it fails, each job is read
+                # on its own, as before.
+                batch = None
+                if jobs:
+                    cur.execute("SAVEPOINT job_batch_read")
+                    try:
+                        batch = SaveBatch.load(cur, batch_keys(jobs, careers_url=base_url))
+                        cur.execute("RELEASE SAVEPOINT job_batch_read")
+                    except Exception as e:
+                        cur.execute("ROLLBACK TO SAVEPOINT job_batch_read")
+                        logger.warning("Saved jobs not read in one query: %s", redact_exception(e))
+                        batch = None
                 for job in jobs:
                     in_savepoint = False
                     recorded_mark = len(recorded)
                     seen_mark = len(seen_active)
                     not_open_mark = len(not_open)
                     returned_mark = len(returned)
+                    batch_mark = batch.mark() if batch is not None else 0
                     try:
                         title = job.get('title', '').strip()
                         apply_url = job.get('apply_url', '').strip()
@@ -2041,6 +2055,7 @@ class SimpleCrawler:
                             returned=returned,
                             update_only=update_only,
                             changed_fields=job_changes,
+                            batch=batch,
                         )
                         cur.execute("RELEASE SAVEPOINT job_save")
                         for name, count in job_changes.items():
@@ -2074,6 +2089,8 @@ class SimpleCrawler:
                             del seen_active[seen_mark:]
                             del not_open[not_open_mark:]
                             del returned[returned_mark:]
+                            if batch is not None:
+                                batch.rollback_to(batch_mark)
                         else:
                             attempted += 1
                         error_msg = f"Unexpected error processing job: {stored_text(e)}"
@@ -2086,6 +2103,11 @@ class SimpleCrawler:
                             'payload': {k: str(v)[:200] for k, v in job.items()},
                             'operation': 'process'
                         })
+
+                if batch is not None:
+                    failed += self._write_sightings(
+                        cur, batch, seen_active, not_open, failed_inserts
+                    )
 
                 # The observation path (W-36): read after the admitted rows, so what they saved
                 # is what the thin rows are matched against. If that read fails, the admitted
@@ -2196,6 +2218,69 @@ class SimpleCrawler:
             'returned_ids': returned,
         }
     
+    @staticmethod
+    def _write_sightings(
+        cur, batch, seen_active: list, not_open: list, failed_inserts: list
+    ) -> int:
+        """Write the unchanged jobs' last_seen_at in one UPDATE (C-3). If it fails, write each
+        job's as before, in its own savepoint, so a database error loses only that job's
+        sighting (dropped from seen and not-open, and counted failed). Returns the failures.
+        A job deleted outright during the save gets no sighting and is dropped from seen and
+        not-open too, but is not a failed save."""
+
+        def unsee(job_id, pending):
+            for listed, _title, _apply_url in pending["sightings"]:
+                ids = {"seen": seen_active, "not_open": not_open}.get(listed)
+                if ids is not None and job_id in ids:
+                    ids.remove(job_id)
+
+        def gone(missing):
+            for job_id, pending in missing.items():
+                unsee(job_id, pending)
+            if missing:
+                logger.warning(
+                    "Jobs no longer in the database at the sightings write (deleted during the"
+                    " save), not counted seen: %s", ", ".join(missing),
+                )
+
+        cur.execute("SAVEPOINT job_sightings")
+        try:
+            missing = batch.flush(cur)
+            cur.execute("RELEASE SAVEPOINT job_sightings")
+        except Exception as e:
+            cur.execute("ROLLBACK TO SAVEPOINT job_sightings")
+            logger.error("Sightings not written in one update: %s", redact_exception(e))
+        else:
+            gone(missing)
+            return 0
+        failed = 0
+        missing = {}
+        for job_id, pending in batch.take().items():
+            cur.execute("SAVEPOINT job_sighting")
+            try:
+                cur.execute(SIGHTING_SQL, (pending["seen_at"], job_id))
+                if cur.rowcount == 0:
+                    missing[job_id] = pending
+                cur.execute("RELEASE SAVEPOINT job_sighting")
+                continue
+            except Exception as e:
+                cur.execute("ROLLBACK TO SAVEPOINT job_sighting")
+                missing.pop(job_id, None)
+                error_msg = f"Unexpected error processing job: {stored_text(e)}"
+                logger.error(f"Error processing job: {error_msg}")
+            unsee(job_id, pending)
+            for _listed, title, apply_url in pending["sightings"]:
+                failed += 1
+                failed_inserts.append({
+                    'title': (title or '')[:100],
+                    'apply_url': (apply_url or '')[:200],
+                    'error': error_msg,
+                    'payload': {},
+                    'operation': 'process'
+                })
+        gone(missing)
+        return failed
+
     def _saved_jobs_for_pages(self, source_id: str, run_token) -> Tuple[Dict, int, Any]:
         """For choosing job pages, read only: the source's saved jobs by normalised link, its
         crawl count (the rotation's turn), and the day the run started on as the database dates

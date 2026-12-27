@@ -3,6 +3,7 @@
 This module does not open a connection, commit, roll back, or take a lock.
 The crawler that already owns the transaction calls it and keeps that boundary.
 """
+import hashlib
 import json
 import logging
 from datetime import date, datetime, timezone
@@ -105,6 +106,7 @@ def persist_candidate(
     returned: list | None = None,
     update_only: bool = False,
     changed_fields: dict | None = None,
+    batch: "SaveBatch | None" = None,
 ) -> str:
     """Validate, decide with the contract upsert, then write that decision.
 
@@ -122,6 +124,9 @@ def persist_candidate(
     mistakes before identity (apply-link auto-heal plan).
     update_only: when True, a hash miss is not inserted (blank-desc enrich must not create).
     changed_fields, when given, counts the field names each update wrote (never their values).
+    batch, when given, is the save's SaveBatch (C-3): a job it shows plainly unchanged is decided
+    without a query and its last_seen_at waits for the batch's one sightings write; every other
+    job is read and written one by one, as without it.
     """
     if candidate.get("admitted") is not True:
         return "rejected"
@@ -159,47 +164,74 @@ def persist_candidate(
     apply_url = payload.get("apply_url") or ""
     healed_keys = list(both_keys(title, apply_url, reference))
     healed_keyset = set(healed_keys)
-    keys = list(healed_keys)
-    # When healing changes the URL, also load a row stored under the old hash.
-    if healed.action == "healed" and original_url and original_url != apply_url:
-        for key in both_keys(title, original_url, reference):
-            if key not in keys:
-                keys.append(key)
+    keys = _read_keys(title, apply_url, original_url, healed, reference)
     state_ready = us_state_columns_ready(cursor)
     org_id_ready = organisation_id_columns_ready(cursor)
     load_cols = _load_columns(cursor)
+    state_fields = compared_fields(include_us_state=state_ready)
+
+    def decide(catalog: list, payload: dict):
+        # Upsert matches only healed keys; alias a sole legacy-hash row so it updates.
+        if healed.action == "healed" and original_url and original_url != apply_url:
+            original_keyset = set(both_keys(title, original_url, reference))
+            if not any(row.get("canonical_hash") in healed_keyset for row in catalog):
+                legacy = [
+                    row for row in catalog if row.get("canonical_hash") in original_keyset
+                ]
+                if len(legacy) == 1:
+                    legacy[0]["canonical_hash"] = write_key(
+                        title, apply_url, reference, heuristics=heuristics
+                    )
+        if not full_description:
+            _keep_stored_derived(
+                payload, catalog, healed_keyset, published_language, listing_remote
+            )
+        before = {row.get("id"): dict(row) for row in catalog}
+        crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
+        decision = upsert(
+            catalog,
+            payload,
+            crawl,
+            observed_at=observed_at,
+            heuristics=heuristics,
+            reference=reference,
+            fields=state_fields,
+        )
+        return decision, before
+
+    if batch is not None:
+        sighted = None
+        try:
+            stored = batch.rows_for(keys, load_cols)
+            if stored is not None:
+                decision, before = decide(stored, dict(payload))
+                if decision == "unchanged":
+                    row = _matched_row(stored, healed_keyset)
+                    prior = before.get(row["id"]) or {}
+                    if (
+                        not (healed.action == "healed" and original_url != apply_url)
+                        and prior.get("status") != "expired"
+                        and not _fills_organisation(org_id_ready, payload, prior)
+                    ):
+                        sighted = (row["id"], prior)
+        except Exception as error:
+            # Never a failed job: the per-job read below decides it as without the batch.
+            batch.fell_back(error)
+            sighted = None
+        if sighted is not None:
+            job_id, prior = sighted
+            listed = _note_seen(seen, not_open, prior, payload.get("source_id"),
+                                _open_on(open_on, observed_at))
+            batch.see(job_id, observed_at, listed, title, apply_url)
+            return "unchanged"
+        batch.write_keys(keys)
+
     cursor.execute(
         f"SELECT {', '.join(load_cols)} FROM jobs WHERE canonical_hash = ANY(%s)",
         (keys,),
     )
     catalog = [_as_row(record, load_cols) for record in cursor.fetchall()]
-    # Upsert matches only healed keys; alias a sole legacy-hash row so it updates.
-    if healed.action == "healed" and original_url and original_url != apply_url:
-        original_keyset = set(both_keys(title, original_url, reference))
-        if not any(row.get("canonical_hash") in healed_keyset for row in catalog):
-            legacy = [
-                row for row in catalog if row.get("canonical_hash") in original_keyset
-            ]
-            if len(legacy) == 1:
-                legacy[0]["canonical_hash"] = write_key(
-                    title, apply_url, reference, heuristics=heuristics
-                )
-    if not full_description:
-        _keep_stored_derived(
-            payload, catalog, healed_keyset, published_language, listing_remote
-        )
-    before = {row.get("id"): dict(row) for row in catalog}
-    crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
-    state_fields = compared_fields(include_us_state=state_ready)
-    decision = upsert(
-        catalog,
-        payload,
-        crawl,
-        observed_at=observed_at,
-        heuristics=heuristics,
-        reference=reference,
-        fields=state_fields,
-    )
+    decision, before = decide(catalog, payload)
 
     if decision == "identity_conflict":
         return decision
@@ -214,10 +246,10 @@ def persist_candidate(
         _remember(recorded, decision, catalog[-1].get("id"))
         return decision
 
-    matched = [row for row in catalog if row.get("canonical_hash") in healed_keyset]
-    if not matched and catalog:
-        matched = [catalog[0]]
-    row = matched[0]
+    row = _matched_row(catalog, healed_keyset)
+    if batch is not None:
+        # Every branch below writes this job's last_seen_at, later than a sighting the batch holds.
+        batch.wrote(row["id"])
 
     if decision in ("unchanged", "seen_again"):
         # T2-13: still fill a NULL organisation_id on an otherwise unchanged match.
@@ -344,6 +376,202 @@ def persist_candidate(
     _count_changes(changed_fields, row.get("id"), changed)
     _return_if_expired(cursor, prior, returned)
     return decision
+
+
+def _read_keys(title: str, apply_url: str, original_url: str, healed, reference) -> list:
+    """The identity keys the match reads: the healed URL's, and the old URL's when healed."""
+    keys = list(both_keys(title, apply_url, reference))
+    if healed.action == "healed" and original_url and original_url != apply_url:
+        for key in both_keys(title, original_url, reference):
+            if key not in keys:
+                keys.append(key)
+    return keys
+
+
+def _matched_row(catalog: list, keyset: set) -> dict:
+    matched = [row for row in catalog if row.get("canonical_hash") in keyset]
+    if not matched and catalog:
+        matched = [catalog[0]]
+    return matched[0]
+
+
+def _fills_organisation(org_id_ready: bool, payload: dict, prior: dict) -> bool:
+    """T2-13: the crawl resolved an organisation_id and the stored one is NULL."""
+    resolved = payload.get("organisation_id")
+    return bool(
+        org_id_ready
+        and resolved is not None
+        and str(resolved).strip()
+        and prior.get("organisation_id") is None
+    )
+
+
+def batch_keys(rows, *, careers_url: str | None = None) -> list:
+    """Every identity key persist_candidate will read for these rows (title, apply_url and
+    reference as the save step hands them over), for the save's one bulk read (C-3). A row whose
+    keys cannot be worked out adds none; its job is then read on its own, as before."""
+    keys: list = []
+    for row in rows:
+        try:
+            title = str(row.get("title") or "").strip()
+            original_url = str(row.get("apply_url") or "").strip()
+            reference = row.get("reference")
+            healed = heal_apply_url(original_url, careers_url=careers_url, reference=reference)
+            if healed.action == "reject":
+                continue
+            apply_url = (healed.url if healed.action == "healed" else original_url) or ""
+            keys.extend(_read_keys(title, apply_url, original_url, healed, reference))
+        except Exception:
+            continue
+    return keys
+
+
+class _TextDigest:
+    """md5(description) from the bulk read: equal to a text whose UTF-8 MD5 it is (C-3).
+
+    Compared only to decide "unchanged"; a job whose description differs is read again in full.
+    """
+
+    __slots__ = ("hexdigest",)
+
+    def __init__(self, hexdigest):
+        self.hexdigest = str(hexdigest)
+
+    def __eq__(self, other):
+        if isinstance(other, _TextDigest):
+            return self.hexdigest == other.hexdigest
+        if isinstance(other, str):
+            # Not equal is always safe: the job is then read again in full.
+            try:
+                text = other.encode("utf-8")
+                return hashlib.md5(text, usedforsecurity=False).hexdigest() == self.hexdigest
+            except Exception:
+                return False
+        return NotImplemented
+
+    __hash__ = None
+
+
+# One statement for every unchanged job's sighting; each job keeps its own observed_at. Ids are
+# sent sorted, so concurrent writers lock the rows in one order.
+SIGHTINGS_SQL = (
+    "UPDATE jobs AS j SET last_seen_at = s.seen_at"
+    " FROM unnest(%s::uuid[], %s::timestamptz[]) AS s(id, seen_at)"
+    " WHERE j.id = s.id RETURNING j.id"
+)
+SIGHTING_SQL = "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+
+
+class SaveBatch:
+    """One save's bulk read and its unchanged jobs' sightings (C-3).
+
+    load() reads, in one query, every row the save's rows can match by identity key: exactly
+    the rows the per-job reads would return, with md5(description) in place of the description.
+    persist_candidate decides on them; a plainly unchanged job costs no query, and its
+    last_seen_at waits for flush(): one UPDATE for all of them. A key this save already wrote
+    (a created, updated, healed or returned job) is read from the database again.
+
+    The caller runs flush() before anything else reads last_seen_at in the transaction, and
+    rolls the log back to mark() when it rolls a job back to its savepoint.
+    """
+
+    def __init__(self, columns, keys, rows):
+        self.columns = tuple(columns)
+        self._covered = frozenset(keys)
+        self._by_key = {row.get("canonical_hash"): row for row in rows}
+        self._written = set()
+        self._log = []
+        self.fallbacks = 0
+
+    @classmethod
+    def load(cls, cursor, keys) -> "SaveBatch":
+        columns = _load_columns(cursor)
+        keys = sorted({key for key in keys if key})
+        if not keys:
+            return cls(columns, keys, [])
+        select = ", ".join(
+            "md5(description) AS description" if name == "description" else name
+            for name in columns
+        )
+        cursor.execute(f"SELECT {select} FROM jobs WHERE canonical_hash = ANY(%s)", (keys,))
+        rows = []
+        for record in cursor.fetchall():
+            row = _as_row(record, columns)
+            if row.get("description") is not None:
+                row["description"] = _TextDigest(row["description"])
+            rows.append(row)
+        return cls(columns, keys, rows)
+
+    def rows_for(self, keys, columns):
+        """Copies of the stored rows these keys match, or None when the batch cannot answer."""
+        if tuple(columns) != self.columns:
+            return None
+        if any(key not in self._covered or key in self._written for key in keys):
+            return None
+        return [dict(self._by_key[key]) for key in dict.fromkeys(keys) if key in self._by_key]
+
+    def write_keys(self, keys) -> None:
+        """This job takes the per-job read and writes: read its keys from the database from now."""
+        self._written.update(keys)
+
+    def fell_back(self, error) -> None:
+        """Deciding a job on the batch rows raised; it is read again one by one. Warns once per
+        save, with the error's type only (its text can carry stored values)."""
+        self.fallbacks += 1
+        if self.fallbacks == 1:
+            logger.warning(
+                "A saved job was not decided from the save's one read (%s); it and any later"
+                " such job are read again one by one",
+                type(error).__name__,
+            )
+
+    def see(self, job_id, observed_at, listed, title, apply_url) -> None:
+        self._log.append(("seen", str(job_id), observed_at, listed, title, apply_url))
+
+    def wrote(self, job_id) -> None:
+        self._log.append(("wrote", str(job_id)))
+
+    def mark(self) -> int:
+        return len(self._log)
+
+    def rollback_to(self, mark: int) -> None:
+        del self._log[mark:]
+
+    def pending(self) -> dict:
+        """Job id -> {seen_at, sightings: [(listed, title, apply_url)]} still to write."""
+        pending: dict = {}
+        for entry in self._log:
+            if entry[0] == "wrote":
+                pending.pop(entry[1], None)
+                continue
+            _, job_id, observed_at, listed, title, apply_url = entry
+            item = pending.setdefault(job_id, {"seen_at": observed_at, "sightings": []})
+            item["seen_at"] = observed_at
+            item["sightings"].append((listed, title, apply_url))
+        return pending
+
+    def flush(self, cursor) -> dict:
+        """Write every pending sighting in one UPDATE. Returns the pending sightings of jobs the
+        UPDATE did not find (deleted outright after the bulk read), keyed by job id."""
+        pending = self.pending()
+        missing: dict = {}
+        if pending:
+            ids = sorted(pending)
+            cursor.execute(SIGHTINGS_SQL, (ids, [pending[job_id]["seen_at"] for job_id in ids]))
+            found = {str(_returned_id(record)) for record in cursor.fetchall()}
+            missing = {job_id: pending[job_id] for job_id in ids if job_id not in found}
+        self._log.clear()
+        return missing
+
+    def take(self) -> dict:
+        """The pending sightings, removed from the batch (to write them one by one)."""
+        pending = self.pending()
+        self._log.clear()
+        return {job_id: pending[job_id] for job_id in sorted(pending)}
+
+
+def _returned_id(record):
+    return record.get("id") if isinstance(record, dict) else record[0]
 
 
 def _keep_stored_derived(
@@ -506,18 +734,22 @@ def _open_on(open_on, observed_at: datetime) -> date:
     return observed_at.astimezone(timezone.utc).date()
 
 
-def _note_seen(seen, not_open, prior, source_id, open_on: date) -> None:
+def _note_seen(seen, not_open, prior, source_id, open_on: date) -> str | None:
+    """Add the job to seen or to not_open; returns which ("seen", "not_open") or None."""
     if seen is None or not prior or prior.get("id") is None or source_id is None:
-        return
+        return None
     # The identity keys ignore the source, so a row can match another source's job.
     if str(prior.get("source_id")) != str(source_id):
-        return
+        return None
     # A stored deadline already passed makes the job expired under contract §6, so it is not
     # one of the open jobs the run's start counted.
     if is_open(prior, today=open_on):
         seen.append(str(prior["id"]))
-    elif not_open is not None:
+        return "seen"
+    if not_open is not None:
         not_open.append(str(prior["id"]))
+        return "not_open"
+    return None
 
 
 def _remember(recorded, outcome: str, job_id) -> None:
