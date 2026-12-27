@@ -72,10 +72,11 @@ def _row(job_id: str, title: str = "Role", location: str = "Kenya", **extra):
 
 
 class _Fetch:
-    def __init__(self, pages, details=None, detail_fail=False):
+    def __init__(self, pages, details=None, detail_fail=False, detail_refused=False):
         self.pages = pages
         self.details = details or {}
         self.detail_fail = detail_fail
+        self.detail_refused = detail_refused
         self.urls = []
 
     async def __call__(self, request: Request) -> Response:
@@ -83,6 +84,8 @@ class _Fetch:
         if "recruitingCEJobRequisitionDetails" in request.url:
             if self.detail_fail:
                 return Response(0, "", stop="first page only")
+            if self.detail_refused:
+                return Response(403, "", stop="HTTP 403")
             for job_id, body in self.details.items():
                 if f"Id=%22{job_id}%22" in request.url:
                     return Response(200, body, content_type="application/json")
@@ -673,7 +676,7 @@ def test_saved_jobs_details_are_read_again_in_turn(monkeypatch):
     assert sorted(set(seen), key=int) == ["1", "2", "3", "4", "5"]
 
 
-def test_rotation_reads_stay_within_the_cap_and_never_make_the_listing_incomplete(monkeypatch):
+def test_rotation_reads_stay_within_the_cap_and_the_cap_leaves_the_listing_complete(monkeypatch):
     monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
     monkeypatch.setattr("crawler_v2.readers.DETAIL_CAP", 3)
     rows = [_row(str(i)) for i in range(1, 7)]
@@ -700,6 +703,22 @@ def test_a_failed_rotation_read_keeps_the_saved_row_and_the_listing_complete(mon
     assert result.complete is True and result.stop is None
     for job in result.jobs:
         # Every row, read in turn or not, is the saved job's listing row.
+        assert job["page_not_read"] is True
+        assert job["title"] == f"Senior Role {job['reference']}"
+        assert "description" not in job
+
+
+def test_a_refused_rotation_read_stops_the_reads_and_leaves_the_listing_incomplete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(str(i), title=f"Role {i}") for i in range(1, 4)]
+    saved = _saved(*[(str(i), {"title": f"Senior Role {i}"}) for i in range(1, 4)])
+    details = {str(i): _detail(str(i)) for i in range(1, 4)}
+    # The first rotation read answers 403: a refusal stops the reads, as on a required row.
+    result, asked = _read_saved(rows, saved, details, detail_refused=True)
+    assert len(asked) == 1
+    assert result.complete is False
+    assert result.stop == "job detail unread"
+    for job in result.jobs:
         assert job["page_not_read"] is True
         assert job["title"] == f"Senior Role {job['reference']}"
         assert "description" not in job

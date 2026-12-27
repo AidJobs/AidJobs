@@ -58,12 +58,16 @@ def _detail(title="Financial Analyst", description="<p>Advert text</p>", **extra
 
 
 class _Fetch:
-    def __init__(self, pages, details=None, ads=None, detail_fail=False, detail_stop=""):
+    def __init__(
+        self, pages, details=None, ads=None, detail_fail=False, detail_stop="",
+        detail_refused=False,
+    ):
         self.pages = pages
         self.details = details or {}
         self.ads = ads or {}
         self.detail_fail = detail_fail
         self.detail_stop = detail_stop
+        self.detail_refused = detail_refused
         self.requests = []
 
     async def __call__(self, request: Request) -> Response:
@@ -79,6 +83,8 @@ class _Fetch:
                 return Response(0, "", stop=self.detail_stop)
             if self.detail_fail:
                 return Response(500, "", stop="HTTP 500")
+            if self.detail_refused:
+                return Response(403, "", stop="HTTP 403")
             for req_id, body in self.details.items():
                 if f"/requisitions/{req_id}/" in request.url:
                     return Response(200, body, content_type="application/json")
@@ -623,6 +629,57 @@ def test_a_failed_rotation_read_keeps_the_saved_row_and_the_listing_complete(mon
     assert len(_detail_ids(fetch)) == 2
     assert result.complete is True
     for job in result.jobs:
+        assert (job["title"], job["page_not_read"]) == (f"Senior Job {job['reference']}", True)
+        assert "description" not in job
+
+
+def test_a_refused_rotation_read_stops_the_reads_and_leaves_the_listing_incomplete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(i, f"Job {i}") for i in range(1, 4)]
+    fetch = _Fetch(
+        {1: _page(rows, 3)},
+        details={str(i): _detail(f"Job {i}") for i in range(1, 4)},
+        detail_refused=True,
+    )
+    result = _read_saved(fetch, _saved(*[(i, {"title": f"Senior Job {i}"}) for i in range(1, 4)]))
+    # The first rotation read answers 403: a refusal stops the reads, as on a required row.
+    assert len(_detail_ids(fetch)) == 1
+    assert result.complete is False
+    assert result.stop == "job detail unread"
+    for job in result.jobs:
+        assert (job["title"], job["page_not_read"]) == (f"Senior Job {job['reference']}", True)
+        assert "description" not in job
+
+
+@pytest.mark.parametrize(
+    "ads",
+    [
+        {},
+        {
+            str(i): json.dumps({"status": 200, "data": [{"items": [{"fields": {"ad": ""}}]}]})
+            for i in (1, 2)
+        },
+    ],
+    ids=["advert-404", "advert-empty"],
+)
+def test_a_rotation_row_whose_advert_fails_keeps_the_saved_row_and_the_listing_complete(
+    monkeypatch, ads
+):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(i, f"Job {i}") for i in range(1, 3)]
+    fetch = _Fetch(
+        {1: _page(rows, 2)},
+        # The details say USE HTML, so each rotation row needs its advert request.
+        details={str(i): _detail(f"Job {i} (detail)", description="USE HTML") for i in (1, 2)},
+        ads=ads,
+    )
+    result = _read_saved(fetch, _saved(*[(i, {"title": f"Senior Job {i}"}) for i in (1, 2)]))
+    assert _detail_ids(fetch) == [1, 2]
+    assert sum("JobRequisitions" in item.url for item in fetch.requests) == 2
+    assert result.complete is True
+    assert result.stop in (None, "")
+    for job in result.jobs:
+        # The detail's title is not kept: the row is the saved job's listing row.
         assert (job["title"], job["page_not_read"]) == (f"Senior Job {job['reference']}", True)
         assert "description" not in job
 
