@@ -32,6 +32,7 @@ from contracts.reader import Fetch, ListingResult, Request, Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, save_failure_outcome
 from crawler_v2.feed_fields import job_from_json_item, jobs_array
+from crawler_v2.job_pages import STRIP_WHITESPACE, link_key, saved_job
 from crawler_v2.listing_fingerprint import listing_ids_fingerprint
 from crawler_v2.readers import (
     LISTING_READER,
@@ -91,6 +92,38 @@ class SimpleAPICrawler:
                 conn.close()
             except Exception:
                 pass
+
+    def _saved_jobs_for_reader(self, source_id: str) -> Dict:
+        """For a reader that skips saved jobs' detail downloads (C-4), read only: the source's
+        saved jobs by normalised link, with the stored title and whether the description is
+        blank and the posting day stored. Run in a worker thread."""
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SET LOCAL statement_timeout = '30s'")
+                cur.execute(
+                    "SELECT id, apply_url, title, deadline, deleted_at, "
+                    "posted_on IS NOT NULL AS has_posted_on, "
+                    "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+                    "FROM jobs WHERE source_id = %s",
+                    (STRIP_WHITESPACE, str(source_id)),
+                )
+                saved: Dict[str, List] = {}
+                for job_id, apply_url, title, deadline, deleted_at, dated, blank in cur.fetchall():
+                    saved.setdefault(link_key(apply_url), []).append(
+                        saved_job(
+                            job_id,
+                            deadline,
+                            hidden=deleted_at is not None,
+                            description_blank=bool(blank),
+                            title=title,
+                            has_posted_on=bool(dated),
+                        )
+                    )
+            conn.rollback()
+            return saved
+        finally:
+            conn.close()
 
     def _previous_reader_name(self, source_id: str):
         """The latest extraction_logs reader for the source, or None."""
@@ -290,7 +323,19 @@ class SimpleAPICrawler:
 
             reader_fetch = self._reader_fetch(group)
             if chosen is not None:
-                listing = await chosen.read(first, source, fetch=reader_fetch)
+                read_source = source
+                if getattr(chosen, "reads_saved_jobs", False):
+                    try:
+                        saved = await asyncio.to_thread(self._saved_jobs_for_reader, source_id)
+                    except Exception as exc:
+                        # Downloading a detail never writes; without the saved jobs every
+                        # row is new, as before C-4.
+                        logger.warning(
+                            "Saved jobs not read for the reader: %s", redact_exception(exc)
+                        )
+                        saved = None
+                    read_source = dict(source, saved_jobs=saved)
+                listing = await chosen.read(first, read_source, fetch=reader_fetch)
                 if listing is None:
                     listing = ListingResult(chosen.name)
             else:
@@ -327,7 +372,14 @@ class SimpleAPICrawler:
             )
             if run is None:
                 raise OwnershipLost("crawl_source needs the run that owns the source")
-            thin = [job for job, reason in rejected if too_thin(job, reason)]
+            # A saved job's row whose detail was not read may lack the deadline and place an API
+            # row needs; it is still a listed saved job, so the observation path records it seen.
+            thin = [
+                job
+                for job, reason in rejected
+                if too_thin(job, reason)
+                or (job.get("page_not_read") and reason == "no_qualifying_structured_evidence")
+            ]
             counts = await run.save(
                 self.save_jobs, admitted, source_id, org_name, base_url=careers_url,
                 thin=thin,

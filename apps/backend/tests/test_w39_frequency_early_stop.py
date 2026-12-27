@@ -221,16 +221,6 @@ def test_newer_complete_null_hash_blocks_older_fingerprint():
     )
 
 
-def test_undp_open_all_is_disabled_when_early_stop():
-    source = (
-        __import__("pathlib").Path(__file__).resolve().parents[1]
-        / "crawler_v2"
-        / "simple_crawler.py"
-    ).read_text(encoding="utf-8")
-    assert "if early_stop and needs_enrichment:" in source
-    assert "needs_enrichment = False" in source
-
-
 def test_lifecycle_stores_hash_only_when_complete():
     class Cursor:
         def __init__(self):

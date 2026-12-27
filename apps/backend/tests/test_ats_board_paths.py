@@ -32,6 +32,7 @@ from contracts.outbound import (
 )
 from contracts.reader import Request, Response
 from crawler_v2 import api_crawler as api_module
+from crawler_v2.job_pages import link_key, saved_job
 from crawler_v2.readers import WorkdayReader
 from crawler_v2.workday import WORKDAY_PAGE_CAP, WORKDAY_PAGE_LIMIT
 from orchestrator import CrawlerOrchestrator
@@ -73,13 +74,20 @@ class _Run:
         return {"inserted": 0, "updated": 0, "skipped": 0, "failed": 0, "observed": 0}
 
 
-def _orchestrator():
+def _orchestrator(saved=None):
     orch = CrawlerOrchestrator("postgresql://unused@127.0.0.1/none")
     api = orch.api_crawler
     api.extraction_logger = _Logger()
     api.quality_scorer = None
     api._previous_kept_row = lambda source: None
     api._previous_reader_name = lambda source: None
+    api.saved_reads = []
+
+    def saved_jobs_for_reader(source_id):
+        api.saved_reads.append(source_id)
+        return saved or {}
+
+    api._saved_jobs_for_reader = saved_jobs_for_reader
     return orch
 
 
@@ -185,6 +193,8 @@ def test_a_600_job_workday_board_saves_400_inside_one_crawl_budget(workday_wire)
     # "Posted 3 Days Ago" is relative text: no calendar day is invented from it.
     assert not any("posted_on" in job for job in saved)
     assert orch.api_crawler.extraction_logger.failed == []
+    # Workday downloads no details, so the crawl does not read the saved jobs (C-4).
+    assert orch.api_crawler.saved_reads == []
 
 
 def test_the_same_board_read_without_a_budget_completes_in_30_pages():
@@ -285,3 +295,116 @@ def test_a_greenhouse_board_saves_its_titled_jobs_and_dates_the_undated_one(gree
     assert result["valid"] == 3
     assert result["listing_id_count"] == 3
     assert "refused" not in result
+    assert orch.api_crawler.saved_reads == ["gh-1"]
+
+
+# --- the API crawler's saved-jobs read (C-4), with a fake connection ---------------------------
+
+
+class _Cursor:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.conn.statements.append((" ".join(sql.split()), params))
+        if self.conn.fail:
+            raise RuntimeError("query failed")
+
+    def fetchall(self):
+        return self.conn.answers.pop(0)
+
+
+class _Conn:
+    def __init__(self, *answers, fail=False):
+        self.answers = list(answers)
+        self.fail = fail
+        self.statements = []
+        self.rolled_back = 0
+        self.closed = 0
+
+    def cursor(self):
+        return _Cursor(self)
+
+    def rollback(self):
+        self.rolled_back += 1
+
+    def close(self):
+        self.closed += 1
+
+
+def test_the_saved_jobs_read_answers_by_link_with_title_and_flags_never_the_description():
+    from datetime import date, datetime
+
+    from crawler_v2.api_crawler import SimpleAPICrawler
+    from crawler_v2.job_pages import STRIP_WHITESPACE
+
+    conn = _Conn([
+        (11, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
+         date(2027, 1, 31), None, True, False),
+        (12, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
+         None, datetime(2026, 12, 1), False, True),
+        (13, "https://x.csod.com/ux/ats/careersite/2/home/requisition/2?c=x", None,
+         None, None, None, None),
+    ])
+    api = SimpleAPICrawler("postgresql://unused@127.0.0.1/none")
+    api._get_db_conn = lambda: conn
+    saved = api._saved_jobs_for_reader(42)
+    first = link_key("https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x")
+    second = link_key("https://x.csod.com/ux/ats/careersite/2/home/requisition/2?c=x")
+    assert saved == {
+        first: [
+            saved_job(11, date(2027, 1, 31), hidden=False, description_blank=False,
+                      title="Officer", has_posted_on=True),
+            saved_job(12, None, hidden=True, description_blank=True, title="Officer",
+                      has_posted_on=False),
+        ],
+        second: [saved_job(13, None, hidden=False, description_blank=False, title=None)],
+    }
+    timeout, jobs_sql = conn.statements
+    assert timeout == ("SET LOCAL statement_timeout = '30s'", None)
+    assert jobs_sql == (
+        "SELECT id, apply_url, title, deadline, deleted_at, "
+        "posted_on IS NOT NULL AS has_posted_on, "
+        "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+        "FROM jobs WHERE source_id = %s",
+        (STRIP_WHITESPACE, "42"),
+    )
+    assert "description," not in jobs_sql[0].replace("btrim(description,", "")
+    assert (conn.rolled_back, conn.closed) == (1, 1)
+
+
+def test_the_saved_jobs_read_closes_on_error_and_raises():
+    from crawler_v2.api_crawler import SimpleAPICrawler
+
+    conn = _Conn(fail=True)
+    api = SimpleAPICrawler("postgresql://unused@127.0.0.1/none")
+    api._get_db_conn = lambda: conn
+    with pytest.raises(RuntimeError):
+        api._saved_jobs_for_reader("s")
+    assert conn.closed == 1
+
+
+def test_a_greenhouse_job_saved_with_its_posting_date_is_not_downloaded_again(greenhouse_wire):
+    saved = {link_key(f"{GREENHOUSE_BOARD}/jobs/7102"): [
+        saved_job("stored-7102", None, hidden=False, title="Logistics Officer",
+                  has_posted_on=True)]}
+    orch = _orchestrator(saved)
+    run = _Run()
+    source = {"id": "gh-1", "org_name": "Example Relief", "careers_url": GREENHOUSE_BOARD,
+              "source_type": "api"}
+    result = asyncio.run(orch.crawl_source(source, run))
+
+    # Only the listing request: the undated job is saved with its posting date (C-4).
+    assert greenhouse_wire == [GREENHOUSE_LIST]
+    [saved_rows] = run.saved
+    assert [job["reference"] for job in saved_rows] == ["7101", "7102", "7103"]
+    # The row carries no posting day, so the save leaves the stored one in place.
+    assert "posted_on" not in saved_rows[1]
+    assert saved_rows[1]["description"]
+    assert result["counts"]["found"] == 3

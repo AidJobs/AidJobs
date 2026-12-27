@@ -19,6 +19,13 @@ a few blank descriptions without a large detail burst. UNICEF's board is always 
 that the listing-page skip applies today; blank descriptions are filled by a separate capped
 enrich path (no listing walk) after a quiet period.
 
+API readers (C-4, 27 December 2026): Oracle and Cornerstone skip the detail download for a
+listing row that matches one visible saved job with a title and a description (Oracle also
+reopens one whose stored deadline is within DEADLINE_WINDOW_DAYS or passed, since its deadline is
+only on the detail); Greenhouse skips the single-job request for a saved job with a posting day.
+A skipped row keeps the stored title and is marked page_not_read, and its listing description is
+dropped, so the stored identity and description stay.
+
 No network and no database: the crawler supplies the source's saved jobs and the admission verdicts.
 """
 from __future__ import annotations
@@ -154,10 +161,19 @@ class SavedJob:
     deadline: str | None  # YYYY-MM-DD, or None
     hidden: bool
     description_blank: bool = False
+    # Read only for the API readers that skip saved jobs' detail downloads (C-4).
+    title: str | None = None
+    has_posted_on: bool = False
 
 
 def saved_job(
-    job_id, deadline, hidden: bool, description_blank: bool = False
+    job_id,
+    deadline,
+    hidden: bool,
+    description_blank: bool = False,
+    *,
+    title: str | None = None,
+    has_posted_on: bool = False,
 ) -> SavedJob:
     """A stored row as the page plan reads it; the deadline as a stored DATE or its text."""
     day = deadline.isoformat()[:10] if hasattr(deadline, "isoformat") else deadline
@@ -166,7 +182,53 @@ def saved_job(
         deadline=str(day)[:10] if day else None,
         hidden=hidden,
         description_blank=bool(description_blank),
+        title=title,
+        has_posted_on=bool(has_posted_on),
     )
+
+
+# API readers (Oracle, Cornerstone, Greenhouse; C-4). The crawl hands a reader the source's
+# saved jobs by link_key; without them (a failed read, a probe, Simulate) every row is new.
+
+
+def saved_listing_match(saved: dict | None, apply_url) -> SavedJob | None:
+    """The one visible saved job with this listing row's link, or None: a new vacancy, or a link
+    only hidden jobs or two or more visible jobs have, whose detail is read as before."""
+    if not saved:
+        return None
+    visible = [job for job in saved.get(link_key(apply_url), []) if not job.hidden]
+    return visible[0] if len(visible) == 1 else None
+
+
+def skip_saved_detail(
+    known: SavedJob | None, *, today: date, deadline_on_detail: bool = False
+) -> bool:
+    """True when a reader may leave this saved job's detail unread. A blank stored description
+    or a missing stored title is read again. deadline_on_detail: the board publishes deadlines
+    only on the detail (Oracle), so a stored deadline already passed or within
+    DEADLINE_WINDOW_DAYS is read again, to catch an extension."""
+    if known is None or known.description_blank or not (known.title or "").strip():
+        return False
+    if deadline_on_detail and known.deadline:
+        try:
+            day = date.fromisoformat(known.deadline[:10])
+        except ValueError:
+            return False
+        if (day - today).days <= DEADLINE_WINDOW_DAYS:
+            return False
+    return True
+
+
+def keep_saved_row(job: dict, known: SavedJob) -> None:
+    """A saved job's listing row whose detail this crawl did not read: the stored title is kept,
+    so the identity keys (title, link, reference) still match the saved job, and a listing excerpt
+    never replaces a stored description. page_not_read makes the writer keep what the row lacks."""
+    job["page_not_read"] = True
+    if (known.title or "").strip():
+        job["title"] = known.title
+    if not known.description_blank:
+        job.pop("description", None)
+        job.pop("description_snippet", None)
 
 
 @dataclass

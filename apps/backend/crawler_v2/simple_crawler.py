@@ -3262,21 +3262,11 @@ class SimpleCrawler:
                 else:
                     logger.warning(f"No jobs extracted from listing page for {org_name}")
                 
-                # Enrich jobs from detail pages (UNDP open-all; others via choose_pages).
-                # UNICEF Sites job pages use the shared detail reader (cool-down 4 Dec 2026);
-                # the old host-wide unicef.org skip (legacy 403) is gone. Sites WAF volume
-                # (5 Dec 2026): long listing walks skip job pages; early-stop uses a tight
-                # known-page cap (crawler_v2/job_pages.py).
-                needs_enrichment = any('undp.org' in job.get('apply_url', '').lower() for job in jobs)
-                # Early-stop (W-39): when the complete listing's URL set matches the previous
-                # complete run, never open every page (including UNDP's open-all path); use the
-                # normal new/deadline/rotation plan so sightings and counting stay honest.
-                if early_stop and needs_enrichment:
-                    logger.info(
-                        "Early-stop: listing ids unchanged; UNDP open-all deferred to page plan"
-                    )
-                    needs_enrichment = False
-
+                # Enrich jobs from detail pages through the page plan (choose_pages), UNDP
+                # included (C-4). UNICEF Sites job pages use the shared detail reader
+                # (cool-down 4 Dec 2026); the old host-wide unicef.org skip (legacy 403) is
+                # gone. Sites WAF volume (5 Dec 2026): long listing walks skip job pages;
+                # early-stop uses a tight known-page cap (crawler_v2/job_pages.py).
                 unconfirmed = []
                 sites_job_pages_skipped = False
                 is_sites = LISTING_READER.get() == "sites-engine"
@@ -3286,67 +3276,63 @@ class SimpleCrawler:
                     else None
                 )
                 if jobs:
-                    if needs_enrichment:
-                        logger.info(f"Enriching {len(jobs)} jobs from detail pages (UNDP requires detail page data)...")
-                        to_open = {id(job) for job in jobs}
+                    # New vacancies' pages, within a cap; saved jobs with blank description,
+                    # near deadline, or in rotation; the others read from the listing alone.
+                    if run is None:
+                        raise OwnershipLost("crawl_source needs the run that owns the source")
+                    try:
+                        saved, run_number, run_day = await asyncio.to_thread(
+                            self._saved_jobs_for_pages, source_id, run.token
+                        )
+                    except Exception as e:
+                        # Opening a page never writes; without the saved jobs every
+                        # vacancy is treated as new, as before this plan.
+                        logger.warning(
+                            "Saved jobs not read for the job pages: %s", redact_exception(e)
+                        )
+                        saved, run_number, run_day = {}, 0, None
+                    sites_known_cap = (
+                        sites_waf_known_cap(early_stop=early_stop) if is_sites else None
+                    )
+                    plan = choose_pages(
+                        jobs,
+                        page_verdicts(jobs, "html"),
+                        saved,
+                        today=run_day if isinstance(run_day, date) else date.today(),
+                        run_number=run_number,
+                        known_cap=sites_known_cap,
+                    )
+                    to_open = {id(jobs[index]) for index in plan.open}
+                    # A saved job's listing row clears nothing its page gave, unless this
+                    # crawl reads that page; the mark is lifted only once it has.
+                    for index in plan.saved:
+                        jobs[index]['page_not_read'] = True
+                    unconfirmed = [jobs[index] for index in sorted(plan.unconfirmed)]
+                    jobs = [job for index, job in enumerate(jobs) if index not in plan.unconfirmed]
+                    if is_sites and sites_waf_skip_job_pages(listing_pages):
+                        # Long Sites walks already spend the host's WAF budget; opening
+                        # job pages next trips HTTP 202 and a 24h refusal backoff.
+                        sites_job_pages_skipped = True
+                        logger.info(
+                            "Sites listing used %s pages (≥%s); "
+                            "skipping %s job pages this crawl (WAF volume)",
+                            listing_pages,
+                            SITES_WAF_LISTING_PAGE_SKIP,
+                            len(to_open),
+                        )
+                        to_open = set()
+                    if early_stop:
+                        logger.info(
+                            "Early-stop: listing ids unchanged; "
+                            "%s to open (new/blank-desc/deadline/rotation), "
+                            "%s listing alone, %s held back",
+                            len(to_open), len(plan.listing_only), len(unconfirmed),
+                        )
                     else:
-                        # New vacancies' pages, within a cap; saved jobs with blank description,
-                        # near deadline, or in rotation; the others read from the listing alone.
-                        if run is None:
-                            raise OwnershipLost("crawl_source needs the run that owns the source")
-                        try:
-                            saved, run_number, run_day = await asyncio.to_thread(
-                                self._saved_jobs_for_pages, source_id, run.token
-                            )
-                        except Exception as e:
-                            # Opening a page never writes; without the saved jobs every
-                            # vacancy is treated as new, as before this plan.
-                            logger.warning(
-                                "Saved jobs not read for the job pages: %s", redact_exception(e)
-                            )
-                            saved, run_number, run_day = {}, 0, None
-                        sites_known_cap = (
-                            sites_waf_known_cap(early_stop=early_stop) if is_sites else None
+                        logger.info(
+                            "Job pages: %s to open, %s read from the listing alone, %s held back",
+                            len(to_open), len(plan.listing_only), len(unconfirmed),
                         )
-                        plan = choose_pages(
-                            jobs,
-                            page_verdicts(jobs, "html"),
-                            saved,
-                            today=run_day if isinstance(run_day, date) else date.today(),
-                            run_number=run_number,
-                            known_cap=sites_known_cap,
-                        )
-                        to_open = {id(jobs[index]) for index in plan.open}
-                        # A saved job's listing row clears nothing its page gave, unless this
-                        # crawl reads that page; the mark is lifted only once it has.
-                        for index in plan.saved:
-                            jobs[index]['page_not_read'] = True
-                        unconfirmed = [jobs[index] for index in sorted(plan.unconfirmed)]
-                        jobs = [job for index, job in enumerate(jobs) if index not in plan.unconfirmed]
-                        if is_sites and sites_waf_skip_job_pages(listing_pages):
-                            # Long Sites walks already spend the host's WAF budget; opening
-                            # job pages next trips HTTP 202 and a 24h refusal backoff.
-                            sites_job_pages_skipped = True
-                            logger.info(
-                                "Sites listing used %s pages (≥%s); "
-                                "skipping %s job pages this crawl (WAF volume)",
-                                listing_pages,
-                                SITES_WAF_LISTING_PAGE_SKIP,
-                                len(to_open),
-                            )
-                            to_open = set()
-                        if early_stop:
-                            logger.info(
-                                "Early-stop: listing ids unchanged; "
-                                "%s to open (new/blank-desc/deadline/rotation), "
-                                "%s listing alone, %s held back",
-                                len(to_open), len(plan.listing_only), len(unconfirmed),
-                            )
-                        else:
-                            logger.info(
-                                "Job pages: %s to open, %s read from the listing alone, %s held back",
-                                len(to_open), len(plan.listing_only), len(unconfirmed),
-                            )
                     
                     # The fetch policy spaces requests to one host; a refusal or a spent budget
                     # ends the job pages, and the rows not opened keep their listing fields.

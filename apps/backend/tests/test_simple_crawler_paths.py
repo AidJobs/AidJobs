@@ -17,7 +17,13 @@ import pytest
 import core.rollout_config as rollout_config
 from contracts.outbound import FetchResult, crawl_budget
 from crawler_v2 import simple_crawler
-from crawler_v2.job_pages import SITES_WAF_LISTING_PAGE_SKIP
+from crawler_v2.job_pages import (
+    ROTATION_CRAWLS,
+    SITES_WAF_LISTING_PAGE_SKIP,
+    link_key,
+    rotation_bucket,
+    saved_job,
+)
 from crawler_v2.listing_completeness import complete_catalogue
 from crawler_v2.listing_fingerprint import listing_ids_fingerprint
 from crawler_v2.simple_crawler import LISTING_READER, LISTING_STRATEGY, SimpleCrawler
@@ -291,11 +297,44 @@ def _undp_rows():
             for n in (1, 2, 3)]
 
 
-def test_undp_rows_open_every_page_without_reading_the_saved_jobs(crawler):
+def _not_in_turn(prefix, run_number=0):
+    n = 0
+    while rotation_bucket(f"{prefix}{n}") == run_number % ROTATION_CRAWLS:
+        n += 1
+    return f"{prefix}{n}"
+
+
+def test_undp_rows_follow_the_page_plan(crawler):
+    # C-4: no open-all for UNDP. A saved job with a description is read from its listing row,
+    # one with a blank description has its page opened, and a new vacancy's page is opened.
+    rows = [_row(n, host="jobs.undp.org") for n in (1, 2, 3)]
+    saved = {
+        link_key(rows[0]["apply_url"]): [saved_job(_not_in_turn("filled-"), None, hidden=False)],
+        link_key(rows[1]["apply_url"]): [
+            saved_job(_not_in_turn("blank-"), None, hidden=False, description_blank=True)],
+    }
+
+    def saved_jobs_for_pages(source_id, token):
+        crawler.saved_reads.append((source_id, token))
+        return saved, 0, None
+
+    crawler._saved_jobs_for_pages = saved_jobs_for_pages
+    _listing(crawler, rows)
+    run = _Run()
+    _crawl(crawler, run)
+    assert crawler.saved_reads == [("src-t1", "run-t1")]
+    assert sorted(crawler.opened) == sorted([rows[1]["apply_url"], rows[2]["apply_url"]])
+    by_url = {job["apply_url"]: job for job in run.saved[0]}
+    assert by_url[rows[0]["apply_url"]]["page_not_read"] is True
+    assert "page_not_read" not in by_url[rows[1]["apply_url"]]
+
+
+def test_legacy_undp_rows_that_admission_rejects_open_no_page(crawler):
+    # The legacy listing's rows were opened every crawl and still never admitted.
     _listing(crawler, _undp_rows())
     _crawl(crawler, _Run())
-    assert crawler.saved_reads == []
-    assert len(crawler.opened) == 3
+    assert crawler.saved_reads == [("src-t1", "run-t1")]
+    assert crawler.opened == []
 
 
 def test_an_unchanged_complete_listing_stops_early_and_uses_the_page_plan(crawler):
@@ -305,7 +344,7 @@ def test_an_unchanged_complete_listing_stops_early_and_uses_the_page_plan(crawle
     same_hash, _ = listing_ids_fingerprint(rows)
     crawler._previous_listing_ids_hash = lambda source_id: same_hash
     result = _crawl(crawler, _Run())
-    # UNDP's open-all is deferred: the saved jobs are read and the page plan decides.
+    # The saved jobs are read and the page plan decides.
     assert crawler.saved_reads == [("src-t1", "run-t1")]
     assert result["message"].endswith("; early-stop: listing ids unchanged")
     assert result["status"] == "ok"

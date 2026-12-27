@@ -8,6 +8,7 @@ from pathlib import Path
 from contracts.outbound import HOST_GROUP_LIMITS
 from contracts.reader import Request, Response
 from crawler_v2 import cornerstone
+from crawler_v2.job_pages import link_key, saved_job
 from crawler_v2.probe import CORNERSTONE_PROBE_SECONDS, PROBE_REQUESTS, PROBE_SECONDS
 from crawler_v2.readers import CornerstoneListingReader, api_readers, resolve_feed_request
 
@@ -393,3 +394,146 @@ def test_use_html_placeholder_reads_the_job_ad():
     assert result.jobs[0]["description"]
     assert "USE HTML" not in result.jobs[0]["description"]
     assert any("JobRequisitions/2028" in item.url for item in fetch.requests)
+
+
+# --- C-4: saved jobs' details are not downloaded again ----------------------------------------
+
+
+def _apply(req_id) -> str:
+    return cornerstone.cornerstone_apply_url("projecthope.csod.com", 2, str(req_id), "projecthope")
+
+
+def _saved(*entries):
+    """{link_key: [SavedJob]} as the API crawler hands it to the reader."""
+    by_link = {}
+    for req_id, fields in entries:
+        fields = dict(fields)
+        hidden = fields.pop("hidden", False)
+        by_link.setdefault(link_key(_apply(req_id)), []).append(
+            saved_job(f"stored-{req_id}", None, hidden=hidden, **fields)
+        )
+    return by_link
+
+
+def _read_saved(fetch, saved):
+    reader = CornerstoneListingReader()
+    source = {"careers_url": _HOPE, "saved_jobs": saved}
+    return asyncio.run(
+        reader.read(Response(200, _body("projecthope-listing.html")), source, fetch=fetch)
+    )
+
+
+def _detail_ids(fetch):
+    return sorted(
+        int(item.url.split("/requisitions/", 1)[1].split("/", 1)[0])
+        for item in fetch.requests
+        if "jobDetails" in item.url
+    )
+
+
+def test_a_project_hope_sized_listing_downloads_only_its_new_jobs_details():
+    # 29 jobs on two search pages; 27 are saved. Before C-4 every crawl made 29 or more
+    # detail GETs at the tenant's 10 s crawl delay (about 200-340 s); now 2.
+    rows = [_row(i, f"Job {i}") for i in range(1, 30)]
+    fetch = _Fetch(
+        {1: _page(rows[:25], 29), 2: _page(rows[25:], 29)},
+        details={str(i): _detail(f"Job {i}") for i in (28, 29)},
+    )
+    saved = _saved(*[(i, {"title": f"Job {i}"}) for i in range(1, 28)])
+    result = _read_saved(fetch, saved)
+    assert _detail_ids(fetch) == [28, 29]
+    assert not any("JobRequisitions" in item.url for item in fetch.requests)
+    # Skipped saved jobs count as read: all 29 rows, listing complete.
+    assert len(result.jobs) == 29
+    assert result.complete is True
+    assert result.stop in (None, "")
+    assert all(job["page_not_read"] is True for job in result.jobs[:27])
+    assert result.jobs[27]["description"] == "Advert text"
+    assert "page_not_read" not in result.jobs[27]
+
+
+def test_a_skipped_saved_job_keeps_its_stored_title_and_listing_fields():
+    # The listing's displayJobTitle differs from the detail's displayTitle the job was saved
+    # under; the stored one is kept so the identity keys still match.
+    rows = [_row(2028, "Fin Analyst", postingExpirationDate="1/31/2027")]
+    fetch = _Fetch({1: _page(rows, 1)})
+    result = _read_saved(fetch, _saved((2028, {"title": "Financial Analyst"})))
+    assert _detail_ids(fetch) == []
+    [job] = result.jobs
+    assert job["title"] == "Financial Analyst"
+    assert "description" not in job
+    assert job["page_not_read"] is True
+    # The listing is Cornerstone's own source of these fields: they still refresh.
+    assert job["deadline"] == "2027-01-31"
+    assert job["posted_on"] == "2026-12-11"
+    assert job["location_raw"] == "Washington, DC, US"
+    assert job["apply_url"] == _apply(2028)
+    assert result.complete is True
+
+
+def test_a_saved_job_with_a_blank_description_downloads_its_detail():
+    fetch = _Fetch({1: _page([_row(7, "Job 7")], 1)}, details={"7": _detail("Job 7")})
+    result = _read_saved(fetch, _saved((7, {"title": "Job 7", "description_blank": True})))
+    assert _detail_ids(fetch) == [7]
+    assert result.jobs[0]["description"] == "Advert text"
+    assert "page_not_read" not in result.jobs[0]
+    assert result.complete is True
+
+
+def test_hidden_only_or_ambiguous_saved_jobs_download_their_detail():
+    rows = [_row(1, "Job 1"), _row(2, "Job 2")]
+    fetch = _Fetch(
+        {1: _page(rows, 2)}, details={"1": _detail("Job 1"), "2": _detail("Job 2")}
+    )
+    saved = _saved(
+        (1, {"title": "Job 1", "hidden": True}), (2, {"title": "Job 2"}), (2, {"title": "Job 2"})
+    )
+    result = _read_saved(fetch, saved)
+    assert _detail_ids(fetch) == [1, 2]
+    assert not any(job.get("page_not_read") for job in result.jobs)
+
+
+def test_without_the_saved_jobs_every_detail_is_downloaded():
+    rows = [_row(1, "Job 1"), _row(2, "Job 2")]
+    for saved in (None, {}):
+        fetch = _Fetch(
+            {1: _page(rows, 2)}, details={"1": _detail("Job 1"), "2": _detail("Job 2")}
+        )
+        result = _read_saved(fetch, saved)
+        assert _detail_ids(fetch) == [1, 2]
+        assert result.complete is True
+
+
+def test_the_detail_cap_counts_only_the_details_still_to_read():
+    pages = {}
+    for page in range(1, 3):
+        start = (page - 1) * 25 + 1
+        pages[page] = _page([_row(i, f"Job {i}") for i in range(start, start + 25)], 50)
+    new = range(46, 51)
+    fetch = _Fetch(pages, details={str(i): _detail(f"Job {i}") for i in new})
+    result = _read_saved(fetch, _saved(*[(i, {"title": f"Job {i}"}) for i in range(1, 46)]))
+    assert _detail_ids(fetch) == list(new)
+    assert len(result.jobs) == 50
+    assert result.complete is True
+
+
+def test_a_saved_job_whose_detail_fails_keeps_its_stored_title():
+    rows = [_row(1, "Job 1")]
+    fetch = _Fetch({1: _page(rows, 1)}, detail_fail=True)
+    saved = _saved((1, {"title": "Senior Job 1", "description_blank": True}))
+    result = _read_saved(fetch, saved)
+    assert _detail_ids(fetch) == [1]
+    [job] = result.jobs
+    assert (job["title"], job["page_not_read"]) == ("Senior Job 1", True)
+    assert result.complete is False
+
+
+def test_a_new_job_whose_detail_fails_keeps_the_listing_title():
+    rows = [_row(1, "Job 1"), _row(2, "Job 2")]
+    fetch = _Fetch({1: _page(rows, 2)}, detail_fail=True)
+    result = _read_saved(fetch, _saved((1, {"title": "Senior Job 1"})))
+    assert _detail_ids(fetch) == [2]
+    assert result.jobs[0]["title"] == "Senior Job 1"
+    assert result.jobs[1]["title"] == "Job 2"
+    assert "page_not_read" not in result.jobs[1]
+    assert result.complete is False

@@ -18,11 +18,15 @@ from crawler_v2.job_pages import (
     blank_desc_enrich_candidate,
     choose_pages,
     is_unicef_sites_careers_url,
+    keep_saved_row,
+    link_key,
     rotation_bucket,
     saved_job,
+    saved_listing_match,
     select_blank_desc_jobs,
     sites_waf_known_cap,
     sites_waf_skip_job_pages,
+    skip_saved_detail,
 )
 
 TODAY = date(2026, 11, 11)
@@ -393,6 +397,101 @@ def test_a_stored_deadline_is_read_as_its_day():
     assert saved_job("a", date(2026, 11, 12), hidden=False).deadline == "2026-11-12"
     assert saved_job("a", "2026-11-12", hidden=False).deadline == "2026-11-12"
     assert saved_job("a", None, hidden=False).deadline is None
+
+
+# ---------------------------------------------------------------------------
+# API readers: skipping saved jobs' detail downloads (C-4).
+# ---------------------------------------------------------------------------
+
+
+def _by_link(*pairs):
+    by_link = {}
+    for url, job in pairs:
+        by_link.setdefault(link_key(url), []).append(job)
+    return by_link
+
+
+def test_the_page_plan_keeps_working_without_the_api_readers_fields():
+    job = saved_job("a", None, hidden=False)
+    assert (job.title, job.has_posted_on) == (None, False)
+    full = saved_job("a", None, hidden=False, title="Officer", has_posted_on=1)
+    assert (full.title, full.has_posted_on) == ("Officer", True)
+
+
+def test_a_listing_row_matches_the_one_visible_saved_job_by_its_normalised_link():
+    job = saved_job("a", None, hidden=False, title="Officer")
+    saved = _by_link(("https://JOBS.example/job/1/officer/", job))
+    assert saved_listing_match(saved, "https://jobs.example/job/1/officer") == job
+    assert saved_listing_match(saved, "https://jobs.example/job/2/officer") is None
+    assert saved_listing_match({}, "https://jobs.example/job/1/officer") is None
+    assert saved_listing_match(None, "https://jobs.example/job/1/officer") is None
+
+
+def test_hidden_only_or_two_visible_saved_jobs_are_no_match():
+    url = "https://jobs.example/job/1/officer"
+    hidden = saved_job("h", None, hidden=True, title="Officer")
+    visible = saved_job("v", None, hidden=False, title="Officer")
+    other = saved_job("w", None, hidden=False, title="Officer")
+    assert saved_listing_match(_by_link((url, hidden)), url) is None
+    assert saved_listing_match(_by_link((url, visible), (url, other)), url) is None
+    assert saved_listing_match(_by_link((url, visible), (url, hidden)), url) == visible
+
+
+def test_a_saved_job_with_a_title_and_a_description_skips_its_detail():
+    job = saved_job("a", None, hidden=False, title="Officer")
+    assert skip_saved_detail(job, today=TODAY) is True
+    assert skip_saved_detail(None, today=TODAY) is False
+
+
+@pytest.mark.parametrize("title", [None, "", "   "])
+def test_a_saved_job_without_a_stored_title_reads_its_detail(title):
+    assert skip_saved_detail(saved_job("a", None, hidden=False, title=title), today=TODAY) is False
+
+
+def test_a_saved_job_with_a_blank_description_reads_its_detail():
+    job = saved_job("a", None, hidden=False, description_blank=True, title="Officer")
+    assert skip_saved_detail(job, today=TODAY) is False
+
+
+@pytest.mark.parametrize("deadline, skip", [
+    ("2026-11-15", True),   # 4 days ahead: outside the window
+    ("2026-11-14", False),  # 3 days ahead: inside
+    ("2026-11-11", False),  # today
+    ("2026-10-01", False),  # passed: the job is still listed, so it may have been extended
+    (None, True),
+    ("not a day", False),
+])
+def test_a_deadline_only_on_the_detail_is_read_again_near_or_after_it(deadline, skip):
+    job = saved_job("a", deadline, hidden=False, title="Officer")
+    assert skip_saved_detail(job, today=TODAY, deadline_on_detail=True) is skip
+    # A board whose listing carries the deadline (Cornerstone) does not read it again.
+    assert skip_saved_detail(job, today=TODAY) is True
+
+
+def test_a_kept_saved_row_takes_the_stored_title_and_drops_the_listing_excerpt():
+    known = saved_job("a", None, hidden=False, title="Senior Finance Officer (P4)")
+    row = {"title": "Finance Officer", "apply_url": "https://jobs.example/job/1",
+           "description": "Short advert", "description_snippet": "Short",
+           "location_raw": "Kenya"}
+    keep_saved_row(row, known)
+    assert row == {"title": "Senior Finance Officer (P4)", "apply_url": "https://jobs.example/job/1",
+                   "location_raw": "Kenya", "page_not_read": True}
+
+
+def test_a_kept_saved_row_with_a_blank_stored_description_keeps_the_listing_excerpt():
+    known = saved_job("a", None, hidden=False, description_blank=True, title="Officer")
+    row = {"title": "Officer", "apply_url": "https://jobs.example/job/1",
+           "description": "Short advert"}
+    keep_saved_row(row, known)
+    assert row["description"] == "Short advert"
+    assert row["page_not_read"] is True
+
+
+def test_a_kept_saved_row_without_a_stored_title_keeps_the_listing_title():
+    known = saved_job("a", None, hidden=False, title=None)
+    row = {"title": "Officer", "apply_url": "https://jobs.example/job/1"}
+    keep_saved_row(row, known)
+    assert row["title"] == "Officer"
 
 
 # ---------------------------------------------------------------------------
