@@ -2607,6 +2607,9 @@ class _RejectionLog:
     def log_failed_insert(self, *, source_url, error, **kwargs):
         self.errors.append((error, source_url))
 
+    def log_rejects(self, rejected, source_id):
+        self.errors.extend((reason, str(job.get("apply_url") or "")) for job, reason in rejected)
+
 
 def _html_crawl(source, rows, monkeypatch, *, page_fields=None, page_fails=False, log=None,
                 saved_jobs=None):
@@ -2683,6 +2686,80 @@ def test_new_vacancies_over_the_cap_are_held_back_not_saved(db, monkeypatch):
     )
     held = [url for error, url in log.errors if error == "detail_unconfirmed"]
     assert len(held) == 1 and held[0] not in opened and held[0] != _job(6)["apply_url"]
+
+
+def _rejects(source_id):
+    return sorted(
+        (r[0], r[1]) for r in _sql(
+            "SELECT source_url, error FROM failed_inserts"
+            " WHERE source_id = %s AND operation = 'reject'",
+            (source_id,),
+        )
+    )
+
+
+def test_a_reject_is_written_once_per_source_link_and_reason(db):
+    """C-5: the one reject insert skips a link and reason the source already has open."""
+    from core.extraction_logger import ExtractionLogger
+
+    source, other = _add_source(), _add_source("Other")
+    log = ExtractionLogger(TEST_URL)
+    about = {"title": "About us", "apply_url": "https://example.org/about"}
+    blank = {"title": "No link"}
+    first = [(_thin(1), "thin_vacancy"), (about, "no_qualifying_family"),
+             (_thin(1), "thin_vacancy"), (blank, "no_qualifying_family")]
+    assert log.log_rejects(first, source["id"]) == 3
+    assert log.log_rejects(first, source["id"]) == 1, "only the row without a link, again"
+    more = first + [(_thin(2), "thin_vacancy"), (_thin(1), "detail_unconfirmed")]
+    assert log.log_rejects(more, source["id"]) == 3, "new link, new reason, and the blank one"
+    assert log.log_rejects([(_thin(1), "thin_vacancy")], other["id"]) == 1, "per source"
+    _sql("UPDATE failed_inserts SET resolved_at = NOW() WHERE source_url = %s",
+         (about["apply_url"],))
+    assert log.log_rejects([(about, "no_qualifying_family")], source["id"]) == 1, (
+        "a resolved reject that comes back is written again"
+    )
+    _sql("INSERT INTO failed_inserts (source_url, error, source_id, operation)"
+         " VALUES (%s, 'thin_vacancy', %s, 'insert')", (_thin(3)["apply_url"], source["id"]))
+    assert log.log_rejects([(_thin(3), "thin_vacancy")], source["id"]) == 1, (
+        "a failed save is not a reject"
+    )
+    [(payload, attempt_at)] = _sql(
+        "SELECT payload, attempt_at FROM failed_inserts"
+        " WHERE source_id = %s AND source_url = %s AND operation = 'reject'",
+        (source["id"], _thin(2)["apply_url"]),
+    )
+    assert payload == {key: str(value) for key, value in _thin(2).items()}
+    assert attempt_at is not None
+    assert len(_rejects(source["id"])) == 9
+
+
+def test_a_second_identical_crawl_writes_no_reject_rows(db, monkeypatch):
+    """C-5 through the real HTML crawl: one insert a crawl, and repeats write nothing."""
+    from core.extraction_logger import ExtractionLogger
+
+    class Counting(ExtractionLogger):
+        calls = 0
+
+        def log_rejects(self, rejected, source_id):
+            Counting.calls += 1
+            return super().log_rejects(rejected, source_id)
+
+    source = _add_source()
+    rows = [_job(1), {"title": "About us", "apply_url": "https://example.org/about"},
+            {"title": "Contact", "apply_url": "https://example.org/contact"}]
+    log = Counting(TEST_URL)
+    _html_crawl(source, rows, monkeypatch, log=log)
+    first = _rejects(source["id"])
+    assert [url for url, _ in first] == ["https://example.org/about",
+                                         "https://example.org/contact"]
+    _html_crawl(source, rows, monkeypatch, log=log)
+    assert _rejects(source["id"]) == first
+    news = {"title": "News", "apply_url": "https://example.org/news"}
+    _html_crawl(source, rows + [news], monkeypatch, log=log)
+    added = sorted(set(_rejects(source["id"])) - set(first))
+    assert [url for url, _ in added] == [news["apply_url"]]
+    assert Counting.calls == 3
+    assert _job_count() == 1
 
 
 def test_without_the_saved_jobs_every_vacancy_is_new_and_saved_ones_are_still_seen(

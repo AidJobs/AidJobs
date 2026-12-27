@@ -13,6 +13,54 @@ from app.log_safety import redact_exception
 
 logger = logging.getLogger(__name__)
 
+# One statement per crawl (C-5). A reject is written only when the source has no open
+# ('resolved_at IS NULL') reject row with the same link and reason. A reject without a link
+# cannot be told apart from another, so it is always written, as before.
+REJECTS_SQL = """
+    INSERT INTO failed_inserts (source_url, error, payload, source_id, attempt_at, operation)
+    SELECT r.url, r.reason, r.payload::jsonb, %(source_id)s::uuid, NOW(), 'reject'
+      FROM unnest(%(urls)s::text[], %(reasons)s::text[], %(payloads)s::text[])
+           AS r(url, reason, payload)
+     WHERE r.url = ''
+        OR NOT EXISTS (
+           SELECT 1 FROM failed_inserts f
+            WHERE f.source_id = %(source_id)s::uuid
+              AND f.operation = 'reject'
+              AND f.resolved_at IS NULL
+              AND f.source_url = r.url
+              AND f.error = r.reason)
+"""
+
+
+def reject_rows(rejected) -> List[tuple]:
+    """(link, reason, payload JSON) for each reject, as the per-row log wrote them; a repeat of
+    the same link and reason within the batch is dropped."""
+    rows = []
+    seen = set()
+    for job, reason in rejected:
+        url = str(job.get("apply_url") or "")
+        reason = str(reason)
+        if url and (url, reason) in seen:
+            continue
+        seen.add((url, reason))
+        payload = {
+            key: str(value)[:200]
+            for key, value in job.items()
+            if key != "admitted"
+        }
+        rows.append((url, reason, json.dumps(payload) if payload else None))
+    return rows
+
+
+def log_new_rejects(extraction_logger, rejected, source_id) -> None:
+    """Record a crawl's admission rejects not seen before, in one insert. Do not raise."""
+    if extraction_logger is None or not rejected:
+        return
+    try:
+        extraction_logger.log_rejects(rejected, source_id)
+    except Exception as e:
+        logger.warning("Rejects not logged: %s", redact_exception(e))
+
 
 class ExtractionLogger:
     """Logs extraction attempts and results"""
@@ -167,6 +215,40 @@ class ExtractionLogger:
         
         except Exception as e:
             logger.error(f"Error logging failed insert: {redact_exception(e)}")
+            if conn:
+                conn.rollback()
+            return None
+        finally:
+            if conn:
+                conn.close()
+
+    def log_rejects(self, rejected, source_id: Optional[str]) -> Optional[int]:
+        """
+        Log a crawl's admission rejects ((job, reason) pairs) not seen before (REJECTS_SQL).
+
+        Returns:
+            The number of rows written, or None if the write failed
+        """
+        rows = reject_rows(rejected)
+        if not rows:
+            return 0
+        urls, reasons, payloads = (list(column) for column in zip(*rows))
+        conn = None
+        try:
+            conn = self._get_db_conn()
+            with conn.cursor() as cur:
+                cur.execute(REJECTS_SQL, {
+                    "source_id": source_id,
+                    "urls": urls,
+                    "reasons": reasons,
+                    "payloads": payloads,
+                })
+                written = cur.rowcount
+            conn.commit()
+            logger.debug("Logged %s new of %s rejects", written, len(rows))
+            return written
+        except Exception as e:
+            logger.error(f"Error logging rejects: {redact_exception(e)}")
             if conn:
                 conn.rollback()
             return None
