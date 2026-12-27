@@ -6,9 +6,12 @@ import functools
 import logging
 import os
 import random
+import socket
+import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Dict, List, NamedTuple, Optional
 from urllib.parse import parse_qs, urlparse
 
 import psycopg2
@@ -233,6 +236,189 @@ def overdue_hours(next_run_at, *, now=None):
     return (now - next_run_at).total_seconds() / 3600
 
 
+# S-2: one scheduler per database. The holder renews its scheduler_lease row every
+# LEASE_RENEW_SECONDS; the row lapses LEASE_TTL_SECONDS after the last renewal, on the database's
+# clock, and any process may then take it. While the table does not exist (its migration is
+# held) the scheduler runs without a lease, exactly as before.
+SCHEDULER_LEASE_NAME = "crawl_scheduler"
+LEASE_RENEW_SECONDS = 60
+LEASE_TTL_SECONDS = 240
+LEASE_RETRY_MAX_SECONDS = 300
+# A claim with no answer by then counts as failed; its thread is waited for, never doubled.
+LEASE_CLAIM_TIMEOUT_SECONDS = LEASE_RENEW_SECONDS / 2
+LEASE_CONNECT_TIMEOUT = 5
+LEASE_RELEASE_TIMEOUT_SECONDS = 10
+# AIDJOBS_PROCESS_ROLE arrives with S-3; until then every process is "all".
+LEASE_ROLE = "all"
+
+LEASE_HELD = "held"
+LEASE_OTHER = "other"
+LEASE_NO_TABLE = "no_table"
+LEASE_ERROR = "error"
+
+_BOOT_ID_FILE = Path("/proc/sys/kernel/random/boot_id")
+
+_LEASE_TIMEOUTS_SQL = "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '5s'"
+_LEASE_TABLE_SQL = "SELECT to_regclass('public.scheduler_lease') IS NOT NULL"
+_LEASE_READ_SQL = """
+    SELECT holder_id, holder_host, holder_pid, holder_boot_id, holder_role, expires_at,
+           expires_at <= now() AS expired
+    FROM scheduler_lease
+    WHERE name = %(name)s
+"""
+# Takes a free or lapsed lease, or renews this holder's own; a live lease of another holder is
+# left alone (no row returned). acquired_at changes only when the holder changes.
+_LEASE_CLAIM_SQL = """
+    INSERT INTO scheduler_lease AS lease (
+        name, holder_id, holder_host, holder_pid, holder_boot_id, holder_role,
+        acquired_at, renewed_at, expires_at
+    ) VALUES (
+        %(name)s, %(holder_id)s, %(host)s, %(pid)s, %(boot_id)s, %(role)s,
+        now(), now(), now() + %(ttl)s * interval '1 second'
+    )
+    ON CONFLICT (name) DO UPDATE SET
+        holder_id = EXCLUDED.holder_id,
+        holder_host = EXCLUDED.holder_host,
+        holder_pid = EXCLUDED.holder_pid,
+        holder_boot_id = EXCLUDED.holder_boot_id,
+        holder_role = EXCLUDED.holder_role,
+        acquired_at = CASE WHEN lease.holder_id = EXCLUDED.holder_id
+                           THEN lease.acquired_at ELSE now() END,
+        renewed_at = now(),
+        expires_at = EXCLUDED.expires_at
+    WHERE lease.holder_id = EXCLUDED.holder_id OR lease.expires_at <= now()
+    RETURNING expires_at
+"""
+# Only for a holder of this host and boot whose process is gone; the holder id must still match.
+_LEASE_TAKE_DEAD_SQL = """
+    UPDATE scheduler_lease SET
+        holder_id = %(holder_id)s,
+        holder_host = %(host)s,
+        holder_pid = %(pid)s,
+        holder_boot_id = %(boot_id)s,
+        holder_role = %(role)s,
+        acquired_at = now(),
+        renewed_at = now(),
+        expires_at = now() + %(ttl)s * interval '1 second'
+    WHERE name = %(name)s AND holder_id = %(dead_holder_id)s
+    RETURNING expires_at
+"""
+_LEASE_RELEASE_SQL = """
+    DELETE FROM scheduler_lease WHERE name = %(name)s AND holder_id = %(holder_id)s
+"""
+
+
+class LeaseHolder(NamedTuple):
+    holder_id: str
+    host: str
+    pid: int
+    boot_id: str
+    role: str
+
+
+def _boot_id() -> str:
+    """Linux's id for this boot of the host; blank elsewhere. Pids are only unique within it."""
+    try:
+        return _BOOT_ID_FILE.read_text(encoding="ascii").strip()[:64]
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def lease_holder(role: str = LEASE_ROLE) -> LeaseHolder:
+    host = (socket.gethostname() or "unknown")[:255]
+    pid = os.getpid()
+    boot_id = _boot_id()
+    return LeaseHolder(f"{host}:{pid}:{boot_id or '-'}", host, pid, boot_id, role)
+
+
+def _pid_alive(pid: int) -> bool:
+    """False only when this host can tell the process is gone. On Windows os.kill would end
+    the process instead of probing it, so the answer there is always "may be alive"."""
+    if os.name != "posix":
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _lease_row(row) -> Optional[Dict]:
+    if row is None:
+        return None
+    keys = ("holder_id", "holder_host", "holder_pid", "holder_boot_id", "holder_role",
+            "expires_at", "expired")
+    return dict(zip(keys, row))
+
+
+def _holder_gone(row: Optional[Dict], holder: LeaseHolder, pid_alive) -> bool:
+    """A holder of this host and boot whose process no longer runs (killed, crashed)."""
+    return bool(
+        row
+        and holder.boot_id
+        and row["holder_host"] == holder.host
+        and row["holder_boot_id"] == holder.boot_id
+        and row["holder_pid"] != holder.pid
+        and not pid_alive(row["holder_pid"])
+    )
+
+
+def claim_scheduler_lease(
+    cur,
+    holder: LeaseHolder,
+    *,
+    check_table: bool = False,
+    held: bool = False,
+    name: str = SCHEDULER_LEASE_NAME,
+    ttl_seconds: int = LEASE_TTL_SECONDS,
+    pid_alive=None,
+) -> Dict:
+    """Take or renew the lease in the caller's transaction; the caller commits.
+
+    {"state": LEASE_NO_TABLE} when check_table finds no table; {"state": LEASE_HELD,
+    "expires_at", "prior"} when this holder has it; {"state": LEASE_OTHER, "holder"} when another
+    holder's lease is live. held=True (a renewal) runs the claim alone: one statement.
+    """
+    if check_table:
+        cur.execute(_LEASE_TABLE_SQL)
+        if not cur.fetchone()[0]:
+            return {"state": LEASE_NO_TABLE}
+    params = {
+        "name": name,
+        "holder_id": holder.holder_id,
+        "host": holder.host,
+        "pid": holder.pid,
+        "boot_id": holder.boot_id,
+        "role": holder.role,
+        "ttl": int(ttl_seconds),
+    }
+    prior = None
+    if not held:
+        cur.execute(_LEASE_READ_SQL, params)
+        prior = _lease_row(cur.fetchone())
+    cur.execute(_LEASE_CLAIM_SQL, params)
+    row = cur.fetchone()
+    if row is not None:
+        return {"state": LEASE_HELD, "expires_at": row[0], "prior": prior}
+    cur.execute(_LEASE_READ_SQL, params)
+    current = _lease_row(cur.fetchone())
+    if _holder_gone(current, holder, pid_alive or _pid_alive):
+        cur.execute(_LEASE_TAKE_DEAD_SQL, {**params, "dead_holder_id": current["holder_id"]})
+        row = cur.fetchone()
+        if row is not None:
+            return {"state": LEASE_HELD, "expires_at": row[0], "prior": current,
+                    "took_over_dead": True}
+    return {"state": LEASE_OTHER, "holder": current}
+
+
+def release_scheduler_lease(cur, holder: LeaseHolder, *, name: str = SCHEDULER_LEASE_NAME) -> bool:
+    """Delete this holder's row, never another's; the caller commits."""
+    cur.execute(_LEASE_RELEASE_SQL, {"name": name, "holder_id": holder.holder_id})
+    return cur.rowcount == 1
+
+
 class CrawlerOrchestrator:
     """Manages autonomous crawling with adaptive scheduling"""
     
@@ -262,6 +448,23 @@ class CrawlerOrchestrator:
         self._paused_retry_day = None
         self._paused_retry_count = 0
         self._last_paused_retry: dict = {}
+        # S-2: the scheduler lease, kept by lease_loop; scheduler rounds wait on _lease_ok.
+        self._lease_holder = lease_holder()
+        self._lease_task: Optional[asyncio.Task] = None
+        self._lease_ok: Optional[asyncio.Event] = None
+        self._lease_state: Optional[str] = None
+        self._lease_acquired = False
+        # The claim running in its thread, until its answer is noted; started at monotonic time.
+        self._lease_inflight: Optional[asyncio.Task] = None
+        self._lease_inflight_started = 0.0
+        # Monotonic deadline from the last successful claim: the lease is the database's until
+        # then at least. Rounds start only while more than one renewal of it is left.
+        self._lease_valid_until: Optional[float] = None
+        self._lease_paused_since: Optional[float] = None
+        self._lease_failures = 0
+        self._lease_other_logged: Optional[str] = None
+        # A release waits for a claim still running in its thread, so it cannot be undone by it.
+        self._lease_db_lock = threading.Lock()
     
     def _get_db_conn(self, retries=3, timeout=10):
         """Get database connection with retry logic and IPv4 preference"""
@@ -2228,6 +2431,239 @@ class CrawlerOrchestrator:
             )
             return None
 
+    def _lease_claim_once(self, check_table: bool, held: bool) -> Dict:
+        """One lease claim or renewal on its own connection, committed and closed."""
+        with self._lease_db_lock:
+            conn = self._get_db_conn(retries=1, timeout=LEASE_CONNECT_TIMEOUT)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(_LEASE_TIMEOUTS_SQL)
+                    outcome = claim_scheduler_lease(
+                        cur, self._lease_holder, check_table=check_table, held=held
+                    )
+                conn.commit()
+                return outcome
+            except psycopg2.errors.UndefinedTable:
+                conn.rollback()
+                return {"state": LEASE_NO_TABLE}
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+    def _lease_release_once(self) -> bool:
+        with self._lease_db_lock:
+            conn = self._get_db_conn(retries=1, timeout=LEASE_CONNECT_TIMEOUT)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(_LEASE_TIMEOUTS_SQL)
+                    released = release_scheduler_lease(cur, self._lease_holder)
+                conn.commit()
+                return released
+            except psycopg2.errors.UndefinedTable:
+                conn.rollback()
+                return False
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+    def _note_lease(
+        self, outcome: Dict, started: float, failure: Optional[BaseException] = None
+    ) -> None:
+        """Record a claim's outcome, open or close the gate for scheduler rounds, and log each
+        change once. `started` is the monotonic time the claim began; `failure` is what a failed
+        claim raised."""
+        state = outcome["state"]
+        before = self._lease_state
+        me = self._lease_holder.holder_id
+        if state == LEASE_HELD:
+            self._lease_valid_until = started + LEASE_TTL_SECONDS
+            self._lease_failures = 0
+            self._lease_other_logged = None
+            if before != LEASE_HELD:
+                prior = outcome.get("prior") or {}
+                if outcome.get("took_over_dead"):
+                    how = f", from {prior.get('holder_id')} whose process is gone"
+                elif prior.get("holder_id") and prior.get("holder_id") != me:
+                    how = f", from {prior.get('holder_id')} whose lease had lapsed"
+                else:
+                    how = ""
+                logger.info(
+                    "[orchestrator] Scheduler lease acquired by %s until %s%s",
+                    me, outcome.get("expires_at"), how,
+                )
+            self._lease_state = LEASE_HELD
+            self._lease_acquired = True
+            self._open_gate()
+        elif state == LEASE_NO_TABLE:
+            logger.info(
+                "[orchestrator] Scheduler lease: no scheduler_lease table (the held S-2 migration"
+                " is not applied); the scheduler runs without a lease, as before"
+            )
+            self._lease_state = LEASE_NO_TABLE
+            self._lease_acquired = False
+            self._lease_valid_until = None
+            self._open_gate()
+        elif state == LEASE_OTHER:
+            holder = outcome.get("holder") or {}
+            other = holder.get("holder_id")
+            if before == LEASE_HELD or self._lease_acquired:
+                logger.warning(
+                    "[orchestrator] Scheduler lease lost to %s (until %s); no new scheduler"
+                    " rounds in this process until it is free",
+                    other, holder.get("expires_at"),
+                )
+            elif other != self._lease_other_logged:
+                logger.info(
+                    "[orchestrator] Scheduler lease is held by %s until %s; this process does"
+                    " not run the scheduler while that holder renews it",
+                    other, holder.get("expires_at"),
+                )
+            self._lease_other_logged = other
+            self._lease_failures = 0
+            self._lease_state = LEASE_OTHER
+            self._lease_acquired = False
+            self._lease_valid_until = None
+            self._close_gate()
+        else:
+            self._lease_failures += 1
+            if self._lease_failures == 1:
+                logger.warning(
+                    "[orchestrator] Scheduler lease check failed: %s",
+                    redact_exception(failure) if failure is not None else "unknown error",
+                )
+            if before == LEASE_HELD and self._lease_still_valid():
+                return  # still ours on the database for more than one renewal
+            if before == LEASE_HELD:
+                logger.warning(
+                    "[orchestrator] Scheduler lease could not be renewed before it lapses;"
+                    " scheduler rounds paused until it can"
+                )
+            self._lease_state = LEASE_ERROR
+            self._lease_valid_until = None
+            self._close_gate()
+
+    def _lease_still_valid(self) -> bool:
+        until = self._lease_valid_until
+        return until is not None and time.monotonic() < until - LEASE_RENEW_SECONDS
+
+    def _open_gate(self) -> None:
+        self._lease_paused_since = None
+        self._lease_ok.set()
+
+    def _close_gate(self) -> None:
+        if self._lease_ok.is_set() or self._lease_paused_since is None:
+            self._lease_paused_since = time.monotonic()
+        self._lease_ok.clear()
+
+    async def lease_loop(self):
+        """Hold the scheduler lease while this process runs (S-2).
+
+        The first check looks the table up once; without it the gate opens for good and the loop
+        ends, so the scheduler runs exactly as before the migration. Otherwise the lease is
+        renewed every LEASE_RENEW_SECONDS (one statement), or retried that often while another
+        process holds it. A claim with no answer within LEASE_CLAIM_TIMEOUT_SECONDS counts as
+        failed; the next check waits for that same claim rather than start another. After a
+        failed check, retries back off to LEASE_RETRY_MAX_SECONDS (one renewal until the table
+        has been found once) unless this process still holds a valid lease.
+        """
+        check_table = True
+        while self.running:
+            if self._lease_inflight is None:
+                held = self._lease_state == LEASE_HELD
+                self._lease_inflight_started = time.monotonic()
+                self._lease_inflight = asyncio.ensure_future(
+                    asyncio.to_thread(self._lease_claim_once, check_table, held)
+                )
+            inflight, started = self._lease_inflight, self._lease_inflight_started
+            done, _pending = await asyncio.wait({inflight}, timeout=LEASE_CLAIM_TIMEOUT_SECONDS)
+            failure: Optional[BaseException] = None
+            if inflight in done:
+                self._lease_inflight = None
+                try:
+                    outcome = inflight.result()
+                except Exception as e:
+                    failure = e
+                    outcome = {"state": LEASE_ERROR}
+            else:
+                failure = TimeoutError(f"no answer within {LEASE_CLAIM_TIMEOUT_SECONDS:g} s")
+                outcome = {"state": LEASE_ERROR}
+            self._note_lease(outcome, started, failure)
+            state = outcome["state"]
+            if state == LEASE_NO_TABLE:
+                return
+            if state == LEASE_ERROR and self._lease_state != LEASE_HELD:
+                cap = LEASE_RENEW_SECONDS if check_table else LEASE_RETRY_MAX_SECONDS
+                delay = min(LEASE_RENEW_SECONDS * 2 ** (self._lease_failures - 1), cap)
+                if delay >= cap and self._lease_failures > 1:
+                    since = self._lease_paused_since
+                    paused = 0 if since is None else int((time.monotonic() - since) // 60)
+                    logger.error(
+                        "[orchestrator] Scheduler lease check failed %d times in a row (%s);"
+                        " scheduler paused for %d min, next check in %g s",
+                        self._lease_failures,
+                        redact_exception(failure) if failure is not None else "unknown error",
+                        paused, delay,
+                    )
+            else:
+                if state != LEASE_ERROR:
+                    check_table = False
+                delay = LEASE_RENEW_SECONDS
+            await asyncio.sleep(delay)
+
+    def _lease_task_done(self, task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        failure = task.exception()
+        if failure is not None:
+            logger.error(
+                "[orchestrator] Scheduler lease task stopped unexpectedly (%s); scheduler rounds"
+                " pause once the last lease runs out", redact_exception(failure),
+            )
+
+    async def _wait_for_lease(self) -> None:
+        """Return when this process may start a scheduler round: the gate is open and, while the
+        lease is held, more than one renewal of it is left since the last successful claim (a
+        hung renewal closes the gate before the database lease can lapse). Without a lease task
+        (the loop called directly) there is nothing to wait for."""
+        if self._lease_task is None or self._lease_ok is None:
+            return
+        while True:
+            await self._lease_ok.wait()
+            if self._lease_state != LEASE_HELD or self._lease_still_valid():
+                return
+            self._close_gate()
+
+    async def _release_lease(self) -> None:
+        """Delete this process's lease row on shutdown, so a restart takes it at once. A claim
+        still running in its thread may yet commit, so the release waits for it first."""
+        inflight = self._lease_inflight
+        if not (self._lease_acquired or inflight is not None):
+            return
+        try:
+            with db_connect.budget("crawler"):
+                if inflight is not None and not inflight.done():
+                    await asyncio.wait({inflight}, timeout=LEASE_RELEASE_TIMEOUT_SECONDS)
+                released = await asyncio.wait_for(
+                    asyncio.to_thread(self._lease_release_once), LEASE_RELEASE_TIMEOUT_SECONDS
+                )
+        except Exception as e:
+            logger.warning(
+                "[orchestrator] Scheduler lease not released (%s); it lapses by itself within"
+                " %d s", redact_exception(e), LEASE_TTL_SECONDS,
+            )
+            return
+        self._lease_acquired = False
+        self._lease_inflight = None
+        self._lease_state = None
+        if released:
+            logger.info(
+                "[orchestrator] Scheduler lease released by %s", self._lease_holder.holder_id
+            )
+
     async def scheduler_loop(self):
         """Background scheduler loop with resilient error handling"""
         logger.info("[orchestrator] Scheduler started")
@@ -2236,6 +2672,10 @@ class CrawlerOrchestrator:
         max_consecutive_errors = 5
 
         while self.running:
+            # S-2: a round starts only while this process may run the scheduler (lease_loop).
+            await self._wait_for_lease()
+            if not self.running:
+                break
             # Its own error must not stop the crawls, nor theirs the pass.
             try:
                 await self.daily_pass_once()
@@ -2285,24 +2725,33 @@ class CrawlerOrchestrator:
         logger.info("[orchestrator] Scheduler stopped")
 
     async def start(self):
-        """Start the recovery timer and the scheduler, side by side; both are safe concurrently."""
+        """Start the recovery timer and the scheduler, side by side; both are safe concurrently.
+        The scheduler's rounds wait for the scheduler lease (S-2); recovery does not."""
         if os.getenv("AIDJOBS_DISABLE_SCHEDULER", "").lower() == "true":
             logger.info("[orchestrator] Scheduler disabled by AIDJOBS_DISABLE_SCHEDULER")
             return
 
         self.running = True
+        self._lease_ok = asyncio.Event()
+        self._lease_state = None
+        self._lease_failures = 0
+        self._lease_inflight = None
+        self._lease_paused_since = time.monotonic()
         with db_connect.budget("crawler"):
             self._recovery_task = asyncio.ensure_future(self.recovery_loop())
+            self._lease_task = asyncio.ensure_future(self.lease_loop())
+            self._lease_task.add_done_callback(self._lease_task_done)
             self._scheduler_task = asyncio.ensure_future(self.scheduler_loop())
         logger.info("[orchestrator] Scheduler task created")
 
     async def stop(self):
-        """Stop new crawls; cancel running ones, which record interrupted; wait up to a deadline."""
+        """Stop new crawls; cancel running ones, which record interrupted; wait up to a deadline.
+        Then give back the scheduler lease."""
         self.running = False
         logger.info("[orchestrator] Scheduler stopping...")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + SHUTDOWN_DEADLINE_SECONDS
-        for task in (self._scheduler_task, self._recovery_task):
+        for task in (self._scheduler_task, self._recovery_task, self._lease_task):
             if task is not None:
                 task.cancel()
         for task in list(self._tasks):
@@ -2318,6 +2767,7 @@ class CrawlerOrchestrator:
                 break
             _done, pending = await asyncio.wait(pending, timeout=remaining)
             pending |= set(self._closing)
+        await self._release_lease()
 
 
 def _failed_result(message: str) -> Dict:
