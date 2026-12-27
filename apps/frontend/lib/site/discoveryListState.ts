@@ -14,6 +14,29 @@ export function canRestoreInitialSeed(opts: {
   return true;
 }
 
+/** W-1: a homepage seed younger than this skips the first-paint list refresh. */
+export const SEED_FRESH_MS = 10 * 60 * 1000;
+
+/** Visitor and server clocks differ; a seed dated further ahead than this counts as unknown. */
+export const SEED_CLOCK_SKEW_MS = 60 * 1000;
+
+/**
+ * True when the seed's answer time is known, under SEED_FRESH_MS old, and on the visitor's day.
+ * The seed answers for the server's UTC day, while the browser asks for the visitor's local day
+ * (`visitorToday`, YYYY-MM-DD); on any other day its open set and counts differ. The age is read on
+ * the visitor's clock, so a wrong clock can only skip a refresh within that same day.
+ */
+export function seedIsFresh(
+  generatedAt: number | null | undefined,
+  nowMs: number,
+  visitorToday: string,
+): boolean {
+  if (typeof generatedAt !== 'number' || !Number.isFinite(generatedAt)) return false;
+  if (new Date(generatedAt).toISOString().slice(0, 10) !== visitorToday) return false;
+  const age = nowMs - generatedAt;
+  return age >= -SEED_CLOCK_SKEW_MS && age < SEED_FRESH_MS;
+}
+
 /** Closing pill count. After this query's soon count has arrived, zero stays zero. */
 export function closingCountForDisplay(opts: {
   closingTotal: number;

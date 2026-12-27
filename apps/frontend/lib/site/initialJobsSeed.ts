@@ -25,6 +25,8 @@ export type InitialJobsSeed = {
   total: number;
   open_count: number;
   facets: DiscoveryFacets;
+  /** W-1: when the backend answered the seed search (epoch ms); absent when unknown. */
+  generated_at?: number;
 };
 
 
@@ -54,12 +56,16 @@ function asSeed(parsed: unknown): InitialJobsSeed | null {
     obj.facets && typeof obj.facets === 'object' ? (obj.facets as DiscoveryFacets) : {};
   const total = typeof obj.total === 'number' ? obj.total : obj.jobs.length;
   const open_count = typeof obj.open_count === 'number' ? obj.open_count : total;
-  return {
+  const seed: InitialJobsSeed = {
     jobs: obj.jobs as RawJob[],
     total,
     open_count,
     facets,
   };
+  if (typeof obj.generated_at === 'number' && Number.isFinite(obj.generated_at)) {
+    seed.generated_at = obj.generated_at;
+  }
+  return seed;
 }
 
 /** Read the homepage seed after parse; safe when the element is missing or invalid. */

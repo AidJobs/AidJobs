@@ -68,8 +68,17 @@ export type ProxyCall = {
   /** An admin call: the browser's session goes with it (adminBackendFetch). */
   session?: SessionRequest;
   errorBody: ErrorBody;
-  /** A public answer that must not be stored by the browser or a cache (admin answers never are). */
+  /**
+   * A public answer that must not be stored by the browser or a cache (admin answers never are).
+   * With `sharedCaching`, it covers every answer that rule does not mark shared, errors included.
+   */
   noStore?: boolean;
+  /**
+   * Public calls only: Cache-Control for a 2xx JSON object answer, chosen from its body; null keeps
+   * the default. A shared cache gives that copy to every visitor, so the answer must not depend on
+   * who asked. Errors, empty answers and admin calls never use it.
+   */
+  sharedCaching?: (body: object) => string | null;
   /**
    * Incoming browser request (public proxies). Used only to forward a single
    * visitor IP under the edge secret (T6-04); never logged.
@@ -195,7 +204,8 @@ export async function proxyToBackend(call: ProxyCall): Promise<NextResponse> {
     }
     const parsed = parseJson(text);
     if (parsed.ok && parsed.value !== null && typeof parsed.value === 'object') {
-      return answer(parsed.value, response.status, requestId, caching);
+      const shared = admin ? null : (call.sharedCaching?.(parsed.value) ?? null);
+      return answer(parsed.value, response.status, requestId, shared ?? caching);
     }
     logFailure(call.route, `backend ${response.status} answer not JSON`, requestId);
     return answer(call.errorBody(MESSAGES.unreadable, 'unreadable', requestId), 502, requestId, caching);

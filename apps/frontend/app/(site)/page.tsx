@@ -60,6 +60,7 @@ export default async function SitePage() {
       total: home.total,
       open_count: home.open_count ?? home.total,
       facets: slimSeedFacetsForEmbed(home.facets),
+      ...(home.answered_at != null ? { generated_at: home.answered_at } : {}),
     };
     closingJobs = closing?.items.map(omitCachedLastSeenAt) ?? null;
   } catch (error) {

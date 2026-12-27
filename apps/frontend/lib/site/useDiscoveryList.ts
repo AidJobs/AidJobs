@@ -21,9 +21,16 @@ import {
   searchDiscoveryPage,
   type DiscoveryFacets,
   type DiscoveryFilters,
+  type DiscoveryPageResult,
   type DiscoverySort,
 } from './discoverySearch';
-import { canLoadMore, canRestoreInitialSeed, isClosingPending, listIsStale } from './discoveryListState';
+import {
+  canLoadMore,
+  canRestoreInitialSeed,
+  isClosingPending,
+  listIsStale,
+  seedIsFresh,
+} from './discoveryListState';
 import { readInitialJobsFromDom, type InitialJobsSeed } from './initialJobsSeed';
 import type { RawJob } from './jobs';
 import { scheduleIdle } from './scheduleIdle';
@@ -115,6 +122,24 @@ function toClosingFilters(
     facets: withFacets,
     includeOpenCount: false,
   };
+}
+
+/** Unfiltered composer catalogue: one job plus facets. Every caller sends this exact URL (one edge entry). */
+function fetchUnfilteredCatalogue(today: string, signal: AbortSignal): Promise<DiscoveryPageResult> {
+  return searchDiscoveryPage({
+    origin: '',
+    timeoutMs: 60_000,
+    page: 1,
+    size: 1,
+    filters: {
+      discovery: true,
+      sort: 'recommended',
+      today,
+      facets: true,
+      includeOpenCount: true,
+    },
+    signal,
+  });
 }
 
 function mergeKnown(prev: Map<string, RawJob>, items: RawJob[]): Map<string, RawJob> {
@@ -235,6 +260,8 @@ export function useDiscoveryList(opts: {
   const seedSettledRef = useRef((seed?.jobs.length ?? 0) > 0);
   const closingDayRef = useRef<string | null>(null);
   const fetchGenRef = useRef(0);
+  /** The mount seed only; a late DOM seed keeps the first-paint refresh. */
+  const mountSeedRef = useRef(seed?.jobs.length ? seed : null);
 
   // Seed may appear after first paint (script after PublicSite). Do not refill a
   // later empty search or a failed search with that homepage seed.
@@ -350,6 +377,33 @@ export function useDiscoveryList(opts: {
     [query, today],
   );
 
+  /** Starts the unfiltered catalogue load, aborting the previous one; returns its controller. */
+  const loadCatalogue = useCallback(
+    (withOpenCount: boolean): AbortController => {
+      catalogAbort.current?.abort();
+      const ac = new AbortController();
+      catalogAbort.current = ac;
+      fetchUnfilteredCatalogue(today, ac.signal)
+        .then((result) => {
+          if (ac.signal.aborted) return;
+          if (Object.keys(result.facets).length) {
+            setCatalog(catalogFromFacets(result.facets));
+            const n = orgCountFromFacets(result.facets);
+            if (n > 0) setOrgCatalogCount(n);
+          }
+          if (withOpenCount && result.open_count != null) setOpenCount(result.open_count);
+        })
+        .catch(() => undefined);
+      return ac;
+    },
+    [today],
+  );
+
+  useEffect(() => {
+    const pending = catalogAbort;
+    return () => pending.current?.abort();
+  }, []);
+
   useEffect(() => {
     if (bootPending) return;
     if (query.savedOnly) {
@@ -365,7 +419,12 @@ export function useDiscoveryList(opts: {
     // First paint after boot: soft-revalidate one page when we already have an ISR seed.
     // Defer to idle so hydrate / first JobRows aren't competing with the network+merge (TBT).
     if (first && hasItemsRef.current) {
-      const cancelIdle = scheduleIdle(() => void runFetch(1, 'soft', key), {
+      // W-1: a fresh seed for the visitor's day already answers the unfiltered mount query; only the
+      // composer's title words (left out of the embedded seed) still need loading.
+      const mountSeed = mountSeedRef.current;
+      const fresh =
+        mountSeed !== null && isUnfiltered(query) && seedIsFresh(mountSeed.generated_at, Date.now(), today);
+      const cancelIdle = scheduleIdle(() => void (fresh ? loadCatalogue(false) : runFetch(1, 'soft', key)), {
         timeout: 2500,
         fallbackMs: 400,
       });
@@ -374,42 +433,16 @@ export function useDiscoveryList(opts: {
       };
     }
     void runFetch(1, 'replace', key);
-  }, [bootPending, query, runFetch]);
+  }, [bootPending, query, runFetch, loadCatalogue, today]);
 
   // Keep an unfiltered @ catalogue even if the user filters during boot (own abort).
   useEffect(() => {
     if (bootPending || query.savedOnly) return;
     if (isUnfiltered(query)) return;
     if (catalog.length > 0 && orgCatalogCount > 0) return;
-    catalogAbort.current?.abort();
-    const ac = new AbortController();
-    catalogAbort.current = ac;
-    searchDiscoveryPage({
-      origin: '',
-      timeoutMs: 60_000,
-      page: 1,
-      size: 1,
-      filters: {
-        discovery: true,
-        sort: 'recommended',
-        today,
-        facets: true,
-        includeOpenCount: true,
-      },
-      signal: ac.signal,
-    })
-      .then((result) => {
-        if (ac.signal.aborted) return;
-        if (Object.keys(result.facets).length) {
-          setCatalog(catalogFromFacets(result.facets));
-          const n = orgCountFromFacets(result.facets);
-          if (n > 0) setOrgCatalogCount(n);
-        }
-        if (result.open_count != null) setOpenCount(result.open_count);
-      })
-      .catch(() => undefined);
+    const ac = loadCatalogue(true);
     return () => ac.abort();
-  }, [bootPending, query, today, catalog.length, orgCatalogCount]);
+  }, [bootPending, query, catalog.length, orgCatalogCount, loadCatalogue]);
 
   const fetchClosingDayJobs = useCallback(
     async (date: string, signal: AbortSignal, q: DiscoveryListQuery) => {
