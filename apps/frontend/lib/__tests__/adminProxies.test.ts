@@ -70,7 +70,6 @@ const CASES: Case[] = [
   { module: 'jobs/export', method: 'POST', body: { format: 'json', org_name: PLANTED }, backendPath: '/api/admin/jobs/export' },
   { module: 'jobs/restore', method: 'POST', body: { job_ids: [`job-${PLANTED}`] }, backendPath: '/api/admin/jobs/restore' },
   { module: 'jobs/delete-bulk', method: 'POST', body: { job_ids: ['job-1'], deletion_type: 'soft', deletion_reason: PLANTED, export_data: true }, backendPath: '/api/admin/jobs/delete-bulk' },
-  { module: 'jobs/enrich/batch', method: 'POST', body: { job_ids: [`job-${PLANTED}`] }, backendPath: '/admin/jobs/enrich/batch' },
   { module: 'jobs/diagnose/search-vs-db', method: 'GET', backendPath: '/api/admin/jobs/diagnose/search-vs-db' },
   { module: 'jobs/diagnose/[job_id]', method: 'GET', params: { job_id: 'job-2' }, backendPath: '/api/admin/jobs/diagnose/job-2' },
   { module: 'link-validation/stats', method: 'GET', query: `?job_ids=job-1,job-2&${NOTE}`, backendPath: '/api/admin/link-validation/stats?job_ids=job-1%2Cjob-2' },
@@ -152,8 +151,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(39);
-    expect(found).toHaveLength(43);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(38);
+    expect(found).toHaveLength(42);
   });
 });
 

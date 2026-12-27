@@ -3,8 +3,9 @@ and the read-only check. No database: the grants are checked against the backend
 
 The application role, aidjobs_app, must hold exactly what the code uses: a table the code
 starts to read or write without a grant fails here, and so does a grant the code no longer
-needs. The read-only role, aidjobs_readonly, reads every production table but the personal
-ones. tests/test_crawl_ownership.py runs the crawl as aidjobs_app against PostgreSQL in CI.
+needs, unless it is listed in UNUSED_GRANTS_KEPT. The read-only role, aidjobs_readonly, reads
+every production table but the personal ones. tests/test_crawl_ownership.py runs the crawl as
+aidjobs_app against PostgreSQL in CI.
 """
 
 import base64
@@ -66,6 +67,14 @@ NOT_FOR_THE_APP = PERSONAL_TABLES | {
 # Grants used by ops scripts under apps/backend/scripts/ (not scanned by _code_needs).
 OPS_SCRIPT_GRANTS = {
     "organisations": {"SELECT", "UPDATE"},  # match_organisation_eins.py (T2-05 Slice C)
+}
+# Held on production but used by no code since the old enrichment path was deleted (X-3).
+# Revoking them changes the production database, a separate step with its own approval.
+UNUSED_GRANTS_KEPT = {
+    "enrichment_feedback": {"SELECT", "INSERT", "UPDATE"},
+    "enrichment_ground_truth": {"SELECT", "INSERT", "UPDATE"},
+    "enrichment_reviews": {"SELECT", "INSERT", "UPDATE"},
+    "enrichment_history": {"SELECT", "INSERT"},
 }
 # The migrations before the roles existed; every later one grants its new tables itself.
 # Migrations that predate the "new table grants itself" rule, plus Gate 8 (DDL applied 17 Dec
@@ -265,10 +274,14 @@ def test_the_application_role_holds_exactly_what_the_code_uses():
         needs.setdefault(table, set()).update(privileges)
     missing = {t: sorted(p - granted.get(t, set()))
                for t, p in needs.items() if p - granted.get(t, set())}
-    extra = {t: sorted(p - needs.get(t, set()))
-             for t, p in granted.items() if p - needs.get(t, set())}
+    unused = {t: p - needs.get(t, set()) - UNUSED_GRANTS_KEPT.get(t, set())
+              for t, p in granted.items()}
+    extra = {t: sorted(p) for t, p in unused.items() if p}
     assert not missing, f"the code uses these without a grant in 02_grants.sql: {missing}"
     assert not extra, f"02_grants.sql grants what the code does not use: {extra}"
+    for table, privileges in UNUSED_GRANTS_KEPT.items():
+        assert table not in needs, f"the code uses {table} again; drop it from UNUSED_GRANTS_KEPT"
+        assert granted.get(table) == privileges, f"UNUSED_GRANTS_KEPT[{table!r}] is out of date"
 
 
 def test_sql_with_a_variable_table_is_only_where_it_is_known():
