@@ -310,10 +310,13 @@ jobs:
             'table|users|aidjobs_app=- aidjobs_readonly=-' \
             'table|takedowns|aidjobs_app=- aidjobs_readonly=r' \
             'table|organisations|aidjobs_app=rw aidjobs_readonly=r' \
+            'table|scheduler_lease|aidjobs_app=rawd aidjobs_readonly=r' \
+            'table|catalogue_signals|aidjobs_app=rawd aidjobs_readonly=r' \
+            'table|crawl_requests|aidjobs_app=rawd aidjobs_readonly=r' \
             'schema|aidjobs_app|public usage=t create=f, database create=f temporary=t'; do
             grep -qxF "$line" roles-verify.txt || { echo "03_verify.sql lacks: $line"; exit 1; }
           done
-          test "$(grep -c '^table|' roles-verify.txt)" -eq 41
+          test "$(grep -c '^table|' roles-verify.txt)" -eq 44
           run_sql "$TEST_ADMIN_DATABASE_URL" -c "DROP DATABASE aidjobs_roles_test"
           # T1-05: load baseline so [active] DDL (W-69 / Gate 8 orgs + FK) can ALTER/CREATE; then apply.
           # Ownership DB suite recreates public afterward.
@@ -323,8 +326,14 @@ jobs:
           # C-1: the deploy path builds idx_jobs_source_id CONCURRENTLY once; a second apply re-runs nothing.
           grep -qxF "ok c1_jobs_source_id_index.sql" migrate-apply.log
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT indisvalid AND indisready FROM pg_index WHERE indexrelid = 'public.idx_jobs_source_id'::regclass")" = t
+          # S-2: the deploy path creates the three tables once, last, with their grants and no rows.
+          grep -qxF "ok s2_safety_tables.sql" migrate-apply.log
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests')")" -eq 3
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' AND table_name IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests') AND grantee IN ('aidjobs_app', 'aidjobs_readonly')")" -eq 15
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT (SELECT count(*) FROM public.scheduler_lease) + (SELECT count(*) FROM public.catalogue_signals) + (SELECT count(*) FROM public.crawl_requests)")" -eq 0
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py apply | tee migrate-reapply.log
           grep -qxF "skip already applied: c1_jobs_source_id_index.sql" migrate-reapply.log
+          grep -qxF "skip already applied: s2_safety_tables.sql" migrate-reapply.log
           if grep -q '^apply ' migrate-reapply.log; then echo "second migrate apply re-ran a file"; exit 1; fi
           python -m pytest tests/test_crawl_ownership.py tests/test_source_lifecycle_db.py tests/test_open_job_parity_db.py -q -rs -p no:cacheprovider | tee ownership-tests.log
           if grep -qE "[0-9]+ skipped" ownership-tests.log; then

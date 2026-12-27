@@ -1,12 +1,14 @@
--- One empty table for each of production's public tables (41 including crawl_health_mail, W-39,
--- aidjobs_schema_migrations from W-70/W-72, and organisations from Gate 8 / T2-05), with
--- Row-Level Security on as there. CI applies infra/roles/02_grants.sql to them in a scratch
+-- One empty table for each of production's public tables (44 including crawl_health_mail, W-39,
+-- aidjobs_schema_migrations from W-70/W-72, organisations from Gate 8 / T2-05, and S-2's
+-- scheduler_lease, catalogue_signals and crawl_requests), with Row-Level Security on as there
+-- (S-2's three tables have none). CI applies infra/roles/02_grants.sql to them in a scratch
 -- database; tests/test_db_roles.py keeps this list equal to its PRODUCTION_TABLES.
 
 CREATE TABLE public.aidjobs_schema_migrations ();
 ALTER TABLE public.aidjobs_schema_migrations ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.benefits ();
 ALTER TABLE public.benefits ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.catalogue_signals ();
 CREATE TABLE public.clusters ();
 ALTER TABLE public.clusters ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.contracts ();
@@ -19,6 +21,7 @@ CREATE TABLE public.crawl_locks ();
 ALTER TABLE public.crawl_locks ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.crawl_logs ();
 ALTER TABLE public.crawl_logs ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.crawl_requests ();
 CREATE TABLE public.crisis_types ();
 ALTER TABLE public.crisis_types ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.domain_policies ();
@@ -71,6 +74,7 @@ CREATE TABLE public.rewards ();
 ALTER TABLE public.rewards ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.robots_cache ();
 ALTER TABLE public.robots_cache ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.scheduler_lease ();
 CREATE TABLE public.shortlists ();
 ALTER TABLE public.shortlists ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.sources ();
