@@ -45,10 +45,6 @@ EXCUSED: dict[str, str] = {
         "1 of 3 fails: it expects the 'findearn' capability to be true, the code returns false. "
         "Decide with the unused-routes review (T3-09)."
     ),
-    "apps/backend/tests/test_classifier_training.py": (
-        "Skips itself (scikit-learn is not installed or locked) and tests the unused trained "
-        "classifier. Remove with the dead code (TD-03, T3-03)."
-    ),
     "apps/backend/tests/test_extraction.py": (
         "Collects no tests (a class with __init__ that pytest skips; golden fixtures missing). "
         "Dead extractor test; remove with TD-03, T3-02."
@@ -68,10 +64,6 @@ EXCUSED: dict[str, str] = {
     "apps/backend/tests/test_search_params.py": (
         "8 of 26 fail (country name to code, tag filters return nothing). It exercises the old "
         "SQL search parameter handling; repair or remove with T4-05."
-    ),
-    "apps/backend/tests/unit/test_rule_based_classifier.py": (
-        "2 of 8 fail: URL-pattern and selector expectations no longer match the code. Tests a "
-        "dormant classifier; decide in TD-03 (T3-02, T3-03)."
     ),
     # --- other places a test_*.py exists ---
     "apps/backend/test_api_source.py": (

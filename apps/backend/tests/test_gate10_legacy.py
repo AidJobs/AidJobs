@@ -53,6 +53,37 @@ def test_shadow_catalogue_cannot_be_written():
     assert "/api/admin/crawl-v2" not in mounted
 
 
+def test_dormant_extractor_part_one_stays_deleted():
+    """X-4: the dormant extractor's unused modules, scripts, labelling tool and tests are gone.
+
+    While simple_crawler.py's rollout branch still imports core.rollout_config and
+    pipeline.integration, those and every module pipeline/extractor.py imports must stay.
+    """
+    for relative in (
+        "pipeline/pdf_extractor.py",
+        "pipeline/monitoring.py",
+        "scripts/build_classifier.py",
+        "scripts/convert_labels_for_training.py",
+        "scripts/generate_initial_report.py",
+        "scripts/generate_initial_report_focused.py",
+        "scripts/generate_labeling_batch.py",
+        "scripts/retrain-classifier.py",
+        "scripts/smoke_test_new_extractor.py",
+        "scripts/validate_extraction_schema.py",
+        "tools/labeling",
+        "tests/test_classifier_training.py",
+        "tests/unit",
+    ):
+        assert not (ROOT / relative).exists()
+    html = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
+    if "from core.rollout_config import" in html:
+        assert (ROOT / "core" / "rollout_config.py").exists()
+    if "from pipeline.integration import" in html:
+        for name in ("__init__", "integration", "extractor", "classifier", "jsonld",
+                     "heuristics", "ai_fallback", "snapshot", "db_insert"):
+            assert (ROOT / "pipeline" / f"{name}.py").exists()
+
+
 def test_removed_admin_routes_are_absent(monkeypatch):
     client = TestClient(app)
     submit = client.post("/api/find-earn/submit", json={"url": "https://example.org"})
