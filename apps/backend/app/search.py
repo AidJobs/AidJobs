@@ -4,7 +4,6 @@ import logging
 import time
 import asyncio
 from typing import Any, Optional, TYPE_CHECKING
-from datetime import datetime
 from urllib.parse import urlparse
 
 from app.db_config import db_config
@@ -14,13 +13,11 @@ from app.normalizer import Normalizer
 from app.analytics import analytics_tracker
 from app.rerank import rerank_results
 from core import normalize
-from app.search_projection import compose_public_page, stale_document_ids
 from contracts.open_job import open_jobs_sql, server_today
 
 if TYPE_CHECKING:
     import psycopg2
     from psycopg2.extras import RealDictCursor
-    import meilisearch
 else:
     try:
         import psycopg2
@@ -29,15 +26,10 @@ else:
         psycopg2 = None  # type: ignore[assignment]
         RealDictCursor = None  # type: ignore[assignment,misc]
 
-    try:
-        import meilisearch
-    except ImportError:
-        meilisearch = None  # type: ignore[assignment]
-
 logger = logging.getLogger(__name__)
 
 DB_UNAVAILABLE = "Database unavailable"
-MEILI_UNAVAILABLE = "Meilisearch unavailable"
+MEILI_NOT_CONFIGURED = "Meilisearch not configured"
 FACETS_UNAVAILABLE = "Facets unavailable"
 
 # The admin dashboard's database status (four counting queries).
@@ -50,8 +42,6 @@ PUBLIC_DB_TIMEOUT_SECONDS = 30.0
 
 # PR #50's helper now lives in app.log_safety, with the same markers.
 _redacted = redact_exception
-
-_CONNECTION_WORDS = ("connection", "timeout", "unreachable", "refused")
 
 # Public homepage list (`loadOpenJobs` / `toRawJob`): slim payload only.
 SEARCH_CARD_VIEW_KEYS: tuple[str, ...] = (
@@ -74,205 +64,16 @@ def project_search_card_item(item: dict[str, Any]) -> dict[str, Any]:
     return {key: item[key] for key in SEARCH_CARD_VIEW_KEYS if key in item}
 
 
-def _connection_failure(error: BaseException) -> bool:
-    """Whether a Meilisearch failure looks like a lost connection, which a reconnect may fix."""
-    text = str(error).lower()
-    return any(word in text for word in _CONNECTION_WORDS)
-
-
 class SearchService:
-    def __init__(self):
-        self.meili_client = None
-        self.meili_index_name = os.getenv("MEILI_JOBS_INDEX", "jobs_index")
-        self.meili_enabled = self._is_meili_enabled()
-        self.db_enabled = self._is_db_enabled()
-        self.meili_error = None
-        self.last_reindexed_at: Optional[str] = None
-        self._connection_retry_count = 0
-        self._max_retries = 3
-        self._last_health_check = None
-        self._health_check_interval = 60  # Check health every 60 seconds
-        
-        if self.meili_enabled:
-            self._init_meilisearch()
+    # main.py's setup-status route still reads these two; there is no search engine client.
+    meili_enabled = False
+    meili_client = None
 
-    def _is_meili_enabled(self) -> bool:
-        if not meilisearch:
-            return False
-        enabled = os.getenv("AIDJOBS_ENABLE_SEARCH", "true").lower() == "true"
-        has_config = bool(self._get_meili_config()[0] and self._get_meili_config()[1])
-        return enabled and has_config
-    
-    def _get_meili_config(self) -> tuple[Optional[str], Optional[str]]:
-        """Get Meilisearch host and key from environment variables.
-        
-        Checks MEILISEARCH_URL/MEILISEARCH_KEY first, then falls back to MEILI_HOST/MEILI_API_KEY.
-        Returns: (host, key) tuple
-        """
-        host = os.getenv("MEILISEARCH_URL") or os.getenv("MEILI_HOST")
-        key = os.getenv("MEILISEARCH_KEY") or os.getenv("MEILI_API_KEY") or os.getenv("MEILI_MASTER_KEY")
-        return (host, key)
+    def __init__(self):
+        self.db_enabled = self._is_db_enabled()
 
     def _is_db_enabled(self) -> bool:
         return db_config.is_db_enabled
-    
-    def _check_meilisearch_health(self) -> bool:
-        """Check if Meilisearch is healthy and accessible. Returns True if healthy."""
-        if not self.meili_client:
-            return False
-        
-        try:
-            # Simple health check - get client health
-            health = self.meili_client.health()
-            # Handle both dict and object responses
-            if hasattr(health, 'status'):
-                health_status = health.status
-            elif isinstance(health, dict):
-                health_status = health.get('status', 'unknown')
-            else:
-                # If we got a response but can't parse it, assume it's available
-                health_status = 'available'
-            
-            if health_status == 'available':
-                self._connection_retry_count = 0
-                self._last_health_check = time.time()
-                return True
-            return False
-        except Exception as e:
-            # JSON parsing errors, connection errors, etc. - all mean unhealthy
-            logger.debug(f"[aidjobs] Meilisearch health check failed: {redact_exception(e)}")
-            return False
-    
-    def _init_meilisearch(self, retry: bool = False) -> None:
-        """Initialize Meilisearch client and configure index. Never crashes. Supports retry."""
-        try:
-            meili_host, meili_key = self._get_meili_config()
-            
-            if not meili_host or not meili_key:
-                raise ValueError("Meilisearch host and key must be configured")
-            
-            # Create client with timeout settings for better reliability
-            self.meili_client = meilisearch.Client(meili_host, meili_key)
-            
-            # Set connection timeout (if supported by client)
-            try:
-                # Test connection with health check (but don't fail if it's not available yet)
-                try:
-                    health = self.meili_client.health()
-                    # Health response can be a dict or object
-                    if hasattr(health, 'status'):
-                        health_status = health.status
-                    elif isinstance(health, dict):
-                        health_status = health.get('status', 'unknown')
-                    else:
-                        health_status = 'available'  # Assume available if we got a response
-                    
-                    if health_status != 'available':
-                        logger.warning(f"[aidjobs] Meilisearch health status: {health_status}")
-                    else:
-                        logger.info(f"[aidjobs] Meilisearch connection verified: {health_status}")
-                except Exception as health_check_error:
-                    # Health check failed - this is OK during initialization if Meili is starting up
-                    logger.debug(f"[aidjobs] Meilisearch health check not available yet: {redact_exception(health_check_error)}")
-                    if not retry:
-                        # Only raise if this is the first attempt and we're not in retry mode
-                        pass  # Don't fail initialization if health check fails
-            except Exception as health_error:
-                logger.warning(f"[aidjobs] Meilisearch health check failed: {redact_exception(health_error)}")
-                if not retry:
-                    # Don't raise - allow initialization to continue and try index operations
-                    pass
-            
-            try:
-                try:
-                    index = self.meili_client.get_index(self.meili_index_name)
-                    # Index exists, verify it's accessible
-                    index.get_stats()
-                    logger.info(f"[aidjobs] Meilisearch index '{self.meili_index_name}' exists and is accessible")
-                except Exception as index_error:
-                    # Index doesn't exist, create it
-                    logger.info(f"[aidjobs] Index '{self.meili_index_name}' not found, creating...")
-                    try:
-                        task = self.meili_client.create_index(
-                            self.meili_index_name,
-                            {'primaryKey': 'id'}
-                        )
-                        # Wait for task to complete
-                        max_wait = 10  # Increased to 10 seconds for reliability
-                        waited = 0
-                        while waited < max_wait:
-                            task_status = self.meili_client.get_task(task.task_uid)
-                            if task_status.status in ['succeeded', 'failed']:
-                                break
-                            time.sleep(0.5)
-                            waited += 0.5
-                        
-                        if task_status.status == 'failed':
-                            raise Exception(f"Index creation failed: {task_status.error}")
-                        
-                        index = self.meili_client.get_index(self.meili_index_name)
-                        logger.info(f"[aidjobs] Index '{self.meili_index_name}' created successfully")
-                    except Exception as create_error:
-                        logger.error(f"[aidjobs] Failed to create index: {redact_exception(create_error)}")
-                        raise
-                
-                index.update_searchable_attributes([
-                    'title',
-                    'org_name',
-                    'description_snippet',
-                    'mission_tags',
-                    'impact_domain',
-                    'functional_role',
-                    'matched_keywords'
-                ])
-                
-                index.update_filterable_attributes([
-                    'country',
-                    'level_norm',
-                    'mission_tags',
-                    'international_eligible',
-                    'org_type',
-                    'work_modality',
-                    'career_type',
-                    'country_iso',
-                    'region_code',
-                    'crisis_type',
-                    'response_phase',
-                    'humanitarian_cluster',
-                    'benefits',
-                    'policy_flags',
-                    'donor_context',
-                    'project_modality',
-                    'application_window.rolling',
-                    'status',
-                    'impact_domain',
-                    'functional_role',
-                    'experience_level',
-                    'sdgs',
-                    'low_confidence'
-                ])
-                
-                index.update_sortable_attributes([
-                    'fetched_at',
-                    'deadline',
-                    'last_seen_at',
-                    'id',
-                    'compensation_min_usd',
-                    'compensation_max_usd'
-                ])
-                
-                index.update_distinct_attribute('canonical_hash')
-                
-                logger.info(f"[aidjobs] Meilisearch index '{self.meili_index_name}' configured successfully")
-            except Exception as e:
-                logger.warning(f"[aidjobs] Failed to configure Meilisearch index: {redact_exception(e)}")
-                self.meili_error = MEILI_UNAVAILABLE
-                
-        except Exception as e:
-            logger.error(f"[aidjobs] Failed to initialize Meilisearch client: {redact_exception(e)}")
-            self.meili_enabled = False
-            self.meili_client = None
-            self.meili_error = MEILI_UNAVAILABLE
 
     def _compute_reasons(
         self,
@@ -631,36 +432,12 @@ class SearchService:
             experience_level=experience_level,
         )
 
-        meili_result = None
-        sql_result = None
-        if self.meili_enabled:
-            meili_result = await self._search_meilisearch(q, page, size, normalized_filters, sort)
+        result = None
         if self.db_enabled:
-            sql_result = await self._search_database(q, page, size, normalized_filters, sort)
-
-        if meili_result is None:
-            result = sql_result
+            result = await self._search_database(q, page, size, normalized_filters, sort)
             if result is not None:
                 result["source"] = "db"
-        else:
-            hits = meili_result.get("items") or []
-            hit_ids = [hit.get("id") for hit in hits if hit.get("id")]
-            eligible_ids = await self._eligible_ids(hit_ids) if hit_ids else set()
-            page_items = compose_public_page(
-                hits,
-                eligible_ids,
-                (sql_result or {}).get("items") or [],
-                size,
-            )
-            result = {
-                "items": page_items,
-                "total": (sql_result or {}).get("total", len(page_items)),
-                "page": page,
-                "size": size,
-                "source": "db" if eligible_ids is None else "meili",
-                "facets": meili_result.get("facets") or {},
-            }
-        
+
         if result is None:
             result = {
                 "items": [],
@@ -670,7 +447,7 @@ class SearchService:
                 "source": "none",
             }
 
-        # W-42: attach title facts after the page is chosen (both Meili and SQL paths).
+        # W-42: attach title facts after the page is chosen.
         # Do not filter or change totals — loadOpenJobs requires a complete page set.
         try:
             from app.title_facts_cache import attach_facts_to_items
@@ -691,7 +468,7 @@ class SearchService:
         
         # Track analytics (dev-only)
         latency_ms = (time.time() - start_time) * 1000
-        source_map = {"meili": "meilisearch", "db": "database", "none": "fallback"}
+        source_map = {"db": "database", "none": "fallback"}
         analytics_tracker.track_search(
             query=q,
             filters=original_filters,
@@ -708,192 +485,6 @@ class SearchService:
             "error": None,
             "request_id": request_id,
         }
-
-    async def _search_meilisearch(
-        self,
-        q: Optional[str],
-        page: int,
-        size: int,
-        filters: dict[str, Any],
-        sort: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
-        """Search using Meilisearch with filters and pagination. Returns None on failure.
-        Includes retry logic and auto-reconnection."""
-        # Check health periodically and reconnect if needed
-        if self._last_health_check is None or (time.time() - self._last_health_check) > self._health_check_interval:
-            if not self._check_meilisearch_health():
-                logger.warning("[aidjobs] Meilisearch health check failed, attempting reconnection...")
-                try:
-                    self._init_meilisearch(retry=True)
-                    if not self._check_meilisearch_health():
-                        logger.error("[aidjobs] Meilisearch reconnection failed, falling back to database")
-                        return None
-                except Exception as reconnect_error:
-                    logger.error(f"[aidjobs] Failed to reconnect to Meilisearch: {redact_exception(reconnect_error)}")
-                    return None
-        
-        if not self.meili_client:
-            # Try to reconnect once
-            if self._connection_retry_count < self._max_retries:
-                logger.info(f"[aidjobs] Attempting to reconnect to Meilisearch (attempt {self._connection_retry_count + 1}/{self._max_retries})")
-                try:
-                    self._init_meilisearch(retry=True)
-                    self._connection_retry_count += 1
-                except Exception as e:
-                    logger.warning(f"[aidjobs] Reconnection attempt failed: {redact_exception(e)}")
-                    return None
-            else:
-                logger.warning("[aidjobs] Meilisearch client not available after retries")
-                return None
-        
-        # Retry logic for search operations
-        max_retries = 2
-        
-        for attempt in range(max_retries + 1):
-            try:
-                index = self.meili_client.index(self.meili_index_name)
-                
-                # Calculate today's date for Meilisearch filter (format: YYYY-MM-DD)
-                from datetime import date
-                today_str = date.today().isoformat()
-                
-                # Filter by active status and exclude expired jobs
-                # Meilisearch date comparison: deadline >= today (or deadline is null)
-                filter_conditions = [
-                    "status = 'active'",
-                    f"(deadline IS NULL OR deadline >= {today_str})"
-                ]
-                
-                if filters.get('country_iso'):
-                    filter_conditions.append(f"country_iso = '{filters['country_iso']}'")
-                
-                if filters.get('level_norm'):
-                    filter_conditions.append(f"level_norm = '{filters['level_norm']}'")
-                
-                if filters.get('international_eligible') is not None:
-                    filter_conditions.append(f"international_eligible = {str(filters['international_eligible']).lower()}")
-                
-                if filters.get('mission_tags'):
-                    tags = filters['mission_tags']
-                    if tags:
-                        tag_filters = " OR ".join([f"mission_tags = '{tag}'" for tag in tags])
-                        filter_conditions.append(f"({tag_filters})")
-                
-                if filters.get('work_modality'):
-                    filter_conditions.append(f"work_modality = '{filters['work_modality']}'")
-                
-                if filters.get('career_type'):
-                    filter_conditions.append(f"career_type = '{filters['career_type']}'")
-                
-                if filters.get('org_type'):
-                    filter_conditions.append(f"org_type = '{filters['org_type']}'")
-                
-                if filters.get('crisis_type'):
-                    crisis_types = filters['crisis_type']
-                    if crisis_types:
-                        ct_filters = " OR ".join([f"crisis_type = '{ct}'" for ct in crisis_types])
-                        filter_conditions.append(f"({ct_filters})")
-                
-                if filters.get('response_phase'):
-                    filter_conditions.append(f"response_phase = '{filters['response_phase']}'")
-                
-                if filters.get('humanitarian_cluster'):
-                    clusters = filters['humanitarian_cluster']
-                    if clusters:
-                        hc_filters = " OR ".join([f"humanitarian_cluster = '{hc}'" for hc in clusters])
-                        filter_conditions.append(f"({hc_filters})")
-                
-                if filters.get('benefits'):
-                    benefits = filters['benefits']
-                    if benefits:
-                        b_filters = " OR ".join([f"benefits = '{b}'" for b in benefits])
-                        filter_conditions.append(f"({b_filters})")
-                
-                if filters.get('policy_flags'):
-                    policies = filters['policy_flags']
-                    if policies:
-                        p_filters = " OR ".join([f"policy_flags = '{p}'" for p in policies])
-                        filter_conditions.append(f"({p_filters})")
-                
-                if filters.get('donor_context'):
-                    donors = filters['donor_context']
-                    if donors:
-                        d_filters = " OR ".join([f"donor_context = '{d}'" for d in donors])
-                        filter_conditions.append(f"({d_filters})")
-                
-                # Enrichment filters
-                if filters.get('impact_domain'):
-                    impact_domains = filters['impact_domain']
-                    if impact_domains:
-                        id_filters = " OR ".join([f"impact_domain = '{id}'" for id in impact_domains])
-                        filter_conditions.append(f"({id_filters})")
-                
-                if filters.get('functional_role'):
-                    functional_roles = filters['functional_role']
-                    if functional_roles:
-                        fr_filters = " OR ".join([f"functional_role = '{fr}'" for fr in functional_roles])
-                        filter_conditions.append(f"({fr_filters})")
-                
-                if filters.get('experience_level'):
-                    filter_conditions.append(f"experience_level = '{filters['experience_level']}'")
-                
-                if filters.get('sdgs'):
-                    sdgs = filters['sdgs']
-                    if sdgs:
-                        sdg_filters = " OR ".join([f"sdgs = {sdg}" for sdg in sdgs])
-                        filter_conditions.append(f"({sdg_filters})")
-                
-                if filters.get('is_remote') is True:
-                    filter_conditions.append("work_modality = 'remote' OR work_modality = 'hybrid'")
-                
-                filter_str = " AND ".join(filter_conditions)
-                
-                offset = (page - 1) * size
-                
-                search_params = {
-                    "filter": filter_str,
-                    "limit": size,
-                    "offset": offset,
-                }
-                
-                if sort == "newest":
-                    search_params["sort"] = ["last_seen_at:desc", "id:desc"]
-                elif sort == "closing_soon":
-                    search_params["sort"] = ["deadline:asc", "id:asc"]
-                
-                results = index.search(q or "", search_params)
-                items = []
-                for hit in results.get("hits", []):
-                    hit["reasons"] = self._compute_reasons(hit, q, filters)
-                    items.append(hit)
-
-                self._connection_retry_count = 0
-
-                return {
-                    "items": items,
-                    "total": results.get("estimatedTotalHits", len(items)),
-                    "page": page,
-                    "size": size,
-                    "facets": {},
-                }
-                
-            except Exception as e:
-                logger.warning(f"[aidjobs] Meilisearch search attempt {attempt + 1}/{max_retries + 1} failed: {redact_exception(e)}")
-                
-                # If it's a connection error, try to reconnect
-                if attempt < max_retries:
-                    if _connection_failure(e):
-                        logger.info(f"[aidjobs] Connection error detected, attempting reconnection...")
-                        try:
-                            self._init_meilisearch(retry=True)
-                            # Wait a bit before retry
-                            await asyncio.sleep(0.5)
-                        except Exception as reconnect_error:
-                            logger.warning(f"[aidjobs] Reconnection failed: {redact_exception(reconnect_error)}")
-                
-        # All retries failed; each attempt's error is logged above.
-        logger.error(f"[aidjobs] Meilisearch search failed after {max_retries + 1} attempts, falling back to database")
-        return None
 
     async def _search_database(
         self,
@@ -1241,32 +832,7 @@ class SearchService:
                 "international_eligible": {}
             }
         }
-        
-        if self.meili_enabled and self.meili_client:
-            try:
-                index = self.meili_client.index(self.meili_index_name)
-                
-                # Calculate today's date for Meilisearch filter
-                from datetime import date
-                today_str = date.today().isoformat()
-                
-                search_result = index.search("", {
-                    "facets": ["country_iso", "level_norm", "mission_tags", "international_eligible"],
-                    "limit": 0,
-                    "filter": f"status = 'active' AND (deadline IS NULL OR deadline >= {today_str})"
-                })
-                
-                facet_distribution = search_result.get("facetDistribution", {})
-                
-                base["facets"]["country"] = facet_distribution.get("country_iso", {}) or {}
-                base["facets"]["level_norm"] = facet_distribution.get("level_norm", {}) or {}
-                base["facets"]["mission_tags"] = facet_distribution.get("mission_tags", {}) or {}
-                base["facets"]["international_eligible"] = facet_distribution.get("international_eligible", {}) or {}
-                
-                return base
-            except Exception as e:
-                logger.error(f"Meilisearch facets error: {redact_exception(e)}, falling back to database")
-        
+
         if self.db_enabled:
             try:
                 facets = await self._get_database_facets()
@@ -1340,8 +906,8 @@ class SearchService:
         """Public single-job lookup (open jobs only).
 
         Never returns `raw_metadata` or internal `_` keys (W-22). Soft-deleted and
-        closed/expired rows answer 404; admin inspection uses admin routes. DB/Meili
-        work runs off the event loop (UX-11 / stage 7).
+        closed/expired rows answer 404; admin inspection uses admin routes. DB work
+        runs off the event loop (UX-11 / stage 7).
 
         Raises JobLookupUnavailable on timeout or DB/pool failure (route → 503, T6-01).
         Returns None when the job is missing or not open (route → 404).
@@ -1399,34 +965,11 @@ class SearchService:
                     return None
                 except Exception as e:
                     logger.error(f"Database job lookup error: {redact_exception(e)}")
-                    # Do not fall through to Meilisearch after a DB failure (stale index
-                    # may lack deleted_at). Fail closed for the public surface (503, T6-01).
+                    # Fail closed for the public surface (503, T6-01).
                     raise JobLookupUnavailable("database job lookup failed") from e
                 finally:
                     if conn:
                         conn.close()
-
-        if self.meili_enabled and self.meili_client:
-            try:
-                index = self.meili_client.index(self.meili_index_name)
-                doc = index.get_document(job_id)
-                if doc:
-                    if isinstance(doc, dict):
-                        doc = {
-                            k: v
-                            for k, v in doc.items()
-                            if not k.startswith("_") and k != "raw_metadata"
-                        }
-                    if not is_open_job(doc, today=server_today()):
-                        return None
-                    self._attach_facts_safe(doc, job_id)
-                    return {
-                        "status": "ok",
-                        "data": doc,
-                        "source": "meili",
-                    }
-            except Exception as e:
-                logger.warning(f"Failed to get job from Meilisearch: {redact_exception(e)}")
 
         return None
 
@@ -1612,480 +1155,25 @@ class SearchService:
                 cursor.close()
             if conn:
                 conn.close()
-    
+
+    # main.py's search status, settings, init and reindex routes still call these four.
+    # Each keeps the answer those routes gave with no search engine configured.
     async def get_search_status(self) -> dict[str, Any]:
-        """Get search engine status - always returns valid JSON"""
-        try:
-            if not self.meili_enabled:
-                logger.debug(f"[search_status] Meilisearch not enabled. Error: {self.meili_error}")
-                return {
-                    "enabled": False,
-                    "error": MEILI_UNAVAILABLE if self.meili_error else "Meilisearch not configured"
-                }
-            
-            if not self.meili_client:
-                logger.warning("[search_status] Meilisearch client is None despite being enabled")
-                return {
-                    "enabled": False,
-                    "error": "Meilisearch client not initialized"
-                }
-            
-            # Try to get index stats
-            try:
-                index = self.meili_client.index(self.meili_index_name)
-                stats = index.get_stats()
-                
-                result = {
-                    "enabled": True,
-                    "index": {
-                        "name": self.meili_index_name,
-                        "stats": {
-                            "numberOfDocuments": stats.number_of_documents,
-                            "isIndexing": stats.is_indexing,
-                        }
-                    }
-                }
-                
-                if self.last_reindexed_at:
-                    result["index"]["lastReindexedAt"] = self.last_reindexed_at
-                
-                logger.debug(f"[search_status] Success: {stats.number_of_documents} documents, indexing={stats.is_indexing}")
-                return result
-                
-            except Exception as index_error:
-                logger.error(f"[search_status] Failed to get index stats: {redact_exception(index_error)}", exc_info=True)
-                # Try to reconnect or reinitialize
-                try:
-                    self._init_meilisearch()
-                    # Retry once
-                    index = self.meili_client.index(self.meili_index_name)
-                    stats = index.get_stats()
-                    return {
-                        "enabled": True,
-                        "index": {
-                            "name": self.meili_index_name,
-                            "stats": {
-                                "numberOfDocuments": stats.number_of_documents,
-                                "isIndexing": stats.is_indexing,
-                            }
-                        }
-                    }
-                except Exception as retry_error:
-                    logger.error(f"[search_status] Retry also failed: {redact_exception(retry_error)}")
-                    return {
-                        "enabled": False,
-                        "error": MEILI_UNAVAILABLE
-                    }
-                    
-        except Exception as e:
-            logger.error(f"[search_status] Unexpected error in get_search_status: {redact_exception(e)}", exc_info=True)
-            return {
-                "enabled": False,
-                "error": MEILI_UNAVAILABLE
-            }
-    
+        return {"enabled": False, "error": MEILI_NOT_CONFIGURED}
+
     async def get_search_settings(self) -> dict[str, Any]:
-        """Get current Meilisearch index settings for verification"""
-        if not self.meili_enabled:
-            return {
-                "enabled": False,
-                "error": MEILI_UNAVAILABLE if self.meili_error else "Meilisearch not configured"
-            }
-        
-        if not self.meili_client:
-            return {
-                "enabled": False,
-                "error": "Meilisearch client not initialized"
-            }
-        
-        try:
-            index = self.meili_client.index(self.meili_index_name)
-            
-            settings = index.get_settings()
-            
-            return {
-                "enabled": True,
-                "index": self.meili_index_name,
-                "settings": {
-                    "searchableAttributes": settings.get("searchableAttributes", []),
-                    "filterableAttributes": settings.get("filterableAttributes", []),
-                    "sortableAttributes": settings.get("sortableAttributes", []),
-                    "rankingRules": settings.get("rankingRules", []),
-                    "stopWords": settings.get("stopWords", []),
-                    "synonyms": settings.get("synonyms", {}),
-                    "distinctAttribute": settings.get("distinctAttribute"),
-                    "typoTolerance": settings.get("typoTolerance", {}),
-                    "faceting": settings.get("faceting", {})
-                }
-            }
-        except Exception as e:
-            logger.error("Failed to get Meilisearch settings: %s", _redacted(e))
-            return {
-                "enabled": False,
-                "error": MEILI_UNAVAILABLE
-            }
-    
-    async def _eligible_ids(self, hit_ids):
-        """Ids that pass the public eligibility predicate. None means the check failed."""
-        if not hit_ids:
-            return set()
-        try:
-            return await asyncio.wait_for(
-                asyncio.to_thread(self._eligible_ids_sync, hit_ids),
-                timeout=PUBLIC_DB_TIMEOUT_SECONDS,
-            )
-        except asyncio.TimeoutError:
-            logger.warning("eligibility check timed out after %s s", PUBLIC_DB_TIMEOUT_SECONDS)
-            return None
-        except Exception as exc:
-            logger.warning("eligibility check worker failed: %s", redact_exception(exc))
-            return None
+        return {"enabled": False, "error": MEILI_NOT_CONFIGURED}
 
-    def _eligible_ids_sync(self, hit_ids):
-        if not psycopg2:
-            return None
-        conn_params = db_config.get_connection_params()
-        if not conn_params:
-            return None
-        conn = None
-        cursor = None
-        try:
-            conn = psycopg2.connect(**conn_params, connect_timeout=1)
-            cursor = conn.cursor()
-            cursor.execute(
-                f"""
-                SELECT id::text FROM jobs
-                WHERE id::text = ANY(%s)
-                AND {open_jobs_sql()}
-                """,
-                ([str(job_id) for job_id in hit_ids],),
-            )
-            return {row[0] for row in cursor.fetchall()}
-        except Exception as exc:
-            logger.warning("eligibility check failed: %s", redact_exception(exc))
-            return None
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
-
-    async def project_committed(self, project_ids, remove_ids) -> None:
-        """Read committed rows and update Meilisearch. This does not write jobs."""
-        if not self.meili_enabled or not self.meili_client:
-            return
-        index = self.meili_client.index(self.meili_index_name)
-        remove = [str(job_id) for job_id in (remove_ids or [])]
-        if remove:
-            index.delete_documents(remove)
-        ids = [str(job_id) for job_id in (project_ids or [])]
-        if not ids or not psycopg2:
-            return
-        conn_params = db_config.get_connection_params()
-        if not conn_params:
-            return
-        conn = None
-        cursor = None
-        try:
-            conn = psycopg2.connect(**conn_params, connect_timeout=5)
-            cursor = conn.cursor(cursor_factory=RealDictCursor)
-            cursor.execute(
-                f"""
-                SELECT
-                    id, org_name, title, location_raw, country, country_iso,
-                    level_norm, deadline, apply_url, last_seen_at,
-                    mission_tags, international_eligible, status,
-                    work_modality, benefits, policy_flags, donor_context,
-                    crisis_type, response_phase, humanitarian_cluster,
-                    contract_urgency, contract_duration_months,
-                    compensation_visible, compensation_type,
-                    compensation_min_usd, compensation_max_usd,
-                    compensation_currency, compensation_confidence,
-                    raw_metadata,
-                    impact_domain, impact_confidences, functional_role, functional_confidences,
-                    experience_level, estimated_experience_years, experience_confidence,
-                    sdgs, sdg_confidences, sdg_explanation, matched_keywords,
-                    confidence_overall, low_confidence, low_confidence_reason
-                FROM jobs
-                WHERE id::text = ANY(%s)
-                AND {open_jobs_sql()}
-                """,
-                (ids,),
-            )
-            rows = list(cursor.fetchall())
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
-        eligible = {str(row["id"]) for row in rows}
-        documents, _skipped = self._documents_from_rows(rows)
-        if documents:
-            index.add_documents(documents, primary_key="id")
-        dropped = [job_id for job_id in ids if job_id not in eligible]
-        if dropped:
-            index.delete_documents(dropped)
-
-    def _remove_stale_documents(self, index, eligible_ids) -> int:
-        """Delete index ids that are not eligible. Does not wipe the index first."""
-        listed = []
-        offset = 0
-        try:
-            while True:
-                page = index.get_documents({"limit": 1000, "offset": offset, "fields": ["id"]})
-                results = getattr(page, "results", None)
-                if results is None and isinstance(page, dict):
-                    results = page.get("results", [])
-                if not results:
-                    break
-                for doc in results:
-                    doc_id = getattr(doc, "id", None)
-                    if doc_id is None and isinstance(doc, dict):
-                        doc_id = doc.get("id")
-                    if doc_id is not None:
-                        listed.append(str(doc_id))
-                if len(results) < 1000:
-                    break
-                offset += 1000
-            stale = stale_document_ids(listed, eligible_ids)
-            if stale:
-                index.delete_documents(stale)
-            return len(stale)
-        except Exception:
-            logger.exception("stale document removal failed")
-            return 0
-
-    def _documents_from_rows(self, rows):
-        """Build Meilisearch documents from eligible job rows."""
-        documents = []
-        skipped_count = 0
-        
-        for row in rows:
-            raw_doc = dict(row)
-            
-            # Normalize using comprehensive normalizer
-            country_iso = normalize.to_iso_country(raw_doc.get('country'))
-            if not country_iso:
-                country_iso = raw_doc.get('country_iso')
-            
-            level_norm = normalize.norm_level(raw_doc.get('level_norm'))
-            
-            mission_tags = normalize.norm_tags(raw_doc.get('mission_tags'))
-            
-            international_eligible = normalize.to_bool(raw_doc.get('international_eligible'))
-            
-            work_modality = normalize.norm_modality(raw_doc.get('work_modality'))
-            
-            benefits = normalize.norm_benefits(raw_doc.get('benefits'))
-            
-            policy_flags = normalize.norm_policy(raw_doc.get('policy_flags'))
-            
-            donor_context = normalize.norm_donors(raw_doc.get('donor_context'))
-            
-            # Parse contract duration if string
-            contract_duration = raw_doc.get('contract_duration_months')
-            if contract_duration is None and raw_doc.get('contract_urgency'):
-                contract_duration = normalize.parse_contract_duration(raw_doc.get('contract_urgency'))
-            
-            # Track unknowns
-            unknowns = []
-            
-            # Capture unknown mission tags
-            raw_tags = raw_doc.get('mission_tags', [])
-            if raw_tags and isinstance(raw_tags, list):
-                for tag in raw_tags:
-                    if tag and tag not in mission_tags:
-                        unknowns.append({'field': 'mission_tags', 'value': tag})
-            
-            # Capture unknown benefits
-            raw_benefits = raw_doc.get('benefits', [])
-            if raw_benefits and isinstance(raw_benefits, list):
-                for benefit in raw_benefits:
-                    if benefit and benefit not in benefits:
-                        unknowns.append({'field': 'benefits', 'value': benefit})
-            
-            # Capture unknown policy flags
-            raw_policies = raw_doc.get('policy_flags', [])
-            if raw_policies and isinstance(raw_policies, list):
-                for policy in raw_policies:
-                    if policy and policy not in policy_flags:
-                        unknowns.append({'field': 'policy_flags', 'value': policy})
-            
-            # Capture unknown donors
-            raw_donors = raw_doc.get('donor_context', [])
-            if raw_donors and isinstance(raw_donors, list):
-                for donor in raw_donors:
-                    if donor and donor not in donor_context:
-                        unknowns.append({'field': 'donor_context', 'value': donor})
-            
-            # Merge with existing raw_metadata.unknown
-            existing_metadata = raw_doc.get('raw_metadata', {})
-            if isinstance(existing_metadata, dict):
-                existing_unknowns = existing_metadata.get('unknown', [])
-                if isinstance(existing_unknowns, list):
-                    unknowns.extend(existing_unknowns)
-            
-            deadline = raw_doc.get('deadline')
-            last_seen_at = raw_doc.get('last_seen_at')
-            
-            # Extract enrichment fields
-            impact_domain = raw_doc.get('impact_domain', []) or []
-            functional_role = raw_doc.get('functional_role', []) or []
-            experience_level = raw_doc.get('experience_level')
-            sdgs = raw_doc.get('sdgs', []) or []
-            matched_keywords = raw_doc.get('matched_keywords', []) or []
-            
-            normalized_doc = {
-                'id': str(raw_doc['id']) if raw_doc.get('id') else None,
-                'org_name': raw_doc.get('org_name'),
-                'title': raw_doc.get('title'),
-                'location_raw': raw_doc.get('location_raw'),
-                'country_iso': country_iso,
-                'level_norm': level_norm,
-                'deadline': deadline.isoformat() if deadline else None,
-                'apply_url': raw_doc.get('apply_url'),
-                'last_seen_at': last_seen_at.isoformat() if last_seen_at else None,
-                'mission_tags': mission_tags if mission_tags else [],
-                'international_eligible': international_eligible,
-                'work_modality': work_modality,
-                'benefits': benefits if benefits else [],
-                'policy_flags': policy_flags if policy_flags else [],
-                'donor_context': donor_context if donor_context else [],
-                'crisis_type': raw_doc.get('crisis_type', []),
-                'response_phase': raw_doc.get('response_phase'),
-                'humanitarian_cluster': raw_doc.get('humanitarian_cluster', []),
-                'contract_urgency': raw_doc.get('contract_urgency'),
-                'contract_duration_months': contract_duration,
-                'compensation_visible': raw_doc.get('compensation_visible', False),
-                'compensation_type': raw_doc.get('compensation_type'),
-                'compensation_min_usd': raw_doc.get('compensation_min_usd'),
-                'compensation_max_usd': raw_doc.get('compensation_max_usd'),
-                'compensation_currency': raw_doc.get('compensation_currency'),
-                'status': raw_doc.get('status', 'active'),
-                'impact_domain': impact_domain,
-                'functional_role': functional_role,
-                'experience_level': experience_level,
-                'sdgs': sdgs,
-                'matched_keywords': matched_keywords,
-                'low_confidence': raw_doc.get('low_confidence', False),
-                'raw_metadata': {
-                    'unknown': unknowns
-                }
-            }
-            
-            if not normalized_doc.get('id') or not normalized_doc.get('title'):
-                skipped_count += 1
-                continue
-            
-            documents.append(normalized_doc)
-        
-        return documents, skipped_count
+    def _init_meilisearch(self) -> None:
+        return None
 
     async def reindex_jobs(self) -> dict[str, Any]:
-        """Reindex all active jobs from database to Meilisearch"""
-        if not self.meili_enabled or not self.meili_client:
-            return {
-                "indexed": 0,
-                "skipped": 0,
-                "duration_ms": 0,
-                "error": "Meilisearch not enabled or configured"
-            }
-        
-        if not psycopg2:
-            return {
-                "indexed": 0,
-                "skipped": 0,
-                "duration_ms": 0,
-                "error": "Database driver not available"
-            }
-        
-        conn_params = db_config.get_connection_params()
-        if not conn_params:
-            return {
-                "indexed": 0,
-                "skipped": 0,
-                "duration_ms": 0,
-                "error": "Database not configured"
-            }
-        
-        start_time = time.time()
-        conn = None
-        cursor = None
-        
-        try:
-            conn = psycopg2.connect(**conn_params, connect_timeout=5)
-            cursor = conn.cursor(cursor_factory=RealDictCursor)
-            
-            cursor.execute(f"""
-                SELECT 
-                    id, org_name, title, location_raw, country, country_iso,
-                    level_norm, deadline, apply_url, last_seen_at, 
-                    mission_tags, international_eligible, status,
-                    work_modality, benefits, policy_flags, donor_context,
-                    crisis_type, response_phase, humanitarian_cluster,
-                    contract_urgency, contract_duration_months,
-                    compensation_visible, compensation_type, 
-                    compensation_min_usd, compensation_max_usd,
-                    compensation_currency, compensation_confidence,
-                    raw_metadata,
-                    impact_domain, impact_confidences, functional_role, functional_confidences,
-                    experience_level, estimated_experience_years, experience_confidence,
-                    sdgs, sdg_confidences, sdg_explanation, matched_keywords,
-                    confidence_overall, low_confidence, low_confidence_reason
-                FROM jobs
-                WHERE {open_jobs_sql()}
-                ORDER BY created_at DESC
-            """)
-            
-            rows = cursor.fetchall()
-            
-            documents, skipped_count = self._documents_from_rows(rows)
-            index = self.meili_client.index(self.meili_index_name)
-            
-            batch_size = 500
-            indexed_count = 0
-            
-            for i in range(0, len(documents), batch_size):
-                batch = documents[i:i + batch_size]
-                index.add_documents(batch, primary_key='id')
-                indexed_count += len(batch)
-
-            eligible_ids = [str(row["id"]) for row in rows if row.get("id")]
-            self._remove_stale_documents(index, eligible_ids)
-            
-            duration_ms = int((time.time() - start_time) * 1000)
-            
-            # Update last reindexed timestamp
-            self.last_reindexed_at = datetime.utcnow().isoformat() + 'Z'
-            
-            # Log reindex summary (dev-only)
-            env = os.getenv("AIDJOBS_ENV", "").lower()
-            if env == "dev":
-                logger.info(
-                    f"[analytics] reindex complete: indexed={indexed_count} "
-                    f"skipped={skipped_count} duration={duration_ms}ms"
-                )
-            
-            return {
-                "indexed": indexed_count,
-                "skipped": skipped_count,
-                "duration_ms": duration_ms
-            }
-            
-        except Exception as e:
-            duration_ms = int((time.time() - start_time) * 1000)
-            logger.error("Failed to reindex jobs: %s", _redacted(e))
-            return {
-                "indexed": 0,
-                "skipped": 0,
-                "duration_ms": duration_ms,
-                "error": f"Unexpected error (ref {current_request_id()[:8] or 'unavailable'})",
-            }
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
+        return {
+            "indexed": 0,
+            "skipped": 0,
+            "duration_ms": 0,
+            "error": "Meilisearch not enabled or configured",
+        }
 
 
 search_service = SearchService()

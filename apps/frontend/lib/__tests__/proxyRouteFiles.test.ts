@@ -29,8 +29,8 @@ const routes = walk(API_ROOT).map((file) => ({
 }));
 
 describe('proxy route files', () => {
-  it('are the 49 known files, so a new route cannot skip these checks unnoticed', () => {
-    expect(routes).toHaveLength(49);
+  it('are the 46 known files, so a new route cannot skip these checks unnoticed', () => {
+    expect(routes).toHaveLength(46);
   });
 
   it('name each exception, and each exception exists', () => {

@@ -5,11 +5,8 @@ import {
   databaseStatus,
   healthScore,
   jobsCountScope,
-  MEILI_NOT_CONFIGURED,
-  meiliSetupStatus,
   qualityList,
   recentActivity,
-  searchSummary,
   type ReportResult,
   type SourceQuality,
   type SourceRow,
@@ -128,29 +125,8 @@ describe('Recent Activity', () => {
   });
 });
 
-describe('Search status and health', () => {
-  it('reports database search as normal when Meilisearch is not configured', () => {
-    expect(searchSummary({ enabled: false, error: MEILI_NOT_CONFIGURED }, null)).toEqual({
-      text: 'Search runs on the database (Meilisearch not used).',
-      tone: 'neutral',
-    });
-  });
-
-  it('still reports a configured Meilisearch that fails, and a status that cannot be read', () => {
-    expect(searchSummary({ enabled: false, error: 'Meilisearch client not initialized' }, null).tone).toBe('error');
-    expect(searchSummary(null, 'HTTP 502').tone).toBe('error');
-  });
-
-  it('never tells the reader to check the console', () => {
-    const texts = [
-      searchSummary({ enabled: false, error: 'Expecting value: line 1 column 1' }, null).text,
-      searchSummary(null, 'HTTP 0').text,
-      searchSummary({ enabled: false, error: MEILI_NOT_CONFIGURED }, null).text,
-    ];
-    texts.forEach((t) => expect(t).not.toMatch(/console/i));
-  });
-
-  it('counts the database and the crawler, not Meilisearch', () => {
+describe('Health', () => {
+  it('counts the database and the crawler', () => {
     expect(healthScore({ ok: true }, { running: true })).toBe(100);
     expect(healthScore({ ok: true }, { running: false })).toBe(50);
     expect(healthScore({ ok: false }, { running: true })).toBe(50);
@@ -171,16 +147,6 @@ describe('Settings', () => {
     expect(databaseStatus('ok').text).toBe('Connected');
     expect(databaseStatus('warn').tone).toBe('error');
     expect(databaseStatus('fail').text).toBe('Cannot connect');
-  });
-
-  it('shows Meilisearch as not used only when the backend says it is not configured', () => {
-    expect(meiliSetupStatus('fail', { enabled: false, error: MEILI_NOT_CONFIGURED })).toEqual({
-      text: 'Not used: search runs on the database',
-      tone: 'neutral',
-    });
-    expect(meiliSetupStatus('fail', null)).toEqual({ text: 'Not responding', tone: 'error' });
-    expect(meiliSetupStatus('warn', { enabled: false, error: 'Meilisearch client not initialized' }).tone).toBe('warn');
-    expect(meiliSetupStatus('ok', { enabled: true }).text).toBe('Connected');
   });
 });
 

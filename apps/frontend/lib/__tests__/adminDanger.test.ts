@@ -5,12 +5,10 @@ import {
   crawlRunCountFrom,
   hardDeleteConfirmationMatches,
   jobCountFrom,
-  meiliControlsVisible,
   sourceDangerActions,
   sourceRowActions,
   type ImpactCount,
 } from '../admin/danger';
-import { MEILI_NOT_CONFIGURED } from '../admin/status';
 
 const ICRC = 'ICRC (or International Committee of the Red Cross)';
 
@@ -119,18 +117,5 @@ describe('enabling a destructive action', () => {
     expect(canConfirm([{ state: 'loading' }], true)).toBe(false);
     expect(canConfirm([ok, { state: 'error', message: 'failed' }], true)).toBe(false);
     expect(canConfirm([], true)).toBe(false);
-  });
-});
-
-describe('Meilisearch controls', () => {
-  it('are hidden only when the backend says Meilisearch is not configured', () => {
-    expect(meiliControlsVisible({ enabled: false, error: MEILI_NOT_CONFIGURED }, null)).toBe(false);
-  });
-
-  it('stay visible when Meilisearch is enabled, failing, or the status cannot be read', () => {
-    expect(meiliControlsVisible({ enabled: true }, null)).toBe(true);
-    expect(meiliControlsVisible({ enabled: false, error: 'Meilisearch client not initialized' }, null)).toBe(true);
-    expect(meiliControlsVisible(null, 'HTTP 502')).toBe(true);
-    expect(meiliControlsVisible({ enabled: false, error: MEILI_NOT_CONFIGURED }, 'HTTP 502')).toBe(true);
   });
 });

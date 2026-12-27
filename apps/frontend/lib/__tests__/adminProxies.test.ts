@@ -49,8 +49,6 @@ const CASES: Case[] = [
   { module: 'organisations', method: 'GET', backendPath: '/api/admin/organisations' },
   { module: 'setup/status', method: 'GET', backendPath: '/api/admin/setup/status' },
   { module: 'db/status', method: 'GET', backendPath: '/api/admin/db/status' },
-  { module: 'search/init', method: 'POST', backendPath: '/api/admin/search/init' },
-  { module: 'search/reindex', method: 'POST', backendPath: '/api/admin/search/reindex' },
   { module: 'crawl/run', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/run' },
   { module: 'crawl/enrich_blank', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/enrich_blank' },
   { module: 'crawl/run_due', method: 'POST', backendPath: '/api/admin/crawl/run_due' },
@@ -78,7 +76,6 @@ const CASES: Case[] = [
   { module: 'link-validation/stats', method: 'GET', query: `?job_ids=job-1,job-2&${NOTE}`, backendPath: '/api/admin/link-validation/stats?job_ids=job-1%2Cjob-2' },
   { module: 'link-validation/validate', method: 'POST', body: { job_ids: ['job-1'], note: PLANTED }, backendPath: '/api/admin/link-validation/validate' },
   { module: 'link-validation/validate-job/[job_id]', method: 'POST', params: { job_id: 'job-3' }, backendPath: '/api/admin/link-validation/validate-job/job-3' },
-  { module: 'meilisearch/sync', method: 'POST', query: `?execute=true&${NOTE}`, backendPath: '/api/admin/meilisearch/sync?execute=true' },
   { module: 'observability/test', method: 'GET', backendPath: '/api/admin/observability/test' },
   { module: 'observability/validation-errors', method: 'GET', query: `?source_id=src-10&limit=50&${NOTE}`, backendPath: `/api/admin/observability/validation-errors?source_id=src-10&limit=50&${NOTE}` },
 ];
@@ -155,8 +152,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(42);
-    expect(found).toHaveLength(46);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(39);
+    expect(found).toHaveLength(43);
   });
 });
 
@@ -324,14 +321,6 @@ describe('query handling kept from the old routes', () => {
     expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${BACKEND}/api/admin/link-validation/stats`);
   });
 
-  it.each([['?execute=true', 'true'], ['?execute=yes', 'false'], ['', 'false']])(
-    'meilisearch/sync sends execute=true only when asked (%s)',
-    async (query, expected) => {
-      await call(find('meilisearch/sync', 'POST'), { query });
-      expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${BACKEND}/api/admin/meilisearch/sync?execute=${expected}`);
-    }
-  );
-
   it.each(['sources', 'crawl/logs', 'observability/validation-errors'])(
     '%s forwards its query re-encoded, so a value cannot add parameters',
     async (name) => {
@@ -344,7 +333,7 @@ describe('query handling kept from the old routes', () => {
 
 describe('the backend address', () => {
   const formerlyUnstripped = CASES.filter((c) =>
-    ['search/init', 'search/reindex', 'crawl/run-migration'].includes(c.module)
+    ['crawl/run-migration'].includes(c.module)
   );
 
   afterEach(() => {

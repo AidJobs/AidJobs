@@ -17,7 +17,7 @@ class SearchQuery:
     timestamp: str
     query: Optional[str]
     filters: Dict[str, Any]
-    source: str  # 'meilisearch', 'database', 'fallback'
+    source: str  # 'index', 'database', 'fallback'
     total_results: int
     latency_ms: float
     page: int
@@ -83,7 +83,6 @@ class AnalyticsTracker:
                 "enabled": self.enabled,
                 "last_20_queries": [],
                 "avg_latency_ms": 0,
-                "meili_hit_rate": 0,
                 "db_fallback_rate": 0,
                 "total_tracked": 0,
             }
@@ -95,11 +94,9 @@ class AnalyticsTracker:
         total_queries = len(queries_list)
         avg_latency = sum(q.latency_ms for q in queries_list) / total_queries
         
-        meili_count = sum(1 for q in queries_list if q.source == "meilisearch")
         db_count = sum(1 for q in queries_list if q.source == "database")
         fallback_count = sum(1 for q in queries_list if q.source == "fallback")
-        
-        meili_hit_rate = (meili_count / total_queries * 100) if total_queries > 0 else 0
+
         db_fallback_rate = (
             (db_count + fallback_count) / total_queries * 100
         ) if total_queries > 0 else 0
@@ -120,11 +117,9 @@ class AnalyticsTracker:
                 for q in last_20
             ],
             "avg_latency_ms": round(avg_latency, 2),
-            "meili_hit_rate": round(meili_hit_rate, 2),
             "db_fallback_rate": round(db_fallback_rate, 2),
             "total_tracked": total_queries,
             "source_breakdown": {
-                "meilisearch": meili_count,
                 "database": db_count,
                 "fallback": fallback_count,
             },

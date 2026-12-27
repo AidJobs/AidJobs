@@ -321,8 +321,6 @@ def _database(monkeypatch, **failure):
     monkeypatch.setattr(job_management.db_config, "get_connection_params",
                         lambda: {"host": "db.example"})
     monkeypatch.setattr(job_management.psycopg2, "connect", lambda **kwargs: conn)
-    monkeypatch.delenv("MEILISEARCH_URL", raising=False)
-    monkeypatch.delenv("MEILI_HOST", raising=False)
     return conn.log
 
 

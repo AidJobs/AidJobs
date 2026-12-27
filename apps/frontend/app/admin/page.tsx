@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { RefreshCw, CheckCircle, AlertCircle, Database as DatabaseIcon, Search as SearchIcon, Play, RotateCw, Activity, TrendingUp, Clock, Network } from 'lucide-react';
-import { adminErrorMessage, COUNT_LABELS, healthScore as computeHealthScore, recentActivity, searchSummary, type RecentActivity } from '@/lib/admin/status';
-import { meiliControlsVisible } from '@/lib/admin/danger';
+import { RefreshCw, CheckCircle, AlertCircle, Database as DatabaseIcon, Activity, TrendingUp, Network } from 'lucide-react';
+import { adminErrorMessage, COUNT_LABELS, healthScore as computeHealthScore, recentActivity, type RecentActivity } from '@/lib/admin/status';
 import { adminDateTime } from '@/lib/dates';
 
 type DbStatus = {
@@ -21,26 +20,6 @@ type DbStatus = {
   error?: string;
 };
 
-type SearchStatus = {
-  enabled: boolean;
-  index?: {
-    name: string;
-    stats: {
-      numberOfDocuments: number;
-      isIndexing: boolean;
-    };
-    lastReindexedAt?: string;
-  };
-  error?: string;
-};
-
-type ReindexResult = {
-  indexed: number;
-  skipped: number;
-  duration_ms: number;
-  error?: string;
-};
-
 type Toast = {
   id: number;
   message: string;
@@ -49,16 +28,10 @@ type Toast = {
 
 export default function AdminPage() {
   const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
-  const [searchStatus, setSearchStatus] = useState<SearchStatus | null>(null);
-  const [searchLoadError, setSearchLoadError] = useState<string | null>(null);
   const [activity, setActivity] = useState<RecentActivity | null>(null);
   const [loading, setLoading] = useState(true);
-  const [reindexing, setReindexing] = useState(false);
-  const [initializing, setInitializing] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [crawlerStatus, setCrawlerStatus] = useState<any>(null);
-  const [syncingMeilisearch, setSyncingMeilisearch] = useState(false);
-  const [syncResult, setSyncResult] = useState<any>(null);
 
   const addToast = (message: string, type: 'success' | 'error') => {
     const id = Date.now();
@@ -87,13 +60,9 @@ export default function AdminPage() {
   const fetchStatus = useCallback(async () => {
     setLoading(true);
     try {
-      const [dbRes, searchRes, crawlRes, logsBody] = await Promise.all([
+      const [dbRes, crawlRes, logsBody] = await Promise.all([
         // The counts and the per-source list are admin-only; the public /api/db/status answers only {ok}.
         fetch('/api/admin/db/status', { credentials: 'include', cache: 'no-store' }),
-        fetch('/api/search/status').catch((err) => {
-          console.error('Search status fetch failed:', err);
-          return { ok: false, status: 0, text: async () => err.message } as Response;
-        }),
         fetch('/api/admin/crawl/status').catch(() => null), // May fail if not authenticated
         fetch('/api/admin/crawl/logs?limit=5', { credentials: 'include', cache: 'no-store' })
           .then((res) => res.json())
@@ -116,69 +85,6 @@ export default function AdminPage() {
         }
       }
 
-      // Handle search status response with comprehensive error handling
-      try {
-        if (!searchRes || !searchRes.ok) {
-          const statusCode = searchRes?.status || 0;
-          let rawText: string | null = null;
-          try {
-            // Attempt to read text, but guard against non-Response errors
-            if (searchRes && 'text' in searchRes && typeof searchRes.text === 'function') {
-              rawText = await (searchRes as Response).text();
-            }
-          } catch (e) {
-            // Ignore, we'll fall back to a generic message
-            rawText = (e instanceof Error ? e.message : null) ?? null;
-          }
-          const safeMessage = sanitizeErrorText(statusCode, rawText ?? 'No response from server');
-          console.error('Search status error:', statusCode, rawText || '(no body)');
-          setSearchStatus({ enabled: false, error: `HTTP ${statusCode}: ${safeMessage}` });
-          setSearchLoadError(`HTTP ${statusCode}`);
-        } else {
-          // Read response as text first to check if it's empty
-          let text = '';
-          try {
-            text = await searchRes.text();
-          } catch (readError) {
-            console.error('Failed to read search status response:', readError);
-            setSearchStatus({ enabled: false, error: 'Failed to read response from search status endpoint' });
-            setSearchLoadError('unreadable response');
-            return;
-          }
-          
-          if (!text || text.trim() === '') {
-            console.error('Search status returned empty response. Status:', searchRes.status);
-            setSearchStatus({ enabled: false, error: 'Empty response from search status endpoint' });
-            setSearchLoadError('empty response');
-          } else {
-            try {
-              const searchData = JSON.parse(text);
-              setSearchStatus(searchData);
-              setSearchLoadError(null);
-            } catch (parseError) {
-              console.error('Failed to parse search status JSON. Status:', searchRes.status);
-              console.error('Response content:', text.substring(0, 200));
-              console.error('Parse error:', parseError);
-              // Provide user-friendly error message
-              const errorMsg = parseError instanceof Error && parseError.message.includes('Expecting value') 
-                ? 'Empty or invalid response from search status endpoint.'
-                : `Invalid JSON response: ${parseError instanceof Error ? parseError.message : 'Parse error'}`;
-              setSearchStatus({ enabled: false, error: errorMsg });
-              setSearchLoadError('invalid response');
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Failed to process search status response:', error);
-        const errorMsg = error instanceof Error 
-          ? (error.message.includes('Expecting value') 
-              ? 'Empty or invalid response from search status endpoint'
-              : error.message)
-          : 'Failed to fetch search status';
-        setSearchStatus({ enabled: false, error: errorMsg });
-        setSearchLoadError(errorMsg);
-      }
-
       if (crawlRes && crawlRes.ok) {
         const crawlData = await crawlRes.json();
         setCrawlerStatus(crawlData.data || crawlData);
@@ -194,74 +100,11 @@ export default function AdminPage() {
       console.error('Failed to fetch status:', error);
       addToast('Failed to fetch status', 'error');
       setDbStatus({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' });
-      setSearchStatus({ enabled: false, error: error instanceof Error ? error.message : 'Unknown error' });
-      setSearchLoadError(error instanceof Error ? error.message : 'Unknown error');
       setActivity({ state: 'error' });
     } finally {
       setLoading(false);
     }
   }, []);
-
-  const handleInitialize = async () => {
-    setInitializing(true);
-    try {
-      const response = await fetch('/api/admin/search/init', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(errorText || `HTTP ${response.status}`);
-      }
-      
-      const data = await response.json();
-
-      if (data.success) {
-        addToast('Search index initialized successfully', 'success');
-        await fetchStatus();
-      } else {
-        addToast(`Initialization failed: ${data.error}`, 'error');
-      }
-    } catch (error) {
-      console.error('Initialize error:', error);
-      addToast('Initialization request failed', 'error');
-    } finally {
-      setInitializing(false);
-    }
-  };
-
-  const handleReindex = async () => {
-    setReindexing(true);
-    try {
-      const response = await fetch('/api/admin/search/reindex', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(errorText || `HTTP ${response.status}`);
-      }
-      
-      const data: ReindexResult = await response.json();
-
-      if (data.error) {
-        addToast(`Reindex failed: ${data.error}`, 'error');
-      } else {
-        addToast(
-          `Reindexed ${data.indexed} jobs in ${data.duration_ms}ms`,
-          'success'
-        );
-        await fetchStatus();
-      }
-    } catch (error) {
-      console.error('Reindex error:', error);
-      addToast('Reindex request failed', 'error');
-    } finally {
-      setReindexing(false);
-    }
-  };
 
   useEffect(() => {
     fetchStatus();
@@ -276,43 +119,8 @@ export default function AdminPage() {
   }
 
   const healthScore = computeHealthScore(dbStatus, crawlerStatus);
-  const search = searchSummary(searchStatus, searchLoadError);
-  const showMeiliControls = meiliControlsVisible(searchStatus, searchLoadError);
   // Soft, elegant colors: mint green (80-100%), soft amber (50-79%), soft coral (0-49%)
   const healthColor = healthScore >= 80 ? '#34D399' : healthScore >= 50 ? '#FCD34D' : '#F87171';
-
-  const handleSyncMeilisearch = async (execute: boolean = false) => {
-    setSyncingMeilisearch(true);
-    setSyncResult(null);
-    try {
-      const res = await fetch(`/api/admin/meilisearch/sync?execute=${execute}`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-        throw new Error(errorData.error || errorData.detail || `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      setSyncResult(data);
-      
-      if (execute && data.status === 'ok') {
-        addToast(`Successfully deleted ${data.deleted_count || 0} orphaned jobs from Meilisearch`, 'success');
-        // Refresh search status
-        fetchStatus();
-      } else if (!execute) {
-        addToast(`Dry run: Found ${data.orphaned_count || 0} orphaned jobs. Use "Execute Sync" to delete them.`, 'success');
-      }
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Failed to sync Meilisearch';
-      addToast(errorMsg, 'error');
-      console.error('Meilisearch sync error:', error);
-    } finally {
-      setSyncingMeilisearch(false);
-    }
-  };
 
   return (
     <>
@@ -386,24 +194,6 @@ export default function AdminPage() {
                     {dbStatus?.row_counts?.sources || 0}
                   </span>
                 </div>
-                {searchStatus?.index && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-caption text-[#86868B]">Meilisearch documents</span>
-                    <span className="text-body font-semibold text-[#1D1D1F]">
-                      {searchStatus.index.stats?.numberOfDocuments || 0}
-                    </span>
-                  </div>
-                )}
-                {searchStatus?.index?.lastReindexedAt && (
-                  <div className="pt-2 border-t border-[#D2D2D7]">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-[#86868B]" />
-                      <span className="text-caption text-[#86868B]">
-                        Last reindex: {adminDateTime(searchStatus.index.lastReindexedAt)}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -447,7 +237,7 @@ export default function AdminPage() {
         </div>
 
           {/* Status Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Database Status */}
             <div className="bg-white border border-[#D2D2D7] rounded-lg p-4">
               <div className="flex items-center justify-between mb-3">
@@ -513,164 +303,6 @@ export default function AdminPage() {
               ) : (
                 <div className="text-caption text-[#FF3B30]">
                   {dbStatus?.error || 'Database not available'}
-                </div>
-              )}
-            </div>
-
-            {/* Search Status */}
-            <div className="bg-white border border-[#D2D2D7] rounded-lg p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <SearchIcon className="w-4 h-4 text-[#86868B]" />
-                  <h2 className="text-body-lg font-semibold text-[#1D1D1F]">Search</h2>
-                </div>
-                <div className="flex items-center gap-2">
-                  {showMeiliControls && (
-                  <>
-                  <button
-                    onClick={() => handleSyncMeilisearch(false)}
-                    disabled={syncingMeilisearch}
-                    className="w-7 h-7 flex items-center justify-center rounded-lg bg-[#F5F5F7] hover:bg-[#E5E5E7] disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group"
-                    title="Check for orphaned jobs (dry-run)"
-                  >
-                    <RotateCw className={`w-3.5 h-3.5 text-[#86868B] ${syncingMeilisearch ? 'animate-spin' : ''}`} />
-                    <span className="absolute right-0 top-full mt-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50">
-                      Check Sync (Dry-run)
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => handleSyncMeilisearch(true)}
-                    disabled={syncingMeilisearch}
-                    className="w-7 h-7 flex items-center justify-center rounded-lg bg-[#30D158] bg-opacity-10 hover:bg-opacity-20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group border border-[#30D158] border-opacity-30"
-                    title="Sync Meilisearch (remove orphaned jobs)"
-                  >
-                    <RotateCw className={`w-3.5 h-3.5 text-[#30D158] ${syncingMeilisearch ? 'animate-spin' : ''}`} />
-                    <span className="absolute right-0 top-full mt-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50">
-                      Execute Sync
-                    </span>
-                  </button>
-                  </>
-                  )}
-                  {searchStatus?.enabled ? (
-                    <div className="w-2 h-2 bg-[#30D158] rounded-full relative group" title="Enabled">
-                      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity">
-                        Enabled
-                      </span>
-                    </div>
-                  ) : search.tone === 'neutral' ? (
-                    <div className="w-2 h-2 bg-[#86868B] rounded-full relative group" title="Database search">
-                      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity">
-                        Database search
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="relative group">
-                      <AlertCircle className="w-4 h-4 text-[#FF3B30]" />
-                      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity">
-                        Disabled
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-              {searchStatus?.enabled || searchStatus?.index ? (
-                <div className="space-y-2">
-                  {searchStatus.index && (
-                    <>
-                      <div className="flex justify-between items-center">
-                        <span className="text-caption text-[#86868B]">Index</span>
-                        <span className="text-caption font-mono text-[#1D1D1F]">
-                          {searchStatus.index.name || 'N/A'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-caption text-[#86868B]">Documents</span>
-                        <span className="text-2xl font-semibold text-[#1D1D1F]">
-                          {searchStatus.index.stats?.numberOfDocuments || 0}
-                        </span>
-                      </div>
-                      {searchStatus.index.stats?.isIndexing && (
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-[#FF9500] animate-pulse"></div>
-                          <span className="text-caption text-[#FF9500]">Indexing...</span>
-                        </div>
-                      )}
-                      {searchStatus.index.lastReindexedAt && (
-                        <div className="flex justify-between items-center text-caption">
-                          <span className="text-[#86868B]">Last reindexed</span>
-                          <span className="text-[#1D1D1F]">
-                            {adminDateTime(searchStatus.index.lastReindexedAt)}
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  {!searchStatus?.enabled && searchStatus?.error && (
-                    <div className="text-caption text-[#FF9500] bg-[#FFF4E6] border border-[#FF9500] rounded px-2 py-1">
-                      {searchStatus.error}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2 pt-2">
-                    <button
-                      onClick={handleReindex}
-                      disabled={reindexing}
-                      className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#F5F5F7] hover:bg-[#E5E5E7] disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group"
-                    >
-                      <RotateCw className={`w-4 h-4 text-[#86868B] ${reindexing ? 'animate-spin' : ''}`} />
-                      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity">
-                        {reindexing ? 'Reindexing...' : 'Reindex Now'}
-                      </span>
-                    </button>
-                  </div>
-                  {syncResult && (
-                    <div className="mt-3 pt-3 border-t border-[#D2D2D7]">
-                      <div className="text-caption text-[#86868B] mb-1">Sync Result</div>
-                      <div className="space-y-1 text-caption-sm">
-                        <div className="flex justify-between">
-                          <span className="text-[#86868B]">Meilisearch:</span>
-                          <span className="text-[#1D1D1F] font-semibold">{syncResult.meilisearch_count || 0}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-[#86868B]">Database:</span>
-                          <span className="text-[#1D1D1F] font-semibold">{syncResult.database_count || 0}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-[#86868B]">Orphaned:</span>
-                          <span className={`font-semibold ${syncResult.orphaned_count > 0 ? 'text-[#FF3B30]' : 'text-[#30D158]'}`}>
-                            {syncResult.orphaned_count || 0}
-                          </span>
-                        </div>
-                        {syncResult.deleted_count > 0 && (
-                          <div className="flex justify-between">
-                            <span className="text-[#86868B]">Deleted:</span>
-                            <span className="text-[#30D158] font-semibold">{syncResult.deleted_count}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className={`text-caption ${search.tone === 'neutral' ? 'text-[#86868B]' : 'text-[#FF3B30]'}`}>
-                    {search.text}
-                  </div>
-                  {showMeiliControls && (
-                  <button
-                    onClick={handleInitialize}
-                    disabled={initializing}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#F5F5F7] hover:bg-[#E5E5E7] disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group"
-                  >
-                    {initializing ? (
-                      <RotateCw className="w-4 h-4 text-[#86868B] animate-spin" />
-                    ) : (
-                      <Play className="w-4 h-4 text-[#86868B]" />
-                    )}
-                    <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity">
-                      {initializing ? 'Initializing...' : 'Initialize Index'}
-                    </span>
-                  </button>
-                  )}
                 </div>
               )}
             </div>

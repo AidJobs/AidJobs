@@ -21,7 +21,6 @@ def test_search_database_and_job_lookups_use_to_thread():
         "_get_database_facets",
         "get_job_by_id",
         "get_public_job_by_id",
-        "_eligible_ids",
     ):
         src = inspect.getsource(getattr(search.SearchService, name))
         assert "asyncio.to_thread" in src, name
@@ -84,8 +83,6 @@ def test_get_job_by_id_returns_none_for_deleted_or_expired(monkeypatch):
 
     service = search.SearchService.__new__(search.SearchService)
     service.db_enabled = True
-    service.meili_enabled = False
-    service.meili_client = None
 
     for row in cases:
         monkeypatch.setattr(search.psycopg2, "connect", lambda **kwargs: _Conn(row))
@@ -123,8 +120,6 @@ def test_get_job_by_id_returns_open_job(monkeypatch):
     monkeypatch.setattr(search.db_config, "get_connection_params", lambda: {"host": "test"})
     service = search.SearchService.__new__(search.SearchService)
     service.db_enabled = True
-    service.meili_enabled = False
-    service.meili_client = None
 
     result = asyncio.run(service.get_job_by_id("open-1"))
     assert result is not None

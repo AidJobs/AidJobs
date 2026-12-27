@@ -2,9 +2,9 @@
 return no exception text.
 
 The walk reuses test_admin_crawler_errors.py's fresh process (production build, signed in through
-a dependency override, real sockets and DNS refused). Meilisearch is made to look configured and to
-fail, and the database driver fails, each with fake connection-string text. No database, no
-network.
+a dependency override, real sockets and DNS refused). The index initialisation step and the
+database driver fail with fake connection-string text. There is no search engine client any more,
+so reindex and settings give their fixed "not configured" answers. No database, no network.
 """
 import json
 import re
@@ -24,13 +24,8 @@ def refuse(*args, **kwargs):
     raise psycopg2.OperationalError(%(dsn)r)
 def broken(*args, **kwargs):
     raise RuntimeError(%(dsn)r)
-class BrokenClient:
-    index = staticmethod(broken)
-    health = staticmethod(broken)
 psycopg2.connect = refuse
 pipeline_api.INTERNAL_API_KEY = %(key)r
-search_service.meili_enabled = True
-search_service.meili_client = BrokenClient()
 search_service._init_meilisearch = broken
 calls = []
 calls.append(call("POST", "/api/admin/search/init"))
@@ -39,19 +34,12 @@ calls.append(call("GET", "/api/admin/search/settings"))
 headers = {"X-Internal-API-Key": %(key)r}
 calls.append(call("GET", "/_internal/jobs", headers=headers))
 calls.append(call("GET", "/_internal/jobs/%(sid)s", headers=headers))
-search_service.meili_enabled = False
-search_service.meili_client = None
-search_service.meili_error = %(dsn)r
-stored = call("GET", "/api/admin/search/settings")
-stored["route"] = "GET /api/admin/search/settings (stored error)"
-calls.append(stored)
 calls.append({"route": "network attempts", "status": len(_attempts), "body": json.dumps(_attempts),
               "request_id": None})
 """ % {"dsn": DSN_ERROR, "key": KEY, "sid": SID}
 
 ROUTES = ["POST /api/admin/search/init", "POST /api/admin/search/reindex",
-          "GET /api/admin/search/settings", "GET /_internal/jobs", f"GET /_internal/jobs/{SID}",
-          "GET /api/admin/search/settings (stored error)"]
+          "GET /api/admin/search/settings", "GET /_internal/jobs", f"GET /_internal/jobs/{SID}"]
 LOGGED = ["POST /api/admin/search/init", "GET /_internal/jobs", f"GET /_internal/jobs/{SID}"]
 
 
@@ -77,27 +65,24 @@ def test_no_response_or_log_line_quotes_the_fake_password(walk):
     assert FRAGMENT not in logs, [line for line in logs.splitlines() if FRAGMENT in line][:5]
 
 
-def test_initialize_and_reindex_keep_their_shape_with_a_fixed_message(walk):
-    """The dashboard's toasts already say what failed ("Initialization failed: …"), so the
-    message only adds the reference."""
+def test_a_failed_initialisation_keeps_its_shape_with_a_fixed_message(walk):
+    """The route answers with a reference only; the cause goes to the log."""
     calls, _logs = walk
     init = calls["POST /api/admin/search/init"]
     assert init["status"] == 200
     assert _body(calls, "POST /api/admin/search/init") == {
         "success": False, "error": f"Unexpected error (ref {init['request_id'][:8]})"}
-    reindex = calls["POST /api/admin/search/reindex"]
-    body = _body(calls, "POST /api/admin/search/reindex")
-    assert reindex["status"] == 200
-    assert body["error"] == f"Unexpected error (ref {reindex['request_id'][:8]})"
-    assert (body["indexed"], body["skipped"]) == (0, 0) and isinstance(body["duration_ms"], int)
 
 
-def test_settings_name_the_service_unavailable_in_both_failures(walk):
+def test_reindex_and_settings_answer_not_configured(walk):
     calls, _logs = walk
-    for route in ("GET /api/admin/search/settings",
-                  "GET /api/admin/search/settings (stored error)"):
-        assert calls[route]["status"] == 200, route
-        assert _body(calls, route) == {"enabled": False, "error": "Meilisearch unavailable"}, route
+    assert calls["POST /api/admin/search/reindex"]["status"] == 200
+    assert _body(calls, "POST /api/admin/search/reindex") == {
+        "indexed": 0, "skipped": 0, "duration_ms": 0,
+        "error": "Meilisearch not enabled or configured"}
+    assert calls["GET /api/admin/search/settings"]["status"] == 200
+    assert _body(calls, "GET /api/admin/search/settings") == {
+        "enabled": False, "error": "Meilisearch not configured"}
 
 
 def test_internal_routes_return_a_fixed_message_with_a_reference(walk):
@@ -116,26 +101,12 @@ def test_each_reference_leads_to_the_logged_cause(walk):
     calls, logs = walk
     causes = [line for line in logs.splitlines()
               if "RuntimeError" in line or "OperationalError" in line]
-    for route in LOGGED + ["POST /api/admin/search/reindex", "GET /api/admin/search/settings"]:
+    for route in LOGGED:
         c = calls[route]
         assert any(line.startswith(f"[{c['request_id']}]") for line in causes), route
 
 
 # In process ---------------------------------------------------------------------------------
-
-def test_a_failed_start_up_stores_a_marker_not_the_text(monkeypatch):
-    from app import search
-
-    def broken(*args, **kwargs):
-        raise RuntimeError(DSN_ERROR)
-
-    monkeypatch.setenv("MEILISEARCH_URL", "http://127.0.0.1:1")
-    monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
-    monkeypatch.setattr(search.meilisearch, "Client", broken)
-    service = search.SearchService()
-    assert service.meili_enabled is False
-    assert service.meili_error == search.MEILI_UNAVAILABLE
-
 
 def test_the_admin_search_routes_refuse_a_caller_without_a_session():
     from fastapi.testclient import TestClient

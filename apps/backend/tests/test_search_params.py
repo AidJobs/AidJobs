@@ -263,7 +263,7 @@ class TestSearchParamValidation:
         
         result = await service.search_query()
         assert 'source' in result['data']
-        assert result['data']['source'] in ['meili', 'db', 'none']
+        assert result['data']['source'] in ['db', 'none']
     
     @pytest.mark.anyio
     async def test_search_graceful_degradation(self):
