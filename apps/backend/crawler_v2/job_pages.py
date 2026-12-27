@@ -276,6 +276,16 @@ def api_detail_reads(
     return required, [skipped[index] for index in order[:API_ROTATION_CAP]]
 
 
+def drop_rotation_read(job: dict, rotating: set[int], detailed: set[int]) -> bool:
+    """For a rotation row whose detail read failed other than by refusal: True, and the row is
+    no longer counted as read, so the reader keeps it as the saved job's listing row
+    (keep_saved_row) and the listing stays complete. False for any other row."""
+    if id(job) not in rotating:
+        return False
+    detailed.discard(id(job))
+    return True
+
+
 def keep_saved_row(job: dict, known: SavedJob) -> None:
     """A saved job's listing row whose detail this crawl did not read: the stored title is kept,
     so the identity keys (title, link, reference) still match the saved job, and a listing excerpt

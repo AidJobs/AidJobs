@@ -1166,13 +1166,15 @@ class OracleListingReader(Reader):
         detailed: set[int] = set()
         if listing_done and stop is None:
             # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
-            # as read. Only the required rows count toward the cap.
+            # as read. Only the required rows count toward the cap, and a rotation read that
+            # fails other than by refusal leaves the listing complete.
             required, rotation = job_pages.api_detail_reads(jobs, source, deadline_on_detail=True)
             to_read = required + rotation[: max(0, DETAIL_CAP - len(required))]
             limit = min(len(to_read), DETAIL_CAP)
             if len(required) > DETAIL_CAP:
                 details_ok = False
                 detail_stop = "detail cap"
+            rotating = {id(job) for job in rotation}
             for job in to_read[:limit]:
                 answer = await fetch(
                     Request(
@@ -1185,17 +1187,23 @@ class OracleListingReader(Reader):
                     detail_stop = "job detail unread"
                     break
                 if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 detail = oracle_detail_item(answer.body, job["reference"])
                 if detail is None:
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 oracle_apply_detail(job, detail)
                 detailed.add(id(job))
                 if not str(job.get("title") or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
             if not details_ok and detail_stop is None:
@@ -1414,7 +1422,8 @@ class CornerstoneListingReader(Reader):
         if jobs and ((listing_done and stop is None) or stop == "page cap"):
             # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
             # as read. The listing carries the deadline: a different one is read again. The cap
-            # reached on a rotation row leaves the listing complete (every required row is read).
+            # reached, or a read that fails other than by refusal, on a rotation row leaves the
+            # listing complete (every required row is read).
             required, rotation = job_pages.api_detail_reads(jobs, source)
             rotating = {id(job) for job in rotation}
             for job in required + rotation:
@@ -1446,11 +1455,15 @@ class CornerstoneListingReader(Reader):
                     detail_stop = "job detail unread"
                     break
                 if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 detail = cornerstone_detail_payload(answer.body)
                 if detail is None:
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
@@ -1460,6 +1473,8 @@ class CornerstoneListingReader(Reader):
                     job["description"] = description
                 elif cornerstone_description_missing(detail.get("externalDescription")):
                     if detail_requests >= cornerstone_fields.DETAIL_CAP:
+                        if job_pages.drop_rotation_read(job, rotating, detailed):
+                            break
                         details_ok = False
                         detail_stop = "detail cap"
                         break
@@ -1485,16 +1500,22 @@ class CornerstoneListingReader(Reader):
                         or advert.status != 200
                         or not (advert.body or "").strip()
                     ):
+                        if job_pages.drop_rotation_read(job, rotating, detailed):
+                            continue
                         details_ok = False
                         detail_stop = "job detail unread"
                         continue
                     text = cornerstone_job_ad(advert.body)
                     if text:
                         job["description"] = text
+                    elif job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     else:
                         details_ok = False
                         detail_stop = "job detail unread"
                 if not str(job.get("title") or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
 

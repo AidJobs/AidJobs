@@ -613,3 +613,41 @@ def test_the_detail_cap_reached_on_a_rotation_row_leaves_the_listing_complete(mo
     # Three new jobs use the cap; no rotation row is read, and the listing is complete.
     assert _detail_ids(fetch) == [4, 5, 6]
     assert result.complete is True
+
+
+def test_a_failed_rotation_read_keeps_the_saved_row_and_the_listing_complete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(i, f"Job {i}") for i in range(1, 4)]
+    fetch = _Fetch({1: _page(rows, 3)})  # no detail served: the rotation reads answer 404
+    result = _read_saved(fetch, _saved(*[(i, {"title": f"Senior Job {i}"}) for i in range(1, 4)]))
+    assert len(_detail_ids(fetch)) == 2
+    assert result.complete is True
+    for job in result.jobs:
+        assert (job["title"], job["page_not_read"]) == (f"Senior Job {job['reference']}", True)
+        assert "description" not in job
+
+
+def test_a_rotation_row_needing_its_advert_at_the_cap_leaves_the_listing_complete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    monkeypatch.setattr(cornerstone, "DETAIL_CAP", 2)
+    rows = [_row(i, f"Job {i}") for i in range(1, 4)]
+    fetch = _Fetch(
+        {1: _page(rows, 3)},
+        # Job 3 is new; the saved jobs' details say USE HTML, so each needs its advert request.
+        details={
+            "1": _detail("Job 1 (detail)", description="USE HTML"),
+            "2": _detail("Job 2 (detail)", description="USE HTML"),
+            "3": _detail("Job 3"),
+        },
+    )
+    result = _read_saved(fetch, _saved((1, {"title": "Job 1"}), (2, {"title": "Job 2"})))
+    # The new job uses one request and a rotation row's detail the last; its advert would pass
+    # the cap, so that row is kept as the saved job's listing row.
+    assert len(_detail_ids(fetch)) == 2 and 3 in _detail_ids(fetch)
+    assert not any("JobRequisitions" in item.url for item in fetch.requests)
+    assert result.complete is True
+    by_ref = {job["reference"]: job for job in result.jobs}
+    for ref in ("1", "2"):
+        assert (by_ref[ref]["title"], by_ref[ref]["page_not_read"]) == (f"Job {ref}", True)
+        assert "description" not in by_ref[ref]
+    assert by_ref["3"]["description"] == "Advert text"

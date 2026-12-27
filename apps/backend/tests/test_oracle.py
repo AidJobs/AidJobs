@@ -690,6 +690,21 @@ def test_rotation_reads_stay_within_the_cap_and_never_make_the_listing_incomplet
     assert result.complete is True
 
 
+def test_a_failed_rotation_read_keeps_the_saved_row_and_the_listing_complete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(str(i), title=f"Role {i}") for i in range(1, 4)]
+    saved = _saved(*[(str(i), {"title": f"Senior Role {i}"}) for i in range(1, 4)])
+    # No detail is served: the two rotation reads answer 404.
+    result, asked = _read_saved(rows, saved)
+    assert len(asked) == 2
+    assert result.complete is True and result.stop is None
+    for job in result.jobs:
+        # Every row, read in turn or not, is the saved job's listing row.
+        assert job["page_not_read"] is True
+        assert job["title"] == f"Senior Role {job['reference']}"
+        assert "description" not in job
+
+
 # --- C-4 through the API crawler: the saved-jobs read and the save ----------------------------
 
 
