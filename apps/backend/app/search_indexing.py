@@ -283,7 +283,8 @@ def _state_file_lock(path: Path, timeout: Optional[float] = None):
 
 def _save_state(path: Path, state: dict[str, Any]) -> None:
     """Write to a temporary file of its own in the same directory, flush it to disk, then
-    replace the state file with it: a reader sees the old file or the new one, never part."""
+    replace the state file with it: a reader sees the old file or the new one, never part.
+    Then flush the directory (POSIX), so the replace is not lost to a power cut."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
@@ -358,9 +359,10 @@ def _merge_queue(
     """Merge new notices. A newer notice replaces an older one for the same URL.
 
     Last write in this merge wins: deletes are applied first, then updates, so a
-    reopen (URL_UPDATED) after an unsent URL_DELETED restores the live URL.
+    reopen (URL_UPDATED) after an unsent URL_DELETED restores the live URL. A delete
+    queued again keeps the time it was first queued, so it still ages.
     Drop stale updates older than UPDATE_MAX_AGE, deletes older than DELETE_MAX_AGE, and
-    the oldest deletes beyond DELETE_QUEUE_CAP.
+    the oldest deletes beyond DELETE_QUEUE_CAP (same time: by URL).
     """
     by_url: dict[str, dict[str, Any]] = {}
     for item in queue:
@@ -374,7 +376,9 @@ def _merge_queue(
             "at": _stamp(item.get("at"), now),
         }
     for url in delete_urls:
-        by_url[url] = {"url": url, "type": "URL_DELETED", "at": now.isoformat()}
+        queued = by_url.get(url)
+        at = queued["at"] if queued and queued["type"] == "URL_DELETED" else now.isoformat()
+        by_url[url] = {"url": url, "type": "URL_DELETED", "at": at}
     for url in update_urls:
         by_url[url] = {"url": url, "type": "URL_UPDATED", "at": now.isoformat()}
 
@@ -396,7 +400,7 @@ def _merge_queue(
             deletes.append(item)
     over_cap = max(0, len(deletes) - DELETE_QUEUE_CAP)
     if over_cap:
-        deletes.sort(key=lambda i: _parse_at(i.get("at")))
+        deletes.sort(key=lambda i: (_parse_at(i.get("at")), i["url"]))
         drop.update(i["url"] for i in deletes[:over_cap])
     if dropped:
         logger.info(
@@ -425,12 +429,13 @@ def _ordered_queue(queue: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return deletes + updates
 
 
-def _canonical_id(job_id: str) -> str:
-    """The form PostgreSQL gives for id::text, so rows can be matched back to either list."""
+def _canonical_id(job_id: str) -> Optional[str]:
+    """The form PostgreSQL gives for id::text, so rows can be matched back to either list.
+    None when it is not a UUID: one such id would make the ::uuid[] cast fail both lists."""
     try:
         return str(uuid.UUID(job_id))
     except (AttributeError, TypeError, ValueError):
-        return job_id
+        return None
 
 
 def _load_job_rows(
@@ -439,8 +444,11 @@ def _load_job_rows(
     """Rows for both id lists, read with one query over one connection. psycopg2.connect is
     looked up at call time, so the db_connect wrapper installed at startup applies (its pool
     and its rollback on close). An id in both lists is in both results."""
-    updated = {_canonical_id(i) for i in updated_ids}
-    deleted = {_canonical_id(i) for i in deleted_ids}
+    updated = {c for c in map(_canonical_id, updated_ids) if c}
+    deleted = {c for c in map(_canonical_id, deleted_ids) if c}
+    not_uuids = {i for i in (*updated_ids, *deleted_ids) if _canonical_id(i) is None}
+    if not_uuids:
+        logger.warning("[search_indexing] skipped %d job id(s) that are not UUIDs", len(not_uuids))
     job_ids = sorted(updated | deleted)
     if not job_ids:
         return [], []
@@ -649,8 +657,9 @@ def _fetch_google_access_token(info: dict[str, Any]) -> Optional[tuple[str, int]
         token = body.get("access_token")
         if not isinstance(token, str) or not token:
             return None
+        raw_expiry = body.get("expires_in")
         try:
-            expires_in = int(body.get("expires_in") or 3600)
+            expires_in = 3600 if raw_expiry is None else int(raw_expiry)
         except (TypeError, ValueError):
             expires_in = 3600
         return token, expires_in
@@ -667,8 +676,9 @@ def _enqueue_and_drain_google(
     """Persist notices under AIDJOBS_DATA_DIR and send within the Pacific-day quota.
 
     Deletes first, then newest updates. Same URL with update then delete keeps delete only.
-    Updates older than seven days are dropped (sitemap covers them). On local cap or Google
-    403/429, remaining items stay queued for the next Pacific day.
+    Updates older than seven days are dropped (sitemap covers them); deletes older than
+    DELETE_MAX_AGE are dropped and at most DELETE_QUEUE_CAP are kept, the oldest dropped first.
+    On local cap or Google 403/429, remaining items stay queued for the next Pacific day.
     """
     info = _google_credentials_info()
     if not info:

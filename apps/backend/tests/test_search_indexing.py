@@ -777,9 +777,31 @@ def test_delete_notices_over_the_cap_drop_the_oldest_and_updates_do_not_count(
     updates = [i["url"].rsplit("/", 1)[1] for i in merged if i["type"] == "URL_UPDATED"]
     assert deletes == ["d-0", "d-1", "d-new"]
     assert updates == ["u-2"]  # the 30-day-old update expired as before (seven days)
-    assert indexing.DELETE_QUEUE_CAP == 3
-    monkeypatch.undo()
+
+
+def test_the_cap_is_three_days_of_quota_and_ties_go_by_url(monkeypatch, clock):
     assert indexing.DELETE_QUEUE_CAP == 3 * indexing.GOOGLE_DAILY_PUBLISH_CAP
+    monkeypatch.setattr(indexing, "DELETE_QUEUE_CAP", 2)
+    same = NOW.isoformat()
+    merged = indexing._merge_queue(
+        [_delete("c", same), _delete("a", same), _delete("b", same)],
+        update_urls=[], delete_urls=[], now=NOW)
+    assert sorted(i["url"].rsplit("/", 1)[1] for i in merged) == ["b", "c"]
+
+
+def test_a_delete_queued_again_keeps_its_first_time_and_still_expires(clock):
+    first = (NOW - timedelta(days=10)).isoformat()
+    url = "https://www.aidjobs.co/jobs/again-1"
+    merged = indexing._merge_queue([_delete("again-1", first)], update_urls=[],
+                                   delete_urls=[url], now=NOW)
+    assert merged == [{"url": url, "type": "URL_DELETED", "at": first}]
+    later = NOW + timedelta(days=5)
+    assert indexing._merge_queue(merged, update_urls=[], delete_urls=[url], now=later) == []
+    # A reopen still replaces it, and a later delete then starts afresh.
+    reopened = indexing._merge_queue(merged, update_urls=[url], delete_urls=[], now=NOW)
+    assert reopened[0]["type"] == "URL_UPDATED"
+    closed = indexing._merge_queue(reopened, update_urls=[], delete_urls=[url], now=NOW)
+    assert closed == [{"url": url, "type": "URL_DELETED", "at": NOW.isoformat()}]
 
 
 def test_capped_deletes_respect_the_daily_quota_and_a_full_day_asks_for_no_token(
@@ -909,13 +931,19 @@ class _FakeConn:
         self.closed = True
 
 
+class _Conns(list):
+    """The (connection, connect kwargs) pairs opened, and whether the D-7 columns exist."""
+
+    d7: bool
+
+
 OPEN_ID = "11111111-1111-4111-8111-111111111111"
 CLOSED_ID = "22222222-2222-4222-8222-222222222222"
 BOTH_ID = "33333333-3333-4333-8333-333333333333"
 
 
-@pytest.fixture
-def fake_db(monkeypatch):
+@pytest.fixture(params=[True, False], ids=["d7-columns", "no-d7-columns"])
+def fake_db(request, monkeypatch):
     import psycopg2
 
     import contracts.d7
@@ -929,7 +957,7 @@ def fake_db(monkeypatch):
         {"id": BOTH_ID, "title": "Both", "posted_on": "2026-12-02",
          "first_seen_at": None, "created_at": None},
     ]
-    conns: list = []
+    conns = _Conns()
 
     def connect(*args, **kwargs):
         conn = _FakeConn(rows)
@@ -938,20 +966,28 @@ def fake_db(monkeypatch):
 
     monkeypatch.setattr(psycopg2, "connect", connect)
     monkeypatch.setattr(db_config, "get_connection_params", lambda: {"host": "db.invalid"})
-    monkeypatch.setattr(contracts.d7, "d7_columns_ready", lambda cur: True)
+    monkeypatch.setattr(contracts.d7, "d7_columns_ready", lambda cur: request.param)
+    conns.d7 = request.param
     return conns
 
 
-def test_both_id_lists_are_read_over_one_connection_and_one_query(fake_db):
+def test_both_id_lists_are_read_over_one_connection_and_one_query(fake_db, caplog):
+    caplog.set_level(logging.WARNING, logger="app.search_indexing")
     updated, deleted = indexing._load_job_rows(
-        [OPEN_ID, BOTH_ID.upper()], [CLOSED_ID, BOTH_ID, OPEN_ID.replace("-", "")])
+        [OPEN_ID, BOTH_ID.upper(), "not-a-uuid"],
+        [CLOSED_ID, BOTH_ID, OPEN_ID.replace("-", "")])
     assert len(fake_db) == 1
     conn, kwargs = fake_db[0]
     assert conn.closed and kwargs["connect_timeout"] == 5
     assert len(conn.queries) == 1
-    assert sorted(conn.queries[0][1][0]) == sorted([OPEN_ID, BOTH_ID, CLOSED_ID])
+    sql, params = conn.queries[0]
+    assert "::uuid[]" in sql
+    assert ("first_seen_at" in sql) is fake_db.d7
+    assert sorted(params[0]) == sorted([OPEN_ID, BOTH_ID, CLOSED_ID])
     assert [r["id"] for r in updated] == [OPEN_ID, BOTH_ID]
     assert [r["id"] for r in deleted] == [OPEN_ID, CLOSED_ID, BOTH_ID]
+    assert any("skipped 1 job id(s) that are not UUIDs" in r.getMessage()
+               for r in caplog.records)
 
 
 def test_no_ids_open_no_connection(fake_db):
@@ -1031,6 +1067,13 @@ def test_a_failed_token_request_is_not_cached(monkeypatch, token_clock):
     calls = _counting_fetch(monkeypatch, fail_first=True)
     assert indexing._google_access_token(INFO) is None
     assert indexing._google_access_token(INFO) == "tok-2"
+    assert indexing._google_access_token(INFO) == "tok-2"
+    assert len(calls) == 2
+
+
+def test_a_token_google_says_has_expired_is_not_cached(monkeypatch, token_clock):
+    calls = _counting_fetch(monkeypatch, expires_in=0)
+    assert indexing._google_access_token(INFO) == "tok-1"
     assert indexing._google_access_token(INFO) == "tok-2"
     assert len(calls) == 2
 
@@ -1136,3 +1179,18 @@ def test_the_token_request_reads_expires_in_and_never_logs_the_token(monkeypatch
     assert seen[0][0] == "https://oauth2.googleapis.com/token"
     assert seen[0][1]["assertion"] == "signed-assertion"
     assert "test-access-token" not in caplog.text
+
+
+@pytest.mark.parametrize("body, expires_in", [
+    ({"expires_in": 0}, 0), ({}, 3600), ({"expires_in": "soon"}, 3600),
+])
+def test_the_token_lifetime_defaults_only_when_google_gives_none(monkeypatch, body, expires_in):
+    monkeypatch.setattr(indexing, "_google_jwt_assertion", lambda info: "signed-assertion")
+
+    class TokenEndpoint(FakeClient):
+        def post(self, url, data=None, **kwargs):
+            return httpx.Response(200, json={"access_token": "t", **body},
+                                  request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(indexing.httpx, "Client", TokenEndpoint)
+    assert indexing._fetch_google_access_token(INFO) == ("t", expires_in)
