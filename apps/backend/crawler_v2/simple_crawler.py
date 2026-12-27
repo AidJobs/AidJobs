@@ -3108,7 +3108,8 @@ class SimpleCrawler:
         """Store the fetched page and its raw_pages row. Runs in a worker thread.
 
         A listing whose ids fingerprint matches the last stored copy of the page is not stored
-        again (C-5): no file, no row, and no raw_page_id.
+        again (C-5): no file, no row, and no raw_page_id. The copy is noted only once its row is
+        saved, so a copy without a row is stored again by the next crawl.
         """
         try:
             if listing_ids_hash and self.html_storage.listing_unchanged(
@@ -3116,10 +3117,6 @@ class SimpleCrawler:
             ):
                 return None
             storage_path = self.html_storage.store(careers_url, html, source_id)
-            if storage_path and listing_ids_hash:
-                self.html_storage.remember_listing(
-                    careers_url, source_id, listing_ids_hash, storage_path
-                )
         except Exception as e:
             logger.warning(f"Error storing HTML: {e}")
             return None
@@ -3141,13 +3138,17 @@ class SimpleCrawler:
                 """, (careers_url, status, storage_path, len(html), source_id))
                 raw_page_id = str(cur.fetchone()[0])
             conn.commit()
-            return raw_page_id
         except Exception as e:
             logger.warning(f"Error saving raw_page record: {redact_exception(e)}")
             conn.rollback()
             return None
         finally:
             conn.close()
+        if listing_ids_hash:
+            self.html_storage.remember_listing(
+                careers_url, source_id, listing_ids_hash, storage_path
+            )
+        return raw_page_id
 
     async def crawl_source(self, source: Dict, run=None) -> Dict:
         """
@@ -3261,10 +3262,10 @@ class SimpleCrawler:
                 )
                 listing_hash, listing_id_count = listing_ids_fingerprint(jobs)
                 if unstored_page:
+                    page, unstored_page = unstored_page, None
                     raw_page_id = await asyncio.to_thread(
-                        self._record_raw_page, careers_url, status, html, source_id, listing_hash
+                        self._record_raw_page, careers_url, *page, source_id, listing_hash
                     )
-                    unstored_page = None
                 listing_complete = bool(
                     listing_report and listing_report.get("complete") is True
                 )
@@ -3573,10 +3574,13 @@ class SimpleCrawler:
         except Exception as e:
             logger.error(f"Error crawling {org_name}: {redact_exception(e)}", exc_info=True)
             if unstored_page:
-                # The listing was not read, so its page is kept as when it was stored first.
-                await asyncio.to_thread(
-                    self._record_raw_page, careers_url, *unstored_page, source_id
-                )
+                # The listing was not read, so the page is stored as before (C-5).
+                try:
+                    await asyncio.to_thread(
+                        self._record_raw_page, careers_url, *unstored_page, source_id
+                    )
+                except Exception as store_error:
+                    logger.warning("Page not stored: %s", redact_exception(store_error))
             return {
                 'status': 'failed',
                 'message': stored_text(e, 200),

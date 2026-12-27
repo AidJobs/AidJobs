@@ -2730,7 +2730,10 @@ def test_a_reject_is_written_once_per_source_link_and_reason(db):
     )
     assert payload == {key: str(value) for key, value in _thin(2).items()}
     assert attempt_at is not None
-    assert len(_rejects(source["id"])) == 9
+    odd = {"title": "Officer\x00 \ud800", "apply_url": "https://example.org/jobs/odd\x00"}
+    assert log.log_rejects([(odd, "thin_vacancy"), (_thin(4), "thin_vacancy")],
+                           source["id"]) == 2, "a NUL or lone surrogate does not lose the batch"
+    assert len(_rejects(source["id"])) == 11
 
 
 def test_a_second_identical_crawl_writes_no_reject_rows(db, monkeypatch):

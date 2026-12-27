@@ -11,9 +11,11 @@ import asyncio
 import json
 import os
 import types
+from datetime import datetime
 
 import pytest
 
+import core.html_storage as html_storage_module
 import core.rollout_config as rollout_config
 import crawler_v2.job_pages as job_pages
 from contracts.admission import log_admission_rejections
@@ -114,6 +116,19 @@ def _vacancy(n, **fields):
 
 
 ABOUT = {"title": "About us", "apply_url": "https://relief.example/about"}
+
+
+class _OneDay(datetime):
+    """Copies go under a dated folder; every crawl here is on the same day."""
+
+    @classmethod
+    def utcnow(cls):
+        return datetime(2026, 12, 27, 12, 0, 0)
+
+
+@pytest.fixture(autouse=True)
+def one_day(monkeypatch):
+    monkeypatch.setattr(html_storage_module, "datetime", _OneDay)
 
 
 @pytest.fixture
@@ -248,6 +263,16 @@ def test_a_repeat_in_one_crawl_is_sent_once_but_rows_without_a_link_always():
     ]
 
 
+def test_a_value_postgresql_refuses_is_cleaned_so_one_row_cannot_lose_the_batch():
+    odd = {"title": "Officer\x00 \ud800", "apply_url": "https://relief.example/jobs/1\x00"}
+    [(url, reason, payload)] = reject_rows([(odd, "thin\x00_vacancy")])
+    assert url == "https://relief.example/jobs/1" and reason == "thin_vacancy"
+    assert json.loads(payload)["title"] == "Officer ?"
+    assert "\\u0000" not in payload and "\\ud800" not in payload
+    plain = [(_vacancy(1), "thin_vacancy")]
+    assert reject_rows(plain)[0][2] == json.dumps({k: str(v) for k, v in _vacancy(1).items()})
+
+
 def test_no_rejects_open_no_connection():
     database = _Database()
     assert _logger(database).log_rejects([], SOURCE_ID) == 0
@@ -375,7 +400,7 @@ def test_a_listing_reader_error_still_stores_the_page(crawler):
     assert len(_stored_files(crawler)) == 1
 
 
-@pytest.mark.parametrize("broken", ["store", "listing_unchanged", "remember_listing"])
+@pytest.mark.parametrize("broken", ["store", "listing_unchanged"])
 def test_a_storage_failure_does_not_fail_the_crawl(crawler, broken):
     def boom(*args, **kwargs):
         raise OSError("disk full")
@@ -389,11 +414,59 @@ def test_a_storage_failure_does_not_fail_the_crawl(crawler, broken):
     assert _raw_page_ids(crawler) == [None, None]
 
 
-def test_a_raw_page_row_failure_does_not_fail_the_crawl(crawler):
+def test_a_note_that_cannot_be_written_stores_the_listing_every_crawl(crawler, monkeypatch):
+    def refuse(*args):
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(html_storage_module.os, "replace", refuse)
+    crawler.rows = [_vacancy(1, location_raw="Nairobi, Kenya")]
+    for _ in range(2):
+        assert _crawl(crawler)["status"] == "ok"
+    assert len(crawler.database.written("raw_pages")) == 2
+    assert _raw_page_ids(crawler) == [RAW_PAGE_ID, RAW_PAGE_ID]
+
+
+def test_a_copy_whose_row_failed_is_stored_again(crawler):
     crawler.database.fail_on = "raw_pages"
     crawler.rows = [_vacancy(1, location_raw="Nairobi, Kenya")]
     assert _crawl(crawler)["status"] == "ok"
     assert _raw_page_ids(crawler) == [None]
+    crawler.database.fail_on = None
+    _crawl(crawler)
+    assert len(crawler.database.written("raw_pages")) == 1, "not noted until its row was saved"
+    assert _raw_page_ids(crawler) == [None, RAW_PAGE_ID]
+
+
+def test_a_raising_page_store_fails_the_crawl_once_and_is_not_repeated(crawler):
+    calls = []
+
+    def record_raw_page(*args):
+        calls.append(args)
+        raise RuntimeError("connection already closed")
+
+    crawler._record_raw_page = record_raw_page
+    crawler.rows = [_vacancy(1, location_raw="Nairobi, Kenya")]
+    result = _crawl(crawler)
+    assert result["status"] == "failed", "as when the page was stored before the read"
+    assert len(calls) == 1
+
+
+def test_a_raising_fallback_store_still_returns_the_failed_crawl(crawler):
+    calls = []
+
+    async def broken(html, careers_url):
+        raise RuntimeError("reader broke")
+
+    def record_raw_page(*args):
+        calls.append(args)
+        raise RuntimeError("connection already closed")
+
+    crawler._listing_jobs = broken
+    crawler._record_raw_page = record_raw_page
+    assert _crawl(crawler) == {"status": "failed", "message": "reader broke",
+                               "counts": {"found": 0, "inserted": 0, "updated": 0,
+                                          "skipped": 0}}
+    assert calls == [(CAREERS, 200, LISTING_HTML, SOURCE_ID)]
 
 
 # --- the stored listing note -----------------------------------------------------------------

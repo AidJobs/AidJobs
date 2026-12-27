@@ -15,21 +15,28 @@ logger = logging.getLogger(__name__)
 
 # One statement per crawl (C-5). A reject is written only when the source has no open
 # ('resolved_at IS NULL') reject row with the same link and reason. A reject without a link
-# cannot be told apart from another, so it is always written, as before.
+# cannot be told apart from another, so it is always written, as before. The blank-link test
+# stays inside NOT EXISTS so the planner can make it one anti-join.
 REJECTS_SQL = """
     INSERT INTO failed_inserts (source_url, error, payload, source_id, attempt_at, operation)
     SELECT r.url, r.reason, r.payload::jsonb, %(source_id)s::uuid, NOW(), 'reject'
       FROM unnest(%(urls)s::text[], %(reasons)s::text[], %(payloads)s::text[])
            AS r(url, reason, payload)
-     WHERE r.url = ''
-        OR NOT EXISTS (
+     WHERE NOT EXISTS (
            SELECT 1 FROM failed_inserts f
-            WHERE f.source_id = %(source_id)s::uuid
+            WHERE r.url <> ''
+              AND f.source_id = %(source_id)s::uuid
               AND f.operation = 'reject'
               AND f.resolved_at IS NULL
               AND f.source_url = r.url
               AND f.error = r.reason)
 """
+
+
+def _storable(text: str) -> str:
+    """Text PostgreSQL takes: no NUL and no lone surrogate. In one statement, one such value
+    would lose every reject of the crawl; the per-row log lost only that row."""
+    return text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
 
 
 def reject_rows(rejected) -> List[tuple]:
@@ -38,13 +45,13 @@ def reject_rows(rejected) -> List[tuple]:
     rows = []
     seen = set()
     for job, reason in rejected:
-        url = str(job.get("apply_url") or "")
-        reason = str(reason)
+        url = _storable(str(job.get("apply_url") or ""))
+        reason = _storable(str(reason))
         if url and (url, reason) in seen:
             continue
         seen.add((url, reason))
         payload = {
-            key: str(value)[:200]
+            key: _storable(str(value)[:200])
             for key, value in job.items()
             if key != "admitted"
         }
