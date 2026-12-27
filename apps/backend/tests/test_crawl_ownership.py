@@ -226,7 +226,7 @@ def _migrate_runner():
     migrate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migrate)
     if not migrate._find_psql():
-        pytest.fail("psql is required to apply the C-1 index migration")
+        pytest.fail("psql is required to apply the C-1 and S-2 migrations")
     return migrate
 
 

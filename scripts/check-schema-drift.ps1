@@ -40,7 +40,7 @@ foreach ($line in Get-Content -LiteralPath $manifest) {
     if ($section -ne 'active' -or -not $entry -or $entry.StartsWith('#')) { continue }
     $path = Join-Path $RepoRoot ('infra\migrations\' + $entry)
     if (-not (Test-Path -LiteralPath $path)) { throw "[active] file missing: $entry" }
-    $activeSql += Get-Content -LiteralPath $path -Raw
+    $activeSql += Get-Content -LiteralPath $path -Raw -Encoding UTF8
 }
 $localActive = Join-Path $env:TEMP ('aidjobs-schema-active-' + [guid]::NewGuid().ToString('n') + '.sql')
 [IO.File]::WriteAllText($localActive, ($activeSql -join "`n"), (New-Object Text.UTF8Encoding $false))
@@ -48,13 +48,16 @@ $localActive = Join-Path $env:TEMP ('aidjobs-schema-active-' + [guid]::NewGuid()
 $remoteBaseline = '/tmp/aidjobs-schema-baseline-compare.sql'
 $remoteActive = '/tmp/aidjobs-schema-active-compare.sql'
 $remoteOut = '/tmp/aidjobs-schema-drift.json'
-scp -i $Key -o StrictHostKeyChecking=accept-new $driftPy "${Server}:/tmp/_server_schema_drift.py"
-if ($LASTEXITCODE -ne 0) { throw 'scp drift script failed' }
-scp -i $Key -o StrictHostKeyChecking=accept-new $Baseline "${Server}:${remoteBaseline}"
-if ($LASTEXITCODE -ne 0) { throw 'scp baseline failed' }
-scp -i $Key -o StrictHostKeyChecking=accept-new $localActive "${Server}:${remoteActive}"
-if ($LASTEXITCODE -ne 0) { throw 'scp active migrations failed' }
-Remove-Item $localActive -ErrorAction SilentlyContinue
+try {
+    scp -i $Key -o StrictHostKeyChecking=accept-new $driftPy "${Server}:/tmp/_server_schema_drift.py"
+    if ($LASTEXITCODE -ne 0) { throw 'scp drift script failed' }
+    scp -i $Key -o StrictHostKeyChecking=accept-new $Baseline "${Server}:${remoteBaseline}"
+    if ($LASTEXITCODE -ne 0) { throw 'scp baseline failed' }
+    scp -i $Key -o StrictHostKeyChecking=accept-new $localActive "${Server}:${remoteActive}"
+    if ($LASTEXITCODE -ne 0) { throw 'scp active migrations failed' }
+} finally {
+    Remove-Item -LiteralPath $localActive -ErrorAction SilentlyContinue
+}
 
 ssh -i $Key -o StrictHostKeyChecking=accept-new $Server "/home/ubuntu/AidJobs/apps/backend/.venv/bin/python /tmp/_server_schema_drift.py --baseline $remoteBaseline --active $remoteActive --out $remoteOut"
 $code = $LASTEXITCODE
