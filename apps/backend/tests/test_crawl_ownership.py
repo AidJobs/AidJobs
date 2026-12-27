@@ -174,6 +174,15 @@ T208_APPLY_LINK_HEALTH_MIGRATION = (
     / "migrations"
     / "t208_apply_link_health.sql"
 )
+# C-1 [active], last. CREATE INDEX CONCURRENTLY and psql \gset/\if: it runs only through
+# migrate.py's psql -f path (no transaction), never through _sql.
+C1_INDEX_MIGRATION = (
+    Path(__file__).resolve().parents[3]
+    / "infra"
+    / "migrations"
+    / "c1_jobs_source_id_index.sql"
+)
+C1_INDEX_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "c1_jobs_source_id_index_rollback.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -197,6 +206,20 @@ def _sql(query, params=None, url=None):
         conn.close()
 
 
+def _migrate_runner():
+    """scripts/migrate.py, whose _run_psql_file is the psql -f path the deploy applies with."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "aidjobs_migrate_c1", Path(__file__).resolve().parents[1] / "scripts" / "migrate.py"
+    )
+    migrate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migrate)
+    if not migrate._find_psql():
+        pytest.fail("psql is required to apply the C-1 index migration")
+    return migrate
+
+
 @pytest.fixture(scope="module")
 def schema():
     # Fresh public schema each module: the baseline has no DROP (it is the authority dump).
@@ -218,6 +241,7 @@ def schema():
     reset_organisation_id_columns_ready_for_tests()
     _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
     _sql(T208_APPLY_LINK_HEALTH_MIGRATION.read_text(encoding="utf-8"))
+    _migrate_runner()._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
@@ -1697,33 +1721,27 @@ def _c1_index_state():
     return None if not rows else ("valid" if rows[0][0] else "invalid")
 
 
-def test_held_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db):
-    """The held C-1 files run as migrate.py would run them once promoted (psql -f, no outer
-    transaction): build, re-run, heal an INVALID leftover, use, and roll back."""
-    import importlib.util
+def _c1_definition():
+    return _sql(
+        "SELECT indexdef FROM pg_indexes"
+        " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
+    )[0][0]
 
-    root = Path(__file__).resolve().parents[3]
-    spec = importlib.util.spec_from_file_location(
-        "aidjobs_migrate_c1", root / "apps" / "backend" / "scripts" / "migrate.py"
+
+def test_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db):
+    """C-1 [active]: the schema fixture built the index with migrate.py's psql -f path (no
+    outer transaction), as the deploy's apply does. Re-run, use, heal an INVALID leftover,
+    roll back, re-apply, and refuse a same-named index with another definition."""
+    migrate = _migrate_runner()
+    forward, rollback = C1_INDEX_MIGRATION, C1_INDEX_ROLLBACK
+    assert _c1_index_state() == "valid"  # baseline + [active], C-1 last
+    assert _c1_definition() == (
+        "CREATE INDEX idx_jobs_source_id ON public.jobs USING btree (source_id)"
     )
-    migrate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migrate)
-    if not migrate._find_psql():
-        pytest.fail("psql is required to apply the held C-1 files")
-    held = root / "infra" / "migrations" / "held"
-    forward = held / "c1_jobs_source_id_index.sql"
-    rollback = held / "c1_jobs_source_id_index_rollback.sql"
-    assert _c1_index_state() is None  # baseline + [active] never create it
     try:
-        migrate._run_psql_file(ADMIN_URL, forward)
-        assert _c1_index_state() == "valid"
         migrate._run_psql_file(ADMIN_URL, forward)  # IF NOT EXISTS: a re-run is a no-op
         assert _c1_index_state() == "valid"
-        definition = _sql(
-            "SELECT indexdef FROM pg_indexes"
-            " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
-        )[0][0]
-        assert definition == (
+        assert _c1_definition() == (
             "CREATE INDEX idx_jobs_source_id ON public.jobs USING btree (source_id)"
         )
         plan = "\n".join(
@@ -1748,18 +1766,22 @@ def test_held_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db)
         assert _c1_index_state() is None
         migrate._run_psql_file(ADMIN_URL, rollback)  # IF EXISTS: a re-run is a no-op
         assert _c1_index_state() is None
+        migrate._run_psql_file(ADMIN_URL, forward)  # re-apply after a rollback
+        assert _c1_index_state() == "valid"
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c1_index_state() is None
         # A valid same-named index on another column: IF NOT EXISTS skips it; the check refuses.
         _sql("CREATE INDEX idx_jobs_source_id ON public.jobs (deadline)")
         with pytest.raises(SystemExit, match="psql failed"):
             migrate._run_psql_file(ADMIN_URL, forward)
-        assert "(deadline)" in _sql(
-            "SELECT indexdef FROM pg_indexes"
-            " WHERE schemaname = 'public' AND indexname = 'idx_jobs_source_id'"
-        )[0][0]
+        assert "(deadline)" in _c1_definition()
         migrate._run_psql_file(ADMIN_URL, rollback)
         assert _c1_index_state() is None
     finally:
+        # Leave the module's schema as production has it after the deploy: the index, valid.
         _sql("DROP INDEX IF EXISTS public.idx_jobs_source_id")
+        migrate._run_psql_file(ADMIN_URL, forward)
+    assert _c1_index_state() == "valid"
 
 
 def _lifecycle(run_id):
