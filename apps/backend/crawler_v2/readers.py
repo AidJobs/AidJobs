@@ -37,7 +37,6 @@ import asyncio
 import contextvars
 import json
 import logging
-from datetime import date
 from typing import Dict, List, Optional, Tuple
 
 from contracts.admission import page_verdicts
@@ -1166,19 +1165,12 @@ class OracleListingReader(Reader):
         saved = source.get("saved_jobs")
         detailed: set[int] = set()
         if listing_done and stop is None:
-            # A saved job's detail is not downloaded again (C-4); it still counts as read.
-            today = date.today()
-            to_read = [
-                job
-                for job in jobs
-                if not job_pages.skip_saved_detail(
-                    job_pages.saved_listing_match(saved, job["apply_url"]),
-                    today=today,
-                    deadline_on_detail=True,
-                )
-            ]
+            # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
+            # as read. Only the required rows count toward the cap.
+            required, rotation = job_pages.api_detail_reads(jobs, source, deadline_on_detail=True)
+            to_read = required + rotation[: max(0, DETAIL_CAP - len(required))]
             limit = min(len(to_read), DETAIL_CAP)
-            if len(to_read) > DETAIL_CAP:
+            if len(required) > DETAIL_CAP:
                 details_ok = False
                 detail_stop = "detail cap"
             for job in to_read[:limit]:
@@ -1420,20 +1412,16 @@ class CornerstoneListingReader(Reader):
         saved = source.get("saved_jobs")
         detailed: set[int] = set()
         if jobs and ((listing_done and stop is None) or stop == "page cap"):
-            # A saved job's detail is not downloaded again (C-4); it still counts as read.
-            # The listing carries the deadline, so no deadline window is read again.
-            today = date.today()
-            to_read = [
-                job
-                for job in jobs
-                if not job_pages.skip_saved_detail(
-                    job_pages.saved_listing_match(saved, job["apply_url"]), today=today
-                )
-            ]
-            for job in to_read:
+            # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
+            # as read. The listing carries the deadline: a different one is read again. The cap
+            # reached on a rotation row leaves the listing complete (every required row is read).
+            required, rotation = job_pages.api_detail_reads(jobs, source)
+            rotating = {id(job) for job in rotation}
+            for job in required + rotation:
                 if detail_requests >= cornerstone_fields.DETAIL_CAP:
-                    details_ok = False
-                    detail_stop = "detail cap"
+                    if id(job) not in rotating:
+                        details_ok = False
+                        detail_stop = "detail cap"
                     break
                 answer = await fetch(
                     Request(

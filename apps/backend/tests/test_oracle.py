@@ -6,9 +6,11 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+
 from contracts.outbound import HOST_GROUP_LIMITS
 from contracts.reader import Request, Response
-from crawler_v2 import oracle
+from crawler_v2 import job_pages, oracle
 from crawler_v2.job_pages import link_key, saved_job
 from crawler_v2.readers import OracleListingReader, api_readers, resolve_feed_request
 
@@ -450,6 +452,12 @@ def _detail(job_id: str, title: str = "Role", **extra) -> str:
     return json.dumps({"items": [item]})
 
 
+@pytest.fixture(autouse=True)
+def _no_rotation(monkeypatch):
+    # The rotation's own tests turn it back on.
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 0)
+
+
 def _saved(*entries):
     """{link_key: [SavedJob]} as the API crawler hands it to the reader."""
     by_link = {}
@@ -457,16 +465,17 @@ def _saved(*entries):
         fields = dict(fields)
         deadline = fields.pop("deadline", None)
         hidden = fields.pop("hidden", False)
+        fields.setdefault("description_chars", 4000)
         by_link.setdefault(link_key(_apply(job_id)), []).append(
             saved_job(f"stored-{job_id}", deadline, hidden=hidden, **fields)
         )
     return by_link
 
 
-def _read_saved(rows, saved, details=None, **fetch_kwargs):
+def _read_saved(rows, saved, details=None, source_extra=None, **fetch_kwargs):
     fetch = _Fetch({0: _page(rows, len(rows))}, details=details or {}, **fetch_kwargs)
     reader = OracleListingReader()
-    source = {"careers_url": _AGRA, "saved_jobs": saved}
+    source = {"careers_url": _AGRA, "saved_jobs": saved, **(source_extra or {})}
     listing = Response(200, _body("agra-listing.html"))
     result = asyncio.run(reader.read(listing, source, fetch=fetch))
     asked = [url for url in fetch.urls if "recruitingCEJobRequisitionDetails" in url]
@@ -613,6 +622,74 @@ def test_an_incomplete_listing_keeps_saved_jobs_stored_title_and_description():
     assert "page_not_read" not in result.jobs[1]
 
 
+def test_a_saved_job_holding_only_the_listing_excerpt_downloads_its_detail():
+    # A job first saved from its listing row (its detail failed, or the cap or an early end
+    # left it unread) holds the excerpt and no deadline: it is read again until the full
+    # advert is saved. An unknown stored length is read again too.
+    excerpt = len("Short advert")
+    rows = [_row("1"), _row("2"), _row("3"), _row("4")]
+    saved = _saved(
+        ("1", {"title": "Role", "description_chars": excerpt}),
+        ("2", {"title": "Role", "description_chars": excerpt + 40}),
+        ("3", {"title": "Role", "description_chars": None}),
+        ("4", {"title": "Role", "description_chars": excerpt + 41}),
+    )
+    details = {job_id: _detail(job_id) for job_id in ("1", "2", "3")}
+    result, asked = _read_saved(rows, saved, details=details)
+    assert _asked_ids(asked) == ["1", "2", "3"]
+    by_ref = {job["reference"]: job for job in result.jobs}
+    assert by_ref["1"]["description"] == "Full advert 1"
+    assert by_ref["1"]["deadline"] == "2027-03-31"
+    assert by_ref["4"]["page_not_read"] is True and "description" not in by_ref["4"]
+    assert result.complete is True
+
+
+def test_the_deadline_window_uses_the_runs_database_day():
+    saved = _saved(("1", {"title": "Role", "deadline": "2027-03-31"}))
+    near = {"saved_jobs_day": date(2027, 3, 29)}
+    _result, asked = _read_saved([_row("1")], saved, {"1": _detail("1")}, near)
+    assert _asked_ids(asked) == ["1"]
+    far = {"saved_jobs_day": date(2027, 1, 2)}
+    _result, asked = _read_saved([_row("1")], saved, {"1": _detail("1")}, far)
+    assert asked == []
+
+
+def test_saved_jobs_details_are_read_again_in_turn(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(str(i)) for i in range(1, 6)]
+    saved = _saved(*[(str(i), {"title": "Role"}) for i in range(1, 6)])
+    details = {str(i): _detail(str(i)) for i in range(1, 6)}
+    seen = []
+    for turn in range(3):
+        result, asked = _read_saved(rows, saved, details, {"saved_jobs_turn": turn})
+        read = _asked_ids(asked)
+        assert len(read) == 2
+        assert result.complete is True
+        by_ref = {job["reference"]: job for job in result.jobs}
+        for job_id in read:
+            assert "page_not_read" not in by_ref[job_id]
+            assert by_ref[job_id]["description"] == f"Full advert {job_id}"
+        seen.extend(read)
+    assert sorted(set(seen), key=int) == ["1", "2", "3", "4", "5"]
+
+
+def test_rotation_reads_stay_within_the_cap_and_never_make_the_listing_incomplete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    monkeypatch.setattr("crawler_v2.readers.DETAIL_CAP", 3)
+    rows = [_row(str(i)) for i in range(1, 7)]
+    saved = _saved(*[(str(i), {"title": "Role"}) for i in range(1, 4)])
+    details = {str(i): _detail(str(i)) for i in range(1, 7)}
+    result, asked = _read_saved(rows, saved, details)
+    # Three new jobs fill the cap; no rotation row is read; the listing is complete.
+    assert _asked_ids(asked) == ["4", "5", "6"]
+    assert result.complete is True
+    # One new job: both rotation rows fit beside it.
+    saved = _saved(*[(str(i), {"title": "Role"}) for i in range(1, 6)])
+    result, asked = _read_saved(rows, saved, details)
+    assert len(asked) == 3 and "6" in _asked_ids(asked)
+    assert result.complete is True
+
+
 # --- C-4 through the API crawler: the saved-jobs read and the save ----------------------------
 
 
@@ -651,7 +728,7 @@ def _api_crawler(saved, details, rows):
         api.saved_reads.append(source_id)
         if isinstance(saved, Exception):
             raise saved
-        return saved
+        return saved, 0, None
 
     fetch = _Fetch({0: _page(rows, len(rows))}, details=details)
 

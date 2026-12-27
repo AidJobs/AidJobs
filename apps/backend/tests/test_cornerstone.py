@@ -5,9 +5,11 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
+
 from contracts.outbound import HOST_GROUP_LIMITS
 from contracts.reader import Request, Response
-from crawler_v2 import cornerstone
+from crawler_v2 import cornerstone, job_pages
 from crawler_v2.job_pages import link_key, saved_job
 from crawler_v2.probe import CORNERSTONE_PROBE_SECONDS, PROBE_REQUESTS, PROBE_SECONDS
 from crawler_v2.readers import CornerstoneListingReader, api_readers, resolve_feed_request
@@ -403,21 +405,29 @@ def _apply(req_id) -> str:
     return cornerstone.cornerstone_apply_url("projecthope.csod.com", 2, str(req_id), "projecthope")
 
 
+@pytest.fixture(autouse=True)
+def _no_rotation(monkeypatch):
+    # The rotation's own tests turn it back on.
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 0)
+
+
 def _saved(*entries):
     """{link_key: [SavedJob]} as the API crawler hands it to the reader."""
     by_link = {}
     for req_id, fields in entries:
         fields = dict(fields)
         hidden = fields.pop("hidden", False)
+        deadline = fields.pop("deadline", None)
+        fields.setdefault("description_chars", 4000)
         by_link.setdefault(link_key(_apply(req_id)), []).append(
-            saved_job(f"stored-{req_id}", None, hidden=hidden, **fields)
+            saved_job(f"stored-{req_id}", deadline, hidden=hidden, **fields)
         )
     return by_link
 
 
-def _read_saved(fetch, saved):
+def _read_saved(fetch, saved, **source_extra):
     reader = CornerstoneListingReader()
-    source = {"careers_url": _HOPE, "saved_jobs": saved}
+    source = {"careers_url": _HOPE, "saved_jobs": saved, **source_extra}
     return asyncio.run(
         reader.read(Response(200, _body("projecthope-listing.html")), source, fetch=fetch)
     )
@@ -457,7 +467,8 @@ def test_a_skipped_saved_job_keeps_its_stored_title_and_listing_fields():
     # under; the stored one is kept so the identity keys still match.
     rows = [_row(2028, "Fin Analyst", postingExpirationDate="1/31/2027")]
     fetch = _Fetch({1: _page(rows, 1)})
-    result = _read_saved(fetch, _saved((2028, {"title": "Financial Analyst"})))
+    saved = _saved((2028, {"title": "Financial Analyst", "deadline": "2027-01-31"}))
+    result = _read_saved(fetch, saved)
     assert _detail_ids(fetch) == []
     [job] = result.jobs
     assert job["title"] == "Financial Analyst"
@@ -537,3 +548,68 @@ def test_a_new_job_whose_detail_fails_keeps_the_listing_title():
     assert result.jobs[1]["title"] == "Job 2"
     assert "page_not_read" not in result.jobs[1]
     assert result.complete is False
+
+
+def test_a_listing_deadline_that_is_not_the_stored_day_downloads_the_detail():
+    # The stored day can be earlier than the listing's (the full advert states an earlier
+    # deadline; fill_deadline keeps it): the detail is read so the save recomputes it instead
+    # of the listing's later day overwriting it. A missing listing deadline keeps the stored one.
+    rows = [
+        _row(1, "Job 1", postingExpirationDate="1/31/2027"),
+        _row(2, "Job 2", postingExpirationDate="1/31/2027"),
+        _row(3, "Job 3", postingExpirationDate="1/31/2027"),
+        _row(4, "Job 4"),
+    ]
+    fetch = _Fetch(
+        {1: _page(rows, 4)},
+        details={str(i): _detail(f"Job {i}") for i in (1, 2)},
+    )
+    saved = _saved(
+        (1, {"title": "Job 1", "deadline": "2027-01-15"}),
+        (2, {"title": "Job 2"}),
+        (3, {"title": "Job 3", "deadline": "2027-01-31"}),
+        (4, {"title": "Job 4", "deadline": "2027-02-28"}),
+    )
+    result = _read_saved(fetch, saved)
+    assert _detail_ids(fetch) == [1, 2]
+    by_ref = {job["reference"]: job for job in result.jobs}
+    assert "page_not_read" not in by_ref["1"] and by_ref["1"]["description"] == "Advert text"
+    assert by_ref["3"]["page_not_read"] is True and by_ref["3"]["deadline"] == "2027-01-31"
+    assert by_ref["4"]["page_not_read"] is True and "deadline" not in by_ref["4"]
+    assert result.complete is True
+
+
+def test_saved_jobs_details_are_read_again_in_turn_within_the_rotation_cap(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    rows = [_row(i, f"Job {i}") for i in range(1, 6)]
+    saved = _saved(*[(i, {"title": f"Job {i}"}) for i in range(1, 6)])
+    seen = []
+    for turn in range(3):
+        fetch = _Fetch(
+            {1: _page(rows, 5)}, details={str(i): _detail(f"Job {i}") for i in range(1, 6)}
+        )
+        result = _read_saved(fetch, saved, saved_jobs_turn=turn)
+        read = _detail_ids(fetch)
+        assert len(read) == 2
+        assert result.complete is True
+        by_ref = {job["reference"]: job for job in result.jobs}
+        for req_id in read:
+            # A rotation row takes the detail as before C-4: its title and full advert.
+            assert "page_not_read" not in by_ref[str(req_id)]
+            assert by_ref[str(req_id)]["description"] == "Advert text"
+        seen.extend(read)
+    # Every saved job's detail is read again within ceil(5 / 2) crawls.
+    assert sorted(set(seen)) == [1, 2, 3, 4, 5]
+
+
+def test_the_detail_cap_reached_on_a_rotation_row_leaves_the_listing_complete(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    monkeypatch.setattr(cornerstone, "DETAIL_CAP", 3)
+    rows = [_row(i, f"Job {i}") for i in range(1, 7)]
+    fetch = _Fetch(
+        {1: _page(rows, 6)}, details={str(i): _detail(f"Job {i}") for i in range(1, 7)}
+    )
+    result = _read_saved(fetch, _saved(*[(i, {"title": f"Job {i}"}) for i in range(1, 4)]))
+    # Three new jobs use the cap; no rotation row is read, and the listing is complete.
+    assert _detail_ids(fetch) == [4, 5, 6]
+    assert result.complete is True

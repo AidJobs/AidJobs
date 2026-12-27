@@ -85,7 +85,7 @@ def _orchestrator(saved=None):
 
     def saved_jobs_for_reader(source_id):
         api.saved_reads.append(source_id)
-        return saved or {}
+        return saved or {}, 0, None
 
     api._saved_jobs_for_reader = saved_jobs_for_reader
     return orch
@@ -319,6 +319,9 @@ class _Cursor:
     def fetchall(self):
         return self.conn.answers.pop(0)
 
+    def fetchone(self):
+        return self.conn.answers.pop(0)
+
 
 class _Conn:
     def __init__(self, *answers, fail=False):
@@ -342,40 +345,51 @@ def test_the_saved_jobs_read_answers_by_link_with_title_and_flags_never_the_desc
     from datetime import date, datetime
 
     from crawler_v2.api_crawler import SimpleAPICrawler
-    from crawler_v2.job_pages import STRIP_WHITESPACE
+    from crawler_v2.job_pages import BLANK_DESC_ENRICH_RUN_KIND, STRIP_WHITESPACE
 
-    conn = _Conn([
-        (11, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
-         date(2027, 1, 31), None, True, False),
-        (12, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
-         None, datetime(2026, 12, 1), False, True),
-        (13, "https://x.csod.com/ux/ats/careersite/2/home/requisition/2?c=x", None,
-         None, None, None, None),
-    ])
+    conn = _Conn(
+        [
+            (11, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
+             date(2027, 1, 31), None, True, False, 2400),
+            (12, "https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x", "Officer",
+             None, datetime(2026, 12, 1), False, True, None),
+            (13, "https://x.csod.com/ux/ats/careersite/2/home/requisition/2?c=x", None,
+             None, None, None, None, None),
+        ],
+        (17, date(2026, 12, 28)),
+    )
     api = SimpleAPICrawler("postgresql://unused@127.0.0.1/none")
     api._get_db_conn = lambda: conn
-    saved = api._saved_jobs_for_reader(42)
+    saved, turn, day = api._saved_jobs_for_reader(42)
     first = link_key("https://x.csod.com/ux/ats/careersite/2/home/requisition/1?c=x")
     second = link_key("https://x.csod.com/ux/ats/careersite/2/home/requisition/2?c=x")
     assert saved == {
         first: [
             saved_job(11, date(2027, 1, 31), hidden=False, description_blank=False,
-                      title="Officer", has_posted_on=True),
+                      title="Officer", has_posted_on=True, description_chars=2400),
             saved_job(12, None, hidden=True, description_blank=True, title="Officer",
                       has_posted_on=False),
         ],
         second: [saved_job(13, None, hidden=False, description_blank=False, title=None)],
     }
-    timeout, jobs_sql = conn.statements
+    assert (turn, day) == (17, date(2026, 12, 28))
+    timeout, jobs_sql, count_sql = conn.statements
     assert timeout == ("SET LOCAL statement_timeout = '30s'", None)
     assert jobs_sql == (
         "SELECT id, apply_url, title, deadline, deleted_at, "
         "posted_on IS NOT NULL AS has_posted_on, "
-        "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+        "(description IS NULL OR btrim(description, %s) = '') AS description_blank, "
+        "char_length(btrim(description, %s)) AS description_chars "
         "FROM jobs WHERE source_id = %s",
-        (STRIP_WHITESPACE, "42"),
+        (STRIP_WHITESPACE, STRIP_WHITESPACE, "42"),
     )
+    # Only whether the description is blank and its length: never its text.
     assert "description," not in jobs_sql[0].replace("btrim(description,", "")
+    assert count_sql == (
+        "SELECT COUNT(*), CURRENT_DATE FROM crawl_logs WHERE source_id = %s"
+        " AND (run_kind IS NULL OR run_kind <> %s)",
+        ("42", BLANK_DESC_ENRICH_RUN_KIND),
+    )
     assert (conn.rolled_back, conn.closed) == (1, 1)
 
 

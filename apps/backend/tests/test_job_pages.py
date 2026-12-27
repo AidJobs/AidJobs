@@ -7,6 +7,7 @@ import pytest
 from contracts.admission import page_verdicts
 from contracts.expiry import RETURN_ON_SIGHT_SQL
 from contracts.persist import observation_link, observe_known
+from crawler_v2 import job_pages
 from crawler_v2.job_pages import (
     ROTATION_CRAWLS,
     SITES_WAF_BLANK_DESC_ENRICH_CAP,
@@ -15,6 +16,7 @@ from crawler_v2.job_pages import (
     SITES_WAF_LISTING_PAGE_SKIP,
     STRIP_WHITESPACE,
     PagePlan,
+    api_detail_reads,
     blank_desc_enrich_candidate,
     choose_pages,
     is_unicef_sites_careers_url,
@@ -466,6 +468,52 @@ def test_a_deadline_only_on_the_detail_is_read_again_near_or_after_it(deadline, 
     assert skip_saved_detail(job, today=TODAY, deadline_on_detail=True) is skip
     # A board whose listing carries the deadline (Cornerstone) does not read it again.
     assert skip_saved_detail(job, today=TODAY) is True
+
+
+@pytest.mark.parametrize("chars, skip", [
+    (12, False),        # the excerpt itself (a crawl whose detail failed saved it)
+    (12 + 40, False),   # within the margin
+    (12 + 41, True),    # a full advert
+    (None, False),      # length unknown
+])
+def test_a_stored_description_no_longer_than_the_listing_excerpt_is_read_again(chars, skip):
+    job = saved_job("a", None, hidden=False, title="Officer", description_chars=chars)
+    assert skip_saved_detail(job, today=TODAY, listing_description=" Short advert ") is skip
+    # Without a listing excerpt (Cornerstone), the length is not compared.
+    assert skip_saved_detail(job, today=TODAY) is True
+
+
+@pytest.mark.parametrize("stored, listed, skip", [
+    ("2027-01-31", "2027-01-31", True),
+    ("2027-01-15", "2027-01-31", False),  # the stored day may come from the full advert
+    (None, "2027-01-31", False),
+    ("2027-01-31", None, True),           # no listing deadline: the stored one stays
+])
+def test_a_listing_deadline_that_is_not_the_stored_day_is_read_again(stored, listed, skip):
+    job = saved_job("a", stored, hidden=False, title="Officer")
+    assert skip_saved_detail(job, today=TODAY, listing_deadline=listed) is skip
+
+
+def test_api_detail_reads_splits_required_rows_from_the_rotation(monkeypatch):
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 2)
+    jobs = [{"apply_url": f"https://jobs.example/job/{i}"} for i in range(1, 6)]
+    saved = {
+        link_key(job["apply_url"]): [saved_job(f"s{i}", None, hidden=False, title="Officer",
+                                               description_chars=900)]
+        for i, job in enumerate(jobs[:4], start=1)
+    }
+    seen = set()
+    for turn in range(2):
+        required, rotation = api_detail_reads(
+            jobs, {"saved_jobs": saved, "saved_jobs_turn": turn, "saved_jobs_day": TODAY}
+        )
+        assert required == [jobs[4]]
+        assert len(rotation) == 2 and jobs[4] not in rotation
+        seen.update(job["apply_url"] for job in rotation)
+    assert seen == {job["apply_url"] for job in jobs[:4]}
+    monkeypatch.setattr(job_pages, "API_ROTATION_CAP", 0)
+    assert api_detail_reads(jobs, {"saved_jobs": saved}) == ([jobs[4]], [])
+    assert api_detail_reads(jobs, {"saved_jobs": None}) == (jobs, [])
 
 
 def test_a_kept_saved_row_takes_the_stored_title_and_drops_the_listing_excerpt():
