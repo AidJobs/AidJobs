@@ -114,6 +114,20 @@ def _ids(n):
     return [str(uuid.uuid4()) for _ in range(n)]
 
 
+def _expiring(orch, expired):
+    """The real finish, then these ids as the jobs it expired. Expiry by absence itself is the
+    ownership tests' subject; here only what happens to its ids afterwards matters."""
+    real = orch._finish
+
+    def finish(source_id, run_id, result, **kwargs):
+        ok = real(source_id, run_id, result, **kwargs)
+        result["expired_ids"] = list(expired)
+        return ok
+
+    orch._finish = finish
+    return orch
+
+
 def _signals():
     return _sql(
         "SELECT origin, source_id::text, run_id::text, changed, expired_ids::text[],"
@@ -135,12 +149,12 @@ def _requests():
 def test_a_crawler_finish_writes_a_row_the_website_consumes_once(s2, signal_db, monkeypatch):
     monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "crawler")
     source = _add_source("Signals")
-    orch = _orch()
+    created, expired = _ids(2), _ids(1)
+    orch = _expiring(_orch(), expired)
     run_id, started = orch._begin(source["id"], False)
     assert started
-    created, expired = _ids(2), _ids(1)
     result = {**_ok(found=2, inserted=2), "created_ids": created, "updated_ids": [],
-              "returned_ids": [], "expired_ids": expired, "unsuppressed_ids": []}
+              "returned_ids": [], "unsuppressed_ids": []}
     assert asyncio.run(orch.finish_run(source, run_id, result)) is True
     assert [r[1] for r in _runs(source["id"])] == ["ok"]
     assert _signals() == [("crawl", source["id"], str(run_id), True, expired, created, False,
@@ -245,11 +259,11 @@ def test_without_the_tables_role_all_finishes_exactly_as_before(no_s2, monkeypat
     monkeypatch.setattr(search_indexing, "schedule_notify_after_finish",
                         lambda **kw: calls.append(("notify",)))
     source = _add_source("All")
-    orch = _orch()
-    run_id, _started = orch._begin(source["id"], False)
     expired = _ids(1)
+    orch = _expiring(_orch(), expired)
+    run_id, _started = orch._begin(source["id"], False)
     result = {**_ok(found=1), "created_ids": [], "updated_ids": [], "returned_ids": [],
-              "expired_ids": expired, "unsuppressed_ids": []}
+              "unsuppressed_ids": []}
     assert asyncio.run(orch.finish_run(source, run_id, result)) is True
     assert calls == [("drop", expired), ("pass", True), ("notify",)]
     assert [r[1] for r in _runs(source["id"])] == ["ok"]

@@ -13,14 +13,25 @@ so passes are also throttled (W-57, 12 December 2026):
   after, which still catches ``last_seen_at`` and deadlines passing at midnight;
 * the last request in any window is always served (trailing edge), so a change is
   never lost, only delayed by at most the gap.
+
+Catalogue signals (S-3). Role all runs every step in its one process, as before, and never
+touches the catalogue_signals table. Once crawling and the website are split, the crawl program
+(role crawler) never runs a pass: after each crawl finish or daily pass it writes one signal row
+(write_catalogue_signal), and the website (role web) claims the rows (catalogue_signal_loop) and
+runs, for each, what a crawl finish runs in role all: drop the expired ids from the search index,
+ask for a pass (whose success calls the revalidate hook) and send the search-engine notices.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import socket
 import threading
 import time
-from typing import Optional
+import uuid
+from datetime import datetime
+from typing import Iterable, NamedTuple, Optional
 
 from app import db_connect
 
@@ -51,6 +62,70 @@ MAX_RETRY_FACTOR = 12  # 12 x 5 minutes = one hour
 # Requests since the last pass began, logged with the pass so the first day's
 # numbers show what asked for it (W-57 counters).
 _requests = {"changed": 0, "idle": 0}
+_crawler_refusal_logged = False
+
+SIGNAL_ORIGINS = ("crawl", "enrich", "daily_pass")
+SIGNAL_POLL_S = 30.0
+SIGNAL_BATCH = 100
+# While the table is missing (the S-2 migration not applied), look again this often.
+SIGNAL_NO_TABLE_POLL_S = 300.0
+SIGNAL_RETRY_MAX_S = 300.0
+SIGNAL_KEEP_DAYS = 7
+SIGNAL_PRUNE_EVERY_S = 3600.0
+
+# A source or run deleted meanwhile is stored as NULL, so its ids still reach the website.
+_SIGNAL_INSERT_SQL = """
+    INSERT INTO catalogue_signals (origin, source_id, run_id, changed, expired_ids, updated_ids)
+    VALUES (%(origin)s,
+            (SELECT id FROM sources WHERE id = %(source_id)s::uuid),
+            (SELECT id FROM crawl_logs WHERE id = %(run_id)s::uuid),
+            %(changed)s, %(expired_ids)s::uuid[], %(updated_ids)s::uuid[])
+    RETURNING id::text
+"""
+# SKIP LOCKED: two website processes never take the same row.
+_SIGNAL_CLAIM_SQL = """
+    WITH picked AS (
+        SELECT id FROM catalogue_signals
+        WHERE consumed_at IS NULL
+        ORDER BY created_at, id
+        LIMIT %(limit)s
+        FOR UPDATE SKIP LOCKED
+    )
+    UPDATE catalogue_signals s
+    SET consumed_at = now(), consumed_by = %(consumer)s
+    FROM picked
+    WHERE s.id = picked.id
+    RETURNING s.id::text, s.created_at, s.origin, s.changed,
+              s.expired_ids::text[], s.updated_ids::text[]
+"""
+_SIGNAL_PRUNE_SQL = """
+    DELETE FROM catalogue_signals
+    WHERE consumed_at < now() - make_interval(days => %(days)s)
+"""
+_SIGNAL_TIMEOUTS_SQL = "SET LOCAL statement_timeout = '15s'; SET LOCAL lock_timeout = '5s'"
+
+
+class CatalogueSignal(NamedTuple):
+    id: str
+    created_at: datetime
+    origin: str
+    changed: bool
+    expired_ids: list
+    updated_ids: list
+
+
+def _refused_in_crawler_role(what: str) -> bool:
+    """True (and one ERROR per process) when the crawl program asks for a catalogue pass."""
+    global _crawler_refusal_logged
+    if db_connect.process_role() != db_connect.ROLE_CRAWLER:
+        return False
+    if not _crawler_refusal_logged:
+        _crawler_refusal_logged = True
+        logger.error(
+            "[catalogue_rebuild] %s refused: the crawler role never runs the catalogue pass;"
+            " its changes reach the website as catalogue signals", what,
+        )
+    return True
 
 
 def pass_running() -> bool:
@@ -207,10 +282,13 @@ def run_startup_pass() -> Optional[bool]:
     Replaces three separate fills that each loaded the catalogue. It counts as the
     latest pass, so a first no-change crawl waits; a crawl that finishes while it
     runs is queued behind it; a failed one is retried after the change gap.
-    Returns ``None`` if a pass was already running, else the pass result.
+    Returns ``None`` if a pass was already running (or this is the crawler role), else the
+    pass result.
     """
     global _pass_running, _last_start, _timer_armed, _pending, _pending_due
     global _gen, _due_at
+    if _refused_in_crawler_role("startup pass"):
+        return None
     with _lock:
         if _pass_running:
             return None
@@ -326,7 +404,7 @@ def schedule_catalogue_rebuild(
     ``changed`` is False when the crawl only re-observed jobs; such a request is
     served at most once an hour. Unknown means changed.
     """
-    if not succeeded:
+    if not succeeded or _refused_in_crawler_role("catalogue pass request"):
         return
 
     global _timer_armed, _pending, _gen, _due_at, _pending_due
@@ -353,10 +431,196 @@ def schedule_catalogue_rebuild(
     _spawn(max(0.0, target - now), gen, loop=loop)
 
 
+def _uuid_list(values: Iterable, kind: str) -> list[str]:
+    """The ids as canonical UUID text, each once, in order; blanks skipped, a bad one dropped
+    with a warning (one bad id must not lose the whole signal)."""
+    ids: dict[str, None] = {}
+    bad = 0
+    for value in values or ():
+        if not value:
+            continue
+        try:
+            ids[str(uuid.UUID(str(value)))] = None
+        except (ValueError, TypeError, AttributeError):
+            bad += 1
+    if bad:
+        logger.warning("[catalogue_rebuild] %d %s id(s) dropped from a signal: not a UUID",
+                       bad, kind)
+    return list(ids)
+
+
+def write_catalogue_signal(
+    cur,
+    *,
+    origin: str,
+    changed: bool,
+    expired_ids: Iterable = (),
+    updated_ids: Iterable = (),
+    source_id: Optional[str] = None,
+    run_id: Optional[str] = None,
+) -> Optional[str]:
+    """Insert one catalogue_signals row in the caller's transaction (the caller commits);
+    return its id. The crawler role's whole hand-over after a crawl finish or daily pass:
+    any id means the catalogue changed, as in crawl_changed_catalogue() and the table's CHECK."""
+    if origin not in SIGNAL_ORIGINS:
+        raise ValueError(f"unknown catalogue signal origin {origin!r}")
+    expired = _uuid_list(expired_ids, "expired")
+    updated = _uuid_list(updated_ids, "updated")
+    cur.execute(_SIGNAL_INSERT_SQL, {
+        "origin": origin,
+        "source_id": str(source_id) if source_id else None,
+        "run_id": str(run_id) if run_id else None,
+        "changed": bool(changed or expired or updated),
+        "expired_ids": expired,
+        "updated_ids": updated,
+    })
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
+def claim_catalogue_signals(cur, consumer: str, limit: int = SIGNAL_BATCH) -> list:
+    """Mark up to `limit` unconsumed rows consumed by `consumer` in the caller's transaction and
+    return them oldest first. Rows another transaction holds are skipped, never waited for."""
+    cur.execute(_SIGNAL_CLAIM_SQL, {"consumer": consumer, "limit": int(limit)})
+    signals = [
+        CatalogueSignal(row[0], row[1], row[2], bool(row[3]), list(row[4] or ()),
+                        list(row[5] or ()))
+        for row in cur.fetchall()
+    ]
+    signals.sort(key=lambda s: (s.created_at, s.id))
+    return signals
+
+
+def prune_catalogue_signals(cur, days: int = SIGNAL_KEEP_DAYS) -> int:
+    """Delete rows consumed more than `days` ago; unconsumed rows are never deleted."""
+    cur.execute(_SIGNAL_PRUNE_SQL, {"days": int(days)})
+    return cur.rowcount
+
+
+def _signal_connect():
+    import psycopg2
+
+    from app.db_config import db_config
+
+    params = db_config.get_connection_params()
+    if not params:
+        raise RuntimeError("no database connection params for catalogue signals")
+    return psycopg2.connect(**params, connect_timeout=5)
+
+
+@db_connect.uses_budget("catalogue")
+def consume_catalogue_signals_once(consumer: str, prune: bool = False) -> list:
+    """One claim on its own connection, committed before anything is applied: a signal is
+    served at most once (a lost one costs at most a late pass, never a double notice)."""
+    conn = _signal_connect()
+    try:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(_SIGNAL_TIMEOUTS_SQL)
+                if prune:
+                    pruned = prune_catalogue_signals(cur)
+                    if pruned:
+                        logger.info("[catalogue_rebuild] %d consumed signal(s) older than %d"
+                                    " days deleted", pruned, SIGNAL_KEEP_DAYS)
+                signals = claim_catalogue_signals(cur, consumer)
+            conn.commit()
+            return signals
+        except Exception:
+            conn.rollback()
+            raise
+    finally:
+        conn.close()
+
+
+def apply_catalogue_signals(signals, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    """The website's side of each signal, in the order written: the steps a crawl finish runs in
+    role all (drop the expired ids from the index, ask for a pass, send the notices). One
+    failing step is logged and the rest still run."""
+    from app.public_search_index import drop_ids_or_schedule_rebuild
+    from app.search_indexing import schedule_notify_after_finish
+
+    for signal in signals:
+        if signal.expired_ids:
+            try:
+                drop_ids_or_schedule_rebuild(list(signal.expired_ids))
+            except Exception:
+                logger.exception("[catalogue_rebuild] search-index drop failed for signal %s",
+                                 signal.id)
+        try:
+            schedule_catalogue_rebuild(True, loop=loop, changed=signal.changed)
+        except Exception:
+            logger.exception("[catalogue_rebuild] pass request failed for signal %s", signal.id)
+        if signal.updated_ids or signal.expired_ids:
+            try:
+                schedule_notify_after_finish(
+                    updated_ids=list(signal.updated_ids),
+                    deleted_ids=list(signal.expired_ids),
+                    succeeded=True,
+                    loop=loop,
+                )
+            except Exception:
+                logger.exception("[catalogue_rebuild] notice schedule failed for signal %s",
+                                 signal.id)
+
+
+def signal_consumer_id() -> str:
+    return f"{(socket.gethostname() or 'unknown')[:255]}:{os.getpid()}"
+
+
+async def catalogue_signal_loop(consumer: Optional[str] = None) -> None:
+    """Role web: claim catalogue signals every SIGNAL_POLL_S (at once again after a full batch)
+    and apply them on the event loop. A missing table is reported once (ERROR: the crawl
+    program's changes cannot arrive) and looked for every SIGNAL_NO_TABLE_POLL_S; other
+    failures warn once and back off up to SIGNAL_RETRY_MAX_S. Runs until cancelled."""
+    import psycopg2.errors
+
+    consumer = consumer or signal_consumer_id()
+    no_table = False
+    failures = 0
+    last_prune: Optional[float] = None
+    while True:
+        prune = last_prune is None or time.monotonic() - last_prune >= SIGNAL_PRUNE_EVERY_S
+        try:
+            signals = await asyncio.to_thread(consume_catalogue_signals_once, consumer, prune)
+        except psycopg2.errors.UndefinedTable:
+            if not no_table:
+                no_table = True
+                logger.error(
+                    "[catalogue_rebuild] no catalogue_signals table (the S-2 migration is not"
+                    " applied): this website gets no catalogue changes from the crawl program"
+                )
+            await asyncio.sleep(SIGNAL_NO_TABLE_POLL_S)
+            continue
+        except Exception as exc:
+            failures += 1
+            if failures == 1:
+                logger.warning("[catalogue_rebuild] catalogue signal claim failed: %s",
+                               type(exc).__name__)
+            await asyncio.sleep(min(SIGNAL_POLL_S * 2 ** (failures - 1), SIGNAL_RETRY_MAX_S))
+            continue
+        if no_table:
+            no_table = False
+            logger.info("[catalogue_rebuild] catalogue_signals table found; consuming signals")
+        if failures:
+            logger.info("[catalogue_rebuild] catalogue signal claims work again after %d"
+                        " failure(s)", failures)
+            failures = 0
+        if prune:
+            last_prune = time.monotonic()
+        if signals:
+            logger.info("[catalogue_rebuild] %d catalogue signal(s) consumed (%d changed)",
+                        len(signals), sum(1 for s in signals if s.changed))
+            apply_catalogue_signals(signals)
+        if len(signals) >= SIGNAL_BATCH:
+            continue
+        await asyncio.sleep(SIGNAL_POLL_S)
+
+
 def reset_for_tests() -> None:
     global _timer_armed, _pass_running, _pending, _gen, _due_at
-    global _pending_due, _last_start, _failures
+    global _pending_due, _last_start, _failures, _crawler_refusal_logged
     with _lock:
+        _crawler_refusal_logged = False
         _failures = 0
         _timer_armed = False
         _pass_running = False

@@ -595,7 +595,8 @@ def ran(name):
         raise SystemExit("the crawler role ran " + name)
     return record
 
-for name in ("schedule_catalogue_rebuild", "run_startup_pass", "_rebuild_pass_keep_previous_on_error"):
+for name in ("schedule_catalogue_rebuild", "run_startup_pass",
+             "_rebuild_pass_keep_previous_on_error"):
     if os.environ.get("AIDJOBS_PROCESS_ROLE") == "crawler":
         setattr(catalogue_rebuild, name, ran(name))
 

@@ -51,6 +51,10 @@ Session state found in the application (December 2026): only SET LOCAL (ends wit
 transaction) and one named cursor in title_facts_cache (closed by its with block and by the
 rollback). No session-level SET, SET ROLE, LISTEN, temporary table, advisory lock, prepared
 statement or per-connection type caster. DISCARD ALL covers all of these anyway.
+
+The process role (S-3) lives here too, because every module that needs it already imports this
+one: AIDJOBS_PROCESS_ROLE is "all" (the default: the website with the crawl scheduler inside it,
+as before), "web" (the website alone) or "crawler" (the crawl program alone).
 """
 
 import asyncio
@@ -86,6 +90,31 @@ _NOT_IN_KEY = ("connect_timeout",)
 
 _budget = contextvars.ContextVar("aidjobs_db_budget", default=DEFAULT_BUDGET)
 _getpid = os.getpid
+
+ROLE_SWITCH = "AIDJOBS_PROCESS_ROLE"
+ROLE_ALL = "all"
+ROLE_WEB = "web"
+ROLE_CRAWLER = "crawler"
+PROCESS_ROLES = (ROLE_ALL, ROLE_WEB, ROLE_CRAWLER)
+
+
+class ProcessRoleError(ValueError):
+    """AIDJOBS_PROCESS_ROLE names no known role, or one this program cannot run."""
+
+
+def process_role() -> str:
+    """This process's role; unset or blank is "all". Read on every call (no restart needed in
+    tests); an unknown value raises, so a process that checks it at startup fails clearly."""
+    raw = os.getenv(ROLE_SWITCH) or ""
+    value = raw.strip().lower()
+    if not value:
+        return ROLE_ALL
+    if value not in PROCESS_ROLES:
+        raise ProcessRoleError(
+            f"{ROLE_SWITCH} must be one of {', '.join(PROCESS_ROLES)} (unset means all);"
+            f" got {raw.strip()[:40]!r}"
+        )
+    return value
 
 
 def end_open_transaction(conn) -> None:
