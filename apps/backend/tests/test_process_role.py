@@ -395,6 +395,41 @@ def test_the_crawler_role_starts_when_the_table_check_cannot_reach_the_database(
     assert len(warnings) == 1
 
 
+def test_a_broken_connection_during_the_table_check_still_answers_unknown(monkeypatch):
+    monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "crawler")
+    orch = _bare_orch(monkeypatch)
+    db = _Db()
+    db.failures[orchestrator.SIGNAL_TABLE_SQL] = psycopg2.OperationalError("server closed")
+
+    class BrokenConn(_Conn):
+        closed = 2
+
+        def rollback(self):
+            raise psycopg2.InterfaceError("connection already closed")
+
+        def close(self):
+            raise psycopg2.InterfaceError("connection already closed")
+
+    orch._get_db_conn = lambda retries=3, timeout=10: BrokenConn(db)
+    assert orch._signal_table_state() is None
+
+
+def test_an_unreadable_lock_table_reports_no_open_runs_instead_of_failing(monkeypatch):
+    from app import crawler_admin
+
+    db = _Db()
+    db.answers = {
+        "next_run_at IS NULL": {"count": 2},
+        "to_regclass('public.scheduler_lease')": {"present": False},
+    }
+    db.failures["FROM crawl_locks"] = RuntimeError("permission denied for table crawl_locks")
+    monkeypatch.setattr(orchestrator, "current_orchestrator", lambda: None)
+    status = crawler_admin.crawl_status_from_db(_Conn(db))
+    assert status["locked"] == 0 and status["in_flight"] == 0
+    assert status["due_count"] == 2 and status["scheduler"]["source"] == "none"
+    assert sum("FROM crawl_locks" in sql for sql, _p in db.executed) == 1
+
+
 def test_role_all_starts_without_looking_for_the_signal_table(monkeypatch):
     orch = _bare_orch(monkeypatch)
     db = _Db()
@@ -892,3 +927,77 @@ def test_the_consumer_prunes_old_consumed_rows_about_hourly(monkeypatch):
     assert prunes[0] is True and not any(prunes[1:5])
     assert catalogue_rebuild.SIGNAL_PRUNE_EVERY_S == 3600.0
     assert catalogue_rebuild.SIGNAL_KEEP_DAYS == 7
+
+
+def test_the_retry_delay_stays_capped_after_thousands_of_failures():
+    delay = catalogue_rebuild._signal_retry_delay
+    assert delay(1) == catalogue_rebuild.SIGNAL_POLL_S
+    assert delay(2) == 2 * catalogue_rebuild.SIGNAL_POLL_S
+    for failures in (50, 1025, 2000, 10**6):
+        assert delay(failures) == catalogue_rebuild.SIGNAL_RETRY_MAX_S
+
+
+def test_a_lasting_claim_fault_warns_once_then_errors_at_the_cap(monkeypatch, caplog):
+    denied = psycopg2.errors.InsufficientPrivilege("permission denied for catalogue_signals")
+    last = _signal(True)
+    applied, run = _consumer(monkeypatch, [denied] * 6 + [[last]])
+    caplog.set_level(logging.INFO, logger="app.catalogue_rebuild")
+    asyncio.run(run())
+    assert applied == [[last]]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(warnings) == 1
+    assert len(errors) == 1 and "InsufficientPrivilege" in errors[0]
+    assert any("work again after 6 failure(s)" in r.getMessage() for r in caplog.records)
+
+
+def test_an_unexpected_exit_of_the_signal_loop_is_logged(monkeypatch, caplog):
+    async def broken_loop(consumer=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(catalogue_rebuild, "catalogue_signal_loop", broken_loop)
+    caplog.set_level(logging.ERROR, logger="app.catalogue_rebuild")
+
+    async def scenario():
+        task = catalogue_rebuild.start_catalogue_signal_loop()
+        with pytest.raises(RuntimeError):
+            await task
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1 and "stopped unexpectedly" in errors[0]
+
+
+def test_a_cancelled_signal_loop_logs_nothing(monkeypatch, caplog):
+    async def idle_loop(consumer=None):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(catalogue_rebuild, "catalogue_signal_loop", idle_loop)
+    caplog.set_level(logging.ERROR, logger="app.catalogue_rebuild")
+
+    async def scenario():
+        task = catalogue_rebuild.start_catalogue_signal_loop()
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_applying_signals_uses_the_crawler_connection_budget(monkeypatch, website_steps):
+    from app import public_search_index
+
+    budgets = []
+    monkeypatch.setattr(public_search_index, "drop_ids_or_schedule_rebuild",
+                        lambda ids: budgets.append(db_connect.current_budget()))
+    monkeypatch.setattr(
+        search_indexing, "schedule_notify_after_finish",
+        lambda **kw: budgets.append(db_connect.current_budget()),
+    )
+    catalogue_rebuild.apply_catalogue_signals([_signal(True, expired=_ids(1))])
+    assert budgets == ["crawler", "crawler"]
+    assert db_connect.current_budget() != "crawler"

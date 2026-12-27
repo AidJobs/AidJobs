@@ -99,9 +99,9 @@ async def lifespan(app: FastAPI):
         # S-3: the crawl program crawls and runs the scheduler; this process applies the
         # catalogue changes it hands over (catalogue_signals) and sends the notices.
         logger.info("[orchestrator] Scheduler not started here (AIDJOBS_PROCESS_ROLE=web)")
-        from app.catalogue_rebuild import catalogue_signal_loop
+        from app.catalogue_rebuild import start_catalogue_signal_loop
 
-        signal_task = asyncio.create_task(catalogue_signal_loop())
+        signal_task = start_catalogue_signal_loop()
     else:
         # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
         try:

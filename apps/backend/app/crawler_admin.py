@@ -371,9 +371,11 @@ def crawl_status_from_db(conn) -> dict:
             due_count = cur.fetchone()['count']
 
         # Get locked count - handle missing table gracefully
+        locks_readable = False
         try:
             cur.execute("SELECT COUNT(*) as count FROM crawl_locks")
             locked_count = cur.fetchone()['count']
+            locks_readable = True
         except psycopg2_errors.UndefinedTable:
             conn.rollback()
             logger.warning("crawl_locks table does not exist; lock count unavailable")
@@ -384,7 +386,7 @@ def crawl_status_from_db(conn) -> dict:
             conn.rollback()
             locked_count = 0
 
-        if locked_count is not None:
+        if locks_readable:
             cur.execute(_OPEN_RUNS_SQL, (f"{int(lifetime.total_seconds())} seconds",))
             open_runs = cur.fetchone()['count']
         cur.execute(_LEASE_PRESENT_SQL)

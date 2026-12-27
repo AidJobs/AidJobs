@@ -70,6 +70,7 @@ SIGNAL_BATCH = 100
 # While the table is missing (the S-2 migration not applied), look again this often.
 SIGNAL_NO_TABLE_POLL_S = 300.0
 SIGNAL_RETRY_MAX_S = 300.0
+SIGNAL_ERROR_EVERY_S = 3600.0
 SIGNAL_KEEP_DAYS = 7
 SIGNAL_PRUNE_EVERY_S = 3600.0
 
@@ -82,7 +83,7 @@ _SIGNAL_INSERT_SQL = """
             %(changed)s, %(expired_ids)s::uuid[], %(updated_ids)s::uuid[])
     RETURNING id::text
 """
-# SKIP LOCKED: two website processes never take the same row.
+# SKIP LOCKED: a signal is applied by one website process only (see catalogue_signal_loop).
 _SIGNAL_CLAIM_SQL = """
     WITH picked AS (
         SELECT id FROM catalogue_signals
@@ -534,11 +535,17 @@ def consume_catalogue_signals_once(consumer: str, prune: bool = False) -> list:
 
 def apply_catalogue_signals(signals, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
     """The website's side of each signal, in the order written: the steps a crawl finish runs in
-    role all (drop the expired ids from the index, ask for a pass, send the notices). One
-    failing step is logged and the rest still run."""
+    role all (drop the expired ids from the index, ask for a pass, send the notices), on the
+    crawler connection budget as they are there. One failing step is logged and the rest still
+    run."""
     from app.public_search_index import drop_ids_or_schedule_rebuild
     from app.search_indexing import schedule_notify_after_finish
 
+    with db_connect.budget("crawler"):
+        _apply_signals(signals, loop, drop_ids_or_schedule_rebuild, schedule_notify_after_finish)
+
+
+def _apply_signals(signals, loop, drop_ids_or_schedule_rebuild, schedule_notify_after_finish):
     for signal in signals:
         if signal.expired_ids:
             try:
@@ -567,16 +574,26 @@ def signal_consumer_id() -> str:
     return f"{(socket.gethostname() or 'unknown')[:255]}:{os.getpid()}"
 
 
+def _signal_retry_delay(failures: int) -> float:
+    return min(SIGNAL_POLL_S * 2 ** min(max(failures - 1, 0), 16), SIGNAL_RETRY_MAX_S)
+
+
 async def catalogue_signal_loop(consumer: Optional[str] = None) -> None:
     """Role web: claim catalogue signals every SIGNAL_POLL_S (at once again after a full batch)
     and apply them on the event loop. A missing table is reported once (ERROR: the crawl
     program's changes cannot arrive) and looked for every SIGNAL_NO_TABLE_POLL_S; other
-    failures warn once and back off up to SIGNAL_RETRY_MAX_S. Runs until cancelled."""
+    failures warn once, back off up to SIGNAL_RETRY_MAX_S, and log an ERROR on reaching it and
+    then every SIGNAL_ERROR_EVERY_S. Runs until cancelled.
+
+    Exactly one website process may run this: each signal reaches one consumer only, and the
+    index, landings and facts caches it refreshes live in that process's memory, so a second
+    web process (uvicorn --workers, two units) would never refresh its own caches."""
     import psycopg2.errors
 
     consumer = consumer or signal_consumer_id()
     no_table = False
     failures = 0
+    last_error: Optional[float] = None
     last_prune: Optional[float] = None
     while True:
         prune = last_prune is None or time.monotonic() - last_prune >= SIGNAL_PRUNE_EVERY_S
@@ -593,10 +610,21 @@ async def catalogue_signal_loop(consumer: Optional[str] = None) -> None:
             continue
         except Exception as exc:
             failures += 1
+            delay = _signal_retry_delay(failures)
+            now = time.monotonic()
             if failures == 1:
                 logger.warning("[catalogue_rebuild] catalogue signal claim failed: %s",
                                type(exc).__name__)
-            await asyncio.sleep(min(SIGNAL_POLL_S * 2 ** (failures - 1), SIGNAL_RETRY_MAX_S))
+            elif delay >= SIGNAL_RETRY_MAX_S and (
+                last_error is None or now - last_error >= SIGNAL_ERROR_EVERY_S
+            ):
+                last_error = now
+                logger.error(
+                    "[catalogue_rebuild] catalogue signal claims keep failing (%d in a row,"
+                    " last: %s): this website gets no catalogue changes from the crawl program",
+                    failures, type(exc).__name__,
+                )
+            await asyncio.sleep(delay)
             continue
         if no_table:
             no_table = False
@@ -605,6 +633,7 @@ async def catalogue_signal_loop(consumer: Optional[str] = None) -> None:
             logger.info("[catalogue_rebuild] catalogue signal claims work again after %d"
                         " failure(s)", failures)
             failures = 0
+            last_error = None
         if prune:
             last_prune = time.monotonic()
         if signals:
@@ -614,6 +643,25 @@ async def catalogue_signal_loop(consumer: Optional[str] = None) -> None:
         if len(signals) >= SIGNAL_BATCH:
             continue
         await asyncio.sleep(SIGNAL_POLL_S)
+
+
+def _signal_task_done(task: asyncio.Task) -> None:
+    if task.cancelled():
+        return
+    failure = task.exception()
+    if failure is not None:
+        logger.error(
+            "[catalogue_rebuild] catalogue signal loop stopped unexpectedly (%s): this website"
+            " gets no catalogue changes from the crawl program until it restarts",
+            type(failure).__name__,
+        )
+
+
+def start_catalogue_signal_loop() -> asyncio.Task:
+    """Role web: start catalogue_signal_loop on the running loop; an unexpected exit is logged."""
+    task = asyncio.create_task(catalogue_signal_loop())
+    task.add_done_callback(_signal_task_done)
+    return task
 
 
 def reset_for_tests() -> None:

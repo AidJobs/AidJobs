@@ -2,6 +2,7 @@
 Autonomous crawler orchestrator with adaptive scheduling
 """
 import asyncio
+import contextlib
 import functools
 import logging
 import os
@@ -2104,8 +2105,9 @@ class CrawlerOrchestrator:
             )
             return None
         finally:
-            conn.rollback()
-            conn.close()
+            db_connect.end_open_transaction(conn)
+            with contextlib.suppress(Exception):
+                conn.close()
 
     def _notify_daily_deleted(self, deleted_ids: list) -> None:
         """Meilisearch drop + Google/IndexNow URL_DELETED for hide/expire ids."""
