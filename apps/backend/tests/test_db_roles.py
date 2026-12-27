@@ -48,10 +48,9 @@ HELD_TABLES: dict[str, frozenset[str]] = {}
 # header); every older production table has it on.
 TABLES_WITHOUT_RLS = S2_TABLES
 # Granted to aidjobs_app with their tables for the next steps, before any code uses them:
-# S-3 / S-4 write, consume and prune these rows. Leave the list once the code uses a table.
+# S-4 updates and prunes these rows. Leave the list once the code uses the privilege.
 GRANTED_AHEAD_OF_CODE = {
-    "catalogue_signals": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # S-3
-    "crawl_requests": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # S-3 / S-4
+    "crawl_requests": {"UPDATE", "DELETE"},  # S-4
 }
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
@@ -442,11 +441,17 @@ def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():
         assert granted["aidjobs_readonly"][table] == {"SELECT"}, table
         for role in ("aidjobs_app", "aidjobs_readonly"):
             assert in_migration[role][table] == granted[role][table], (role, table)
-    # The scheduler lease guard is the only code that uses them so far; the other two are
-    # granted for S-3 / S-4, and leave GRANTED_AHEAD_OF_CODE once the code uses them.
-    assert _code_needs(S2_TABLES) == {"scheduler_lease": ALLOWED_PRIVILEGES}
-    assert set(GRANTED_AHEAD_OF_CODE) == S2_TABLES - {"scheduler_lease"}
-    assert not set(GRANTED_AHEAD_OF_CODE) & set(_code_needs())
+    # The scheduler lease guard (S-2), S-3's signal rows (written, claimed, pruned) and its
+    # crawl-now requests (queued, read); S-4 will also update and serve the requests, so only
+    # those two privileges stay in GRANTED_AHEAD_OF_CODE.
+    assert _code_needs(S2_TABLES) == {
+        "scheduler_lease": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "catalogue_signals": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "crawl_requests": {"SELECT", "INSERT"},
+    }
+    assert GRANTED_AHEAD_OF_CODE == {"crawl_requests": {"UPDATE", "DELETE"}}
+    needs = _code_needs()
+    assert not any(GRANTED_AHEAD_OF_CODE[t] & needs.get(t, set()) for t in GRANTED_AHEAD_OF_CODE)
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():

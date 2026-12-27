@@ -2,6 +2,7 @@
 Autonomous crawler orchestrator with adaptive scheduling
 """
 import asyncio
+import contextlib
 import functools
 import logging
 import os
@@ -248,7 +249,8 @@ LEASE_RETRY_MAX_SECONDS = 300
 LEASE_CLAIM_TIMEOUT_SECONDS = LEASE_RENEW_SECONDS / 2
 LEASE_CONNECT_TIMEOUT = 5
 LEASE_RELEASE_TIMEOUT_SECONDS = 10
-# AIDJOBS_PROCESS_ROLE arrives with S-3; until then every process is "all".
+# The holder_role of role all; the crawl program holds the lease as "crawler" (S-3). The website
+# alone (role web) never starts the scheduler, so it never holds the lease.
 LEASE_ROLE = "all"
 
 LEASE_HELD = "held"
@@ -419,6 +421,20 @@ def release_scheduler_lease(cur, holder: LeaseHolder, *, name: str = SCHEDULER_L
     return cur.rowcount == 1
 
 
+# S-3: AIDJOBS_PROCESS_ROLE (app.db_connect.process_role). Role all runs the scheduler and, after
+# each crawl, the website's steps itself, as before. Role crawler runs the scheduler and hands
+# each change to the website as one catalogue_signals row. Role web never runs the scheduler.
+SIGNAL_TABLE_SQL = "SELECT to_regclass('public.catalogue_signals') IS NOT NULL"
+
+
+def runs_scheduler(role: str) -> bool:
+    return role != db_connect.ROLE_WEB
+
+
+def _lease_role(role: str) -> str:
+    return db_connect.ROLE_CRAWLER if role == db_connect.ROLE_CRAWLER else LEASE_ROLE
+
+
 class CrawlerOrchestrator:
     """Manages autonomous crawling with adaptive scheduling"""
     
@@ -449,7 +465,9 @@ class CrawlerOrchestrator:
         self._paused_retry_count = 0
         self._last_paused_retry: dict = {}
         # S-2: the scheduler lease, kept by lease_loop; scheduler rounds wait on _lease_ok.
-        self._lease_holder = lease_holder()
+        # process_role() raises on an unknown AIDJOBS_PROCESS_ROLE: no orchestrator is built.
+        self._lease_holder = lease_holder(_lease_role(db_connect.process_role()))
+        self._signal_no_table_logged = False
         self._lease_task: Optional[asyncio.Task] = None
         self._lease_ok: Optional[asyncio.Event] = None
         self._lease_state: Optional[str] = None
@@ -1396,6 +1414,20 @@ class CrawlerOrchestrator:
                 ok = await asyncio.to_thread(
                     self._finish, source_id, run_id, result, mode=mode, health=health
                 )
+                if ok and db_connect.process_role() == db_connect.ROLE_CRAWLER:
+                    await self._hand_over(
+                        f"the {mode} finish of {source.get('org_name') or source_id}",
+                        origin="enrich" if mode == "enrich" else "crawl",
+                        source_id=source_id,
+                        run_id=run_id,
+                        changed=crawl_changed_catalogue(result),
+                        expired_ids=list(result.get("expired_ids") or ()),
+                        updated_ids=list(result.get("created_ids") or ())
+                        + list(result.get("updated_ids") or ())
+                        + list(result.get("returned_ids") or ())
+                        + list(result.get("unsuppressed_ids") or ()),
+                    )
+                    return ok
                 # W-42: whole open-job facts map, only after a successful commit.
                 if ok:
                     expired_ids = list(result.get("expired_ids") or ())
@@ -2013,6 +2045,70 @@ class CrawlerOrchestrator:
         )
         return outcome
 
+    def _write_signal(self, **signal) -> Optional[str]:
+        """One catalogue_signals row on its own connection, committed and closed."""
+        from app.catalogue_rebuild import write_catalogue_signal
+
+        conn = self._get_db_conn()
+        try:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(_STEP_TIMEOUTS_SQL)
+                    signal_id = write_catalogue_signal(cur, **signal)
+                conn.commit()
+                return signal_id
+            except Exception:
+                conn.rollback()
+                raise
+        finally:
+            conn.close()
+
+    async def _hand_over(self, what: str, **signal) -> None:
+        """Role crawler: hand a change to the website as one signal row, in place of the index
+        drop, the catalogue pass and the notices. Never raises: the crawl's own result is
+        committed already and is never redone for its signal."""
+        try:
+            await asyncio.to_thread(self._write_signal, **signal)
+        except psycopg2.errors.UndefinedTable:
+            if not getattr(self, "_signal_no_table_logged", False):
+                self._signal_no_table_logged = True
+                logger.error(
+                    "[orchestrator] catalogue signal not written after %s: no catalogue_signals"
+                    " table (S-2); the website will not see this process's changes", what,
+                )
+        except Exception as e:
+            logger.error(
+                "[orchestrator] catalogue signal not written after %s: %s",
+                what, redact_exception(e),
+            )
+
+    def _signal_table_state(self) -> Optional[bool]:
+        """Whether catalogue_signals exists; None when the database cannot be asked."""
+        try:
+            conn = self._get_db_conn(retries=1, timeout=LEASE_CONNECT_TIMEOUT)
+        except Exception as e:
+            logger.warning(
+                "[orchestrator] Could not check for the catalogue_signals table (%s); starting"
+                " the scheduler, and each signal reports a missing table itself",
+                redact_exception(e),
+            )
+            return None
+        try:
+            with conn.cursor() as cur:
+                cur.execute(SIGNAL_TABLE_SQL)
+                return bool(cur.fetchone()[0])
+        except Exception as e:
+            logger.warning(
+                "[orchestrator] Could not check for the catalogue_signals table (%s); starting"
+                " the scheduler, and each signal reports a missing table itself",
+                redact_exception(e),
+            )
+            return None
+        finally:
+            db_connect.end_open_transaction(conn)
+            with contextlib.suppress(Exception):
+                conn.close()
+
     def _notify_daily_deleted(self, deleted_ids: list) -> None:
         """Meilisearch drop + Google/IndexNow URL_DELETED for hide/expire ids."""
         ids = [str(x) for x in deleted_ids if x]
@@ -2061,13 +2157,22 @@ class CrawlerOrchestrator:
         return self._daily_pass_combine(prepared, shelf)
 
     async def daily_pass_once(self) -> Optional[Dict]:
-        """Deadline + unread notify URL_DELETED before shelf probes; shelf expires notify after."""
+        """Deadline + unread notify URL_DELETED before shelf probes; shelf expires notify after.
+
+        In the crawler role each of those becomes a catalogue signal (S-3), written only when
+        something changed, and the last one only when the shelf probes or description drops
+        added to what the first already said."""
         prepared = await asyncio.to_thread(self._daily_pass_prepare)
         if prepared is None:
             return None
+        crawler = db_connect.process_role() == db_connect.ROLE_CRAWLER
         immediate = list(prepared.get("immediate_deleted_ids") or [])
         # Before outbound shelf probes so indexing is not held behind fetch latency.
-        self._notify_daily_deleted(immediate)
+        if not crawler:
+            self._notify_daily_deleted(immediate)
+        elif immediate:
+            await self._hand_over("the daily pass", origin="daily_pass", changed=True,
+                                  expired_ids=immediate)
         d7_ready = bool(prepared.get("d7_ready"))
         shelf = await asyncio.to_thread(
             self._daily_pass_apply_shelf,
@@ -2075,8 +2180,15 @@ class CrawlerOrchestrator:
             day=prepared.get("day"),
         )
         outcome = self._daily_pass_combine(prepared, shelf)
-        self._notify_daily_deleted(list(outcome.get("shelf_expired_ids") or []))
-        self._schedule_catalogue_after_daily_pass(outcome)
+        shelf_ids = list(outcome.get("shelf_expired_ids") or [])
+        if not crawler:
+            self._notify_daily_deleted(shelf_ids)
+            self._schedule_catalogue_after_daily_pass(outcome)
+        elif daily_pass_changed_catalogue(outcome) and (
+            shelf_ids or int(outcome.get("descriptions_dropped") or 0) > 0 or not immediate
+        ):
+            await self._hand_over("the daily pass", origin="daily_pass", changed=True,
+                                  expired_ids=shelf_ids)
         return outcome
 
     def _crawl_health_once(self) -> Optional[Dict]:
@@ -2726,10 +2838,27 @@ class CrawlerOrchestrator:
 
     async def start(self):
         """Start the recovery timer and the scheduler, side by side; both are safe concurrently.
-        The scheduler's rounds wait for the scheduler lease (S-2); recovery does not."""
+        The scheduler's rounds wait for the scheduler lease (S-2); recovery does not.
+        Role web never starts it; role crawler starts it only where its signals can be stored."""
+        role = db_connect.process_role()
+        if not runs_scheduler(role):
+            logger.warning(
+                "[orchestrator] Scheduler not started: AIDJOBS_PROCESS_ROLE=web (the crawl"
+                " program runs it)"
+            )
+            return
         if os.getenv("AIDJOBS_DISABLE_SCHEDULER", "").lower() == "true":
             logger.info("[orchestrator] Scheduler disabled by AIDJOBS_DISABLE_SCHEDULER")
             return
+        if role == db_connect.ROLE_CRAWLER:
+            with db_connect.budget("crawler"):
+                table = await asyncio.to_thread(self._signal_table_state)
+            if table is False:
+                logger.error(
+                    "[orchestrator] Scheduler not started: AIDJOBS_PROCESS_ROLE=crawler needs the"
+                    " catalogue_signals table (S-2), or the website would never see its changes"
+                )
+                return
 
         self.running = True
         self._lease_ok = asyncio.Event()
@@ -2797,6 +2926,11 @@ def get_orchestrator(db_url: str) -> CrawlerOrchestrator:
     global _orchestrator
     if _orchestrator is None:
         _orchestrator = CrawlerOrchestrator(db_url)
+    return _orchestrator
+
+
+def current_orchestrator() -> Optional[CrawlerOrchestrator]:
+    """This process's orchestrator, or None if nothing has built one; never builds one."""
     return _orchestrator
 
 

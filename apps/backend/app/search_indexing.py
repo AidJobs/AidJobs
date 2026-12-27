@@ -14,6 +14,9 @@ S-2: every read-modify-write of the state file holds an exclusive lock on a lock
 beside it (search_indexing_google.json.lock), so two processes (the website and, after
 S-5, the crawl program) cannot lose each other's notices; each write goes to its own
 temporary file, flushed to disk, then replaces the state file in one step.
+
+S-3: only one process sends. The crawl program (AIDJOBS_PROCESS_ROLE=crawler) never does: its
+changes reach the website as catalogue signals, and the website (role web, or all) sends.
 """
 
 from __future__ import annotations
@@ -70,6 +73,28 @@ _STATE_LOCK_POLL_S = 0.02
 _lock = threading.Lock()
 _notify_busy = False
 _notify_pending: list[tuple[list[str], list[str]]] = []
+_role_refusal_logged = False
+
+
+def sends_notices_here() -> bool:
+    """False in the crawler role (logged once per process): notices are sent by the website."""
+    global _role_refusal_logged
+    from app.db_connect import ROLE_CRAWLER, process_role
+
+    if process_role() != ROLE_CRAWLER:
+        return True
+    if not _role_refusal_logged:
+        _role_refusal_logged = True
+        logger.warning(
+            "[search_indexing] not sent: the crawler role never sends search-engine notices;"
+            " the website sends them from the catalogue signals"
+        )
+    return False
+
+
+def reset_role_log_for_tests() -> None:
+    global _role_refusal_logged
+    _role_refusal_logged = False
 
 
 def _indexnow_key() -> str:
@@ -665,7 +690,7 @@ def notify_job_url_changes(
     deleted_ids: Sequence[str] = (),
 ) -> None:
     """Synchronous notify for the given job ids. Safe to call from a worker thread."""
-    if not indexing_configured():
+    if not indexing_configured() or not sends_notices_here():
         return
     updated_ids = [str(x) for x in updated_ids if x]
     deleted_ids = [str(x) for x in deleted_ids if x]
@@ -710,7 +735,7 @@ def schedule_notify_after_finish(
     loop: Optional[asyncio.AbstractEventLoop] = None,
 ) -> None:
     """After a successful crawl/pass commit, notify search engines (non-blocking)."""
-    if not succeeded or not indexing_configured():
+    if not succeeded or not indexing_configured() or not sends_notices_here():
         return
     updated = [str(x) for x in updated_ids if x]
     deleted = [str(x) for x in deleted_ids if x]

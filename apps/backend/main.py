@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from typing import Optional
 from contextlib import asynccontextmanager
 import asyncio
+import contextlib
 import os
 import logging
 from pydantic import BaseModel
@@ -49,6 +50,22 @@ db_connect.install()  # roll back before closing, so PgBouncer can reuse the con
 logger = logging.getLogger(__name__)
 
 
+def _website_role() -> str:
+    """AIDJOBS_PROCESS_ROLE for the website (S-3): "all" (the default: the crawl scheduler runs
+    in this process, as before) or "web" (the website alone). Anything else raises."""
+    role = db_connect.process_role()
+    if role == db_connect.ROLE_CRAWLER:
+        raise db_connect.ProcessRoleError(
+            "AIDJOBS_PROCESS_ROLE=crawler is the crawl program's role; the website runs as all"
+            " or web"
+        )
+    return role
+
+
+# Checked on import, so a wrong value stops the service before it serves anything.
+PROCESS_ROLE = _website_role()
+
+
 class LoginRequest(BaseModel):
     password: str
 
@@ -58,13 +75,16 @@ async def lifespan(app: FastAPI):
     """Handle application lifecycle events."""
     stop_scheduler = None
     scheduler_start_task = None
+    signal_task = None
+    role = _website_role()
     aidjobs_env = os.getenv("AIDJOBS_ENV", "production").lower()
     if aidjobs_env == "dev":
         logger.info("[aidjobs] env: AIDJOBS_ENV=dev (development: search debug and analytics on)")
         analytics_tracker.enable()
     else:
         logger.info(f"[aidjobs] env: AIDJOBS_ENV={aidjobs_env}")
-    
+    logger.info("[aidjobs] process role: %s", role)
+
     # One pass fills the three caches (W-57): title-facts (W-42), the landing
     # catalog (UX-25) and the public search index (UX-11), from one catalogue load
     # instead of three. It also counts as the latest pass, so a first crawl that
@@ -75,32 +95,44 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_failure(logger, "[catalogue_rebuild] startup pass failed", e)
 
-    # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
-    try:
-        from orchestrator import start_scheduler, stop_scheduler
-        # AIDJOBS_DB_URL is the PostgreSQL connection string the scheduler uses
-        db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
-        if db_url:
-            from app.public_search_index import index_ready
+    if role == db_connect.ROLE_WEB:
+        # S-3: the crawl program crawls and runs the scheduler; this process applies the
+        # catalogue changes it hands over (catalogue_signals) and sends the notices.
+        logger.info("[orchestrator] Scheduler not started here (AIDJOBS_PROCESS_ROLE=web)")
+        from app.catalogue_rebuild import start_catalogue_signal_loop
 
-            async def _start_scheduler_after_search_fill() -> None:
-                # If the startup pass timed out and is still running, due crawls wait
-                # until the index is filled, or 90s if it fails.
-                deadline = asyncio.get_running_loop().time() + 90.0
-                while not index_ready() and asyncio.get_running_loop().time() < deadline:
-                    await asyncio.sleep(0.25)
-                await start_scheduler(db_url)
+        signal_task = start_catalogue_signal_loop()
+    else:
+        # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
+        try:
+            from orchestrator import start_scheduler, stop_scheduler
+            # AIDJOBS_DB_URL is the PostgreSQL connection string the scheduler uses
+            db_url = os.getenv("AIDJOBS_DB_URL") or os.getenv("DATABASE_URL")
+            if db_url:
+                from app.public_search_index import index_ready
 
-            scheduler_start_task = asyncio.create_task(_start_scheduler_after_search_fill())
-        else:
-            logger.warning("[orchestrator] No PostgreSQL database URL configured (need AIDJOBS_DB_URL or DATABASE_URL), scheduler not started")
-    except Exception as e:
-        log_failure(logger, "[orchestrator] Failed to start scheduler", e)
+                async def _start_scheduler_after_search_fill() -> None:
+                    # If the startup pass timed out and is still running, due crawls wait
+                    # until the index is filled, or 90s if it fails.
+                    deadline = asyncio.get_running_loop().time() + 90.0
+                    while not index_ready() and asyncio.get_running_loop().time() < deadline:
+                        await asyncio.sleep(0.25)
+                    await start_scheduler(db_url)
+
+                scheduler_start_task = asyncio.create_task(_start_scheduler_after_search_fill())
+            else:
+                logger.warning("[orchestrator] No PostgreSQL database URL configured (need AIDJOBS_DB_URL or DATABASE_URL), scheduler not started")
+        except Exception as e:
+            log_failure(logger, "[orchestrator] Failed to start scheduler", e)
 
     yield
     
     # Shutdown
     try:
+        if signal_task is not None:
+            signal_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await signal_task
         if scheduler_start_task is not None and not scheduler_start_task.done():
             scheduler_start_task.cancel()
         if stop_scheduler is not None:

@@ -1,6 +1,7 @@
 """
 Admin API routes for crawler management
 """
+import asyncio
 import contextlib
 import os
 import logging
@@ -14,6 +15,8 @@ import psycopg2  # type: ignore
 from psycopg2.extras import RealDictCursor  # type: ignore
 from psycopg2 import errors as psycopg2_errors  # type: ignore
 
+import orchestrator as orchestrator_module
+from app import db_connect
 from app.errors import InternalError
 from app.log_safety import redact_exception
 from app.sources import DELETED_SOURCE, PENDING, PENDING_CRAWL
@@ -24,6 +27,29 @@ from crawler_v2.job_pages import (
 )
 from security.admin_auth import admin_required
 from orchestrator import get_orchestrator
+
+# S-3: a process that does not run the scheduler (role web) never crawls; crawl-now becomes a
+# crawl_requests row that the crawl program serves (S-4).
+CRAWL_REQUESTS_MISSING = (
+    "Crawl requests are not available: the crawl_requests table (S-2) has not been created."
+)
+RUN_DUE_WEB = (
+    "Due sources are crawled by the crawl program on its own schedule; this website process"
+    " does not crawl (AIDJOBS_PROCESS_ROLE=web)."
+)
+_OPEN_REQUEST = "status = ANY (ARRAY['queued'::text, 'running'::text])"
+_REQUEST_INSERT_SQL = f"""
+    INSERT INTO crawl_requests (source_id, kind, requested_by)
+    VALUES (%s::uuid, %s, %s)
+    ON CONFLICT (source_id, kind) WHERE {_OPEN_REQUEST} DO NOTHING
+    RETURNING id::text, status
+"""
+_REQUEST_OPEN_SQL = f"""
+    SELECT id::text, status FROM crawl_requests
+    WHERE source_id = %s::uuid AND kind = %s AND {_OPEN_REQUEST}
+    ORDER BY requested_at DESC
+    LIMIT 1
+"""
 
 ENRICH_QUIET = (
     "Wait at least one hour after the last UNICEF crawl or enrich before "
@@ -63,6 +89,55 @@ def _item_error(message: str, kind: str, item_id: str, cause: BaseException) -> 
     return InternalError(message, cause=cause)
 
 
+def _crawls_here() -> bool:
+    """True when this process runs the scheduler, and so its crawl-now crawls in process."""
+    return orchestrator_module.runs_scheduler(db_connect.process_role())
+
+
+def queue_crawl_request(source_id: str, kind: str, admin) -> tuple:
+    """(request id, status, created): a queued crawl_requests row for the source, or the open
+    one a second click finds (one open request per source and kind). 503 without the table."""
+    requested_by = (admin.strip() if isinstance(admin, str) else "")[:200] or "admin"
+    for _attempt in range(3):
+        conn = get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SET LOCAL statement_timeout = '5s'")
+                cur.execute(_REQUEST_INSERT_SQL, (source_id, kind, requested_by))
+                row = cur.fetchone()
+                created = row is not None
+                if row is None:
+                    cur.execute(_REQUEST_OPEN_SQL, (source_id, kind))
+                    row = cur.fetchone()
+            conn.commit()
+        except psycopg2_errors.UndefinedTable:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail=CRAWL_REQUESTS_MISSING)
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        if row is not None:  # else the open request finished in between: queue a new one
+            return row[0], row[1], created
+    raise InternalError("Crawl request could not be queued")
+
+
+async def _queued_answer(source, kind: str, label: str, admin) -> dict:
+    request_id, status, created = await asyncio.to_thread(
+        queue_crawl_request, str(source["id"]), kind, admin
+    )
+    name = source["org_name"]
+    message = (f"{label} queued for {name}; the crawl program runs it" if created
+               else f"{label} already {status} for {name}")
+    return {
+        "status": "ok",
+        "message": message,
+        "data": {"crawl_run_id": None, "started": False, "queued": True,
+                 "request_id": request_id},
+    }
+
+
 # Models
 class RunSourceRequest(BaseModel):
     source_id: str
@@ -95,8 +170,7 @@ class DeleteJobsRequest(BaseModel):
 async def run_source(request: RunSourceRequest, admin=Depends(admin_required)):
     """Manually trigger crawl for a specific source"""
     db_url = get_db_url()
-    orchestrator = get_orchestrator(db_url)
-    
+
     # Get source
     conn = get_db_conn()
     try:
@@ -121,7 +195,10 @@ async def run_source(request: RunSourceRequest, admin=Depends(admin_required)):
                 raise HTTPException(status_code=409, detail=PENDING_CRAWL)
     finally:
         conn.close()
-    
+
+    if not _crawls_here():
+        return await _queued_answer(source, "crawl", "Crawl", admin)
+    orchestrator = get_orchestrator(db_url)
     run_id, started = await orchestrator.start_manual_run(dict(source))
     if run_id is None:
         # The source may have turned pending after the check above; a pending source is not
@@ -155,7 +232,6 @@ async def run_source(request: RunSourceRequest, admin=Depends(admin_required)):
 async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(admin_required)):
     """Capped blank-description enrich for UNICEF Sites (no listing walk)."""
     db_url = get_db_url()
-    orchestrator = get_orchestrator(db_url)
 
     conn = get_db_conn()
     try:
@@ -182,6 +258,9 @@ async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(adm
     finally:
         conn.close()
 
+    if not _crawls_here():
+        return await _queued_answer(source, "enrich", "Blank-desc enrich", admin)
+    orchestrator = get_orchestrator(db_url)
     run_id, started, reason = await orchestrator.start_manual_enrich_run(dict(source))
     if reason == "quiet":
         raise HTTPException(status_code=409, detail=ENRICH_QUIET)
@@ -215,8 +294,10 @@ async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(adm
 async def run_due(admin=Depends(admin_required)):
     """Manually trigger crawl for all due sources"""
     db_url = get_db_url()
+    if not _crawls_here():
+        raise HTTPException(status_code=409, detail=RUN_DUE_WEB)
     orchestrator = get_orchestrator(db_url)
-    
+
     result = await orchestrator.run_due_sources_once(wait=False)
     
     return {
@@ -239,77 +320,123 @@ async def cleanup_expired(admin=Depends(admin_required)):
     }
 
 
+# A crawl in progress is a running run that owns its source's lock (the scheduler opens the run
+# only once it has a slot; a manual run may hold its lock while it waits for one). A lock past
+# its lifetime belongs to a process that died, and recovery ends it.
+_OPEN_RUNS_SQL = """
+    SELECT COUNT(*) AS count
+    FROM crawl_locks l
+    JOIN crawl_logs r ON r.source_id = l.source_id AND r.ran_at = l.locked_at
+    WHERE r.status = 'running' AND l.locked_at >= NOW() - %s::interval
+"""
+_LEASE_PRESENT_SQL = "SELECT to_regclass('public.scheduler_lease') IS NOT NULL AS present"
+_LEASE_STATUS_SQL = """
+    SELECT holder_id, holder_role, expires_at
+    FROM scheduler_lease
+    WHERE name = %s AND expires_at > NOW()
+"""
+
+
+def crawl_status_from_db(conn) -> dict:
+    """The crawl status as the database shows it, whichever process crawls (S-3; T3-08).
+
+    Slots are the configured crawl concurrency (the crawl program reads the same setting);
+    in_flight counts open runs up to that, and the rest wait for a slot. The scheduler counts as
+    running while its scheduler_lease row is live, or, without that table, while this process
+    runs it (role all)."""
+    slots = orchestrator_module.crawl_concurrency()
+    _limit, lifetime = orchestrator_module.crawl_time_settings()
+    due_count = 0
+    open_runs = 0
+    lease = None
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        # Get due count - handle missing next_run_at column gracefully
+        try:
+            cur.execute("""
+                SELECT COUNT(*) as count
+                FROM sources
+                WHERE status = 'active'
+                AND (next_run_at IS NULL OR next_run_at <= NOW())
+            """)
+            due_count = cur.fetchone()['count']
+        except psycopg2_errors.UndefinedColumn:
+            # next_run_at column doesn't exist - fallback to simpler query
+            logger.warning("next_run_at column does not exist, using fallback query")
+            conn.rollback()
+            cur.execute("""
+                SELECT COUNT(*) as count
+                FROM sources
+                WHERE status = 'active'
+            """)
+            due_count = cur.fetchone()['count']
+
+        # Get locked count - handle missing table gracefully
+        locks_readable = False
+        try:
+            cur.execute("SELECT COUNT(*) as count FROM crawl_locks")
+            locked_count = cur.fetchone()['count']
+            locks_readable = True
+        except psycopg2_errors.UndefinedTable:
+            conn.rollback()
+            logger.warning("crawl_locks table does not exist; lock count unavailable")
+            locked_count = None
+        except Exception as e:
+            # If any other error occurs, log it but don't fail the entire request
+            logger.error(f"Error checking crawl_locks: {e}")
+            conn.rollback()
+            locked_count = 0
+
+        if locks_readable:
+            cur.execute(_OPEN_RUNS_SQL, (f"{int(lifetime.total_seconds())} seconds",))
+            open_runs = cur.fetchone()['count']
+        cur.execute(_LEASE_PRESENT_SQL)
+        if cur.fetchone()['present']:
+            cur.execute(_LEASE_STATUS_SQL, (orchestrator_module.SCHEDULER_LEASE_NAME,))
+            lease = cur.fetchone()
+    conn.rollback()
+
+    here = orchestrator_module.current_orchestrator()
+    if lease is not None:
+        scheduler = {
+            "source": "lease",
+            "holder": lease["holder_id"],
+            "role": lease["holder_role"],
+            "expires_at": lease["expires_at"].isoformat(),
+        }
+    elif here is not None and getattr(here, "running", False):
+        scheduler = {"source": "this_process", "holder": None, "role": None, "expires_at": None}
+    else:
+        scheduler = {"source": "none", "holder": None, "role": None, "expires_at": None}
+    in_flight = min(open_runs, slots)
+    return {
+        "running": scheduler["source"] != "none",
+        "pool": {"global_max": slots, "available": slots - in_flight},
+        "due_count": due_count,
+        "locked": locked_count,
+        "locked_unavailable": locked_count is None,
+        "in_flight": in_flight,
+        "waiting_for_slot": open_runs - in_flight,
+        "scheduler": scheduler,
+    }
+
+
+def _crawl_status() -> dict:
+    conn = get_db_conn()
+    try:
+        return crawl_status_from_db(conn)
+    finally:
+        conn.close()
+
+
 @router.get("/status")
 async def get_status(admin=Depends(admin_required)):
-    """Get crawler status"""
+    """Get crawler status (read from the database; see crawl_status_from_db)."""
     try:
-        db_url = get_db_url()
-        orchestrator = get_orchestrator(db_url)
-        
-        conn = get_db_conn()
-        due_count = 0
-        locked_count = 0
-        
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get due count - handle missing next_run_at column gracefully
-                try:
-                    cur.execute("""
-                        SELECT COUNT(*) as count
-                        FROM sources
-                        WHERE status = 'active'
-                        AND (next_run_at IS NULL OR next_run_at <= NOW())
-                    """)
-                    due_count = cur.fetchone()['count']
-                except psycopg2_errors.UndefinedColumn:
-                    # next_run_at column doesn't exist - fallback to simpler query
-                    logger.warning("next_run_at column does not exist, using fallback query")
-                    conn.rollback()
-                    cur.execute("""
-                        SELECT COUNT(*) as count
-                        FROM sources
-                        WHERE status = 'active'
-                    """)
-                    due_count = cur.fetchone()['count']
-                
-                # Get locked count - handle missing table gracefully
-                try:
-                    cur.execute("SELECT COUNT(*) as count FROM crawl_locks")
-                    locked_count = cur.fetchone()['count']
-                except psycopg2_errors.UndefinedTable:
-                    conn.rollback()
-                    logger.warning("crawl_locks table does not exist; lock count unavailable")
-                    locked_count = None
-                except Exception as e:
-                    # If any other error occurs, log it but don't fail the entire request
-                    logger.error(f"Error checking crawl_locks: {e}")
-                    conn.rollback()
-                    locked_count = 0
-        finally:
-            # Connection will be closed in outer finally block
-            pass
-        
-        return {
-            "status": "ok",
-            "data": {
-                "running": orchestrator.running,
-                "pool": {
-                    "global_max": 3,
-                    "available": orchestrator.semaphore._value
-                },
-                "due_count": due_count,
-                "locked": locked_count,
-                "locked_unavailable": locked_count is None,
-                "in_flight": 3 - orchestrator.semaphore._value
-            }
-        }
+        return {"status": "ok", "data": await asyncio.to_thread(_crawl_status)}
     except HTTPException:
         raise
     except Exception as e:
         raise InternalError("Failed to get crawler status", cause=e)
-    finally:
-        if 'conn' in locals() and conn:
-            conn.close()
 
 
 @router.get("/logs")
