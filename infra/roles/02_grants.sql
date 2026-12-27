@@ -48,18 +48,26 @@ GRANT SELECT ON TABLE public.tags TO aidjobs_app;
 GRANT SELECT ON TABLE public.work_modalities TO aidjobs_app;
 -- T2-05 Slice C: organisation tax-field writes (EIN match); not full persist (T2-13).
 GRANT SELECT, UPDATE ON TABLE public.organisations TO aidjobs_app;
+-- S-2 (infra/migrations/s2_safety_tables.sql, which grants the same): the scheduler lease
+-- (orchestrator.py takes, renews and releases it), and the catalogue signals and crawl-now
+-- requests that S-3 / S-4 write, consume and prune (no code uses those two yet).
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.scheduler_lease TO aidjobs_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.catalogue_signals TO aidjobs_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.crawl_requests TO aidjobs_app;
 
 -- The checks: every public table except the personal-data ones (users, payments,
 -- find_earn_submissions, findearn_submissions).
 GRANT SELECT ON TABLE
   public.aidjobs_schema_migrations,
   public.benefits,
+  public.catalogue_signals,
   public.clusters,
   public.contracts,
   public.countries,
   public.crawl_health_mail,
   public.crawl_locks,
   public.crawl_logs,
+  public.crawl_requests,
   public.crisis_types,
   public.domain_policies,
   public.donors,
@@ -83,6 +91,7 @@ GRANT SELECT ON TABLE
   public.response_phases,
   public.rewards,
   public.robots_cache,
+  public.scheduler_lease,
   public.shortlists,
   public.sources,
   public.synonyms,

@@ -27,7 +27,9 @@ CODE = [p for d in ("app", "core", "crawler_v2", "pipeline", "contracts", "secur
         for p in sorted((BACKEND / d).rglob("*.py"))]
 CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py"]
 
-# Production's public tables, read only on 5 November 2026 (security plan, stage 6).
+# Production's public tables, read only on 5 November 2026 (security plan, stage 6), plus
+# S-2's three, which the S-2 promote's deploy creates (s2_safety_tables.sql, [active]).
+S2_TABLES = frozenset({"scheduler_lease", "catalogue_signals", "crawl_requests"})
 PRODUCTION_TABLES = frozenset("""
     aidjobs_schema_migrations benefits clusters contracts countries crawl_health_mail
     crawl_locks crawl_logs crisis_types domain_policies donors enrichment_feedback
@@ -36,12 +38,20 @@ PRODUCTION_TABLES = frozenset("""
     jobs jobs_side levels link_validations missions org_types organisations payments
     policy_flags raw_pages response_phases rewards robots_cache shortlists sources
     synonyms tags takedowns users work_modalities
-""".split())
+""".split()) | S2_TABLES
 # Created only by held migrations (infra/migrations/held/), so not yet in production. Each
 # grants itself in its held file; promoting it moves its tables to PRODUCTION_TABLES,
-# 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR.
-HELD_TABLES = {
-    "s2_safety_tables.sql": frozenset({"scheduler_lease", "catalogue_signals", "crawl_requests"}),
+# 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR. None today (S-2 promoted
+# 27 December 2026).
+HELD_TABLES: dict[str, frozenset[str]] = {}
+# Created after the Supabase Data API was gone, so without Row-Level Security (the S-2 file's
+# header); every older production table has it on.
+TABLES_WITHOUT_RLS = S2_TABLES
+# Granted to aidjobs_app with their tables for the next steps, before any code uses them:
+# S-3 / S-4 write, consume and prune these rows. Leave the list once the code uses a table.
+GRANTED_AHEAD_OF_CODE = {
+    "catalogue_signals": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # S-3
+    "crawl_requests": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # S-3 / S-4
 }
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
@@ -252,7 +262,7 @@ def test_the_code_scan_finds_the_tables_it_is_known_to_use():
 def test_the_application_role_holds_exactly_what_the_code_uses():
     granted = privileges_by_role()["aidjobs_app"]
     needs = _code_needs()
-    for table, privileges in OPS_SCRIPT_GRANTS.items():
+    for table, privileges in (*OPS_SCRIPT_GRANTS.items(), *GRANTED_AHEAD_OF_CODE.items()):
         needs.setdefault(table, set()).update(privileges)
     missing = {t: sorted(p - granted.get(t, set()))
                for t, p in needs.items() if p - granted.get(t, set())}
@@ -404,7 +414,7 @@ def test_held_tables_are_created_only_by_their_held_files():
             assert created == expected, path.name
 
 
-def test_a_held_migration_grants_its_tables_what_the_code_and_the_next_steps_use():
+def test_a_held_migration_grants_its_tables_itself_and_not_in_02():
     """Not in 02_grants.sql yet: re-running it before the apply would fail on a missing table.
     Each held table grants itself in its own file, as 02_grants.sql will once it is promoted."""
     held = frozenset().union(*HELD_TABLES.values())
@@ -417,12 +427,26 @@ def test_a_held_migration_grants_its_tables_what_the_code_and_the_next_steps_use
         assert set(in_migration["aidjobs_app"]) == tables
         assert set(in_migration["aidjobs_readonly"]) == tables
         for table in tables:
-            # S-3 / S-4 write, consume and prune these rows; the lease is taken and released.
-            assert in_migration["aidjobs_app"][table] == ALLOWED_PRIVILEGES
             assert in_migration["aidjobs_readonly"][table] == {"SELECT"}
             assert code.get(table, set()) <= in_migration["aidjobs_app"][table], table
-    # The scheduler lease guard (S-2) is the only code that uses them so far.
-    assert code == {"scheduler_lease": {"SELECT", "INSERT", "UPDATE", "DELETE"}}
+
+
+def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():
+    """S-2 promote: 02_grants.sql lists the three tables with the grants their file gives, so a
+    later re-run of 02 (it starts with REVOKE ALL) keeps the lease's grants."""
+    sql = (INFRA / "migrations" / "s2_safety_tables.sql").read_text(encoding="utf-8")
+    in_migration = privileges_by_role(sql)
+    granted = privileges_by_role()
+    for table in S2_TABLES:
+        assert granted["aidjobs_app"][table] == ALLOWED_PRIVILEGES, table
+        assert granted["aidjobs_readonly"][table] == {"SELECT"}, table
+        for role in ("aidjobs_app", "aidjobs_readonly"):
+            assert in_migration[role][table] == granted[role][table], (role, table)
+    # The scheduler lease guard is the only code that uses them so far; the other two are
+    # granted for S-3 / S-4, and leave GRANTED_AHEAD_OF_CODE once the code uses them.
+    assert _code_needs(S2_TABLES) == {"scheduler_lease": ALLOWED_PRIVILEGES}
+    assert set(GRANTED_AHEAD_OF_CODE) == S2_TABLES - {"scheduler_lease"}
+    assert not set(GRANTED_AHEAD_OF_CODE) & set(_code_needs())
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():
@@ -443,7 +467,10 @@ def test_a_new_migration_grants_its_own_tables_as_02_does():
 def test_the_ci_stub_tables_are_the_production_tables():
     sql = (BACKEND / "tests" / "sql" / "role_stub_tables.sql").read_text(encoding="utf-8")
     assert _created_tables(sql) == PRODUCTION_TABLES
-    assert sql.count("ENABLE ROW LEVEL SECURITY") == len(PRODUCTION_TABLES)
+    with_rls = {m.group(1) for m in re.finditer(
+        r"ALTER TABLE public\.(\w+) ENABLE ROW LEVEL SECURITY;", sql)}
+    assert sql.count("ENABLE ROW LEVEL SECURITY") == len(with_rls)
+    assert with_rls == PRODUCTION_TABLES - TABLES_WITHOUT_RLS
 
 
 # ---------------------------------------------------------------------------

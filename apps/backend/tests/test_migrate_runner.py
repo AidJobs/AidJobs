@@ -47,8 +47,9 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "t206_consecutive_empty.sql",
         "t208_apply_link_health.sql",
         "c1_jobs_source_id_index.sql",
+        "s2_safety_tables.sql",
     ]
-    assert sections["held"] == ["c3_jobs_tsv_trigger_columns.sql", "s2_safety_tables.sql"]
+    assert sections["held"] == ["c3_jobs_tsv_trigger_columns.sql"]
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -96,13 +97,17 @@ def test_t208_ddl_has_no_row_writes_and_names_the_constraint():
 
 C1 = "c1_jobs_source_id_index.sql"
 C1_ROLLBACK = "c1_jobs_source_id_index_rollback.sql"
+S2 = "s2_safety_tables.sql"
+S2_ROLLBACK = "s2_safety_tables_rollback.sql"
+S2_TABLES = ("scheduler_lease", "catalogue_signals", "crawl_requests")
 
 
-def test_c1_index_is_promoted_to_active_last_and_its_rollback_stays_held():
-    """C-1 promote (owner approved 27 Dec 2026): the deploy's apply builds the index once."""
+def test_c1_index_is_promoted_to_active_and_its_rollback_stays_held():
+    """C-1 promote (owner approved 27 Dec 2026): the deploy's apply builds the index once.
+    S-2's promote (27 Dec 2026) is listed after it."""
     mod = _load()
     sections = mod.load_manifest()
-    assert sections["active"][-1] == C1
+    assert sections["active"][-2:] == [C1, S2]
     assert sections["active"].count(C1) == 1
     assert C1 not in sections["held"] + sections["absorbed"]
     assert C1_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
@@ -110,7 +115,7 @@ def test_c1_index_is_promoted_to_active_last_and_its_rollback_stays_held():
     assert not (HELD / C1).is_file()
     assert (HELD / C1_ROLLBACK).is_file()
     assert not (MIGRATIONS / C1_ROLLBACK).is_file()
-    assert mod.held_files_on_disk() == [C3, S2]
+    assert mod.held_files_on_disk() == [C3]
     assert mod.resolve_active(C1) == MIGRATIONS / C1
     with pytest.raises(SystemExit, match="missing"):
         mod.resolve_active(C1_ROLLBACK)
@@ -308,16 +313,16 @@ def _production_rows(mod, *, without=()):
     return rows
 
 
-def test_deploy_apply_runs_c1_once_last_then_skips_it(monkeypatch, capsys):
+def test_deploy_apply_runs_c1_once_in_order_then_skips_it(monkeypatch, capsys):
     """lightsail_deploy.sh runs migrate.py apply on every deploy: a fresh database gets every
-    [active] file in order with C-1 last; the next deploy applies nothing."""
+    [active] file in order, C-1 just before S-2; the next deploy applies nothing."""
     mod = _load()
     active = mod.load_manifest()["active"]
     conn = _FakeConn(mod.TABLE)
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert ran[-1] == MIGRATIONS / C1
+    assert ran[-2] == MIGRATIONS / C1
     assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
@@ -346,63 +351,42 @@ def test_deploy_apply_never_runs_the_held_c3_trigger_change(monkeypatch):
     assert C3 not in conn.rows
 
 
-def test_the_merge_deploy_applies_only_c1_on_production_then_check_is_clean(
-    monkeypatch, capsys
-):
-    """Production at merge: every other [active] file already applied. The deploy's apply runs
-    C-1 alone (the log lines the live check looks for), check is clean, a re-deploy skips it."""
-    mod = _load()
-    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={C1}))
-    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
-    assert mod.main(["check"]) == 1  # before the deploy's apply: C-1 is pending
-    assert f"pending_active=['{C1}']" in capsys.readouterr().out
-    assert mod.main(["apply"]) == 0
-    assert ran == [MIGRATIONS / C1]
-    assert conn.psql_inside_transaction == []  # applied_rows' SELECT was committed first
-    out = capsys.readouterr().out
-    assert f"\napply {C1}\nok {C1}\n" in out
-    assert out.count("\napply ") == 1
-    assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
-    assert mod.main(["check"]) == 0
-    out = capsys.readouterr().out
-    assert "pending_active=[]" in out
-    assert f"held on disk (non-rollback)=['{C3}', '{S2}']" in out
-    assert "warning" not in out
-    ran.clear()
-    assert mod.main(["apply"]) == 0
-    assert ran == []
-
-
-def test_a_failed_c1_build_stops_the_deploy_and_records_nothing(monkeypatch, capsys):
+def test_a_failed_c1_build_stops_the_deploy_before_s2_and_records_nothing(monkeypatch, capsys):
     """If psql fails (e.g. lock_timeout), apply exits non-zero so lightsail_deploy.sh stops
-    before the restart; no tracking row is written, so the next deploy retries the file."""
+    before the restart; no tracking row is written, so the next deploy retries the file. Had
+    C-1 never been applied, the S-2 merge's deploy would retry it first and, on failure, not
+    reach S-2."""
     mod = _load()
-    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={C1}))
+    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={C1, S2}))
     _point_runner_at_fake_db(mod, monkeypatch, conn)
+    tried = []
 
     def failing_psql(url, path):
+        tried.append(path.name)
         raise SystemExit(f"psql failed for {path.name} (exit 3)")
 
     monkeypatch.setattr(mod, "_run_psql_file", failing_psql)
     with pytest.raises(SystemExit, match=f"psql failed for {C1}") as failed:
         mod.main(["apply"])
     assert failed.value.code not in (0, 2, None)  # deploy treats 2 as "URL unset, skipped"
-    assert C1 not in conn.rows
+    assert tried == [C1]
+    assert C1 not in conn.rows and S2 not in conn.rows
     capsys.readouterr()
     assert mod.main(["check"]) == 1
-    assert f"pending_active=['{C1}']" in capsys.readouterr().out
+    assert f"pending_active=['{C1}', '{S2}']" in capsys.readouterr().out
 
 
-def test_runner_refuses_c1_while_a_copy_sits_under_held(tmp_path, monkeypatch):
-    """The held guard still works for C-1's name: listed [active] with a copy under held/,
-    check and apply both refuse and nothing runs."""
+@pytest.mark.parametrize("name", [C1, S2])
+def test_runner_refuses_a_promoted_file_while_a_copy_sits_under_held(name, tmp_path, monkeypatch):
+    """The held guard still works for the promoted names: listed [active] with a copy under
+    held/, check and apply both refuse and nothing runs."""
     mod = _load()
     held = tmp_path / "held"
     held.mkdir()
-    (held / C1).write_text("-- decoy\n", encoding="utf-8")
+    (held / name).write_text("-- decoy\n", encoding="utf-8")
     monkeypatch.setattr(mod, "HELD_DIR", held)
     fake = tmp_path / "manifest.txt"
-    fake.write_text(f"[absorbed]\n\n[active]\n{C1}\n\n[held]\n{C1}\n", encoding="utf-8")
+    fake.write_text(f"[absorbed]\n\n[active]\n{name}\n\n[held]\n{name}\n", encoding="utf-8")
     monkeypatch.setattr(mod, "MANIFEST", fake)
     monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
     assert mod.main(["check"]) == 1
@@ -426,35 +410,36 @@ def test_check_and_apply_refuse_c3_listed_active_while_it_is_still_held(tmp_path
     assert ran == []
 
 
-S2 = "s2_safety_tables.sql"
-S2_ROLLBACK = "s2_safety_tables_rollback.sql"
-S2_TABLES = ("scheduler_lease", "catalogue_signals", "crawl_requests")
-
-
 def _sql_statements(path: Path) -> str:
     return re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
 
 
-def test_s2_tables_are_held_not_active():
-    """S-2: the three tables ride no deploy until a separate production-apply approval."""
+def test_s2_tables_are_promoted_to_active_last_and_their_rollback_stays_held():
+    """S-2 promote (owner approved 27 Dec 2026): the deploy's apply creates the three tables
+    once; the rollback is never applied by the runner."""
     mod = _load()
     sections = mod.load_manifest()
-    assert S2 in sections["held"]
-    assert S2 not in sections["active"] + sections["absorbed"]
+    assert sections["active"][-1] == S2
+    assert sections["active"].count(S2) == 1
+    assert S2 not in sections["held"] + sections["absorbed"]
     assert S2_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
-    assert (HELD / S2).is_file()
+    assert (MIGRATIONS / S2).is_file()
+    assert not (HELD / S2).is_file()
     assert (HELD / S2_ROLLBACK).is_file()
-    assert not (MIGRATIONS / S2).is_file()
     assert not (MIGRATIONS / S2_ROLLBACK).is_file()
-    assert S2 in mod.held_files_on_disk()
-    assert S2_ROLLBACK not in mod.held_files_on_disk()
+    assert mod.held_files_on_disk() == [C3]
+    assert mod.resolve_active(S2) == MIGRATIONS / S2
     with pytest.raises(SystemExit, match="missing"):
-        mod.resolve_active(S2)
-    assert f"`{S2}`" in (HELD / "README.md").read_text(encoding="utf-8")
+        mod.resolve_active(S2_ROLLBACK)
+    with pytest.raises(SystemExit, match="refused manifest entry"):
+        mod._parse_manifest(f"[active]\n{S2_ROLLBACK}\n")
+    readme = (HELD / "README.md").read_text(encoding="utf-8")
+    assert f"`{S2_ROLLBACK}`" in readme
+    assert f"`{S2}` /" not in readme  # no longer a held row
 
 
 def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows():
-    forward = _sql_statements(HELD / S2)
+    forward = _sql_statements(MIGRATIONS / S2)
     rollback = _sql_statements(HELD / S2_ROLLBACK)
     baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
     assert re.match(r"\s*BEGIN;", forward) and forward.rstrip().endswith("COMMIT;")
@@ -502,59 +487,199 @@ def test_s2_sql_creates_three_empty_tables_in_one_transaction_and_writes_no_rows
         reversed(S2_TABLES)
     )
     assert "CREATE" not in rollback.upper()
-    # Not in the baseline's DDL: CI and production get the tables only through a later apply.
+    # Not in the baseline's DDL: CI and production get the tables through migrate.py apply. A
+    # baseline refresh that dumps them should also move S-2 to [absorbed].
     dump = baseline.split("--\n-- PostgreSQL database dump", 1)[1]
     for table in S2_TABLES:
         assert table not in dump
     header = baseline.split("--\n-- PostgreSQL database dump", 1)[0]
-    assert (
-        "Unapplied (held; S-2 needs its own production-apply approval): s2_safety_tables.sql"
-        in header
-    )
+    assert "-- S-2: s2_safety_tables.sql is [active]" in header
+    assert "Unapplied (held; S-2" not in header
 
 
 def test_the_s2_apply_notes_say_who_applies_it_when_and_what_follows():
-    """The lease loop ends for good when it finds no table, the migrate login lacks REFERENCES,
-    the foreign keys lock writes briefly, and a re-run of 02_grants.sql before the promote
-    would revoke the lease's grants."""
-    header = (HELD / S2).read_text(encoding="utf-8").split("BEGIN;", 1)[0]
+    """The lease loop looks for the table once at startup, the migrate login lacks REFERENCES,
+    the foreign keys lock writes briefly, and 02_grants.sql lists the three tables."""
+    header = (MIGRATIONS / S2).read_text(encoding="utf-8").split("BEGIN;", 1)[0]
     readme = (HELD / "README.md").read_text(encoding="utf-8")
-    row = next(line for line in readme.splitlines() if f"`{S2}`" in line)
-    for text in (header, row):
+    promoted = next(line for line in readme.splitlines()
+                    if line.startswith("**Promoted (no longer held):**"))
+    for text, phrases in (
+        (header, ("restart the backend service", "stop crawling")),
+        (promoted, ("restart comes after the apply", "restart the backend service by hand",
+                    "never hand-run")),
+    ):
         flat = " ".join(text.replace("--", " ").split())
-        for phrase in ("restart the backend service", "crawl_scheduler", "master database user",
-                       "aidjobs_migrate", "REFERENCES", "quiet time", "02_grants.sql",
-                       "stop crawling"):
+        for phrase in phrases + ("crawl_scheduler", "master database user", "aidjobs_migrate",
+                                 "REFERENCES", "quiet time", "02_grants.sql"):
             assert phrase in flat, (phrase, text[:80])
+    assert f"`{S2}` (S-2 promote" in promoted
 
 
-def test_deploy_apply_never_runs_the_held_s2_tables(monkeypatch):
-    """lightsail_deploy.sh runs migrate.py apply on every deploy; S-2 must not be among them."""
+def test_deploy_apply_runs_s2_once_last_then_skips_it(monkeypatch, capsys):
+    """A fresh database (CI's) gets every [active] file in order with S-2 last; the rollback
+    never runs; the next deploy applies nothing."""
     mod = _load()
     active = mod.load_manifest()["active"]
     conn = _FakeConn(mod.TABLE)
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert S2 not in [p.name for p in ran] and S2 not in conn.rows
-    assert not any(S2_ROLLBACK in s or S2 in s for s in conn.statements)
+    assert ran[-1] == MIGRATIONS / S2
+    assert conn.psql_inside_transaction == []
+    assert all(HELD not in p.parents for p in ran)
+    assert conn.rows[S2] == (mod._sha256(MIGRATIONS / S2), "applied")
+    assert S2_ROLLBACK not in conn.rows
+    assert not any(S2_ROLLBACK in s for s in conn.statements)
+    ran.clear()
+    capsys.readouterr()
+    assert mod.main(["apply"]) == 0
+    assert ran == []
+    assert f"skip already applied: {S2}" in capsys.readouterr().out
+
+
+def test_the_merge_deploy_applies_only_s2_on_production_then_check_is_clean(
+    monkeypatch, capsys
+):
+    """Production at merge: every other [active] file (C-1 included) already applied. The
+    deploy's apply runs S-2 alone (the log lines the live check looks for), check is clean, and
+    a re-deploy skips it. lightsail_deploy.sh restarts the service only after both."""
+    mod = _load()
+    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={S2}))
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["check"]) == 1  # before the deploy's apply: S-2 is pending
+    assert f"pending_active=['{S2}']" in capsys.readouterr().out
+    assert mod.main(["apply"]) == 0
+    assert ran == [MIGRATIONS / S2]
+    assert conn.psql_inside_transaction == []  # applied_rows' SELECT was committed first
+    out = capsys.readouterr().out
+    assert f"skip already applied: {C1}\napply {S2}\nok {S2}\n" in out
+    assert out.count("\napply ") == 1
+    assert conn.rows[S2] == (mod._sha256(MIGRATIONS / S2), "applied")
+    assert mod.main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert "pending_active=[]" in out
+    assert f"held on disk (non-rollback)=['{C3}']" in out
+    assert "warning" not in out
     ran.clear()
     assert mod.main(["apply"]) == 0
-    assert ran == [] and S2 not in conn.rows
-
-
-def test_check_refuses_s2_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
-    mod = _load()
-    fake = tmp_path / "manifest.txt"
-    fake.write_text(f"[absorbed]\n\n[active]\n{S2}\n\n[held]\n{S2}\n", encoding="utf-8")
-    monkeypatch.setattr(mod, "MANIFEST", fake)
-    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
-    assert mod.main(["check"]) == 1
-    ran = _point_runner_at_fake_db(mod, monkeypatch, _FakeConn(mod.TABLE))
-    assert mod.main(["apply"]) == 1
     assert ran == []
-    with pytest.raises(SystemExit, match="refused"):
-        mod._parse_manifest(f"[active]\n{S2_ROLLBACK}\n")
+    assert f"skip already applied: {S2}" in capsys.readouterr().out
+
+
+def test_a_failed_s2_apply_stops_the_deploy_and_records_nothing(monkeypatch, capsys):
+    """If psql fails (e.g. the 5 s lock_timeout on sources or crawl_logs), the file's one
+    transaction leaves nothing, apply exits non-zero so lightsail_deploy.sh stops before the
+    restart, no tracking row is written, and the next deploy retries the file."""
+    mod = _load()
+    conn = _FakeConn(mod.TABLE, _production_rows(mod, without={S2}))
+    _point_runner_at_fake_db(mod, monkeypatch, conn)
+    before = dict(conn.rows)
+
+    def failing_psql(url, path):
+        raise SystemExit(f"psql failed for {path.name} (exit 3)")
+
+    monkeypatch.setattr(mod, "_run_psql_file", failing_psql)
+    with pytest.raises(SystemExit, match=f"psql failed for {S2}") as failed:
+        mod.main(["apply"])
+    assert failed.value.code not in (0, 2, None)  # deploy treats 2 as "URL unset, skipped"
+    assert conn.rows == before
+    capsys.readouterr()
+    assert mod.main(["check"]) == 1
+    assert f"pending_active=['{S2}']" in capsys.readouterr().out
+
+
+def test_lightsail_deploy_restarts_only_after_apply_and_check():
+    """The restart that lets the lease guard find scheduler_lease comes after apply and check;
+    a failed apply exits before it."""
+    text = (REPO / "apps" / "backend" / "scripts" / "lightsail_deploy.sh").read_text(
+        encoding="utf-8")
+    apply_at = text.index("python scripts/migrate.py apply")
+    check_at = text.index("python scripts/migrate.py check")
+    restart_at = text.index('sudo systemctl restart "$SERVICE"')
+    assert apply_at < check_at < restart_at
+    assert text.index('exit "$migrate_rc"', apply_at) < restart_at
+    assert "set -euo pipefail" in text  # a failed check stops before the restart too
+
+
+def _load_drift_check():
+    path = REPO / "scripts" / "_server_schema_drift.py"
+    spec = importlib.util.spec_from_file_location("aidjobs_schema_drift", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _active_sql():
+    return "\n".join((MIGRATIONS / name).read_text(encoding="utf-8")
+                     for name in _load().load_manifest()["active"])
+
+
+S2_CHECKS = {
+    "scheduler_lease_name_ck", "scheduler_lease_holder_id_ck", "scheduler_lease_holder_pid_ck",
+    "scheduler_lease_holder_role_ck", "scheduler_lease_times_ck", "catalogue_signals_origin_ck",
+    "catalogue_signals_ids_mean_changed_ck", "catalogue_signals_consumed_ck",
+    "catalogue_signals_consumed_by_ck", "crawl_requests_kind_ck", "crawl_requests_status_ck",
+    "crawl_requests_status_times_ck", "crawl_requests_requested_by_ck",
+    "crawl_requests_picked_by_ck", "crawl_requests_result_ck",
+}
+
+
+def test_the_drift_check_expects_what_the_active_files_add_beyond_the_baseline():
+    """check-schema-drift.ps1 sends the [active] files: their tables, added columns and CHECK
+    names are expected in production although the baseline dump lacks them."""
+    drift = _load_drift_check()
+    shape = drift.active_shape(_active_sql())
+    assert shape["tables"] == {"organisations", *S2_TABLES}
+    assert shape["columns"] == {
+        ("jobs", "us_state"), ("jobs", "us_state_basis"), ("sources", "organisation_id"),
+        ("jobs", "organisation_id"), ("sources", "consecutive_empty"),
+        ("jobs", "last_checked_at"), ("jobs", "link_status"),
+    }
+    assert shape["checks"] == {"jobs_us_state_basis_ck", "jobs_link_status_ck"} | S2_CHECKS
+    base = drift.baseline_shape((REPO / "infra" / "schema_baseline.sql").read_text(
+        encoding="utf-8"))
+    assert not shape["tables"] & set(base["tables"])
+    assert not shape["checks"] & {c["name"] for c in base["checks"]}
+    assert not shape["columns"] & {(c["table"], c["column"]) for c in base["columns"]}
+
+
+def test_the_drift_check_passes_production_after_s2_and_still_fails_on_the_unexpected():
+    drift = _load_drift_check()
+    base = drift.baseline_shape((REPO / "infra" / "schema_baseline.sql").read_text(
+        encoding="utf-8"))
+    active = drift.active_shape(_active_sql())
+    # Production after this merge's deploy: the baseline plus everything [active] adds.
+    live = {
+        "tables": sorted(set(base["tables"]) | active["tables"]),
+        "columns": list(base["columns"]) + [
+            {"table": t, "column": c, "type": "text", "not_null": False}
+            for t, c in sorted(active["columns"])
+        ],
+        "checks": list(base["checks"]) + [{"table": "", "name": n}
+                                          for n in sorted(active["checks"])],
+    }
+    report = drift.compare(base, live, active)
+    assert report["ok"] is True
+    assert report["tables"]["extra_in_live"] == []
+    assert set(S2_TABLES) <= set(report["expected_from_active"]["tables"])
+    assert S2_CHECKS <= set(report["expected_from_active"]["checks"])
+    # Without the [active] files (the old behaviour) S-2's tables would read as drift.
+    old = drift.compare(base, live)
+    assert old["ok"] is False and set(S2_TABLES) <= set(old["tables"]["extra_in_live"])
+    # Anything the [active] files do not create is still drift.
+    live["tables"].append("stray_table")
+    live["columns"].append({"table": "jobs", "column": "stray", "type": "text",
+                            "not_null": False})
+    live["checks"].append({"table": "jobs", "name": "jobs_stray_ck"})
+    report = drift.compare(base, live, active)
+    assert report["ok"] is False
+    assert report["tables"]["extra_in_live"] == ["stray_table"]
+    assert report["columns"]["extra_in_live"] == [["jobs", "stray", False]]
+    assert report["checks"]["extra_in_live"] == ["jobs_stray_ck"]
+    # And a table the baseline has but production lost.
+    live["tables"].remove("jobs")
+    assert drift.compare(base, live, active)["tables"]["missing_in_live"] == ["jobs"]
 
 
 def test_absorbed_list_matches_baseline_header_names():
@@ -581,10 +706,10 @@ def _load_baseline_postprocess():
 
 def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     """The next baseline refresh writes its header from the manifest, so promoted files
-    (Gate 8, C-1) are never again listed as unapplied."""
+    (Gate 8, C-1, S-2) are never again listed as unapplied."""
     post = _load_baseline_postprocess()
     sections = _load().load_manifest()
-    assert post.UNAPPLIED == sections["held"] == [C3, S2]
+    assert post.UNAPPLIED == sections["held"] == [C3]
     assert post.ABSORBED == sections["absorbed"]
     assert post.held_from_manifest(
         "# x\n[absorbed]\na.sql\n[active]\nb.sql\n\n[held]\nc.sql\nd.sql\n"
@@ -600,8 +725,8 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     post.validate(out)
     header = out.split("\n\n", 1)[0]
     assert "w69_d7_first_seen.sql" in header
-    assert f"-- Unapplied (held): {C3}, {S2}\n" in header
-    for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", C1):
+    assert f"-- Unapplied (held): {C3}\n" in header
+    for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql", C1, S2):
         assert name not in header
     post.UNAPPLIED = ["c9_example.sql"]  # a module loaded for this test only
     assert "-- Unapplied (held): c9_example.sql\n" in post.clean(raw)

@@ -189,6 +189,10 @@ C1_INDEX_MIGRATION = (
     / "c1_jobs_source_id_index.sql"
 )
 C1_INDEX_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "c1_jobs_source_id_index_rollback.sql"
+# S-2 [active], last: scheduler_lease, catalogue_signals, crawl_requests. Applied through
+# migrate.py's psql -f path, as the deploy applies it; the rollback stays under held/.
+S2_MIGRATION = C1_INDEX_MIGRATION.parent / "s2_safety_tables.sql"
+S2_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "s2_safety_tables_rollback.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -222,7 +226,7 @@ def _migrate_runner():
     migrate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migrate)
     if not migrate._find_psql():
-        pytest.fail("psql is required to apply the C-1 index migration")
+        pytest.fail("psql is required to apply the C-1 and S-2 migrations")
     return migrate
 
 
@@ -248,6 +252,7 @@ def schema():
     _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
     _sql(T208_APPLY_LINK_HEALTH_MIGRATION.read_text(encoding="utf-8"))
     _migrate_runner()._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
+    _migrate_runner()._run_psql_file(ADMIN_URL, S2_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
@@ -261,7 +266,8 @@ def schema():
 
 @pytest.fixture
 def db(schema):
-    _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources CASCADE")
+    # CASCADE also empties catalogue_signals and crawl_requests (their foreign keys).
+    _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources, scheduler_lease CASCADE")
     yield
 
 
@@ -1648,16 +1654,18 @@ def test_the_real_scheduler_and_recovery_loops_run_and_stop(db, monkeypatch):
             if runs and runs[-1][1] == "ok" and lock is None:
                 break
             await asyncio.sleep(0.1)
+        # S-2 is [active]: the scheduler ran its round under the lease it holds.
+        assert orch._lease_state == LEASE_HELD
+        assert (await asyncio.to_thread(_lease_row))[0] == orch._lease_holder.holder_id
         await orch.stop()
         assert not orch.running
         assert orch._scheduler_task.cancelled() or orch._scheduler_task.cancelling()
         assert orch._recovery_task.cancelled() or orch._recovery_task.cancelling()
         assert not orch._tasks and not orch._closing
-        # S-2 is held: without scheduler_lease the scheduler ran as before.
-        assert orch._lease_state == LEASE_NO_TABLE
         return crawled
 
     crawled = asyncio.run(scenario())
+    assert _lease_row() is None, "released on stop"
     assert crawled == ["Due"], "one scheduled crawl, through scheduler_loop"
     assert [r[1] for r in _runs(due["id"])] == ["ok"]
     assert _lock(stuck["id"]) is None, "recovery_loop removed the expired lock"
@@ -1839,25 +1847,6 @@ def test_c1_index_builds_concurrently_through_the_runner_and_rolls_back(db):
 S2_TABLES = ("scheduler_lease", "catalogue_signals", "crawl_requests")
 
 
-def _migrate_module():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[3]
-    spec = importlib.util.spec_from_file_location(
-        "aidjobs_migrate_s2", root / "apps" / "backend" / "scripts" / "migrate.py"
-    )
-    migrate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migrate)
-    if not migrate._find_psql():
-        pytest.fail("psql is required to apply the held S-2 files")
-    return migrate
-
-
-def _s2_files(migrate):
-    held = migrate.HELD_DIR
-    return held / "s2_safety_tables.sql", held / "s2_safety_tables_rollback.sql"
-
-
 def _s2_tables_present():
     rows = _sql(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
@@ -1872,17 +1861,25 @@ def _drop_s2_tables():
          " public.scheduler_lease")
 
 
+def _restore_s2_tables():
+    """Leave the module's schema as production has it after the S-2 deploy: the three tables
+    from the [active] file, empty, with their grants."""
+    _drop_s2_tables()
+    _migrate_runner()._run_psql_file(ADMIN_URL, S2_MIGRATION)
+    assert _s2_tables_present() == sorted(S2_TABLES)
+
+
+def _s2_row_counts():
+    return [_sql(f"SELECT count(*) FROM public.{t}")[0][0] for t in S2_TABLES]
+
+
 @pytest.fixture
 def s2_tables(db):
-    """The held S-2 file applied as migrate.py applies a file (psql -f), dropped afterwards."""
-    migrate = _migrate_module()
-    forward, _ = _s2_files(migrate)
-    assert _s2_tables_present() == []  # the baseline and [active] never create them
-    migrate._run_psql_file(ADMIN_URL, forward)
-    try:
-        yield migrate
-    finally:
-        _drop_s2_tables()
+    """The three tables as the S-2 promote's deploy leaves them: the schema fixture applied the
+    [active] file through migrate.py's psql -f path; db emptied them."""
+    assert _s2_tables_present() == sorted(S2_TABLES)
+    assert _s2_row_counts() == [0, 0, 0]
+    yield
 
 
 def _as_app(statements):
@@ -1898,50 +1895,66 @@ def _as_app(statements):
         conn.close()
 
 
-def test_held_s2_tables_apply_through_the_runner_and_roll_back(db):
-    """The held S-2 files run as migrate.py would run them once promoted: create, re-run as a
-    no-op, refuse a same-named table of another shape, roll back, and re-run the rollback."""
-    migrate = _migrate_module()
-    forward, rollback = _s2_files(migrate)
+def _s2_indexes():
+    return [r[0] for r in _sql(
+        "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'"
+        " AND tablename = ANY(%s) ORDER BY indexname", (list(S2_TABLES),),
+    )]
+
+
+def _s2_grants():
+    return _sql(
+        "SELECT grantee, table_name, string_agg(privilege_type, ',' ORDER BY privilege_type)"
+        " FROM information_schema.role_table_grants"
+        " WHERE table_schema = 'public' AND table_name = ANY(%s)"
+        " AND grantee IN ('aidjobs_app', 'aidjobs_readonly')"
+        " GROUP BY grantee, table_name ORDER BY grantee, table_name",
+        (list(S2_TABLES),),
+    )
+
+
+S2_INDEXES = [
+    "catalogue_signals_pkey", "crawl_requests_pkey", "idx_catalogue_signals_pending",
+    "idx_catalogue_signals_run_id", "idx_catalogue_signals_source_id",
+    "idx_crawl_requests_queued", "idx_crawl_requests_run_id",
+    "idx_crawl_requests_source_id", "scheduler_lease_pkey", "uq_crawl_requests_open",
+]
+S2_GRANTS = [
+    ("aidjobs_app", t, "DELETE,INSERT,SELECT,UPDATE") for t in sorted(S2_TABLES)
+] + [("aidjobs_readonly", t, "SELECT") for t in sorted(S2_TABLES)]
+
+
+def test_s2_tables_apply_through_the_runner_roll_back_and_reapply(s2_tables):
+    """S-2 [active]: the schema fixture created the tables with migrate.py's psql -f path, as
+    the deploy's apply does. Re-run as a no-op, roll back with the held file (twice), re-apply,
+    and refuse a same-named table of another shape; then restore the tables."""
+    migrate = _migrate_runner()
+    grants = _s2_grants()
+    assert _s2_indexes() == S2_INDEXES
+    if grants:  # the roles exist (CI's database job creates them)
+        assert grants == S2_GRANTS
     try:
-        assert _s2_tables_present() == []
-        migrate._run_psql_file(ADMIN_URL, forward)
+        migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)  # IF NOT EXISTS: a re-run is a no-op
         assert _s2_tables_present() == sorted(S2_TABLES)
-        migrate._run_psql_file(ADMIN_URL, forward)  # IF NOT EXISTS: a re-run is a no-op
-        assert _s2_tables_present() == sorted(S2_TABLES)
-        assert _sql("SELECT count(*) FROM scheduler_lease")[0][0] == 0  # no rows written
-        assert _sql("SELECT count(*) FROM catalogue_signals")[0][0] == 0
-        assert _sql("SELECT count(*) FROM crawl_requests")[0][0] == 0
-        assert [r[0] for r in _sql(
-            "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'"
-            " AND tablename = ANY(%s) ORDER BY indexname", (list(S2_TABLES),),
-        )] == [
-            "catalogue_signals_pkey", "crawl_requests_pkey", "idx_catalogue_signals_pending",
-            "idx_catalogue_signals_run_id", "idx_catalogue_signals_source_id",
-            "idx_crawl_requests_queued", "idx_crawl_requests_run_id",
-            "idx_crawl_requests_source_id", "scheduler_lease_pkey", "uq_crawl_requests_open",
-        ]
-        grants = _sql(
-            "SELECT grantee, table_name, string_agg(privilege_type, ',' ORDER BY privilege_type)"
-            " FROM information_schema.role_table_grants"
-            " WHERE table_schema = 'public' AND table_name = ANY(%s)"
-            " AND grantee IN ('aidjobs_app', 'aidjobs_readonly')"
-            " GROUP BY grantee, table_name ORDER BY grantee, table_name",
-            (list(S2_TABLES),),
-        )
-        if grants:  # the roles exist (CI's database job creates them)
-            assert grants == [
-                ("aidjobs_app", t, "DELETE,INSERT,SELECT,UPDATE") for t in sorted(S2_TABLES)
-            ] + [("aidjobs_readonly", t, "SELECT") for t in sorted(S2_TABLES)]
-        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _s2_row_counts() == [0, 0, 0]  # no rows written
+        assert _s2_indexes() == S2_INDEXES
+        assert _s2_grants() == grants
+        migrate._run_psql_file(ADMIN_URL, S2_ROLLBACK)
         assert _s2_tables_present() == []
-        migrate._run_psql_file(ADMIN_URL, rollback)  # IF EXISTS: a re-run is a no-op
+        migrate._run_psql_file(ADMIN_URL, S2_ROLLBACK)  # IF EXISTS: a re-run is a no-op
+        assert _s2_tables_present() == []
+        migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)  # re-apply after a rollback
+        assert _s2_tables_present() == sorted(S2_TABLES)
+        assert _s2_row_counts() == [0, 0, 0]
+        assert _s2_indexes() == S2_INDEXES
+        assert _s2_grants() == grants
+        migrate._run_psql_file(ADMIN_URL, S2_ROLLBACK)
         assert _s2_tables_present() == []
         # A same-named table of another shape: IF NOT EXISTS skips it; the check refuses, and
         # the one transaction leaves nothing behind.
         _sql("CREATE TABLE public.scheduler_lease (name text PRIMARY KEY)")
         with pytest.raises(SystemExit, match="psql failed"):
-            migrate._run_psql_file(ADMIN_URL, forward)
+            migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)
         assert _s2_tables_present() == ["scheduler_lease"]
         # The same column names with one other type are refused too.
         _drop_s2_tables()
@@ -1949,10 +1962,12 @@ def test_held_s2_tables_apply_through_the_runner_and_roll_back(db):
              " holder_host text, holder_pid text, holder_boot_id text, holder_role text,"
              " acquired_at timestamptz, renewed_at timestamptz, expires_at timestamptz)")
         with pytest.raises(SystemExit, match="psql failed"):
-            migrate._run_psql_file(ADMIN_URL, forward)
+            migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)
         assert _s2_tables_present() == ["scheduler_lease"]
     finally:
-        _drop_s2_tables()
+        _restore_s2_tables()
+    assert _s2_indexes() == S2_INDEXES
+    assert _s2_grants() == grants
 
 
 def test_s2_tables_take_what_the_next_steps_write_and_refuse_the_rest(s2_tables):
@@ -2127,17 +2142,24 @@ def test_two_processes_claiming_a_free_lease_at_once_get_one_holder(s2_tables):
     assert _lease_row()[0] == winners[0]
 
 
-def test_the_lease_guard_falls_back_when_the_table_is_missing_or_dropped(db):
-    """Production after this merge: no table. And the rollback file under a running process."""
+def test_the_lease_guard_falls_back_when_the_table_is_missing_or_dropped(s2_tables):
+    """The held rollback file run under a running process (rollback step 2): the tables are
+    gone and the guard falls back to running without a lease. Then the tables are restored."""
     orch = _orch()
-    assert orch._lease_claim_once(True, False) == {"state": LEASE_NO_TABLE}
-    # Without the catalogue check the claim itself meets UndefinedTable; it is rolled back,
-    # the connection closed, and the answer is the same.
-    assert orch._lease_claim_once(False, True) == {"state": LEASE_NO_TABLE}
-    assert orch._lease_release_once() is False
-    assert _sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                " AND state IN ('idle in transaction', 'idle in transaction (aborted)')"
-                )[0][0] == 0
+    assert orch._lease_claim_once(True, False)["state"] == LEASE_HELD
+    try:
+        _migrate_runner()._run_psql_file(ADMIN_URL, S2_ROLLBACK)
+        assert _s2_tables_present() == []
+        assert orch._lease_claim_once(True, False) == {"state": LEASE_NO_TABLE}
+        # Without the catalogue check the claim itself meets UndefinedTable (a renewal after
+        # the drop); it is rolled back, the connection closed, and the answer is the same.
+        assert orch._lease_claim_once(False, True) == {"state": LEASE_NO_TABLE}
+        assert orch._lease_release_once() is False
+        assert _sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    " AND state IN ('idle in transaction', 'idle in transaction (aborted)')"
+                    )[0][0] == 0
+    finally:
+        _restore_s2_tables()
 
 
 def test_the_real_scheduler_holds_the_lease_while_it_runs_and_releases_it(

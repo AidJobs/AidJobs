@@ -3,6 +3,11 @@
 
 Read-only. Prints a JSON summary to --out (and a short stderr line). Exit 1 on drift.
 Uses pg_catalog only (works without SELECT on personal tables).
+
+--active names the manifest's [active] migration files, joined in order: the tables, added
+columns and CHECK names they create are expected in production although the baseline dump does
+not have them yet (until a baseline refresh absorbs them). They are reported under
+"expected_from_active" and are not drift.
 """
 from __future__ import annotations
 
@@ -157,6 +162,34 @@ def baseline_shape(sql: str) -> dict:
     return {"tables": tables, "columns": columns, "checks": uniq_checks}
 
 
+_NAME = r"\"?([a-z_][a-z0-9_]*)\"?"
+
+
+def active_shape(sql: str) -> dict:
+    """Tables, (table, column) pairs and CHECK names that [active] migration files create."""
+    text = re.sub(r"--[^\n]*", "", sql)
+    tables = {
+        m.group(1).lower()
+        for m in re.finditer(r"(?i)\bCREATE TABLE(?: IF NOT EXISTS)?\s+(?:public\.)?" + _NAME, text)
+    }
+    columns = set()
+    table = None
+    for m in re.finditer(
+        r"(?i)\bALTER TABLE(?: IF EXISTS)?(?: ONLY)?\s+(?:public\.)?" + _NAME
+        + r"|\bADD COLUMN(?: IF NOT EXISTS)?\s+" + _NAME,
+        text,
+    ):
+        if m.group(1):
+            table = m.group(1).lower()
+        elif table:
+            columns.add((table, m.group(2).lower()))
+    checks = {
+        m.group(1).lower()
+        for m in re.finditer(r"(?i)\bCONSTRAINT\s+" + _NAME + r"\s+CHECK\b", text)
+    }
+    return {"tables": tables, "columns": columns, "checks": checks}
+
+
 def normalize_live_columns(cols: list[dict]) -> set[tuple]:
     return {(c["table"], c["column"], c["type"].lower(), bool(c["not_null"])) for c in cols}
 
@@ -171,28 +204,10 @@ def normalize_base_columns(cols: list[dict]) -> set[tuple]:
     return out
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--baseline", required=True)
-    parser.add_argument("--out", required=True)
-    args = parser.parse_args()
-
-    env = load_env(ENV_PATH)
-    url = env.get("AIDJOBS_DB_URL") or ""
-    if not url:
-        sys.stderr.write("AIDJOBS_DB_URL missing\n")
-        return 2
-
-    baseline_sql = Path(args.baseline).read_text(encoding="utf-8")
-    base = baseline_shape(baseline_sql)
-
-    conn = connect(url)
-    try:
-        conn.set_session(readonly=True, autocommit=True)
-        live = live_shape(conn)
-    finally:
-        conn.close()
-
+def compare(base: dict, live: dict, active: dict | None = None) -> dict:
+    """The drift report. What the [active] files create (active_shape) is expected in live and
+    reported apart; anything else live has and the baseline lacks, or the reverse, is drift."""
+    active = active or {"tables": set(), "columns": set(), "checks": set()}
     live_tables = set(live["tables"])
     base_tables = set(base["tables"])
     missing_in_live = sorted(base_tables - live_tables)
@@ -219,7 +234,16 @@ def main() -> int:
     missing_checks = sorted(base_check_names - live_check_names)
     extra_checks = sorted(live_check_names - base_check_names)
 
-    report = {
+    expected = {
+        "tables": [t for t in extra_in_live if t in active["tables"]],
+        "columns": [list(x) for x in extra_cols if (x[0], x[1]) in active["columns"]],
+        "checks": [n for n in extra_checks if n in active["checks"]],
+    }
+    extra_in_live = [t for t in extra_in_live if t not in active["tables"]]
+    extra_cols = [x for x in extra_cols if (x[0], x[1]) not in active["columns"]]
+    extra_checks = [n for n in extra_checks if n not in active["checks"]]
+
+    return {
         "ok": not any(
             [missing_in_live, extra_in_live, missing_cols, extra_cols, missing_checks, extra_checks]
         ),
@@ -237,7 +261,34 @@ def main() -> int:
             "missing_in_live": missing_checks,
             "extra_in_live": extra_checks,
         },
+        "expected_from_active": expected,
     }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline", required=True)
+    parser.add_argument("--active", help="the manifest's [active] migration files, joined")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    env = load_env(ENV_PATH)
+    url = env.get("AIDJOBS_DB_URL") or ""
+    if not url:
+        sys.stderr.write("AIDJOBS_DB_URL missing\n")
+        return 2
+
+    base = baseline_shape(Path(args.baseline).read_text(encoding="utf-8"))
+    active = active_shape(Path(args.active).read_text(encoding="utf-8")) if args.active else None
+
+    conn = connect(url)
+    try:
+        conn.set_session(readonly=True, autocommit=True)
+        live = live_shape(conn)
+    finally:
+        conn.close()
+
+    report = compare(base, live, active)
     Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if report["ok"]:
         sys.stderr.write("drift=ok\n")
