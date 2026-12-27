@@ -1,0 +1,317 @@
+"""S-4 against real PostgreSQL: the crawl program's requests, its lease and its stop.
+
+Runs where tests/test_crawl_ownership.py runs, in the same pytest process and with the same
+guards, imported from it: only a local database whose name ends in _test, no production variable,
+Python sockets to loopback only, and every psycopg2 connection checked. In CI the code connects as
+aidjobs_app with only the grants in infra/roles/02_grants.sql, so the UPDATE and DELETE on
+crawl_requests this program uses are proven granted here.
+
+Acceptance checks (tech-debt close-out plan, S-4):
+2. Two programs never claim the same request (FOR UPDATE SKIP LOCKED); every state the program
+   writes passes the table's CHECKs; a served request carries its run and follows its outcome,
+   and the crawl it started hands its change to the website as a catalogue signal (S-3).
+4. A stop interrupts the running crawl, settles its request and releases the scheduler lease;
+   on Linux a real SIGTERM does the same and the program exits 0.
+"""
+import asyncio
+import os
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import psycopg2
+import pytest
+
+import crawl_worker
+import orchestrator
+
+# `db` and `schema` are its fixtures; pytest finds them by these names.
+from tests.test_crawl_ownership import (  # noqa: F401
+    TEST_URL,
+    _add_source,
+    _lock,
+    _ok,
+    _orch,
+    _runs,
+    _sql,
+    db,
+    schema,
+)
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+UNICEF = "https://jobs.unicef.org/en-us/listing/"
+
+
+@pytest.fixture
+def crawler(db, monkeypatch):  # noqa: F811
+    """Role crawler, empty request, signal and lease tables, quick polls."""
+    monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "crawler")
+    monkeypatch.setattr(crawl_worker, "REQUEST_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(crawl_worker, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(crawl_worker, "sd_notify", lambda message: False)
+    _sql("TRUNCATE crawl_requests, catalogue_signals, scheduler_lease")
+    yield
+
+
+def _worker(orch=None):
+    return crawl_worker.CrawlWorker(TEST_URL, orch=orch or _orch(), handle_signals=False)
+
+
+def _queue(source_id, kind="crawl", **fields):
+    columns = ["source_id", "kind", "requested_by", *fields]
+    values = [source_id, kind, "test-admin", *fields.values()]
+    row = _sql(
+        f"INSERT INTO crawl_requests ({', '.join(columns)})"
+        f" VALUES ({', '.join(['%s'] * len(values))}) RETURNING id::text",
+        values,
+    )
+    return row[0][0]
+
+
+def _request(request_id):
+    rows = _sql(
+        "SELECT status, picked_by, run_id::text, result, picked_at IS NOT NULL,"
+        " finished_at IS NOT NULL FROM crawl_requests WHERE id = %s",
+        (request_id,),
+    )
+    return rows[0] if rows else None
+
+
+def _signals():
+    return _sql("SELECT origin, source_id::text, run_id::text, changed FROM catalogue_signals"
+                " ORDER BY created_at, id")
+
+
+def _lease():
+    return _sql("SELECT holder_id, holder_role FROM scheduler_lease")
+
+
+async def _until(check, timeout=20.0):
+    deadline = time.monotonic() + timeout
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError("the expected state was not reached")
+        await asyncio.sleep(0.05)
+
+
+def _settle(worker, requeue=True, prune=False):
+    return asyncio.run(worker._settle(prune=prune, requeue=requeue))
+
+
+# --- check 2: claims ------------------------------------------------------------------------
+
+
+def test_two_programs_never_claim_the_same_request(crawler):
+    first, second = (_queue(_add_source(name)["id"]) for name in ("One", "Two"))
+    a, b = psycopg2.connect(TEST_URL), psycopg2.connect(TEST_URL)
+    try:
+        with a.cursor() as ca, b.cursor() as cb:
+            ca.execute(crawl_worker._TIMEOUTS_SQL)
+            cb.execute(crawl_worker._TIMEOUTS_SQL)
+            ca.execute(crawl_worker._CLAIM_SQL, {"picked_by": "host-a:1:-"})
+            taken_a = ca.fetchone()
+            # A's transaction still holds its row: B skips it instead of waiting.
+            started = time.monotonic()
+            cb.execute(crawl_worker._CLAIM_SQL, {"picked_by": "host-b:2:-"})
+            taken_b = cb.fetchone()
+            assert time.monotonic() - started < 2
+            cb.execute(crawl_worker._CLAIM_SQL, {"picked_by": "host-b:2:-"})
+            assert cb.fetchone() is None
+        a.commit()
+        b.commit()
+    finally:
+        a.close()
+        b.close()
+    assert taken_a[0] == first and taken_b[0] == second, "oldest first, each once"
+    assert taken_a[2] == "crawl" and taken_a[3] == "test-admin"
+    assert _request(first)[:2] == ("running", "host-a:1:-")
+    assert _request(second)[:2] == ("running", "host-b:2:-")
+
+
+# --- check 2: a request served end to end ---------------------------------------------------
+
+
+def test_a_request_is_served_settled_and_its_change_signalled_to_the_website(crawler):
+    source = _add_source("Served")
+    request_id = _queue(source["id"])
+    orch = _orch()
+
+    async def crawl(src, run):
+        return _ok(found=1)
+
+    orch.crawl_source = crawl
+    worker = _worker(orch)
+
+    async def scenario():
+        assert await worker.serve_requests_once(prune=True) == 1
+        await asyncio.wait_for(asyncio.gather(*list(orch._tasks)), 30)
+        await worker._settle(prune=False, requeue=True)
+
+    asyncio.run(scenario())
+    (run_id, status, message), = _runs(source["id"])
+    assert (status, message) == ("ok", "Found 1 jobs")
+    assert _request(request_id) == ("done", orch._lease_holder.holder_id, run_id,
+                                    "ok: Found 1 jobs", True, True)
+    # Found one job it already had: nothing changed, as S-3's crawler role records it.
+    assert _signals() == [("crawl", source["id"], run_id, False)]
+    assert _lock(source["id"]) is None
+
+
+def test_a_refused_request_is_closed_as_failed_within_the_tables_checks(crawler):
+    deleted = _queue(_add_source("Deleted", status="deleted")["id"])
+    pending = _queue(_add_source("Pending", status="pending_validation")["id"])
+    worker = _worker()
+    assert asyncio.run(worker.serve_requests_once()) == 2
+    assert _request(deleted) == ("failed", worker.holder, None, crawl_worker.SOURCE_DELETED,
+                                 True, True)
+    assert _request(pending)[3] == crawl_worker.SOURCE_PENDING
+
+
+def test_an_enrich_request_in_the_quiet_hour_fails_with_the_reason(crawler):
+    source = _add_source("UNICEF", url=UNICEF)
+    _sql("INSERT INTO crawl_logs (source_id, ran_at, found, inserted, updated, skipped, status,"
+         " message) VALUES (%s, now() - interval '5 minutes', 1, 0, 0, 0, 'ok', 'Found 1 jobs')",
+         (source["id"],))
+    request_id = _queue(source["id"], kind="enrich")
+    asyncio.run(_worker().serve_requests_once())
+    assert _request(request_id)[0] == "failed"
+    assert _request(request_id)[3] == crawl_worker.ENRICH_REFUSALS["quiet"]
+    assert _lock(source["id"]) is None and len(_runs(source["id"])) == 1
+
+
+def test_requests_left_by_a_killed_program_are_requeued_or_settled(crawler):
+    lost_source, ended_source = _add_source("Lost"), _add_source("Ended")
+    lost = _queue(lost_source["id"], status="running", picked_at=datetime.now(),
+                  picked_by="old-host:9:boot")
+    run_id = _sql(
+        "INSERT INTO crawl_logs (source_id, ran_at, found, inserted, updated, skipped, status,"
+        " message) VALUES (%s, now(), 0, 0, 0, 0, 'interrupted', %s) RETURNING id::text",
+        (ended_source["id"], orchestrator.SHUTDOWN_MESSAGE),
+    )[0][0]
+    ended = _queue(ended_source["id"], status="running", picked_at=datetime.now(),
+                   picked_by="old-host:9:boot", run_id=run_id)
+    worker = _worker()
+    _settle(worker)
+    assert _request(lost)[:3] == ("queued", None, None)
+    assert _request(lost)[4:] == (False, False)
+    assert _request(ended) == ("failed", "old-host:9:boot", run_id,
+                               f"interrupted: {orchestrator.SHUTDOWN_MESSAGE}", True, True)
+    # This process's own claim without a run yet is never requeued, and the final settle at a
+    # stop never requeues anything.
+    mine = _queue(_add_source("Mine")["id"], status="running", picked_at=datetime.now(),
+                  picked_by=worker.holder)
+    theirs = _queue(_add_source("Theirs")["id"], status="running", picked_at=datetime.now(),
+                    picked_by="old-host:9:boot")
+    _settle(worker, requeue=False)
+    assert _request(theirs)[0] == "running"
+    _settle(worker)
+    assert _request(mine)[:2] == ("running", worker.holder)
+    assert _request(theirs)[0] == "queued"
+
+
+def test_only_old_finished_requests_are_pruned(crawler):
+    source_id = _add_source("History")["id"]
+    now = datetime.now(timezone.utc)
+    old, recent = now - timedelta(days=31), now - timedelta(days=29)
+    _queue(source_id, status="done", picked_at=old, finished_at=old)
+    _queue(source_id, status="cancelled", finished_at=old)
+    kept = _queue(source_id, status="failed", picked_at=recent, finished_at=recent)
+    queued = _queue(source_id, kind="enrich")
+    running = _queue(source_id, status="running", picked_at=old, picked_by="host:1:-",
+                     run_id=None)
+    _settle(_worker(), prune=True, requeue=False)
+    left = {r[0] for r in _sql("SELECT id::text FROM crawl_requests")}
+    assert left == {kept, queued, running}
+
+
+# --- check 4: stop --------------------------------------------------------------------------
+
+
+def test_a_stop_interrupts_the_crawl_settles_its_request_and_releases_the_lease(crawler):
+    source = _add_source("Long crawl")
+    request_id = _queue(source["id"])
+    orch = _orch()
+
+    async def idle():
+        while orch.running:
+            await asyncio.sleep(0.05)
+
+    async def crawl_for_ever(src, run):
+        await asyncio.sleep(3600)
+
+    orch.scheduler_loop = idle  # no daily pass and no due crawls here; the lease is real
+    orch.crawl_source = crawl_for_ever
+    worker = _worker(orch)
+
+    async def scenario():
+        task = asyncio.ensure_future(worker.run())
+        await _until(lambda: _lease() and [r for r in _runs(source["id"]) if r[1] == "running"])
+        assert _lease() == [(orch._lease_holder.holder_id, "crawler")]
+        assert _request(request_id)[0] == "running"
+        worker.request_stop()
+        return await asyncio.wait_for(task, 60)
+
+    assert asyncio.run(scenario()) == 0
+    (run_id, status, message), = _runs(source["id"])
+    assert (status, message) == ("interrupted", orchestrator.SHUTDOWN_MESSAGE)
+    assert _request(request_id)[:4] == ("failed", orch._lease_holder.holder_id, run_id,
+                                        f"interrupted: {orchestrator.SHUTDOWN_MESSAGE}")
+    assert _lease() == [], "released, so the next start takes it at once"
+    assert _lock(source["id"]) is None
+
+
+_CHILD = r"""
+import dotenv
+dotenv.load_dotenv = lambda *args, **kwargs: False
+import asyncio, sys
+import orchestrator
+
+
+async def idle(self):
+    while self.running:
+        await asyncio.sleep(0.05)
+
+
+orchestrator.CrawlerOrchestrator.scheduler_loop = idle  # no network: no due crawls, no pass
+import crawl_worker
+sys.exit(crawl_worker.main())
+"""
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a catchable SIGTERM from outside is POSIX only")
+def test_a_real_sigterm_releases_the_lease_and_exits_0(crawler):
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("AIDJOBS_DB_URL", "DATABASE_URL", "TEST_DATABASE_URL",
+                        "TEST_ADMIN_DATABASE_URL")}
+    env.update(AIDJOBS_PROCESS_ROLE="crawler", AIDJOBS_DB_URL=TEST_URL,
+               PYTHONIOENCODING="utf-8")
+    env.pop("NOTIFY_SOCKET", None)
+    proc = subprocess.Popen([sys.executable, "-c", _CHILD], cwd=BACKEND_DIR, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        deadline = time.monotonic() + 60
+        while not _lease() and proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert _lease() and _lease()[0][1] == "crawler", proc.poll()
+        proc.send_signal(signal.SIGTERM)
+        _out, err = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    assert proc.returncode == 0, err[-3000:]
+    assert "SIGTERM: stopping" in err and "crawl program stopped (exit 0)" in err
+    assert _lease() == []
+
+
+def test_the_crawler_role_refuses_without_its_table_and_exits_3(crawler):
+    """The orchestrator refuses to crawl as role crawler without catalogue_signals (S-3); the
+    program then ends with exit 3 rather than idling."""
+    _sql("ALTER TABLE catalogue_signals RENAME TO catalogue_signals_away")
+    try:
+        assert asyncio.run(_worker().run()) == crawl_worker.EXIT_NOT_STARTED
+        assert _lease() == []
+    finally:
+        _sql("ALTER TABLE catalogue_signals_away RENAME TO catalogue_signals")
