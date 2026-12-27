@@ -17,7 +17,7 @@
 | History / W-index | `ledger-archive/`; `ledger-w-index.md` |
 | Debt calendar | `debt-register.md` |
 | Decisions index | `decisions.md` (D-1..D-18 pointers) |
-| Tech-debt order | `technical-debt-plan.md`; close-out in execution: `td-closeout-plan-2026-12-26.md` (owner approved 26 December 2026; merge queue in its section 6). Waves 0 and 1 done; Wave 2 under way (merged 27 December afternoon: #625 W1, #629 X-2, #626 C-1 promote, #627 C-3, #628 S-2; open: #631 X-3; building: C-3 promote, S-2 promote, C-4, C-5, S-3, S-6) |
+| Tech-debt order | `technical-debt-plan.md`; close-out in execution: `td-closeout-plan-2026-12-26.md` (owner approved 26 December 2026; merge queue in its section 6). Waves 0 and 1 done; Wave 2 under way (merged 27 December afternoon: #625 W1, #629 X-2, #626 C-1 promote, #627 C-3, #628 S-2; open, none merged: #631 X-3, #632 C-5, #633 S-2 promote, #634 C-3 promote, #635 S-6, #636 S-3, #637 C-4) |
 
 ---
 
