@@ -189,10 +189,16 @@ C1_INDEX_MIGRATION = (
     / "c1_jobs_source_id_index.sql"
 )
 C1_INDEX_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "c1_jobs_source_id_index_rollback.sql"
-# S-2 [active], last: scheduler_lease, catalogue_signals, crawl_requests. Applied through
+# S-2 [active]: scheduler_lease, catalogue_signals, crawl_requests. Applied through
 # migrate.py's psql -f path, as the deploy applies it; the rollback stays under held/.
 S2_MIGRATION = C1_INDEX_MIGRATION.parent / "s2_safety_tables.sql"
 S2_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "s2_safety_tables_rollback.sql"
+# C-3 [active], after C-1: jobs_tsv_trigger fires on INSERT and UPDATE OF the four search
+# columns only. Applied with the same psql -f path as the deploy (the file has its own BEGIN).
+C3_TRIGGER_MIGRATION = C1_INDEX_MIGRATION.parent / "c3_jobs_tsv_trigger_columns.sql"
+C3_TRIGGER_ROLLBACK = (
+    C1_INDEX_MIGRATION.parent / "held" / "c3_jobs_tsv_trigger_columns_rollback.sql"
+)
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -226,7 +232,7 @@ def _migrate_runner():
     migrate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migrate)
     if not migrate._find_psql():
-        pytest.fail("psql is required to apply the C-1 and S-2 migrations")
+        pytest.fail("psql is required to apply the C-1, S-2 and C-3 migrations")
     return migrate
 
 
@@ -253,6 +259,7 @@ def schema():
     _sql(T208_APPLY_LINK_HEALTH_MIGRATION.read_text(encoding="utf-8"))
     _migrate_runner()._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
     _migrate_runner()._run_psql_file(ADMIN_URL, S2_MIGRATION)
+    _migrate_runner()._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
@@ -3540,15 +3547,18 @@ def test_d7_paused_source_jobs_not_closed_by_absence_alone_until_unread_rule(db,
 
 # ---------------------------------------------------------------------------
 # C-3: one bulk read and one sightings write per save leave the same rows as the per-job path;
-# the held search-text trigger change leaves them the same too.
+# the narrowed search-text trigger ([active]) leaves them the same as the trigger on every UPDATE.
 # ---------------------------------------------------------------------------
 
 C3_SOURCE = "00000000-0000-4000-8000-0000000000c3"
 C3_OTHER = "00000000-0000-4000-8000-0000000000c4"
 C3_ORGANISATION = "00000000-0000-4000-8000-0000000000c5"
 C3_FIXED = "2026-06-01 12:00:00+00"
-C3_TRIGGER = "c3_jobs_tsv_trigger_columns.sql"
-C3_TRIGGER_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
+C3_NARROWED = (
+    "BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags"
+    " ON public.jobs FOR EACH ROW EXECUTE FUNCTION"
+)
+C3_EVERY_UPDATE = "BEFORE INSERT OR UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION"
 
 
 class _C3Clock(datetime):
@@ -3584,18 +3594,7 @@ def _c3_job(n, **overrides):
 
 
 def _c3_migrate():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[3]
-    spec = importlib.util.spec_from_file_location(
-        "aidjobs_migrate_c3", root / "apps" / "backend" / "scripts" / "migrate.py"
-    )
-    migrate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migrate)
-    if not migrate._find_psql():
-        pytest.fail("psql is required to apply the held C-3 files")
-    held = root / "infra" / "migrations" / "held"
-    return migrate, held / C3_TRIGGER, held / C3_TRIGGER_ROLLBACK
+    return _migrate_runner(), C3_TRIGGER_MIGRATION, C3_TRIGGER_ROLLBACK
 
 
 def _c3_save(monkeypatch, jobs, source_id, run_id, *, bulk, log=None):
@@ -3694,8 +3693,10 @@ def _c3_scenario(monkeypatch, *, bulk):
 
 
 def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
+    assert C3_NARROWED in _c3_triggerdef()  # baseline + [active], C-3 last, as production
     per_job = _c3_scenario(monkeypatch, bulk=False)
     bulk = _c3_scenario(monkeypatch, bulk=True)
+    assert _c3_tsv_is_current(), "under the narrowed trigger every saved row's search_tsv is right"
     # 13 got its organisation; 14 kept its stored NULL description; 15 got the full advert.
     assert _sql(
         "SELECT organisation_id::text, description IS NULL FROM jobs WHERE title = ANY(%s)"
@@ -3724,11 +3725,15 @@ def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
 
     migrate, forward, rollback = _c3_migrate()
     try:
-        migrate._run_psql_file(ADMIN_URL, forward)
-        narrowed = _c3_scenario(monkeypatch, bulk=True)
-    finally:
         migrate._run_psql_file(ADMIN_URL, rollback)
-    assert narrowed[:3] == per_job[:3], "the narrowed trigger leaves the same rows, search_tsv too"
+        assert C3_EVERY_UPDATE in _c3_triggerdef()
+        every_update = _c3_scenario(monkeypatch, bulk=True)
+    finally:
+        migrate._run_psql_file(ADMIN_URL, forward)
+    assert C3_NARROWED in _c3_triggerdef()
+    assert every_update[:3] == per_job[:3], (
+        "the trigger on every UPDATE (before C-3) leaves the same rows, search_tsv too"
+    )
 
 
 def _c3_triggerdef():
@@ -3752,31 +3757,27 @@ def _c3_tsv_is_current():
     return _sql(f"SELECT bool_and(search_tsv IS NOT DISTINCT FROM ({_C3_TSV})) FROM jobs")[0][0]
 
 
-def test_held_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
-    """The held C-3 files run as migrate.py would run them once promoted (psql -f)."""
+def test_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
+    """C-3 [active]: the schema fixture narrowed the trigger with migrate.py's psql -f path, as
+    the deploy's apply does. A non-search write leaves search_tsv alone, a search-column write
+    refreshes it; re-run, roll back, re-apply, and refuse a function that reads another column."""
     migrate, forward, rollback = _c3_migrate()
     source = _add_source()
     _store_job(source["id"], 1)
-    before = _c3_triggerdef()
-    assert "BEFORE INSERT OR UPDATE ON public.jobs FOR EACH ROW" in before
+    narrowed = _c3_triggerdef()
+    assert C3_NARROWED in narrowed  # baseline + [active], C-3 last
     function = _sql("SELECT pg_get_functiondef('public.jobs_tsv_update()'::regprocedure)")[0][0]
-    narrowed = (
-        "BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags"
-        " ON public.jobs FOR EACH ROW EXECUTE FUNCTION"
-    )
     try:
-        migrate._run_psql_file(ADMIN_URL, forward)
-        assert narrowed in _c3_triggerdef()
-        migrate._run_psql_file(ADMIN_URL, forward)  # a re-run changes nothing
-        assert narrowed in _c3_triggerdef()
-        assert _c3_tsv_is_current()
-
+        assert _c3_tsv_is_current(), "an insert fills search_tsv"
         _sql("UPDATE jobs SET search_tsv = NULL")
         _sql("UPDATE jobs SET last_seen_at = NOW(), status = 'active', deadline = NULL")
         assert _sql("SELECT search_tsv IS NULL FROM jobs")[0][0] is True, (
             "a sighting or other non-search write no longer recomputes search_tsv"
         )
-        for column, value in (("title", "Programme Officer Renamed"), ("org_name", "Other Org"),
+        _sql("UPDATE jobs SET title = 'Programme Officer Renamed'")
+        assert _c3_tsv_is_current(), "a title write recomputes search_tsv"
+        assert _sql("SELECT search_tsv @@ to_tsquery('english', 'renamed') FROM jobs")[0][0]
+        for column, value in (("org_name", "Other Org"),
                               ("description_snippet", "Water and sanitation"),
                               ("mission_tags", ["health", "wash"])):
             _sql("UPDATE jobs SET search_tsv = NULL")
@@ -3787,14 +3788,22 @@ def test_held_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
         assert _c3_tsv_is_current()
         _store_job(source["id"], 2)
         assert _c3_tsv_is_current(), "an insert still fills search_tsv"
+        migrate._run_psql_file(ADMIN_URL, forward)  # a re-run (re-deploy) changes nothing
+        assert _c3_triggerdef() == narrowed
+        assert _c3_tsv_is_current()
 
         migrate._run_psql_file(ADMIN_URL, rollback)
-        assert _c3_triggerdef() == before
-        migrate._run_psql_file(ADMIN_URL, rollback)
+        before = _c3_triggerdef()
+        assert C3_EVERY_UPDATE in before
+        migrate._run_psql_file(ADMIN_URL, rollback)  # a rollback re-run changes nothing
         assert _c3_triggerdef() == before
         _sql("UPDATE jobs SET search_tsv = NULL")
         _sql("UPDATE jobs SET last_seen_at = NOW()")
         assert _c3_tsv_is_current(), "after the rollback every UPDATE fires again"
+        migrate._run_psql_file(ADMIN_URL, forward)  # re-apply after a rollback
+        assert _c3_triggerdef() == narrowed
+        migrate._run_psql_file(ADMIN_URL, rollback)
+        assert _c3_triggerdef() == before
 
         # A function that reads another column: the forward file refuses and changes nothing.
         _sql(function.replace("NEW.description_snippet", "NEW.description_snippet || NEW.city"))
@@ -3802,6 +3811,7 @@ def test_held_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
             migrate._run_psql_file(ADMIN_URL, forward)
         assert _c3_triggerdef() == before
     finally:
+        # Leave the module's schema as production has it after the deploy: narrowed.
         _sql(function)
-        migrate._run_psql_file(ADMIN_URL, rollback)
-    assert _c3_triggerdef() == before
+        migrate._run_psql_file(ADMIN_URL, forward)
+    assert _c3_triggerdef() == narrowed
