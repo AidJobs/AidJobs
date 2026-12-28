@@ -22,7 +22,7 @@ from bs4 import BeautifulSoup
 
 from app.log_safety import redact_exception, stored_text
 from app.search_projection import commit_and_schedule
-from contracts.admission import admit_batch, log_admission_rejections, page_verdicts, too_thin
+from contracts.admission import admit_batch, page_verdicts, too_thin
 from contracts.canary import (
     append_message as canary_append_message,
 )
@@ -66,6 +66,7 @@ from contracts.persist import SIGHTING_SQL, SaveBatch, batch_keys
 from contracts.reader import Response
 from contracts.refusal import refusal
 from contracts.run_ownership import OwnershipLost, confirm_running, save_failure_outcome
+from core.extraction_logger import log_new_rejects
 from crawler_v2.job_pages import (
     BLANK_DESC_ENRICH_RUN_KIND,
     SITES_WAF_BLANK_DESC_ENRICH_CAP,
@@ -3102,9 +3103,19 @@ class SimpleCrawler:
         }
         return jobs, report
 
-    def _record_raw_page(self, careers_url: str, status: int, html: str, source_id: str):
-        """Store the fetched page and its raw_pages row. Runs in a worker thread."""
+    def _record_raw_page(self, careers_url: str, status: int, html: str, source_id: str,
+                         listing_ids_hash: Optional[str] = None):
+        """Store the fetched page and its raw_pages row. Runs in a worker thread.
+
+        A listing whose ids fingerprint matches the last stored copy of the page is not stored
+        again (C-5): no file, no row, and no raw_page_id. The copy is noted only once its row is
+        saved, so a copy without a row is stored again by the next crawl.
+        """
         try:
+            if listing_ids_hash and self.html_storage.listing_unchanged(
+                careers_url, source_id, listing_ids_hash
+            ):
+                return None
             storage_path = self.html_storage.store(careers_url, html, source_id)
         except Exception as e:
             logger.warning(f"Error storing HTML: {e}")
@@ -3127,13 +3138,17 @@ class SimpleCrawler:
                 """, (careers_url, status, storage_path, len(html), source_id))
                 raw_page_id = str(cur.fetchone()[0])
             conn.commit()
-            return raw_page_id
         except Exception as e:
             logger.warning(f"Error saving raw_page record: {redact_exception(e)}")
             conn.rollback()
             return None
         finally:
             conn.close()
+        if listing_ids_hash:
+            self.html_storage.remember_listing(
+                careers_url, source_id, listing_ids_hash, storage_path
+            )
+        return raw_page_id
 
     async def crawl_source(self, source: Dict, run=None) -> Dict:
         """
@@ -3157,17 +3172,22 @@ class SimpleCrawler:
         detail_stop = ''
         
         logger.info(f"Crawling {org_name} ({source_type}): {careers_url}")
+        unstored_page = None
         
         try:
             if source_type == 'html':
                 status, html, stop = await self._fetch_page(careers_url)
                 
-                # Store raw HTML (Phase 2)
+                # Store raw HTML (Phase 2): a refusal now; a listing once read, and only when it
+                # changed since the last stored copy (C-5).
                 raw_page_id = None
                 if self.html_storage and html:
-                    raw_page_id = await asyncio.to_thread(
-                        self._record_raw_page, careers_url, status, html, source_id
-                    )
+                    if stop or status != 200:
+                        raw_page_id = await asyncio.to_thread(
+                            self._record_raw_page, careers_url, status, html, source_id
+                        )
+                    else:
+                        unstored_page = (status, html)
                 
                 # Only a 200 that is not a challenge is a listing (B4 record, rule 2). Any other
                 # 2xx, a 401, 403 or 429, or a challenge is a refusal: the source stops.
@@ -3241,6 +3261,11 @@ class SimpleCrawler:
                     else None
                 )
                 listing_hash, listing_id_count = listing_ids_fingerprint(jobs)
+                if unstored_page:
+                    page, unstored_page = unstored_page, None
+                    raw_page_id = await asyncio.to_thread(
+                        self._record_raw_page, careers_url, *page, source_id, listing_hash
+                    )
                 listing_complete = bool(
                     listing_report and listing_report.get("complete") is True
                 )
@@ -3365,16 +3390,6 @@ class SimpleCrawler:
                     jobs = enriched_jobs
                     if not detail_stop and budget is not None and budget.refused:
                         detail_stop = _budget_stop_text(budget)
-                if unconfirmed:
-                    # New vacancies over the cap that the listing leaves too thin: not saved,
-                    # read by a later crawl (crawler plan, C4).
-                    await asyncio.to_thread(
-                        log_admission_rejections,
-                        self.extraction_logger,
-                        [(job, "detail_unconfirmed") for job in unconfirmed],
-                        source_id,
-                    )
-                
                 await asyncio.to_thread(enrich_jobs, jobs)
                 
                 # Score data quality (Phase 4)
@@ -3397,8 +3412,14 @@ class SimpleCrawler:
                 
                 # Save to database. Admission sees the finished list and does not fetch.
                 admitted, rejected = admit_batch(jobs, "html")
+                # One insert of the rejects not seen before (C-5): new vacancies over the cap
+                # that the listing leaves too thin (not saved, read by a later crawl, crawler
+                # plan C4), then admission's rejects.
                 await asyncio.to_thread(
-                    log_admission_rejections, self.extraction_logger, rejected, source_id
+                    log_new_rejects,
+                    self.extraction_logger,
+                    [(job, "detail_unconfirmed") for job in unconfirmed] + rejected,
+                    source_id,
                 )
                 if run is None:
                     raise OwnershipLost("crawl_source needs the run that owns the source")
@@ -3552,6 +3573,14 @@ class SimpleCrawler:
         
         except Exception as e:
             logger.error(f"Error crawling {org_name}: {redact_exception(e)}", exc_info=True)
+            if unstored_page:
+                # The listing was not read, so the page is stored as before (C-5).
+                try:
+                    await asyncio.to_thread(
+                        self._record_raw_page, careers_url, *unstored_page, source_id
+                    )
+                except Exception as store_error:
+                    logger.warning("Page not stored: %s", redact_exception(store_error))
             return {
                 'status': 'failed',
                 'message': stored_text(e, 200),
