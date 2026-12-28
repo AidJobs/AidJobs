@@ -143,8 +143,6 @@ X6_DELETED = (
     "test_api_source.py",
     "test_e2e_api_source.py",
     "core/secrets.py",
-    "tests/test_extraction.py",
-    "tests/fixtures/README.md",
     "tests/fixtures/sample_job_1.html",
     "tests/fixtures/sample_job_2.html",
     "AI_EXTRACTION_SETUP.md",
