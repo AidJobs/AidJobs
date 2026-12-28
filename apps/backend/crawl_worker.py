@@ -26,6 +26,8 @@ What it does:
   heartbeat the website reads. Here every HEARTBEAT_SECONDS the program checks that its tasks
   still run (a dead one ends it with exit 1, so the service manager restarts it), pings systemd's
   watchdog when NOTIFY_SOCKET is set, and logs a status line every HEARTBEAT_LOG_SECONDS.
+  Under the installed aidjobs-crawler unit it also stops cleanly (exit 0) once the repository's
+  infra/lightsail/aidjobs-crawler.service is gone, as after a git revert of S-5.
 - Stop: on SIGTERM or SIGINT it takes no new request, lets a request being started finish (at
   most REQUEST_DRAIN_SECONDS), stops the orchestrator (its crawls end as interrupted within its
   shutdown deadline and the lease is released), settles the requests whose runs ended and exits 0.
@@ -45,6 +47,7 @@ import socket
 import sys
 import time
 from functools import partial
+from pathlib import Path
 from typing import Callable, NamedTuple, Optional
 
 import psycopg2
@@ -78,6 +81,9 @@ REQUEST_DRAIN_SECONDS = 10.0
 SETTLE_TIMEOUT_SECONDS = 10.0
 HEARTBEAT_SECONDS = 30.0
 HEARTBEAT_LOG_SECONDS = 1800.0
+UNIT_NAME = "aidjobs-crawler.service"
+UNIT_FILE = Path(__file__).resolve().parents[2] / "infra" / "lightsail" / UNIT_NAME
+CGROUP_FILE = Path("/proc/self/cgroup")
 
 PENDING = "pending_validation"
 
@@ -246,6 +252,28 @@ def sd_notify(message: str) -> bool:
         return False
 
 
+def installed_unit_file(cgroup: Path = CGROUP_FILE) -> Optional[Path]:
+    """The repository's unit file when this process runs inside the aidjobs-crawler unit."""
+    try:
+        lines = cgroup.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        if UNIT_NAME in line.split(":", 2)[-1].split("/"):
+            return UNIT_FILE
+    return None
+
+
+def _gone(path: Path) -> bool:
+    try:
+        path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False  # unreadable is not gone
+    return False
+
+
 def _hand_to_loop(loop, on_stop, signum, _frame) -> None:
     loop.call_soon_threadsafe(on_stop, signum)
 
@@ -276,8 +304,10 @@ def install_stop_handlers(loop, on_stop: Callable[[int], None]) -> Callable[[], 
 
 
 class CrawlWorker:
-    def __init__(self, db_url: str, orch=None, *, handle_signals: bool = True):
+    def __init__(self, db_url: str, orch=None, *, handle_signals: bool = True,
+                 unit_file: Optional[Path] = None):
         self.db_url = db_url
+        self.unit_file = unit_file
         self.orch = orch
         self.handle_signals = handle_signals
         self.failure: Optional[str] = None
@@ -549,6 +579,11 @@ class CrawlWorker:
                              EXIT_FAILED)
                 self.request_stop()
                 return
+            if self.unit_file is not None and _gone(self.unit_file):
+                logger.warning("[crawl_worker] %s is gone from the repository; the crawl"
+                               " program stops and releases the scheduler lease", UNIT_NAME)
+                self.request_stop()
+                return
             sd_notify("WATCHDOG=1")
             if time.monotonic() - last_line >= HEARTBEAT_LOG_SECONDS:
                 last_line = time.monotonic()
@@ -632,7 +667,7 @@ def main() -> int:
     except RefusedToStart as e:
         logger.error("[crawl_worker] not started: %s", e)
         return EXIT_CONFIG
-    return asyncio.run(CrawlWorker(db_url).run())
+    return asyncio.run(CrawlWorker(db_url, unit_file=installed_unit_file()).run())
 
 
 if __name__ == "__main__":

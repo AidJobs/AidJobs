@@ -4,6 +4,7 @@
 #   mode           print split, undo or disabled
 #   stop-crawler   stop the crawler unit if it is installed
 #   start-crawler  start the crawler once the website runs as role web, and confirm its lease
+#   apply          crawler off, install, restart the website, check it, start the crawler
 #   undo           crawler off, website back to role all (a drop-in; no git change)
 #   resume         remove the undo drop-in, website back to role web, crawler on
 # Run as ubuntu. Prints no secret. Runbook: docs/runbooks/crawler-cutover.md
@@ -20,6 +21,8 @@ UNDO="$UNITS/$WEB.service.d/zz-crawler-undo.conf"
 HEALTH_URL="${AIDJOBS_HEALTH_URL:-http://127.0.0.1:8000/api/healthz}"
 HEALTH_TIMEOUT_SEC="${AIDJOBS_HEALTH_TIMEOUT_SEC:-120}"
 LEASE_TIMEOUT_SEC="${AIDJOBS_LEASE_TIMEOUT_SEC:-90}"
+# Role all may wait up to 90 s for the search index before its scheduler starts.
+UNDO_LEASE_TIMEOUT_SEC="${AIDJOBS_LEASE_TIMEOUT_SEC:-180}"
 POLL_SEC="${AIDJOBS_POLL_SEC:-2}"
 
 say() { echo "units: $*"; }
@@ -102,6 +105,12 @@ crawler_failed() {
   exit 1
 }
 
+crawler_mismatch() {
+  sudo systemctl --no-pager -l status "$CRAWLER" >&2 || true
+  crawler_off
+  fail "$1; $CRAWLER stopped and disabled, crawling is off. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
+}
+
 start_crawler() {
   local current role deadline state
   if ! crawler_installed; then
@@ -131,19 +140,33 @@ start_crawler() {
   sudo systemctl restart "$CRAWLER" || crawler_failed "$CRAWLER did not start"
   systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER is not active"
   role="$(running_setting "$CRAWLER" AIDJOBS_PROCESS_ROLE)"
-  [ "$role" = crawler ] || crawler_failed "$CRAWLER runs as role '${role:-unset}'"
+  [ "$role" = crawler ] || crawler_mismatch "$CRAWLER runs as role '${role:-unset}'"
   [ "$(running_setting "$WEB" AIDJOBS_CRAWL_CONCURRENCY)" = "$(running_setting "$CRAWLER" AIDJOBS_CRAWL_CONCURRENCY)" ] \
-    || crawler_failed "the two units run with different AIDJOBS_CRAWL_CONCURRENCY"
+    || crawler_mismatch "the two units run with different AIDJOBS_CRAWL_CONCURRENCY"
 
   deadline=$((SECONDS + LEASE_TIMEOUT_SEC))
   while true; do
     state="$(watch_cli lease 2>/dev/null || true)"
     [ "$state" = crawler ] && break
     systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER stopped before taking the lease"
-    [ "$SECONDS" -lt "$deadline" ] || crawler_failed "scheduler lease is '${state:-unknown}', not crawler, after ${LEASE_TIMEOUT_SEC}s"
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      warn "scheduler lease is '${state:-unknown}', not crawler, after ${LEASE_TIMEOUT_SEC}s."
+      warn "$CRAWLER is still enabled and running and may take the lease later. Check: journalctl -u $CRAWLER -n 100. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
+      sudo systemctl --no-pager -l status "$CRAWLER" >&2 || true
+      exit 1
+    fi
     sleep "$POLL_SEC"
   done
   say "$CRAWLER active and holds the scheduler lease"
+}
+
+apply() {
+  stop_crawler
+  install_units
+  sudo systemctl enable "$WEB"
+  sudo systemctl restart "$WEB"
+  wait_healthy || fail "$WEB did not become healthy; $CRAWLER not started and crawling is off"
+  start_crawler
 }
 
 undo() {
@@ -155,11 +178,26 @@ undo() {
   sudo systemctl restart "$WEB"
   wait_healthy || fail "$WEB did not become healthy after the undo"
   [ "$(running_setting "$WEB" AIDJOBS_PROCESS_ROLE)" = all ] || fail "$WEB is not running as role all"
-  say "undone: $CRAWLER off and $WEB runs as role all"
+  local scheduler deadline state
+  scheduler="$(watch_cli scheduler)" || fail "could not read the scheduler switch in .env"
+  if [ "$scheduler" = disabled ]; then
+    say "undone: $CRAWLER off and $WEB runs as role all (scheduler disabled, no lease expected)"
+    return 0
+  fi
+  deadline=$((SECONDS + UNDO_LEASE_TIMEOUT_SEC))
+  while true; do
+    state="$(watch_cli lease 2>/dev/null || true)"
+    [ "$state" = all ] && break
+    [ "$SECONDS" -lt "$deadline" ] \
+      || fail "$WEB runs as role all but the scheduler lease is '${state:-unknown}' after ${UNDO_LEASE_TIMEOUT_SEC}s; check journalctl -u $WEB -n 100"
+    sleep "$POLL_SEC"
+  done
+  say "undone: $CRAWLER off and $WEB holds the scheduler lease as role all"
 }
 
 resume() {
   [ -f "$UNDO" ] || fail "no undo drop-in at $UNDO"
+  crawler_installed || fail "$CRAWLER.service is not installed; the undo stays in place"
   stop_crawler
   sudo rm -f "$UNDO"
   sudo systemctl daemon-reload
@@ -173,7 +211,8 @@ case "${1:-}" in
   mode) mode ;;
   stop-crawler) stop_crawler ;;
   start-crawler) start_crawler ;;
+  apply) apply ;;
   undo) undo ;;
   resume) resume ;;
-  *) fail "usage: lightsail_units.sh install|mode|stop-crawler|start-crawler|undo|resume" ;;
+  *) fail "usage: lightsail_units.sh install|mode|stop-crawler|start-crawler|apply|undo|resume" ;;
 esac

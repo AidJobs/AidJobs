@@ -67,7 +67,7 @@ Do **not** start this list until the owner has approved the named throwaway reso
    export AIDJOBS_EXPECTED_SHA='<full-or-short-sha>'
    bash infra/lightsail/bootstrap-from-repo.sh --prove --with-deploy
    ```
-5. Assert `GET http://127.0.0.1:8000/api/healthz` → `status: ok` and `git_sha` matches. `aidjobs-crawler` is installed and stays off on a throwaway host.
+5. Assert `GET http://127.0.0.1:8000/api/healthz` → `status: ok` and `git_sha` matches. `aidjobs-crawler` is installed and stays off on a throwaway host. Bootstrap refuses a throwaway host unless `.env` has `AIDJOBS_DISABLE_SCHEDULER=true`.
 6. **Same-day delete** of throwaway instance (and any throwaway DB). Record a short result note (like T1-02 Phase B).
 7. Confirm production `aidjobs-backend` untouched; D-11 keep 7 unchanged.
 

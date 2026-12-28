@@ -2,9 +2,11 @@
 
 - Role web: watch the scheduler lease. When the crawl program has not held a live lease for
   ALARM_AFTER_SECONDS, log an ERROR and mail the crawl-health recipient (the daily crawl-health
-  mail is sent by the crawl program itself, so it cannot report its own absence).
+  mail is sent by the crawl program itself, so it cannot report its own absence). The same alarm
+  is raised when the lease holder changes FLAP_CHANGES times within an hour (a crash loop).
 - Role all: once this process holds the lease, clear what the split left behind: unconsumed
-  catalogue signals (the startup pass has already loaded the catalogue) and open crawl requests.
+  catalogue signals, which are then applied as the website would have (pass and notices), and
+  open crawl requests.
 - Command line for the deploy scripts: `python -m app.crawler_watch lease|scheduler [env file]`
   prints one word and never a setting's value.
 """
@@ -33,6 +35,9 @@ ALARM_AFTER_SECONDS = 600.0
 ALARM_LOG_EVERY_SECONDS = 3600.0
 ALARM_REPEAT_SECONDS = 6 * 3600.0
 MAIL_RETRY_SECONDS = 900.0
+FLAP_CHANGES = 3
+FLAP_WINDOW_SECONDS = 3600.0
+READ_FAILURES_ERROR = 10
 CONNECT_TIMEOUT = 5
 REQUEST_KEEP_DAYS = 30
 
@@ -50,7 +55,7 @@ LEFTOVER_REQUEST = (
 
 _TIMEOUTS_SQL = "SET LOCAL statement_timeout = '15s'; SET LOCAL lock_timeout = '5s'"
 _LEASE_SQL = """
-    SELECT holder_role, expires_at <= now() FROM scheduler_lease WHERE name = %s
+    SELECT holder_role, expires_at <= now(), holder_id FROM scheduler_lease WHERE name = %s
 """
 _OWN_LEASE_SQL = """
     SELECT 1 FROM scheduler_lease
@@ -99,19 +104,25 @@ def lease_state(row) -> str:
     return "expired" if expired else str(role)
 
 
-def read_lease() -> str:
+def read_lease_holder() -> tuple:
+    """(lease state, holder id or None)."""
     conn = _connect()
     try:
         with conn.cursor() as cur:
             cur.execute(_TIMEOUTS_SQL)
             cur.execute(_LEASE_SQL, (LEASE_NAME,))
-            return lease_state(cur.fetchone())
+            row = cur.fetchone()
+            return ("none", None) if row is None else (lease_state(row[:2]), row[2])
     except psycopg2.errors.UndefinedTable:
-        return "no_table"
+        return "no_table", None
     finally:
         db_connect.end_open_transaction(conn)
         with contextlib.suppress(Exception):
             conn.close()
+
+
+def read_lease() -> str:
+    return read_lease_holder()[0]
 
 
 def send_alarm_mail(subject: str, text: str) -> str:
@@ -146,39 +157,54 @@ class CrawlerAlarm:
         self.active = False
         self._logged: Optional[float] = None
         self._next_mail: Optional[float] = None
+        self._holder: Optional[str] = None
+        self._changes: list = []
 
     def snapshot(self) -> dict:
         minutes = None if self.since is None else int((self._clock() - self.since) // 60)
-        return {"active": self.active, "lease": self.state, "minutes": minutes}
+        return {"active": self.active, "lease": self.state, "minutes": minutes,
+                "holder_changes": len(self._changes)}
 
-    def observe(self, state: str) -> None:
+    def observe(self, state: str, holder: Optional[str] = None) -> None:
         now = self._clock()
         self.state = state
         if state == "unknown":
             return  # the database could not be asked; /api/db/status covers that
-        if state not in PROBLEMS:
-            if self.active:
-                logger.info("[crawler_watch] the crawl program holds the scheduler lease again")
-                send_alarm_mail("AidJobs crawler is running again",
-                                "The crawl program holds the scheduler lease again.")
-            self.since, self.active, self._logged, self._next_mail = None, False, None, None
-            return
-        if self.since is None:
-            self.since = now
-        lasted = now - self.since
-        if lasted < ALARM_AFTER_SECONDS:
+        if state == "crawler" and holder:
+            if self._holder is not None and holder != self._holder:
+                self._changes.append(now)
+            self._holder = holder
+        self._changes = [at for at in self._changes if now - at < FLAP_WINDOW_SECONDS]
+        flapping = len(self._changes) >= FLAP_CHANGES
+        if state in PROBLEMS:
+            if self.since is None:
+                self.since = now
+        else:
+            self.since = None
+        lasted = 0.0 if self.since is None else now - self.since
+        if state in PROBLEMS and lasted >= ALARM_AFTER_SECONDS:
+            what = f"{PROBLEMS[state]} for {int(lasted // 60)} minutes"
+        elif flapping:
+            what = (f"the crawl scheduler lease holder changed {len(self._changes)} times in"
+                    " the last hour")
+        else:
+            if state not in PROBLEMS:
+                if self.active:
+                    logger.info("[crawler_watch] the crawl program holds the scheduler lease"
+                                " again")
+                    send_alarm_mail("AidJobs crawler is running again",
+                                    "The crawl program holds the scheduler lease again.")
+                self.active, self._logged, self._next_mail = False, None, None
             return
         self.active = True
-        minutes = int(lasted // 60)
-        what = PROBLEMS[state]
         if self._logged is None or now - self._logged >= ALARM_LOG_EVERY_SECONDS:
             self._logged = now
-            logger.error("[crawler_watch] ALARM: %s (%d min); check systemctl status"
-                         " aidjobs-crawler", what, minutes)
+            logger.error("[crawler_watch] ALARM: %s; check systemctl status aidjobs-crawler",
+                         what)
         if self._next_mail is None or now >= self._next_mail:
             delivery = send_alarm_mail(
                 "AidJobs crawler alarm",
-                f"Crawling may be off: {what} for {minutes} minutes.\n\n"
+                f"Crawling may be off: {what}.\n\n"
                 "On the server: systemctl status aidjobs-crawler and"
                 " journalctl -u aidjobs-crawler -n 100.\n"
                 "Runbook: docs/runbooks/crawler-cutover.md\n",
@@ -193,20 +219,29 @@ ALARM = CrawlerAlarm()
 async def watch_loop(alarm: Optional[CrawlerAlarm] = None) -> None:
     alarm = alarm or ALARM
     failures = 0
+    last_error = 0.0
     while True:
         # Wait first: the deploy starts the crawl program after this website is healthy.
         await asyncio.sleep(WATCH_EVERY_SECONDS)
         try:
-            state = await asyncio.to_thread(read_lease)
+            state, holder = await asyncio.to_thread(read_lease_holder)
             failures = 0
         except Exception as e:
             failures += 1
-            state = "unknown"
+            state, holder = "unknown", None
             if failures == 1:
                 logger.warning("[crawler_watch] could not read the scheduler lease: %s",
                                redact_exception(e))
+            elif failures >= READ_FAILURES_ERROR and (
+                failures == READ_FAILURES_ERROR
+                or time.monotonic() - last_error >= ALARM_LOG_EVERY_SECONDS
+            ):
+                last_error = time.monotonic()
+                logger.error("[crawler_watch] could not read the scheduler lease %d times in a"
+                             " row, so the crawler is not watched: %s", failures,
+                             redact_exception(e))
         try:
-            await asyncio.to_thread(alarm.observe, state)
+            await asyncio.to_thread(alarm.observe, state, holder)
         except Exception as e:
             logger.error("[crawler_watch] alarm check failed: %s", redact_exception(e))
 
@@ -234,11 +269,10 @@ def clear_leftovers_once(orch) -> dict:
                 conn.rollback()
                 return {}
             consumer = f"role-all:{holder}"[:400]
-            signals = changed = 0
+            claimed: list = []
             while True:
                 batch = catalogue_rebuild.claim_catalogue_signals(cur, consumer)
-                signals += len(batch)
-                changed += sum(1 for s in batch if s.changed)
+                claimed.extend(batch)
                 if len(batch) < catalogue_rebuild.SIGNAL_BATCH:
                     break
             signals_pruned = max(catalogue_rebuild.prune_catalogue_signals(cur), 0)
@@ -249,7 +283,8 @@ def clear_leftovers_once(orch) -> dict:
             cur.execute(_PRUNE_REQUESTS_SQL, (REQUEST_KEEP_DAYS,))
             requests_pruned = max(cur.rowcount, 0)
         conn.commit()
-        return {"signals": signals, "changed": changed, "signals_pruned": signals_pruned,
+        return {"signals": len(claimed), "changed": sum(1 for s in claimed if s.changed),
+                "claimed": claimed, "signals_pruned": signals_pruned,
                 "settled": settled, "cancelled": cancelled, "requests_pruned": requests_pruned}
     except BaseException:
         with contextlib.suppress(Exception):
@@ -284,11 +319,16 @@ async def clear_leftovers(orch) -> None:
         result.get("signals", 0), result.get("signals_pruned", 0), result.get("settled", 0),
         result.get("cancelled", 0), result.get("requests_pruned", 0),
     )
-    if result.get("changed"):
-        # Covers a signal written after the startup pass read the catalogue.
+    claimed = result.get("claimed") or []
+    if claimed:
+        # Committed above, so each signal is served at most once, as in role web.
         from app import catalogue_rebuild
 
-        catalogue_rebuild.schedule_catalogue_rebuild(True, changed=True)
+        try:
+            catalogue_rebuild.apply_catalogue_signals(claimed)
+        except Exception as e:
+            logger.warning("[crawler_watch] leftover catalogue signals not applied: %s",
+                           redact_exception(e))
 
 
 def _cli(argv) -> int:

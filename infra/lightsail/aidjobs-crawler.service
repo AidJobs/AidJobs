@@ -25,6 +25,8 @@ ExecCondition=/usr/bin/test -f /home/ubuntu/AidJobs/infra/lightsail/aidjobs-craw
 # /usr/bin/env replaces itself with Python, so the main PID stays the same for notify.
 ExecStart=/usr/bin/env AIDJOBS_PROCESS_ROLE=crawler AIDJOBS_CRAWL_CONCURRENCY=1 /home/ubuntu/AidJobs/apps/backend/.venv/bin/python /home/ubuntu/AidJobs/apps/backend/crawl_worker.py
 MemoryMax=500M
+# MemoryMax leaves swap open; a little swap for a short spike, not the host's 2 GB.
+MemorySwapMax=200M
 # Under host-wide memory pressure the kernel picks the crawler before the website.
 OOMScoreAdjust=200
 TimeoutStartSec=120

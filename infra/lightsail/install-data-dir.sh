@@ -15,8 +15,8 @@ set -euo pipefail
 
 DATA_DIR="${AIDJOBS_DATA_DIR_PATH:-/var/lib/aidjobs}"
 SERVICE=aidjobs-backend
-UNIT_SRC="${AIDJOBS_UNIT_SRC:-/home/ubuntu/AidJobs/infra/lightsail/aidjobs-backend.service}"
-UNIT_DST="/etc/systemd/system/${SERVICE}.service"
+export AIDJOBS_ROOT="${AIDJOBS_ROOT:-/home/ubuntu/AidJobs}"
+UNIT_SRC="$AIDJOBS_ROOT/infra/lightsail/aidjobs-backend.service"
 
 if [ "$(id -u)" -eq 0 ]; then
   echo "run as ubuntu (the script calls sudo itself)" >&2
@@ -33,8 +33,6 @@ sudo chown ubuntu:ubuntu "$DATA_DIR"
 sudo chmod 750 "$DATA_DIR"
 
 # Keep the unit files in sync with the repository copies (both include AIDJOBS_DATA_DIR).
-AIDJOBS_ROOT="${AIDJOBS_ROOT:-/home/ubuntu/AidJobs}"
-export AIDJOBS_ROOT
 bash "$AIDJOBS_ROOT/apps/backend/scripts/lightsail_units.sh" stop-crawler
 bash "$AIDJOBS_ROOT/apps/backend/scripts/lightsail_units.sh" install
 

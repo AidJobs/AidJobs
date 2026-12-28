@@ -436,9 +436,20 @@ phase_pgbouncer() {
     trap - EXIT
   fi
 }
+# A throwaway host never crawls, and its website would raise the crawler alarm.
+require_throwaway_scheduler_off() {
+  [ "$ROLE" = "throwaway" ] && [ "$DRY_RUN" -eq 0 ] && [ -f "$BACKEND/.env" ] || return 0
+  local mode
+  mode="$(AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" mode)" \
+    || die "could not read the scheduler switch"
+  [ "$mode" = disabled ] \
+    || die "throwaway needs AIDJOBS_DISABLE_SCHEDULER=true in .env and no undo drop-in (mode: $mode)"
+}
+
 # --- Phase 11: Caddy + unit / loopback-only ---------------------------------
 phase_unit_or_caddy() {
   [ "$WITH_UNIT" -eq 1 ] || { log "phase 11: unit/Caddy skipped"; return 0; }
+  require_throwaway_scheduler_off
   if [ "$LOOPBACK_ONLY" -eq 1 ]; then
     log "phase 11: loopback-only systemd unit (no production Caddy/TLS)"
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -458,7 +469,7 @@ phase_unit_or_caddy() {
     fi
   else
     log "phase 11: lightsail_https_sync.sh (Caddy + unit; needs DNS for api.aidjobs.co)"
-    run bash "$BACKEND/scripts/lightsail_https_sync.sh"
+    run bash "$BACKEND/scripts/lightsail_https_sync.sh" --install-only
   fi
 }
 
@@ -496,6 +507,7 @@ EOF
 phase_crawler() {
   [ "$WITH_UNIT" -eq 1 ] || { log "phase 12b: crawler skipped"; return 0; }
   if [ "$ROLE" = "throwaway" ]; then
+    require_throwaway_scheduler_off
     log "phase 12b: throwaway: aidjobs-crawler installed and left off"
     if [ "$DRY_RUN" -eq 0 ]; then
       AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler

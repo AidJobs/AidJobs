@@ -103,7 +103,7 @@ bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler
 # Always restart the backend afterwards: enable --now does not reload env
 # (AIDJOBS_GIT_SHA) when the unit is already running.
 if [ -x "$BACKEND/scripts/lightsail_https_sync.sh" ]; then
-  bash "$BACKEND/scripts/lightsail_https_sync.sh"
+  bash "$BACKEND/scripts/lightsail_https_sync.sh" --install-only
 else
   bash "$BACKEND/scripts/lightsail_units.sh" install
 fi
