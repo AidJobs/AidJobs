@@ -506,7 +506,7 @@ class CrawlerOrchestrator:
                 if addr_info:
                     ipv4_addr = addr_info[0][4][0]
                     attempts.append({'hostaddr': ipv4_addr})
-                    logger.info(f"[orchestrator] Resolved {hostname} to IPv4: {ipv4_addr}")
+                    logger.debug(f"[orchestrator] Resolved {hostname} to IPv4: {ipv4_addr}")
             except (socket.gaierror, ValueError, OSError) as e:
                 logger.warning(f"[orchestrator] Could not resolve {hostname} to IPv4: {redact_exception(e)}")
         # Always try the URL alone, as the fallback or as the only attempt.

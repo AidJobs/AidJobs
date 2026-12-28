@@ -26,7 +26,7 @@ REPO = BACKEND.parents[1]
 INFRA = REPO / "infra"
 CODE = [p for d in ("app", "core", "crawler_v2", "pipeline", "contracts", "security")
         for p in sorted((BACKEND / d).rglob("*.py"))]
-CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py"]
+CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py", BACKEND / "crawl_worker.py"]
 
 # Production's public tables, read only on 5 November 2026 (security plan, stage 6), plus
 # S-2's three, which the S-2 promote's deploy creates (s2_safety_tables.sql, [active]).
@@ -48,11 +48,9 @@ HELD_TABLES: dict[str, frozenset[str]] = {}
 # Created after the Supabase Data API was gone, so without Row-Level Security (the S-2 file's
 # header); every older production table has it on.
 TABLES_WITHOUT_RLS = S2_TABLES
-# Granted to aidjobs_app with their tables for the next steps, before any code uses them:
-# S-4 updates and prunes these rows. Leave the list once the code uses the privilege.
-GRANTED_AHEAD_OF_CODE = {
-    "crawl_requests": {"UPDATE", "DELETE"},  # S-4
-}
+# Granted to aidjobs_app with their tables for the next steps, before any code uses them. Leave
+# the list once the code uses the privilege (S-4's crawl program left it on 28 December 2026).
+GRANTED_AHEAD_OF_CODE: dict[str, set[str]] = {}
 # Listed in role stubs / grants history but not present on the AWS public schema dump
 # (T1-04 / W-67 baseline; aws-db-copy also skipped creating it). jobs_side is in the baseline.
 TABLES_OUTSIDE_MIGRATIONS = frozenset({"findearn_submissions"})
@@ -454,17 +452,15 @@ def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():
         assert granted["aidjobs_readonly"][table] == {"SELECT"}, table
         for role in ("aidjobs_app", "aidjobs_readonly"):
             assert in_migration[role][table] == granted[role][table], (role, table)
-    # The scheduler lease guard (S-2), S-3's signal rows (written, claimed, pruned) and its
-    # crawl-now requests (queued, read); S-4 will also update and serve the requests, so only
-    # those two privileges stay in GRANTED_AHEAD_OF_CODE.
+    # The scheduler lease guard (S-2), S-3's signal rows (written, claimed, pruned), its
+    # crawl-now requests (queued, read) and S-4's crawl program, which claims, settles, queues
+    # again and prunes them: every privilege granted with the three tables is used.
     assert _code_needs(S2_TABLES) == {
         "scheduler_lease": {"SELECT", "INSERT", "UPDATE", "DELETE"},
         "catalogue_signals": {"SELECT", "INSERT", "UPDATE", "DELETE"},
-        "crawl_requests": {"SELECT", "INSERT"},
+        "crawl_requests": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     }
-    assert GRANTED_AHEAD_OF_CODE == {"crawl_requests": {"UPDATE", "DELETE"}}
-    needs = _code_needs()
-    assert not any(GRANTED_AHEAD_OF_CODE[t] & needs.get(t, set()) for t in GRANTED_AHEAD_OF_CODE)
+    assert GRANTED_AHEAD_OF_CODE == {}
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():
