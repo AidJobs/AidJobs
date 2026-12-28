@@ -300,6 +300,29 @@ def test_a_host_name_is_tried_by_its_ipv4_address_first_then_as_written(monkeypa
     ] * 3 + [{"dsn": url, "connect_timeout": 10}]
 
 
+def test_a_successful_ipv4_lookup_is_not_logged_at_info(monkeypatch, connecting, caplog):
+    """The crawl program opens a connection on every poll; this line must not flood INFO."""
+    caplog.set_level(logging.DEBUG, logger="orchestrator")
+    url = "postgresql://app@db.internal.test:6432/aidjobs"
+    _connect(monkeypatch, url, _Connector("conn"))
+    info = [r.getMessage() for r in caplog.records
+            if r.name == "orchestrator" and r.levelno >= logging.INFO]
+    assert not any("Resolved" in m and "IPv4" in m for m in info)
+    debug = [r.getMessage() for r in caplog.records
+             if r.name == "orchestrator" and r.levelno == logging.DEBUG]
+    assert any("Resolved" in m and "IPv4" in m for m in debug)
+
+
+def test_a_failed_ipv4_lookup_is_still_logged_at_warning(monkeypatch, connecting, caplog):
+    caplog.set_level(logging.WARNING, logger="orchestrator")
+    connecting["address"] = None
+    url = "postgresql://app@db.internal.test:5432/db"
+    _connect(monkeypatch, url, _Connector("conn"))
+    warnings = [r.getMessage() for r in caplog.records
+                if r.name == "orchestrator" and r.levelno >= logging.WARNING]
+    assert any("Could not resolve" in m and "IPv4" in m for m in warnings)
+
+
 def test_the_lookup_uses_the_default_port_for_a_url_without_one(monkeypatch, connecting):
     connector = _Connector("conn")
     url = "postgresql://app@db.internal.test/aidjobs"

@@ -45,11 +45,12 @@ TRUSTED = {**DESCRIBERS, **MASKERS}
 EXTRA_SCANNED = ["core/link_validator.py"]
 
 # Modules that store crawl outcomes the Crawls and Sources pages show (crawl_logs.message,
-# sources.last_crawl_message, failed_inserts.error). The only place a masker may be used.
-CRAWL_SCANNED = ["orchestrator.py", "core/extraction_logger.py"]
+# sources.last_crawl_message, failed_inserts.error, crawl_requests.result). The only place a
+# masker may be used.
+CRAWL_SCANNED = ["orchestrator.py", "core/extraction_logger.py", "crawl_worker.py"]
 
 # Calls whose arguments are stored as a crawl outcome.
-STORING_CALLS = {"_failed_result", "log_failed_insert"}
+STORING_CALLS = {"_failed_result", "log_failed_insert", "_record"}
 
 
 def _crawl_files():
