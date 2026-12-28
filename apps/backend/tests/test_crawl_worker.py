@@ -14,7 +14,8 @@ Acceptance checks (tech-debt close-out plan, S-4; owner, 28 December 2026):
    systemd it is alive when asked, and logs a status line now and then.
 4. Stop: SIGTERM or SIGINT stops new work, lets a request being started finish (bounded), stops
    the orchestrator (crawls interrupted, lease released), settles the requests and exits 0.
-5. Nothing starts it in production, and role all (the website) never loads it.
+5. Role all (the website) never loads it. Since S-5 only the crawler's own systemd unit starts
+   it (tests/test_crawler_cutover.py checks the units and the deploy order).
 """
 from __future__ import annotations
 
@@ -423,9 +424,9 @@ def test_the_website_never_loads_the_crawl_program():
     assert not [p.name for p in runtime if "crawl_worker" in p.read_text(encoding="utf-8")]
 
 
-def test_nothing_in_production_starts_the_crawl_program():
-    """S-5 adds the crawler's unit and the deploy steps; until then no unit, deploy script or
-    deploy workflow names this program, and the one backend unit runs the website."""
+def test_only_the_crawler_unit_starts_the_crawl_program():
+    """S-5: the crawler's systemd unit is the one deploy file that runs this program; the
+    website unit runs the website as role web."""
     deploy = [*sorted(p for p in (REPO / "infra").rglob("*") if p.is_file()),
               *sorted((BACKEND_DIR / "scripts").glob("*.sh")),
               *sorted((REPO / "scripts").glob("*.sh")),
@@ -433,12 +434,18 @@ def test_nothing_in_production_starts_the_crawl_program():
     assert len(deploy) > 10
     named = [p.relative_to(REPO).as_posix() for p in deploy
              if "crawl_worker" in p.read_text(encoding="utf-8", errors="replace")]
-    assert named == []
+    assert named == ["infra/lightsail/aidjobs-crawler.service"]
+    crawler = (REPO / "infra" / "lightsail" / "aidjobs-crawler.service").read_text(
+        encoding="utf-8")
+    starts = [line for line in crawler.splitlines() if line.startswith("ExecStart=")]
+    assert len(starts) == 1 and starts[0].endswith("/crawl_worker.py")
+    assert "AIDJOBS_PROCESS_ROLE=crawler" in starts[0]
     unit = (REPO / "infra" / "lightsail" / "aidjobs-backend.service").read_text(encoding="utf-8")
     starts = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
     assert len(starts) == 1 and "uvicorn main:app" in starts[0]
-    assert "AIDJOBS_PROCESS_ROLE" not in unit
-    assert not list((REPO / "infra").rglob("*crawler*.service"))
+    assert "AIDJOBS_PROCESS_ROLE=web" in starts[0]
+    assert [p.name for p in (REPO / "infra").rglob("*crawler*.service")] == [
+        "aidjobs-crawler.service"]
 
 
 # --- starting -------------------------------------------------------------------------------
