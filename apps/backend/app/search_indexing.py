@@ -17,6 +17,13 @@ temporary file, flushed to disk, then replaces the state file in one step.
 
 S-3: only one process sends. The crawl program (AIDJOBS_PROCESS_ROLE=crawler) never does: its
 changes reach the website as catalogue signals, and the website (role web, or all) sends.
+
+S-6: URL_DELETED notices no longer wait for ever. A closed job's page already answers 404, so
+Google drops it at its next visit; the notice only hastens that. A delete notice older than
+DELETE_MAX_AGE (14 days) is dropped, and at most DELETE_QUEUE_CAP (600, three days of the whole
+quota) are kept, the oldest dropped first. Both id lists are read over one connection, and the
+access token is reused for up to TOKEN_REUSE_S (55 minutes) instead of being asked for on every
+drain. The state file keeps its shape (version 1).
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ import os
 import tempfile
 import threading
 import time
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
@@ -63,6 +71,12 @@ STATE_FILENAME = "search_indexing_google.json"
 # closing rules only to chase the Pacific-day Google quota (D-7 / W-69).
 STATE_VERSION = 1
 UPDATE_MAX_AGE = timedelta(days=7)
+DELETE_MAX_AGE = timedelta(days=14)
+DELETE_QUEUE_CAP = 3 * GOOGLE_DAILY_PUBLISH_CAP
+# Google grants an access token for an hour (expires_in 3599). Reuse it for 55 minutes, or until
+# TOKEN_EXPIRY_MARGIN_S before Google's expiry when that comes sooner.
+TOKEN_REUSE_S = 55 * 60
+TOKEN_EXPIRY_MARGIN_S = 60
 # How long a writer waits for another process's write before skipping Google this time.
 STATE_LOCK_TIMEOUT_S = 10.0
 _STATE_LOCK_POLL_S = 0.02
@@ -95,6 +109,12 @@ def sends_notices_here() -> bool:
 def reset_role_log_for_tests() -> None:
     global _role_refusal_logged
     _role_refusal_logged = False
+
+# Only worker threads take _token_lock (never the event loop), so it may be held while a token
+# is requested: threads that need one at the same moment share a single request.
+_token_lock = threading.Lock()
+# (credentials fingerprint, access token, time.monotonic() deadline); never logged.
+_token_cache: Optional[tuple[str, str, float]] = None
 
 
 def _indexnow_key() -> str:
@@ -137,6 +157,11 @@ def _pacific_today() -> date:
 def _utc_now() -> datetime:
     """Clock for queue ages. Overridable in tests."""
     return datetime.now(timezone.utc)
+
+
+def _monotonic() -> float:
+    """Clock for the access token's reuse. Overridable in tests."""
+    return time.monotonic()
 
 
 def _data_dir() -> Optional[Path]:
@@ -258,7 +283,8 @@ def _state_file_lock(path: Path, timeout: Optional[float] = None):
 
 def _save_state(path: Path, state: dict[str, Any]) -> None:
     """Write to a temporary file of its own in the same directory, flush it to disk, then
-    replace the state file with it: a reader sees the old file or the new one, never part."""
+    replace the state file with it: a reader sees the old file or the new one, never part.
+    Then flush the directory (POSIX), so the replace is not lost to a power cut."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
@@ -277,6 +303,38 @@ def _save_state(path: Path, state: dict[str, Any]) -> None:
         with contextlib.suppress(OSError):
             tmp.unlink()
         raise
+    _fsync_dir(path.parent)
+
+
+def _fsync_dir(directory: Path) -> None:
+    """Flush the directory so the replace itself survives a power loss. POSIX only: Windows
+    cannot open a directory this way. Best effort; the new file is already complete."""
+    if os.name != "posix":
+        return
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _stamp(value: Any, now: datetime) -> str:
+    """A queued notice's time as stored: kept when it parses, else `now` (a notice with no
+    usable time then ages from the first run that reads it, instead of never)."""
+    if isinstance(value, datetime):
+        return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+    if isinstance(value, str):
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return value
+        except ValueError:
+            pass
+    return now.isoformat()
 
 
 def _parse_at(value: Any) -> datetime:
@@ -301,8 +359,10 @@ def _merge_queue(
     """Merge new notices. A newer notice replaces an older one for the same URL.
 
     Last write in this merge wins: deletes are applied first, then updates, so a
-    reopen (URL_UPDATED) after an unsent URL_DELETED restores the live URL.
-    Drop stale updates older than UPDATE_MAX_AGE.
+    reopen (URL_UPDATED) after an unsent URL_DELETED restores the live URL. A delete
+    queued again keeps the time it was first queued, so it still ages.
+    Drop stale updates older than UPDATE_MAX_AGE, deletes older than DELETE_MAX_AGE, and
+    the oldest deletes beyond DELETE_QUEUE_CAP (same time: by URL).
     """
     by_url: dict[str, dict[str, Any]] = {}
     for item in queue:
@@ -313,28 +373,52 @@ def _merge_queue(
         by_url[str(url)] = {
             "url": str(url),
             "type": kind,
-            "at": item.get("at") or now.isoformat(),
+            "at": _stamp(item.get("at"), now),
         }
     for url in delete_urls:
-        by_url[url] = {"url": url, "type": "URL_DELETED", "at": now.isoformat()}
+        queued = by_url.get(url)
+        at = queued["at"] if queued and queued["type"] == "URL_DELETED" else now.isoformat()
+        by_url[url] = {"url": url, "type": "URL_DELETED", "at": at}
     for url in update_urls:
         by_url[url] = {"url": url, "type": "URL_UPDATED", "at": now.isoformat()}
 
-    cutoff = now - UPDATE_MAX_AGE
-    kept: list[dict[str, Any]] = []
-    dropped = 0
+    update_cutoff = now - UPDATE_MAX_AGE
+    delete_cutoff = now - DELETE_MAX_AGE
+    drop: set[str] = set()
+    deletes: list[dict[str, Any]] = []
+    dropped = old_deletes = 0
     for item in by_url.values():
-        if item["type"] == "URL_UPDATED" and _parse_at(item.get("at")) < cutoff:
-            dropped += 1
-            continue
-        kept.append(item)
+        at = _parse_at(item.get("at"))
+        if item["type"] == "URL_UPDATED":
+            if at < update_cutoff:
+                dropped += 1
+                drop.add(item["url"])
+        elif at < delete_cutoff:
+            old_deletes += 1
+            drop.add(item["url"])
+        else:
+            deletes.append(item)
+    over_cap = max(0, len(deletes) - DELETE_QUEUE_CAP)
+    if over_cap:
+        deletes.sort(key=lambda i: (_parse_at(i.get("at")), i["url"]))
+        drop.update(i["url"] for i in deletes[:over_cap])
     if dropped:
         logger.info(
             "[search_indexing] dropped %d Google updates older than %d days (sitemap covers them)",
             dropped,
             UPDATE_MAX_AGE.days,
         )
-    return kept
+    if old_deletes or over_cap:
+        logger.info(
+            "[search_indexing] dropped %d Google delete notice(s): %d older than %d days, "
+            "%d oldest over the %d kept (the closed pages answer 404 anyway)",
+            old_deletes + over_cap,
+            old_deletes,
+            DELETE_MAX_AGE.days,
+            over_cap,
+            DELETE_QUEUE_CAP,
+        )
+    return [item for item in by_url.values() if item["url"] not in drop]
 
 
 def _ordered_queue(queue: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -345,9 +429,29 @@ def _ordered_queue(queue: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return deletes + updates
 
 
-def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
+def _canonical_id(job_id: str) -> Optional[str]:
+    """The form PostgreSQL gives for id::text, so rows can be matched back to either list.
+    None when it is not a UUID: one such id would make the ::uuid[] cast fail both lists."""
+    try:
+        return str(uuid.UUID(job_id))
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _load_job_rows(
+    updated_ids: Sequence[str], deleted_ids: Sequence[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Rows for both id lists, read with one query over one connection. psycopg2.connect is
+    looked up at call time, so the db_connect wrapper installed at startup applies (its pool
+    and its rollback on close). An id in both lists is in both results."""
+    updated = {c for c in map(_canonical_id, updated_ids) if c}
+    deleted = {c for c in map(_canonical_id, deleted_ids) if c}
+    not_uuids = {i for i in (*updated_ids, *deleted_ids) if _canonical_id(i) is None}
+    if not_uuids:
+        logger.warning("[search_indexing] skipped %d job id(s) that are not UUIDs", len(not_uuids))
+    job_ids = sorted(updated | deleted)
     if not job_ids:
-        return []
+        return [], []
     import psycopg2
     from psycopg2.extras import RealDictCursor
 
@@ -357,7 +461,7 @@ def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
     conn_params = db_config.get_connection_params()
     if not conn_params:
         logger.warning("[search_indexing] no database connection params; skipping notify")
-        return []
+        return [], []
     conn = psycopg2.connect(**conn_params, connect_timeout=5)
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -368,7 +472,7 @@ def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
                     FROM jobs
                     WHERE id = ANY(%s::uuid[])
                     """,
-                    (list(job_ids),),
+                    (job_ids,),
                 )
             else:
                 cur.execute(
@@ -377,11 +481,15 @@ def _load_job_rows(job_ids: Sequence[str]) -> list[dict[str, Any]]:
                     FROM jobs
                     WHERE id = ANY(%s::uuid[])
                     """,
-                    (list(job_ids),),
+                    (job_ids,),
                 )
-            return [dict(row) for row in cur.fetchall()]
+            rows = [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
+    return (
+        [row for row in rows if str(row.get("id")) in updated],
+        [row for row in rows if str(row.get("id")) in deleted],
+    )
 
 
 def _urls_for_update(rows: Iterable[dict[str, Any]]) -> list[str]:
@@ -488,7 +596,46 @@ def _google_jwt_assertion(info: dict[str, Any]) -> str:
     return f"{header}.{claim}.{signature}"
 
 
+def _credentials_fingerprint(info: dict[str, Any]) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    digest.update(str(info.get("client_email") or "").encode())
+    digest.update(b"\0")
+    digest.update(str(info.get("private_key") or "").encode())
+    return digest.hexdigest()
+
+
 def _google_access_token(info: dict[str, Any]) -> Optional[str]:
+    """An access token for these credentials: the cached one while it is fresh, else a new one.
+    A failed request is not cached, so the next drain asks again."""
+    global _token_cache
+    key = _credentials_fingerprint(info)
+    with _token_lock:
+        cached = _token_cache
+        if cached is not None and cached[0] == key and _monotonic() < cached[2]:
+            return cached[1]
+        asked_at = _monotonic()
+        fetched = _fetch_google_access_token(info)
+        if fetched is None:
+            _token_cache = None
+            return None
+        token, expires_in = fetched
+        reuse = min(TOKEN_REUSE_S, expires_in - TOKEN_EXPIRY_MARGIN_S)
+        _token_cache = (key, token, asked_at + reuse) if reuse > 0 else None
+        return token
+
+
+def _forget_google_access_token(token: str) -> None:
+    """Google refused this token (HTTP 401): ask for a new one next time."""
+    global _token_cache
+    with _token_lock:
+        if _token_cache is not None and _token_cache[1] == token:
+            _token_cache = None
+
+
+def _fetch_google_access_token(info: dict[str, Any]) -> Optional[tuple[str, int]]:
+    """(access token, seconds Google says it lasts) from Google's token endpoint, or None."""
     try:
         assertion = _google_jwt_assertion(info)
         with httpx.Client(timeout=20.0) as client:
@@ -506,8 +653,16 @@ def _google_access_token(info: dict[str, Any]) -> Optional[str]:
                 (response.text or "")[:200],
             )
             return None
-        token = (response.json() or {}).get("access_token")
-        return token if isinstance(token, str) and token else None
+        body = response.json() or {}
+        token = body.get("access_token")
+        if not isinstance(token, str) or not token:
+            return None
+        raw_expiry = body.get("expires_in")
+        try:
+            expires_in = 3600 if raw_expiry is None else int(raw_expiry)
+        except (TypeError, ValueError):
+            expires_in = 3600
+        return token, expires_in
     except Exception:
         logger.exception("[search_indexing] Google credentials refresh failed")
         return None
@@ -521,8 +676,9 @@ def _enqueue_and_drain_google(
     """Persist notices under AIDJOBS_DATA_DIR and send within the Pacific-day quota.
 
     Deletes first, then newest updates. Same URL with update then delete keeps delete only.
-    Updates older than seven days are dropped (sitemap covers them). On local cap or Google
-    403/429, remaining items stay queued for the next Pacific day.
+    Updates older than seven days are dropped (sitemap covers them); deletes older than
+    DELETE_MAX_AGE are dropped and at most DELETE_QUEUE_CAP are kept, the oldest dropped first.
+    On local cap or Google 403/429, remaining items stay queued for the next Pacific day.
     """
     info = _google_credentials_info()
     if not info:
@@ -606,6 +762,8 @@ def _enqueue_and_drain_google(
                     )
                     quota_hit = True
                     break
+                if response.status_code == 401:
+                    _forget_google_access_token(token)
                 logger.warning(
                     "[search_indexing] Google publish %s failed: HTTP %s %s",
                     item["type"],
@@ -697,8 +855,7 @@ def notify_job_url_changes(
     if not updated_ids and not deleted_ids:
         return
     try:
-        update_rows = _load_job_rows(updated_ids)
-        delete_rows = _load_job_rows(deleted_ids)
+        update_rows, delete_rows = _load_job_rows(updated_ids, deleted_ids)
         update_urls = _urls_for_update(update_rows)
         delete_urls = _urls_for_delete(delete_rows)
         # IndexNow: everything, every time (no Google quota).
