@@ -14,6 +14,12 @@ so passes are also throttled (W-57, 12 December 2026):
 * the last request in any window is always served (trailing edge), so a change is
   never lost, only delayed by at most the gap.
 
+Unchanged passes (R-1). Each pass fingerprints what it loaded (app.catalogue_fingerprint). If
+the fingerprint equals the one this process last swapped in, and nothing replaced or trimmed
+the landings and index since, the pass keeps them: no swap. The revalidate hook is called only
+when the fingerprint differs from the one the website last answered 2xx for (saved across
+restarts), so neither an unchanged pass nor an unchanged startup pass calls it.
+
 Catalogue signals (S-3). Role all runs every step in its one process, as before, and never
 touches the catalogue_signals table. Once crawling and the website are split, the crawl program
 (role crawler) never runs a pass: after each crawl finish or daily pass it writes one signal row
@@ -33,7 +39,7 @@ import uuid
 from datetime import datetime
 from typing import Iterable, NamedTuple, Optional
 
-from app import db_connect
+from app import catalogue_fingerprint, db_connect
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +69,27 @@ MAX_RETRY_FACTOR = 12  # 12 x 5 minutes = one hour
 # numbers show what asked for it (W-57 counters).
 _requests = {"changed": 0, "idle": 0}
 _crawler_refusal_logged = False
+
+# An unchanged catalogue is still swapped once its last swap is this old, so the last_seen_at
+# values the fingerprint leaves out are never staler than this.
+REFRESH_UNCHANGED_AFTER_S = 6 * 3600.0
+
+
+class _Swapped(NamedTuple):
+    fingerprint: str
+    at: float
+    index_version: int
+    catalog: object
+
+
+_fp_lock = threading.Lock()
+# What this process last swapped in; None until a pass swapped both landings and the index.
+_swapped: Optional[_Swapped] = None
+# The latest pass's fingerprint; None when unknown (the hook is then called as before R-1).
+_pass_fingerprint: Optional[str] = None
+# The fingerprint the website last answered 2xx for; read from the saved file once.
+_notified_fingerprint: Optional[str] = None
+_notified_loaded = False
 
 SIGNAL_ORIGINS = ("crawl", "enrich", "daily_pass")
 SIGNAL_POLL_S = 30.0
@@ -139,6 +166,9 @@ def pass_running() -> bool:
 def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
     """Run one ordered pass. Each cache keeps its previous snapshot on failure.
 
+    Title facts are always refreshed; landings and the index are not swapped when the
+    loaded catalogue has the fingerprint of the one they were built from.
+
     Returns False when part of the pass failed (the caller asks for a retry after
     the change gap); None or True otherwise.
     """
@@ -170,8 +200,25 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         public_search_index._last_failed_at = time.monotonic()
         return False
 
+    fingerprint = _fingerprint_or_none(jobs)
+    if fingerprint is not None and _unchanged_since_swap(fingerprint):
+        _set_pass_fingerprint(fingerprint)
+        logger.info(
+            "[catalogue_rebuild] pass done: catalogue unchanged (fingerprint %s), landings and"
+            " search index kept; %s open jobs loaded in %.1fs (ok=%s)",
+            catalogue_fingerprint.short(fingerprint),
+            len(jobs),
+            time.monotonic() - started,
+            ok,
+        )
+        return ok
+
+    built_catalog = None
+    index_ok = True
     try:
         landings.rebuild_from_jobs(jobs)
+        with landings._lock:
+            built_catalog = landings._catalog
     except Exception:
         ok = False
         logger.exception(
@@ -185,20 +232,144 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         )
         public_search_index._last_failed_at = None
     except Exception:
-        ok = False
+        ok = index_ok = False
         # Same back-off the index's own rebuild uses: requests must not start
         # another full load straight after this one failed.
         public_search_index._last_failed_at = time.monotonic()
         logger.exception(
             "[catalogue_rebuild] search index rebuild failed; keeping previous index"
         )
+    _record_swap(fingerprint if index_ok else None, built_catalog, generation)
+    _set_pass_fingerprint(fingerprint)
     logger.info(
-        "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs (ok=%s)",
+        "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs (ok=%s, fingerprint %s)",
         len(jobs),
         time.monotonic() - started,
         ok,
+        catalogue_fingerprint.short(fingerprint),
     )
     return ok
+
+
+def _fingerprint_or_none(jobs: list) -> Optional[str]:
+    try:
+        return catalogue_fingerprint.catalogue_fingerprint(jobs)
+    except Exception:
+        logger.exception("[catalogue_rebuild] catalogue fingerprint failed; treating as changed")
+        return None
+
+
+def _set_pass_fingerprint(fingerprint: Optional[str]) -> None:
+    global _pass_fingerprint
+    with _fp_lock:
+        _pass_fingerprint = fingerprint
+
+
+def _take_pass_fingerprint() -> Optional[str]:
+    """The fingerprint the pass just loaded; read before the pass lets the next one start."""
+    with _fp_lock:
+        return _pass_fingerprint
+
+
+def _unchanged_since_swap(fingerprint: str) -> bool:
+    """True when the landings and index in memory are the ones built from this fingerprint.
+
+    False after a drop_ids or any rebuild outside this pass replaced either one (the website
+    may have cached pages from that memory, so the hook is then called again), and once the
+    last swap is REFRESH_UNCHANGED_AFTER_S old.
+    """
+    from app import landings, public_search_index
+
+    global _notified_fingerprint, _notified_loaded
+    with _fp_lock:
+        swapped = _swapped
+    if swapped is None or swapped.fingerprint != fingerprint:
+        return False
+    with public_search_index._cv:
+        index_same = (
+            public_search_index._built
+            and public_search_index._index_version == swapped.index_version
+        )
+    with landings._lock:
+        catalog_same = landings._catalog is swapped.catalog
+    if not (index_same and catalog_same):
+        with _fp_lock:
+            _notified_fingerprint = None
+            _notified_loaded = True
+        logger.info(
+            "[catalogue_rebuild] landings or search index changed outside the pass since the"
+            " last swap; swapping and calling the revalidate hook"
+        )
+        return False
+    age = time.monotonic() - swapped.at
+    if age >= REFRESH_UNCHANGED_AFTER_S:
+        logger.info(
+            "[catalogue_rebuild] catalogue unchanged (fingerprint %s) but last swapped %.1fh ago;"
+            " swapping to refresh last-seen dates",
+            catalogue_fingerprint.short(fingerprint),
+            age / 3600,
+        )
+        return False
+    return True
+
+
+def _record_swap(fingerprint: Optional[str], catalog: object, generation: int) -> None:
+    """Remember what this pass put in memory, or forget it when either swap did not happen."""
+    from app import public_search_index
+
+    global _swapped
+    recorded: Optional[_Swapped] = None
+    if fingerprint is not None and catalog is not None:
+        with public_search_index._cv:
+            published = public_search_index._published_generation == generation
+            index_version = public_search_index._index_version
+        if published:
+            recorded = _Swapped(fingerprint, time.monotonic(), index_version, catalog)
+    with _fp_lock:
+        _swapped = recorded
+
+
+def _notified() -> Optional[str]:
+    global _notified_fingerprint, _notified_loaded
+    with _fp_lock:
+        if _notified_loaded:
+            return _notified_fingerprint
+    try:
+        saved = catalogue_fingerprint.load_notified()
+    except Exception:
+        logger.exception("[catalogue_rebuild] reading the saved website fingerprint failed")
+        saved = None
+    with _fp_lock:
+        if not _notified_loaded:
+            _notified_loaded = True
+            _notified_fingerprint = saved
+        return _notified_fingerprint
+
+
+def _notify_frontend_if_changed(fingerprint: Optional[str], *, startup: bool) -> None:
+    """Call the revalidate hook unless the website already has this catalogue.
+
+    ``fingerprint`` is None when the pass could not compute one: the hook is called.
+    """
+    global _notified_fingerprint
+    if fingerprint is not None and fingerprint == _notified():
+        logger.info(
+            "[catalogue_rebuild] revalidate hook skipped%s: the website already has catalogue %s",
+            " on the startup pass" if startup else "",
+            catalogue_fingerprint.short(fingerprint),
+        )
+        return
+    try:
+        from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
+
+        answered = notify_frontend_catalogue_revalidate()
+    except Exception:
+        logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
+        return
+    if answered is True and fingerprint is not None:
+        with _fp_lock:
+            _notified_fingerprint = fingerprint
+        catalogue_fingerprint.save_notified(fingerprint)
 
 
 def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
@@ -227,23 +398,20 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         requested["changed"],
         requested["idle"],
     )
+    _set_pass_fingerprint(None)
     failed = False
     try:
         failed = _rebuild_pass_keep_previous_on_error() is False
     except Exception:
         failed = True
         logger.exception("[catalogue_rebuild] scheduled pass failed")
+    fingerprint = _take_pass_fingerprint()
     with _lock:
         follow = _finish_pass_locked(failed, started_at)
     # Observe-only / idle passes skip the website hook: last_seen_at no longer
     # belongs in cached HTML, and a 5–60 min stampede would spend ISR writes.
     if not failed and requested["changed"] > 0:
-        try:
-            from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
-
-            notify_frontend_catalogue_revalidate()
-        except Exception:
-            logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
+        _notify_frontend_if_changed(fingerprint, startup=False)
     return follow
 
 
@@ -314,6 +482,7 @@ def run_startup_pass() -> Optional[bool]:
         landings_slot = landings._claim_rebuild_locked()
     with public_search_index._cv:
         index_slot = public_search_index._claim_rebuild_locked()
+    _set_pass_fingerprint(None)
     failed = True  # until the pass says otherwise (also covers a BaseException)
     result: Optional[bool] = False
     try:
@@ -322,6 +491,7 @@ def run_startup_pass() -> Optional[bool]:
     except Exception:
         logger.exception("[catalogue_rebuild] startup pass failed")
     finally:
+        fingerprint = _take_pass_fingerprint()
         with _lock:
             follow = _finish_pass_locked(failed, started_at)
         if landings_slot and landings._finish_rebuild_locked_state():
@@ -329,12 +499,7 @@ def run_startup_pass() -> Optional[bool]:
         if index_slot and public_search_index._finish_rebuild_locked_state():
             public_search_index._spawn_rebuild_task()
     if not failed:
-        try:
-            from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
-
-            notify_frontend_catalogue_revalidate()
-        except Exception:
-            logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
+        _notify_frontend_if_changed(fingerprint, startup=True)
     if follow is not None:
         _spawn(*follow)
     return result
@@ -679,3 +844,10 @@ def reset_for_tests() -> None:
         _last_start = None
         _requests["changed"] = 0
         _requests["idle"] = 0
+    global _swapped, _pass_fingerprint, _notified_fingerprint, _notified_loaded
+    with _fp_lock:
+        _swapped = None
+        _pass_fingerprint = None
+        _notified_fingerprint = None
+        _notified_loaded = False
+    catalogue_fingerprint.reset_for_tests()

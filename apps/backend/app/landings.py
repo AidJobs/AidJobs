@@ -587,6 +587,11 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
     finally:
         conn.close()
 
+    # Postgres returns rows in no fixed order, and card order on a landing (ties on
+    # last_seen_at) and the search index follow input order. A skipped catalogue pass
+    # keeps what an earlier load built, so the result must depend only on the rows.
+    rows.sort(key=lambda r: str(r.get("id") or ""))
+
     for row in rows:
         # Public boolean only — never expose EIN / excluded_reason on cards.
         row["ein_verified"] = organisation_ein_verified(
