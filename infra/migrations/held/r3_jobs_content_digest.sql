@@ -111,10 +111,10 @@ BEGIN
           AND t.tgfoid = 'public.jobs_content_digest_update()'::regprocedure
           AND t.tgtype = 23  -- FOR EACH ROW (1) + BEFORE (2) + INSERT (4) + UPDATE (16)
           AND t.tgqual IS NULL
-          AND ARRAY(SELECT a.attname::text FROM pg_attribute a
+          AND ARRAY(SELECT a.attname::text COLLATE "C" FROM pg_attribute a
                      WHERE a.attrelid = t.tgrelid AND a.attnum = ANY(t.tgattr::int2[])
                      ORDER BY 1)
-              = ARRAY(SELECT c FROM unnest(ARRAY['title', 'org_name', 'location_raw', 'country_iso', 'us_state', 'is_remote', 'deadline', 'apply_url', 'source_id', 'organisation_id', 'description', 'contract_type', 'advert_language', 'status', 'deleted_at', 'content_digest']) AS c ORDER BY 1)
+              = ARRAY(SELECT c COLLATE "C" FROM unnest(ARRAY['title', 'org_name', 'location_raw', 'country_iso', 'us_state', 'is_remote', 'deadline', 'apply_url', 'source_id', 'organisation_id', 'description', 'contract_type', 'advert_language', 'status', 'deleted_at', 'content_digest']) AS c ORDER BY 1)
     ) THEN
         RAISE EXCEPTION 'r3_jobs_content_digest_trigger is not BEFORE INSERT OR UPDATE OF the covered columns';
     END IF;

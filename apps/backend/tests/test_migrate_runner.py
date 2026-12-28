@@ -674,6 +674,8 @@ def test_r3_sql_adds_one_empty_column_and_a_trigger_for_every_writer():
     fired_by = [c.strip() for c in trigger.group(1).split(",")]
     assert fired_by == [*inc.DIGEST_COLUMNS, "content_digest"]
     assert "last_seen_at" not in fired_by
+    # Both sides of the guard's column comparison sort alike under any database collation.
+    assert forward.count('COLLATE "C"') == 2
     body = forward.split("$r3$")[1]
     assert inc.function_fingerprint(body) == inc.FUNCTION_FINGERPRINT
     assert set(re.findall(r"NEW\.(\w+)", body)) == set(inc.DIGEST_COLUMNS) | {"content_digest"}
