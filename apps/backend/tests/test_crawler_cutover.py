@@ -110,6 +110,9 @@ def test_the_website_keeps_one_uvicorn_worker():
 def test_memory_caps():
     assert _one(_unit("aidjobs-backend.service"), "MemoryMax") == "800M"
     assert _one(_unit("aidjobs-crawler.service"), "MemoryMax") == "500M"
+    assert _one(_unit("aidjobs-crawler.service"), "MemorySwapMax") == "200M"
+    # Undo: the combined process is uncapped again, as before S-5.
+    assert _one(_unit("crawler-undo.conf"), "MemoryMax") == "infinity"
 
 
 def test_the_crawler_unit_stop_restart_and_watchdog():
@@ -192,11 +195,10 @@ def test_the_deploy_restarts_the_website_checks_it_and_only_then_starts_the_craw
     assert "crawling is off" in text
 
 
-def test_the_sync_installs_the_crawler_unit_and_never_starts_it():
-    text = _text(SCRIPTS / "lightsail_https_sync.sh")
-    assert 'lightsail_units.sh" install' in text
-    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    assert "start-crawler" not in code and "enable --now aidjobs-crawler" not in code
+def test_deploy_and_bootstrap_keep_the_restart_and_the_crawler_start_for_themselves():
+    assert 'lightsail_units.sh" install' in _text(SCRIPTS / "lightsail_https_sync.sh")
+    for caller in (SCRIPTS / "lightsail_deploy.sh", LIGHTSAIL / "bootstrap-from-repo.sh"):
+        assert 'lightsail_https_sync.sh" --install-only' in _text(caller)
 
 
 def test_bootstrap_data_dir_and_pgbouncer_scripts_handle_the_crawler():
@@ -206,6 +208,7 @@ def test_bootstrap_data_dir_and_pgbouncer_scripts_handle_the_crawler():
     assert bootstrap.index("phase_deploy\n") < bootstrap.index("phase_crawler\n")
     data_dir = _text(LIGHTSAIL / "install-data-dir.sh")
     assert 'lightsail_units.sh" start-crawler' in data_dir
+    assert "AIDJOBS_UNIT_SRC" not in data_dir
     pgbouncer = REPO / "infra" / "pgbouncer"
     assert "aidjobs-crawler.service.d/pgbouncer.conf" in _text(pgbouncer / "install-pgbouncer.sh")
     for name in ("cutover-pgbouncer.sh", "rollback-pgbouncer.sh"):
@@ -222,6 +225,10 @@ def test_the_runbook_covers_checks_cutover_undo_and_live_checks():
     assert "lightsail_units.sh undo" in text and "lightsail_units.sh resume" in text
     assert "git revert" in text
     assert "aidjobs-crawler" in _text(REPO / "docs" / "runbooks" / "rebuild-server.md")
+    for phrase in ("0 left for the next round", "revalidate hook skipped", "[db_pool] wait timeout",
+                   "query_wait_timeout", "ActiveEnterTimestamp", "--install-only"):
+        assert phrase in text, phrase
+    assert text.count("AIDJOBS_PROCESS_ROLE in .env:") == 2, "before the merge and before step 4"
 
 
 # --- the helper, run against fakes ----------------------------------------------------------
@@ -250,6 +257,9 @@ def _posix(path):
 
 
 _FAKE_SUDO = r"""#!/usr/bin/env bash
+if [ "${@: -1}" = /etc/caddy/Caddyfile ]; then
+  exec cp "$2" "$FAKE/Caddyfile"
+fi
 exec "$@"
 """
 
@@ -281,7 +291,10 @@ case "$cmd" in
         > "$AIDJOBS_PROC_DIR/100/environ"
     else
       mkdir -p "$AIDJOBS_PROC_DIR/200"
-      printf 'AIDJOBS_PROCESS_ROLE=crawler\0AIDJOBS_CRAWL_CONCURRENCY=1\0' \
+      role=crawler; slots=1
+      [ -f "$FAKE/crawler_role" ] && role="$(cat "$FAKE/crawler_role")"
+      [ -f "$FAKE/crawler_slots" ] && slots="$(cat "$FAKE/crawler_slots")"
+      printf 'AIDJOBS_PROCESS_ROLE=%s\0AIDJOBS_CRAWL_CONCURRENCY=%s\0' "$role" "$slots" \
         > "$AIDJOBS_PROC_DIR/200/environ"
     fi ;;
   show)
@@ -299,7 +312,10 @@ _FAKE_PYTHON = r"""#!/usr/bin/env bash
 case "$*" in
   *"-m app.crawler_watch lease"*)
     echo "lease" >> "$FAKE/log"
-    if [ -f "$FAKE/lease" ]; then cat "$FAKE/lease"; else echo crawler; fi ;;
+    if [ -f "$FAKE/lease" ]; then cat "$FAKE/lease"
+    elif [ -f "$AIDJOBS_SYSTEMD_DIR/aidjobs-backend.service.d/zz-crawler-undo.conf" ]; then
+      echo all
+    else echo crawler; fi ;;
   *"-m app.crawler_watch scheduler"*)
     if [ -f "$FAKE/disabled" ]; then echo disabled; else echo enabled; fi ;;
   *) echo "unexpected python $*" >&2; exit 9 ;;
@@ -350,8 +366,18 @@ def host(tmp_path):
         (proc / "100" / "environ").write_bytes(
             b"SECRET=hidden\0AIDJOBS_PROCESS_ROLE=web\0AIDJOBS_CRAWL_CONCURRENCY=1\0")
 
+    def script(path, *args, **extra):
+        env = {**os.environ, "AIDJOBS_ROOT": _posix(root), "FAKE": _posix(fake),
+               "AIDJOBS_SYSTEMD_DIR": _posix(systemd), "AIDJOBS_PROC_DIR": _posix(proc),
+               "AIDJOBS_HEALTH_TIMEOUT_SEC": "1", "AIDJOBS_LEASE_TIMEOUT_SEC": "1",
+               "AIDJOBS_POLL_SEC": "0.2", **extra}
+        wrapper = 'export PATH="$FAKE/bin:$PATH"; bash "$@"'
+        return subprocess.run([BASH, "-c", wrapper, "script", _posix(path), *args], env=env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+
     return SimpleNamespace(
-        run=run, website=website, fake=fake, systemd=systemd, proc=proc,
+        run=run, script=script, root=root, website=website, fake=fake, systemd=systemd,
+        proc=proc,
         log=lambda: (fake / "log").read_text(encoding="utf-8").splitlines(),
         active=lambda unit: (fake / "state" / unit).exists(),
         undo=systemd / "aidjobs-backend.service.d" / UNDO_NAME,
@@ -402,6 +428,22 @@ def test_start_crawler_fails_when_the_lease_is_not_the_crawlers(host):
     done = host.run("start-crawler")
     assert done.returncode != 0
     assert "lease" in done.stderr
+    assert "still enabled" in done.stderr and "may take the lease later" in done.stderr
+    assert host.active("aidjobs-crawler")
+
+
+@needs_bash
+@pytest.mark.parametrize("name, value", [("crawler_role", "all"), ("crawler_slots", "3")])
+def test_a_crawler_with_the_wrong_role_or_slots_is_stopped(host, name, value):
+    host.run("install")
+    host.website()
+    (host.fake / name).write_text(value, encoding="utf-8")
+    done = host.run("start-crawler")
+    assert done.returncode != 0
+    assert "crawling is off" in done.stderr
+    assert not host.active("aidjobs-crawler")
+    assert not (host.fake / "state" / "aidjobs-crawler.enabled").exists()
+    assert "lease" not in host.log()
 
 
 @needs_bash
@@ -440,7 +482,7 @@ def test_undo_then_resume(host):
     log = host.log()
     off = next(i for i, line in enumerate(log) if "disable --now aidjobs-crawler" in line)
     web = next(i for i, line in enumerate(log) if "restart aidjobs-backend" in line)
-    assert off < web
+    assert off < web < log.index("lease")
     assert host.run("mode").stdout.strip() == "undo"
 
     # A later deploy respects the undo and says so.
@@ -457,6 +499,116 @@ def test_undo_then_resume(host):
     web = next(i for i, line in enumerate(log) if "restart aidjobs-backend" in line)
     crawler = next(i for i, line in enumerate(log) if "restart aidjobs-crawler" in line)
     assert web < crawler
+
+
+@needs_bash
+def test_undo_fails_when_role_all_does_not_take_the_lease(host):
+    host.run("install")
+    host.website()
+    (host.fake / "lease").write_text("crawler\n", encoding="utf-8")
+    done = host.run("undo")
+    assert done.returncode != 0
+    assert "lease" in done.stderr and host.undo.exists()
+
+
+@needs_bash
+def test_undo_does_not_wait_for_a_lease_when_the_scheduler_is_disabled(host):
+    host.run("install")
+    host.website()
+    (host.fake / "disabled").touch()
+    done = host.run("undo")
+    assert done.returncode == 0, done.stderr
+    assert "lease" not in host.log()
+
+
+@needs_bash
+def test_resume_refuses_when_the_crawler_is_not_installed(host):
+    host.undo.parent.mkdir()
+    shutil.copy(LIGHTSAIL / "crawler-undo.conf", host.undo)
+    host.website()
+    done = host.run("resume")
+    assert done.returncode != 0
+    assert "not installed" in done.stderr
+    assert host.undo.exists() and host.log() == []
+
+
+def _sync(host, *args):
+    (host.root / "infra" / "lightsail" / "Caddyfile").write_text("# caddy\n", encoding="utf-8")
+    _write_exec(host.fake / "bin" / "caddy", "#!/usr/bin/env bash\nexit 0\n")
+    return host.script(SCRIPTS / "lightsail_https_sync.sh", *args)
+
+
+@needs_bash
+def test_a_standalone_sync_restarts_the_website_and_then_starts_the_crawler(host):
+    host.website()
+    done = _sync(host)
+    assert done.returncode == 0, done.stderr
+    log = host.log()
+    web = log.index("systemctl restart aidjobs-backend")
+    crawler = log.index("systemctl restart aidjobs-crawler")
+    assert log.index("systemctl daemon-reload") < web < crawler < log.index("lease")
+    assert host.active("aidjobs-crawler")
+
+    (host.fake / "log").write_text("", encoding="utf-8")
+    assert _sync(host).returncode == 0
+    log = host.log()
+    assert log.index("systemctl stop aidjobs-crawler") < log.index(
+        "systemctl restart aidjobs-backend")
+
+
+@needs_bash
+def test_a_standalone_sync_leaves_the_crawler_off_when_the_website_is_unhealthy(host):
+    host.website()
+    (host.fake / "unhealthy").touch()
+    done = _sync(host)
+    assert done.returncode != 0
+    assert "crawling is off" in done.stderr
+    assert not host.active("aidjobs-crawler")
+
+
+@needs_bash
+def test_an_install_only_sync_neither_restarts_nor_starts_the_crawler(host):
+    host.website()
+    done = _sync(host, "--install-only")
+    assert done.returncode == 0, done.stderr
+    assert (host.systemd / "aidjobs-crawler.service").exists()
+    log = host.log()
+    assert "systemctl enable --now aidjobs-backend" in log
+    assert not any("aidjobs-crawler" in line or "restart aidjobs-backend" in line
+                   for line in log)
+    assert _sync(host, "--unknown").returncode != 0
+
+
+def _bootstrap(host, role):
+    skips = [f"--skip-{name}" for name in ("swap", "firewall", "ssh-harden", "os-packages",
+                                           "python", "repo", "settings", "data-dir")]
+    return host.script(LIGHTSAIL / "bootstrap-from-repo.sh", "--role", role, "--loopback-only",
+                       "--i-know-this-is-not-production", *skips)
+
+
+@needs_bash
+def test_a_throwaway_bootstrap_leaves_the_crawler_off(host):
+    (host.fake / "disabled").touch()
+    done = _bootstrap(host, "throwaway")
+    assert done.returncode == 0, done.stderr
+    assert "aidjobs-crawler installed and left off" in done.stdout
+    assert (host.systemd / "aidjobs-crawler.service").exists()
+    assert host.active("aidjobs-backend") and not host.active("aidjobs-crawler")
+
+
+@needs_bash
+def test_a_throwaway_bootstrap_refuses_an_enabled_scheduler(host):
+    done = _bootstrap(host, "throwaway")
+    assert done.returncode != 0
+    assert "AIDJOBS_DISABLE_SCHEDULER=true" in done.stderr
+    assert not host.active("aidjobs-backend") and not host.active("aidjobs-crawler")
+
+
+@needs_bash
+def test_a_production_bootstrap_starts_the_crawler(host):
+    done = _bootstrap(host, "production")
+    assert done.returncode == 0, done.stderr
+    assert host.active("aidjobs-crawler")
 
 
 @needs_bash
@@ -563,6 +715,39 @@ def test_an_unreadable_lease_is_not_called_a_down_crawler(monkeypatch):
     assert mails == [] and not alarm.snapshot()["active"]
 
 
+def test_a_crash_looping_crawler_raises_the_alarm(monkeypatch, caplog):
+    watch, clock, mails, alarm = _alarm(monkeypatch)
+    caplog.set_level(logging.INFO)
+    alarm.observe("crawler", "host:1:boot")
+    for pid in range(2, 2 + watch.FLAP_CHANGES - 1):
+        clock.now += 60
+        alarm.observe("none")
+        clock.now += 60
+        alarm.observe("crawler", f"host:{pid}:boot")
+        alarm.observe("crawler", f"host:{pid}:boot")
+    assert mails == [] and not alarm.snapshot()["active"]
+    clock.now += 60
+    alarm.observe("crawler", "host:99:boot")
+    assert len(mails) == 1 and alarm.snapshot()["active"]
+    assert "changed" in mails[0][1]
+    assert any(r.levelno >= logging.ERROR and "ALARM" in r.getMessage() for r in caplog.records)
+    clock.now += 60
+    alarm.observe("crawler", "host:99:boot")
+    assert len(mails) == 1 and alarm.snapshot()["active"]
+    clock.now += watch.FLAP_WINDOW_SECONDS
+    alarm.observe("crawler", "host:99:boot")
+    assert len(mails) == 2 and "again" in mails[1][0]
+    assert not alarm.snapshot()["active"]
+
+
+def test_occasional_crawler_restarts_raise_nothing(monkeypatch):
+    watch, clock, mails, alarm = _alarm(monkeypatch)
+    for pid in range(10):
+        alarm.observe("crawler", f"host:{pid}:boot")
+        clock.now += watch.FLAP_WINDOW_SECONDS / 2 + 1
+    assert mails == [] and not alarm.snapshot()["active"]
+
+
 def test_alarm_mail_uses_the_crawl_health_settings(monkeypatch):
     from app import crawl_health
 
@@ -590,12 +775,12 @@ def test_the_watch_loop_reads_the_lease_and_survives_errors(monkeypatch):
         answer = answers.pop(0) if answers else "crawler"
         if isinstance(answer, Exception):
             raise answer
-        return answer
+        return answer, "host:1:boot"
 
-    monkeypatch.setattr(watch, "read_lease", read)
+    monkeypatch.setattr(watch, "read_lease_holder", read)
     alarm = watch.CrawlerAlarm()
     real = alarm.observe
-    alarm.observe = lambda state: (seen.append(state), real(state))
+    alarm.observe = lambda state, holder=None: (seen.append((state, holder)), real(state, holder))
 
     async def scenario():
         task = asyncio.create_task(watch.watch_loop(alarm))
@@ -607,7 +792,34 @@ def test_the_watch_loop_reads_the_lease_and_survives_errors(monkeypatch):
             await task
 
     asyncio.run(scenario())
-    assert seen[:2] == ["unknown", "crawler"]
+    assert seen[:2] == [("unknown", None), ("crawler", "host:1:boot")]
+
+
+def test_repeated_read_failures_are_logged_as_an_error(monkeypatch, caplog):
+    watch = _watch()
+    monkeypatch.setattr(watch, "WATCH_EVERY_SECONDS", 0.001)
+    reads = []
+
+    def read():
+        reads.append(1)
+        raise RuntimeError("postgresql://u:pw@db.example/x")
+
+    monkeypatch.setattr(watch, "read_lease_holder", read)
+    caplog.set_level(logging.INFO)
+
+    async def scenario():
+        task = asyncio.create_task(watch.watch_loop(watch.CrawlerAlarm()))
+        deadline = time.monotonic() + 5
+        while len(reads) < watch.READ_FAILURES_ERROR + 5 and time.monotonic() < deadline:
+            await asyncio.sleep(0.005)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(scenario())
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert watch.READ_FAILURES_ERROR == 10
+    assert len(errors) == 1 and "10 times in a row" in errors[0] and "pw@" not in errors[0]
 
 
 def test_the_watch_is_off_when_the_scheduler_is_disabled(monkeypatch):
@@ -699,6 +911,36 @@ def test_leftovers_are_left_alone_unless_this_process_holds_the_lease_as_all(mon
     assert len(cleared) == 1
 
 
+def test_leftover_signals_are_applied_like_a_crawl_finish(monkeypatch):
+    from app import public_search_index, search_indexing
+
+    watch = _watch()
+    signal = catalogue_rebuild.CatalogueSignal("s1", None, "crawl", True, ["gone"], ["new"])
+    monkeypatch.setattr(watch, "clear_leftovers_once",
+                        lambda orch: {"signals": 1, "changed": 1, "claimed": [signal]})
+    calls = []
+    monkeypatch.setattr(public_search_index, "drop_ids_or_schedule_rebuild",
+                        lambda ids: calls.append(("drop", ids)))
+    monkeypatch.setattr(catalogue_rebuild, "schedule_catalogue_rebuild",
+                        lambda *a, **kw: calls.append(("pass", kw.get("changed"))))
+    monkeypatch.setattr(search_indexing, "schedule_notify_after_finish",
+                        lambda **kw: calls.append(("notice", kw["updated_ids"],
+                                                   kw["deleted_ids"])))
+
+    async def ready():
+        return None
+
+    orch = SimpleNamespace(running=True, _lease_state="held", _wait_for_lease=ready)
+    asyncio.run(watch.clear_leftovers(orch))
+    assert calls == [("drop", ["gone"]), ("pass", True), ("notice", ["new"], ["gone"])]
+
+    def broken(signals, loop=None):
+        raise RuntimeError("no loop")
+
+    monkeypatch.setattr(catalogue_rebuild, "apply_catalogue_signals", broken)
+    asyncio.run(watch.clear_leftovers(orch))  # never raises
+
+
 def test_a_failed_cleanup_never_stops_the_scheduler(monkeypatch, caplog):
     watch = _watch()
 
@@ -725,9 +967,13 @@ def test_the_crawl_status_shows_the_alarm_only_in_the_web_role(monkeypatch):
     watch = _watch()
     alarm = watch.CrawlerAlarm()
     monkeypatch.setattr(watch, "ALARM", alarm)
-    assert crawler_admin._with_alarm({"running": True}) == {"running": True}
+    monkeypatch.setattr(crawler_admin, "get_db_conn",
+                        lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(crawler_admin, "crawl_status_from_db", lambda conn: {"running": True})
+    assert crawler_admin._crawl_status() == {"running": True}
     monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "web")
-    assert crawler_admin._with_alarm({"running": True})["crawler_alarm"] == alarm.snapshot()
+    status = asyncio.run(crawler_admin.get_status(admin="a"))
+    assert status["data"]["crawler_alarm"] == alarm.snapshot()
 
 
 def test_the_web_role_refuses_enrich_in_the_quiet_hour_before_queueing(monkeypatch):

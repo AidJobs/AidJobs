@@ -971,6 +971,59 @@ def test_a_sigterm_from_the_service_manager_stops_the_program_with_exit_0():
 # --- check 3: heartbeat ---------------------------------------------------------------------
 
 
+def test_only_the_installed_unit_watches_its_repository_file(tmp_path):
+    cgroup = tmp_path / "cgroup"
+    cgroup.write_text("0::/system.slice/aidjobs-crawler.service\n", encoding="utf-8")
+    watched = crawl_worker.installed_unit_file(cgroup)
+    assert watched == REPO / "infra" / "lightsail" / "aidjobs-crawler.service"
+    for other in ("0::/user.slice/user-1000.slice/session-3.scope\n",
+                  "0::/system.slice/aidjobs-backend.service\n", ""):
+        cgroup.write_text(other, encoding="utf-8")
+        assert crawl_worker.installed_unit_file(cgroup) is None
+    assert crawl_worker.installed_unit_file(tmp_path / "missing") is None
+
+
+def test_main_hands_the_installed_unit_file_to_the_program(monkeypatch, tmp_path):
+    made = []
+
+    class Worker:
+        def __init__(self, db_url, **kwargs):
+            made.append(kwargs)
+
+        async def run(self):
+            return 0
+
+    monkeypatch.setattr(crawl_worker, "load_dotenv", lambda: None)
+    monkeypatch.setattr(crawl_worker.log_safety, "install", lambda: None)
+    monkeypatch.setattr(crawl_worker.log_safety, "refresh_secrets", lambda: None)
+    monkeypatch.setattr(db_connect, "install", lambda: None)
+    monkeypatch.setattr(crawl_worker, "program_settings", lambda: UNUSED_URL)
+    monkeypatch.setattr(crawl_worker, "installed_unit_file", lambda: tmp_path)
+    monkeypatch.setattr(crawl_worker, "CrawlWorker", Worker)
+    assert crawl_worker.main() == 0
+    assert made == [{"unit_file": tmp_path}]
+
+
+def test_the_program_stops_cleanly_once_its_unit_file_is_gone(fake, tmp_path):
+    unit = tmp_path / "aidjobs-crawler.service"
+    unit.write_text("[Unit]\n", encoding="utf-8")
+    fake.worker.unit_file = unit
+
+    async def scenario():
+        task = asyncio.ensure_future(fake.worker.run())
+        await _until(lambda: fake.notes.count("WATCHDOG=1") >= 3)
+        assert not task.done()
+        unit.unlink()
+        return await asyncio.wait_for(task, 5)
+
+    assert asyncio.run(scenario()) == crawl_worker.EXIT_OK
+    assert "stop" in fake.orch.events and fake.notes[-1] == "STOPPING=1"
+
+
+def test_a_manual_run_watches_no_unit_file(fake):
+    assert fake.worker.unit_file is None
+
+
 async def _fails():
     await asyncio.sleep(0.05)
     raise RuntimeError("scheduler bug")

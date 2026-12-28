@@ -99,6 +99,7 @@ def test_the_lease_is_read_as_the_alarm_and_the_deploy_need_it(tables, monkeypat
     assert watch.read_lease() == "none"
     _lease()
     assert watch.read_lease() == "crawler"
+    assert watch.read_lease_holder() == ("crawler", "crawl-host:9:boot")
     _sql("DELETE FROM scheduler_lease")
     _lease(role="all")
     assert watch.read_lease() == "all"
@@ -140,6 +141,7 @@ def test_role_all_clears_leftover_signals_and_requests(tables):
     result = watch.clear_leftovers_once(orch)
 
     assert result["signals"] == 3 and result["signals_pruned"] == 1
+    assert sorted(str(s.id) for s in result["claimed"]) == sorted(pending)
     assert result["settled"] == 1 and result["cancelled"] == 3
     assert result["requests_pruned"] == 1
     rows = dict(_sql("SELECT id::text, consumed_by FROM catalogue_signals"))
@@ -174,6 +176,40 @@ def test_nothing_is_cleared_while_another_process_holds_the_lease(tables):
     assert _watch().clear_leftovers_once(orch) == {}
     assert _row(queued)[0] == "queued"
     assert _sql("SELECT count(*) FROM catalogue_signals WHERE consumed_at IS NULL") == [(1,)]
+
+
+@pytest.mark.parametrize("case", ["other_all_holder", "own_holder_as_crawler", "own_expired"])
+def test_only_this_holders_live_role_all_lease_may_clear(tables, case):
+    orch = _orch()
+    own = orch._lease_holder.holder_id
+    if case == "other_all_holder":
+        _lease(role="all", holder="other-host:7:boot")
+    elif case == "own_holder_as_crawler":
+        _lease(role="crawler", holder=own)
+    else:
+        _lease(role="all", holder=own, expired=True)
+    _signal()
+    queued = _request(_add_source("Waiting")["id"])
+    assert _watch().clear_leftovers_once(orch) == {}
+    assert _row(queued)[0] == "queued"
+    assert _sql("SELECT count(*) FROM catalogue_signals WHERE consumed_at IS NULL") == [(1,)]
+
+
+def test_clear_leftovers_applies_the_signals_after_they_are_committed(tables, monkeypatch):
+    from app import catalogue_rebuild
+
+    orch = _holding_all()
+    pending = _signal()
+    applied = []
+
+    def apply(signals, loop=None):
+        consumed = _sql("SELECT consumed_at IS NOT NULL FROM catalogue_signals WHERE id = %s",
+                        (pending,))
+        applied.append(([str(s.id) for s in signals], consumed))
+
+    monkeypatch.setattr(catalogue_rebuild, "apply_catalogue_signals", apply)
+    asyncio.run(_watch().clear_leftovers(orch))
+    assert applied == [([pending], [(True,)])]
 
 
 # --- enrich in the web role -----------------------------------------------------------------
