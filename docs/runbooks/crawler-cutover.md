@@ -149,7 +149,7 @@ To split again: `bash apps/backend/scripts/lightsail_units.sh resume`.
 
 ### Permanent undo (git revert)
 
-1. Do the immediate undo first. The old deploy script does not know `aidjobs-crawler`. If a revert is deployed without this step, the running crawler stops by itself within about 30 s of `infra/lightsail/aidjobs-crawler.service` disappearing and releases the lease, but catalogue signals it left behind are not applied.
+1. Do the immediate undo first. The old deploy script does not know `aidjobs-crawler`. If a revert is deployed without this step, the running crawler stops by itself within about a minute of `infra/lightsail/aidjobs-crawler.service` disappearing and releases the lease, but catalogue signals it left behind are not applied.
 2. Open a PR with `git revert <S-5 squash SHA>` and merge it with its own approval.
 3. After that deploy, confirm `[aidjobs] process role: all` in the website log and `scheduler.role` `all` on `/api/admin/crawl/status`. Then check that `.env` will still give role `all` once the drop-in is gone:
    ```bash

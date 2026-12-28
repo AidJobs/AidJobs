@@ -159,6 +159,7 @@ class CrawlerAlarm:
         self._next_mail: Optional[float] = None
         self._holder: Optional[str] = None
         self._changes: list = []
+        self._kind: Optional[str] = None
 
     def snapshot(self) -> dict:
         minutes = None if self.since is None else int((self._clock() - self.since) // 60)
@@ -183,8 +184,10 @@ class CrawlerAlarm:
             self.since = None
         lasted = 0.0 if self.since is None else now - self.since
         if state in PROBLEMS and lasted >= ALARM_AFTER_SECONDS:
+            kind = "absent"
             what = f"{PROBLEMS[state]} for {int(lasted // 60)} minutes"
         elif flapping:
+            kind = "flapping"
             what = (f"the crawl scheduler lease holder changed {len(self._changes)} times in"
                     " the last hour")
         else:
@@ -194,8 +197,11 @@ class CrawlerAlarm:
                                 " again")
                     send_alarm_mail("AidJobs crawler is running again",
                                     "The crawl program holds the scheduler lease again.")
-                self.active, self._logged, self._next_mail = False, None, None
+                self.active, self._logged, self._next_mail, self._kind = False, None, None, None
             return
+        if self._kind == "flapping" and kind == "absent":
+            self._next_mail = self._logged = None  # a crash loop became an outage: tell now
+        self._kind = kind
         self.active = True
         if self._logged is None or now - self._logged >= ALARM_LOG_EVERY_SECONDS:
             self._logged = now

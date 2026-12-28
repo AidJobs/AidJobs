@@ -112,7 +112,7 @@ crawler_mismatch() {
 }
 
 start_crawler() {
-  local current role deadline state
+  local current role slots web_slots deadline state
   if ! crawler_installed; then
     say "$CRAWLER.service is not installed; nothing to start"
     return 0
@@ -140,9 +140,13 @@ start_crawler() {
   sudo systemctl restart "$CRAWLER" || crawler_failed "$CRAWLER did not start"
   systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER is not active"
   role="$(running_setting "$CRAWLER" AIDJOBS_PROCESS_ROLE)"
+  [ -n "$role" ] || systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER stopped while starting"
   [ "$role" = crawler ] || crawler_mismatch "$CRAWLER runs as role '${role:-unset}'"
-  [ "$(running_setting "$WEB" AIDJOBS_CRAWL_CONCURRENCY)" = "$(running_setting "$CRAWLER" AIDJOBS_CRAWL_CONCURRENCY)" ] \
-    || crawler_mismatch "the two units run with different AIDJOBS_CRAWL_CONCURRENCY"
+  slots="$(running_setting "$CRAWLER" AIDJOBS_CRAWL_CONCURRENCY)"
+  web_slots="$(running_setting "$WEB" AIDJOBS_CRAWL_CONCURRENCY)"
+  [ -n "$slots" ] || systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER stopped while starting"
+  [ -n "$web_slots" ] || systemctl is-active --quiet "$WEB" || crawler_failed "$WEB stopped while starting $CRAWLER"
+  [ "$web_slots" = "$slots" ] || crawler_mismatch "the two units run with different AIDJOBS_CRAWL_CONCURRENCY"
 
   deadline=$((SECONDS + LEASE_TIMEOUT_SEC))
   while true; do

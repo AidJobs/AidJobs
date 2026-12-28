@@ -1020,6 +1020,31 @@ def test_the_program_stops_cleanly_once_its_unit_file_is_gone(fake, tmp_path):
     assert "stop" in fake.orch.events and fake.notes[-1] == "STOPPING=1"
 
 
+def test_one_missing_read_of_the_unit_file_does_not_stop_the_program(fake, monkeypatch,
+                                                                    tmp_path):
+    fake.worker.unit_file = tmp_path / "aidjobs-crawler.service"
+    reads = [True, False, True, False]
+    seen = []
+
+    def gone(path):
+        seen.append(True)
+        return reads.pop(0) if reads else False
+
+    monkeypatch.setattr(crawl_worker, "_gone", gone)
+
+    async def scenario():
+        task = asyncio.ensure_future(fake.worker.run())
+        await _until(lambda: len(seen) >= 6 or task.done())
+        assert not task.done()
+        monkeypatch.setattr(crawl_worker, "_gone", lambda path: seen.append(True) or True)
+        before = len(seen)
+        code = await asyncio.wait_for(task, 5)
+        assert len(seen) - before == 2
+        return code
+
+    assert asyncio.run(scenario()) == crawl_worker.EXIT_OK
+
+
 def test_a_manual_run_watches_no_unit_file(fake):
     assert fake.worker.unit_file is None
 

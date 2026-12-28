@@ -298,6 +298,11 @@ case "$cmd" in
         > "$AIDJOBS_PROC_DIR/200/environ"
     fi ;;
   show)
+    if [ "$unit" = aidjobs-crawler ] && [ -f "$FAKE/dies_at_show" ]; then
+      left="$(cat "$FAKE/dies_at_show")"
+      if [ "$left" -le 1 ]; then rm -f "$state"; echo 0; exit 0; fi
+      echo $((left - 1)) > "$FAKE/dies_at_show"
+    fi
     if [ "$unit" = aidjobs-backend ]; then echo 100; else echo 200; fi ;;
   *) exit 0 ;;
 esac
@@ -447,6 +452,18 @@ def test_a_crawler_with_the_wrong_role_or_slots_is_stopped(host, name, value):
 
 
 @needs_bash
+@pytest.mark.parametrize("read", ["1", "2"])
+def test_a_crawler_that_died_while_its_settings_were_read_stays_enabled(host, read):
+    host.run("install")
+    host.website()
+    (host.fake / "dies_at_show").write_text(read, encoding="utf-8")
+    done = host.run("start-crawler")
+    assert done.returncode != 0
+    assert "crawling is off" in done.stderr and "journalctl -u aidjobs-crawler" in done.stderr
+    assert (host.fake / "state" / "aidjobs-crawler.enabled").exists()
+
+
+@needs_bash
 def test_a_crawler_that_cannot_start_fails_the_step(host):
     host.run("install")
     host.website()
@@ -579,11 +596,13 @@ def test_an_install_only_sync_neither_restarts_nor_starts_the_crawler(host):
     assert _sync(host, "--unknown").returncode != 0
 
 
+_SKIPS = [f"--skip-{name}" for name in ("swap", "firewall", "ssh-harden", "os-packages",
+                                        "python", "repo", "settings", "data-dir")]
+
+
 def _bootstrap(host, role):
-    skips = [f"--skip-{name}" for name in ("swap", "firewall", "ssh-harden", "os-packages",
-                                           "python", "repo", "settings", "data-dir")]
     return host.script(LIGHTSAIL / "bootstrap-from-repo.sh", "--role", role, "--loopback-only",
-                       "--i-know-this-is-not-production", *skips)
+                       "--i-know-this-is-not-production", *_SKIPS)
 
 
 @needs_bash
@@ -602,6 +621,32 @@ def test_a_throwaway_bootstrap_refuses_an_enabled_scheduler(host):
     assert done.returncode != 0
     assert "AIDJOBS_DISABLE_SCHEDULER=true" in done.stderr
     assert not host.active("aidjobs-backend") and not host.active("aidjobs-crawler")
+
+
+@needs_bash
+def test_a_throwaway_deploy_phase_also_refuses_an_enabled_scheduler(host):
+    done = host.script(LIGHTSAIL / "bootstrap-from-repo.sh", "--role", "throwaway",
+                       "--with-deploy", "--skip-unit", "--i-know-this-is-not-production",
+                       *_SKIPS)
+    assert done.returncode != 0
+    assert "AIDJOBS_DISABLE_SCHEDULER=true" in done.stderr
+    assert not (host.root / "apps" / "backend" / ".deploy-env").exists()
+
+
+@needs_bash
+def test_install_data_dir_runs_through_to_ok(host):
+    _write_exec(host.fake / "bin" / "chown", "#!/usr/bin/env bash\nexit 0\n")
+    _write_exec(host.fake / "bin" / "grep", r"""#!/usr/bin/env bash
+export PATH="${PATH#*:}"
+[ "${@: -1}" = /etc/systemd/system/aidjobs-backend.service ] || exit 9
+exec grep -F "$2" "$AIDJOBS_SYSTEMD_DIR/aidjobs-backend.service"
+""")
+    done = host.script(LIGHTSAIL / "install-data-dir.sh",
+                       AIDJOBS_DATA_DIR_PATH=_posix(host.fake / "data"))
+    assert done.returncode == 0, done.stderr
+    assert "install-data-dir: ok" in done.stdout
+    assert "AIDJOBS_DATA_DIR=" in done.stdout
+    assert host.active("aidjobs-crawler")
 
 
 @needs_bash
@@ -738,6 +783,24 @@ def test_a_crash_looping_crawler_raises_the_alarm(monkeypatch, caplog):
     alarm.observe("crawler", "host:99:boot")
     assert len(mails) == 2 and "again" in mails[1][0]
     assert not alarm.snapshot()["active"]
+
+
+def test_a_crash_loop_followed_by_a_lost_lease_mails_again(monkeypatch):
+    watch, clock, mails, alarm = _alarm(monkeypatch)
+    for pid in range(watch.FLAP_CHANGES + 1):
+        alarm.observe("crawler", f"host:{pid}:boot")
+        clock.now += 60
+    assert len(mails) == 1 and "changed" in mails[0][1]
+    alarm.observe("none")
+    clock.now += 60
+    alarm.observe("none")
+    assert len(mails) == 1
+    clock.now += watch.ALARM_AFTER_SECONDS
+    alarm.observe("none")
+    assert len(mails) == 2 and watch.PROBLEMS["none"] in mails[1][1]
+    clock.now += watch.FLAP_WINDOW_SECONDS
+    alarm.observe("none")
+    assert len(mails) == 2
 
 
 def test_occasional_crawler_restarts_raise_nothing(monkeypatch):

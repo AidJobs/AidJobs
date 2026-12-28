@@ -17,6 +17,7 @@ DATA_DIR="${AIDJOBS_DATA_DIR_PATH:-/var/lib/aidjobs}"
 SERVICE=aidjobs-backend
 export AIDJOBS_ROOT="${AIDJOBS_ROOT:-/home/ubuntu/AidJobs}"
 UNIT_SRC="$AIDJOBS_ROOT/infra/lightsail/aidjobs-backend.service"
+UNIT_DST="/etc/systemd/system/${SERVICE}.service"
 
 if [ "$(id -u)" -eq 0 ]; then
   echo "run as ubuntu (the script calls sudo itself)" >&2

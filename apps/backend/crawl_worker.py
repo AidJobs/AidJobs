@@ -571,6 +571,7 @@ class CrawlWorker:
 
     async def heartbeat_loop(self) -> None:
         last_line = time.monotonic()
+        missing = 0
         while not self.stopping:
             dead = self._dead_task()
             if dead is not None:
@@ -579,7 +580,9 @@ class CrawlWorker:
                              EXIT_FAILED)
                 self.request_stop()
                 return
-            if self.unit_file is not None and _gone(self.unit_file):
+            # Two reads in a row, so a moment inside a git checkout does not end the program.
+            missing = missing + 1 if self.unit_file is not None and _gone(self.unit_file) else 0
+            if missing >= 2:
                 logger.warning("[crawl_worker] %s is gone from the repository; the crawl"
                                " program stops and releases the scheduler lease", UNIT_NAME)
                 self.request_stop()

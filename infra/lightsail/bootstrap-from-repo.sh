@@ -477,6 +477,7 @@ phase_unit_or_caddy() {
 phase_deploy() {
   [ "$WITH_DEPLOY" -eq 1 ] || { log "phase 12: deploy skipped (pass --with-deploy)"; return 0; }
   log "phase 12: lightsail_deploy.sh (existing semantics; T1-01 out of scope)"
+  require_throwaway_scheduler_off
   if [ "$LOOPBACK_ONLY" -eq 1 ]; then
     log "loopback-only: writing .deploy-env + restart instead of full deploy HTTPS sync"
     if [ "$DRY_RUN" -eq 1 ]; then
