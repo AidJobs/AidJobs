@@ -539,6 +539,24 @@ def find_landing(
     return None
 
 
+# The columns load_open_landing_jobs reads, for the change-only pass (R-3).
+OPEN_JOB_COLUMNS_SQL = """
+                        j.id::text AS id,
+                        j.title,
+                        j.org_name,
+                        j.location_raw,
+                        j.country_iso,
+                        j.us_state,
+                        j.is_remote,
+                        j.deadline,
+                        j.apply_url,
+                        j.last_seen_at,
+                        j.source_id::text AS source_id,
+                        s.org_type AS org_type,
+                        o.ein AS ein,
+                        o.excluded_reason AS excluded_reason"""
+
+
 def load_open_landing_jobs() -> list[dict[str, Any]]:
     """Read every open job + source.org_type + org EIN fields; attach title facts."""
     import psycopg2
@@ -618,6 +636,15 @@ def rebuild_from_jobs(
 ) -> int:
     """Replace the landing catalog from an already loaded open-job list."""
     new_catalog = build_catalog_from_jobs(jobs, index_on=index_on)
+    with _lock:
+        global _catalog
+        _catalog = new_catalog
+    logger.info("[landings] cache rebuilt: %s entries", len(new_catalog))
+    return len(new_catalog)
+
+
+def publish_catalog(new_catalog: list[dict[str, Any]]) -> int:
+    """Replace the landing catalog with one the change-only pass built (R-3)."""
     with _lock:
         global _catalog
         _catalog = new_catalog

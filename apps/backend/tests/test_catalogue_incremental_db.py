@@ -45,7 +45,8 @@ def _forward():
 
 
 def _apply(path):
-    _migrate_runner()._run_psql_file(ADMIN_URL, path)
+    """Run a migration file in one session; the files carry their own BEGIN and COMMIT."""
+    _sql(path.read_text(encoding="utf-8"))
 
 
 def _has_column():
@@ -71,10 +72,14 @@ def _forget():
     psi.clear_result_cache()
 
 
-@pytest.fixture
-def plain(db, monkeypatch):  # noqa: F811
-    """Production's jobs columns before R-3, with the code connecting as the test login."""
+@pytest.fixture(scope="module")
+def us_state(schema):  # noqa: F811
     _apply(MIGRATIONS / "t204_us_state.sql")
+
+
+@pytest.fixture
+def plain(us_state, db, monkeypatch):  # noqa: F811
+    """Production's jobs columns before R-3, with the code connecting as the test login."""
     had = _has_column()
     if had:
         _apply(ROLLBACK)
@@ -177,11 +182,12 @@ def test_migration_applies_reruns_rolls_back_and_writes_no_rows(plain):
     source = _add_source("Migrate")
     job = _insert(source, 1)
     before = _sql("SELECT row_to_json(j)::text FROM jobs j")[0][0]
-    _apply(_forward())
-    _apply(_forward())
+    migrate = _migrate_runner()  # the deploy's psql -f path
+    migrate._run_psql_file(ADMIN_URL, _forward())
+    migrate._run_psql_file(ADMIN_URL, _forward())
     assert _digest(job) is None  # existing rows wait for a change or the backfill
-    _apply(ROLLBACK)
-    _apply(ROLLBACK)
+    migrate._run_psql_file(ADMIN_URL, ROLLBACK)
+    migrate._run_psql_file(ADMIN_URL, ROLLBACK)
     assert not _has_column()
     assert _sql("SELECT row_to_json(j)::text FROM jobs j")[0][0] == before
     assert _sql("SELECT to_regprocedure('public.jobs_content_digest_update()')")[0][0] is None
@@ -190,7 +196,7 @@ def test_migration_applies_reruns_rolls_back_and_writes_no_rows(plain):
 def test_migration_refuses_a_column_of_another_type(plain):
     _sql("ALTER TABLE jobs ADD COLUMN content_digest integer")
     with pytest.raises(SystemExit):
-        _apply(_forward())
+        _migrate_runner()._run_psql_file(ADMIN_URL, _forward())
     _sql("ALTER TABLE jobs DROP COLUMN content_digest")
 
 

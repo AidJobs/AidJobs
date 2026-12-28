@@ -10,6 +10,7 @@ import copy
 import hashlib
 import logging
 import random
+import re
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -97,8 +98,11 @@ def _facts_digest(job: dict[str, Any]) -> str:
     return hashlib.md5(raw.encode()).hexdigest()
 
 
+_FACTS: dict[str, dict[str, Any]] = {}
+
+
 class FakeDb:
-    def __init__(self, n: int = 130) -> None:
+    def __init__(self, n: int = 110) -> None:
         self.jobs = {_jid(i): _job(i) for i in range(n)}
         self.sources = {_sid(0): "ngo", _sid(1): "un", _sid(2): "foundation", _sid(3): None}
         self.orgs = {_oid(0): ("12-3456789", None), _oid(1): ("98-7654321", "university"),
@@ -149,7 +153,11 @@ class FakeDb:
         for j in sorted(self._open(), key=lambda r: r["id"]):
             row = self.landing_row(j)
             row["ein_verified"] = organisation_ein_verified(row["ein"], row["excluded_reason"])
-            row["facts"] = dict(facts_cache._facts_from_open_row(self.facts_row(j)))
+            facts_row = self.facts_row(j)
+            known = _FACTS.get(facts_row["digest"])
+            if known is None:
+                known = _FACTS[facts_row["digest"]] = facts_cache._facts_from_open_row(facts_row)
+            row["facts"] = dict(known)
             rows.append(row)
         return rows
 
@@ -550,6 +558,9 @@ def test_a_drop_during_the_load_is_kept_out_and_the_next_pass_is_full(db):
     _pass()
     assert _jid(2) not in {j["id"] for j in psi.get_cached_index()}
     assert _pass() == "full"
+    # R-1 keeps that index while the fingerprint is unchanged; the next change swaps in full.
+    db.jobs[_jid(1)]["title"] = "Logistics Lead"
+    assert _pass() == "full"
     _assert_equals_full(db)
 
 
@@ -677,10 +688,20 @@ def test_an_empty_catalogue_works(db):
     _assert_equals_full(db)
 
 
-def test_the_digest_covers_every_jobs_column_the_catalogue_reads():
+def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch):
     read = {"title", "org_name", "location_raw", "country_iso", "us_state", "is_remote",
             "deadline", "apply_url", "source_id", "organisation_id", "description",
             "contract_type", "advert_language", "status", "deleted_at"}
     assert set(inc.DIGEST_COLUMNS) == read
     assert "last_seen_at" not in inc.DIGEST_COLUMNS
     assert inc.OPEN_IDS_SQL.split("FROM")[0].split() == ["SELECT", "id::text"]
+    conn = _RowsConn([])
+    monkeypatch.setattr(psycopg2, "connect", lambda **kw: conn)
+    monkeypatch.setattr(db_config, "get_connection_params", lambda: {"host": "fake"})
+    landings_mod.load_open_landing_jobs()
+    loader = conn.log[-1]
+    assert " ".join(landings_mod.OPEN_JOB_COLUMNS_SQL.split()) in loader
+    used = set(re.findall(r"\bj\.(\w+)", loader)) - {"id", "last_seen_at"}
+    used |= set(re.findall(r"\b(title|description|deadline|contract_type|is_remote|"
+                           r"advert_language|source_id|org_name)\b", facts_cache.FACTS_DIGEST_SQL))
+    assert used <= set(inc.DIGEST_COLUMNS)

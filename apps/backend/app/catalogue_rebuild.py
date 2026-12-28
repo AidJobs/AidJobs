@@ -20,6 +20,10 @@ the landings and index since, the pass keeps them: no swap. The revalidate hook 
 when the fingerprint differs from the one the website last answered 2xx for (saved across
 restarts), so neither an unchanged pass nor an unchanged startup pass calls it.
 
+Change-only passes (R-3). Once jobs.content_digest exists, a pass reads and re-derives only
+the changed and removed jobs (app.catalogue_incremental); while that migration is held, the
+pass is the full one described above.
+
 Catalogue signals (S-3). Role all runs every step in its one process, as before, and never
 touches the catalogue_signals table. Once crawling and the website are split, the crawl program
 (role crawler) never runs a pass: after each crawl finish or daily pass it writes one signal row
@@ -172,36 +176,56 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
     Returns False when part of the pass failed (the caller asks for a retry after
     the change gap); None or True otherwise.
     """
-    from app import landings, public_search_index, title_facts_cache
+    from app import catalogue_incremental, landings, public_search_index, title_facts_cache
     from app.landings import load_open_landing_jobs
 
     started = time.monotonic()
     ok = True
-    try:
-        title_facts_cache.rebuild_sync()
-    except Exception:
-        ok = False
-        logger.exception(
-            "[catalogue_rebuild] title-facts rebuild failed; keeping previous map"
-        )
+    change = catalogue_incremental.prepare()
+    if change is not None:
+        generation = public_search_index.begin_rebuild_generation()
+        with public_search_index._cv:
+            tombstones_at_start = set(public_search_index._tombstones)
+        try:
+            if not change.load():
+                change = None
+        except Exception:
+            logger.exception(
+                "[catalogue_rebuild] change-only load failed; running a full pass"
+            )
+            catalogue_incremental.failed()
+            change = None
 
-    # Snapshot tombstones before the SELECT so a delete that races the load
-    # is treated as in-flight and cannot be revived (same rule as rebuild_sync).
-    generation = public_search_index.begin_rebuild_generation()
-    with public_search_index._cv:
-        tombstones_at_start = set(public_search_index._tombstones)
+    if change is not None:
+        jobs = change.jobs
+    else:
+        try:
+            title_facts_cache.rebuild_sync()
+        except Exception:
+            ok = False
+            logger.exception(
+                "[catalogue_rebuild] title-facts rebuild failed; keeping previous map"
+            )
 
-    try:
-        jobs = load_open_landing_jobs()
-    except Exception:
-        logger.exception(
-            "[catalogue_rebuild] catalogue load failed; keeping previous landings and index"
-        )
-        public_search_index._last_failed_at = time.monotonic()
-        return False
+        # Snapshot tombstones before the SELECT so a delete that races the load
+        # is treated as in-flight and cannot be revived (same rule as rebuild_sync).
+        generation = public_search_index.begin_rebuild_generation()
+        with public_search_index._cv:
+            tombstones_at_start = set(public_search_index._tombstones)
+
+        try:
+            jobs = load_open_landing_jobs()
+        except Exception:
+            logger.exception(
+                "[catalogue_rebuild] catalogue load failed; keeping previous landings and index"
+            )
+            public_search_index._last_failed_at = time.monotonic()
+            return False
 
     fingerprint = _fingerprint_or_none(jobs)
     if fingerprint is not None and _unchanged_since_swap(fingerprint):
+        if change is not None:
+            change.kept()
         _set_pass_fingerprint(fingerprint)
         logger.info(
             "[catalogue_rebuild] pass done: catalogue unchanged (fingerprint %s), landings and"
@@ -216,10 +240,14 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
     from app import catalogue_targets
 
     catalogue_targets.note_memory_before_swap()
+    derived = change.build() if change is not None else None
     built_catalog = None
     index_ok = True
     try:
-        landings.rebuild_from_jobs(jobs)
+        if derived is not None:
+            landings.publish_catalog(derived.catalog)
+        else:
+            landings.rebuild_from_jobs(jobs)
         with landings._lock:
             built_catalog = landings._catalog
     except Exception:
@@ -228,11 +256,19 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
             "[catalogue_rebuild] landings rebuild failed; keeping previous catalog"
         )
     try:
-        public_search_index.rebuild_from_jobs(
-            jobs,
-            tombstones_at_start=tombstones_at_start,
-            generation=generation,
-        )
+        if derived is not None:
+            public_search_index.publish_index(
+                derived.index,
+                {str(j.get("id") or "") for j in jobs if j.get("id")},
+                tombstones_at_start=tombstones_at_start,
+                generation=generation,
+            )
+        else:
+            public_search_index.rebuild_from_jobs(
+                jobs,
+                tombstones_at_start=tombstones_at_start,
+                generation=generation,
+            )
         public_search_index._last_failed_at = None
     except Exception:
         ok = index_ok = False
@@ -243,6 +279,8 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
             "[catalogue_rebuild] search index rebuild failed; keeping previous index"
         )
     _record_swap(fingerprint if index_ok else None, built_catalog, generation)
+    if change is not None:
+        change.swapped()
     _set_pass_fingerprint(fingerprint)
     catalogue_targets.observe_memory(after_pass_swap=True)
     logger.info(
@@ -867,3 +905,6 @@ def reset_for_tests() -> None:
     from app import catalogue_targets
 
     catalogue_targets.reset_for_tests()
+    from app import catalogue_incremental
+
+    catalogue_incremental.reset_for_tests()

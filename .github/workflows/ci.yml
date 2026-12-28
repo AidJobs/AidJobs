@@ -261,6 +261,7 @@ jobs:
           app/catalogue_rebuild.py
           app/catalogue_revalidate.py
           app/catalogue_targets.py
+          app/catalogue_incremental.py
           app/job_url.py
           app/search_indexing.py
           crawler_v2/run_handle.py
