@@ -228,6 +228,41 @@ async def run_source(request: RunSourceRequest, admin=Depends(admin_required)):
     }
 
 
+# The same quiet-hour rule as orchestrator._acquire_enrich, read only. A live lock means role
+# all would join the running run instead, so that case is left to the crawl program.
+_ENRICH_QUIET_SQL = """
+    SELECT
+        EXISTS (SELECT 1 FROM crawl_locks
+                WHERE source_id = %(id)s::uuid AND locked_at >= NOW() - %(lifetime)s::interval),
+        (SELECT EXTRACT(EPOCH FROM (NOW() - ran_at))
+         FROM crawl_logs
+         WHERE source_id = %(id)s::uuid
+           AND status IS DISTINCT FROM 'running'
+           AND (message IS NULL OR message <> %(no_slot)s)
+         ORDER BY ran_at DESC
+         LIMIT 1)
+"""
+
+
+def enrich_quiet_now(source_id: str) -> bool:
+    """Whether a blank-description enrich of this source would be refused as too soon."""
+    _limit, lifetime = orchestrator_module.crawl_time_settings()
+    conn = get_db_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '5s'")
+            cur.execute(_ENRICH_QUIET_SQL, {
+                "id": source_id,
+                "lifetime": f"{int(lifetime.total_seconds())} seconds",
+                "no_slot": orchestrator_module.NO_SLOT_MESSAGE,
+            })
+            locked, age = cur.fetchone()
+        conn.rollback()
+    finally:
+        conn.close()
+    return not locked and age is not None and float(age) < SITES_WAF_ENRICH_QUIET_SECONDS
+
+
 @router.post("/enrich_blank")
 async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(admin_required)):
     """Capped blank-description enrich for UNICEF Sites (no listing walk)."""
@@ -259,6 +294,9 @@ async def enrich_blank_descriptions(request: RunSourceRequest, admin=Depends(adm
         conn.close()
 
     if not _crawls_here():
+        # S-5: say so now; the crawl program checks again when it starts the request.
+        if await asyncio.to_thread(enrich_quiet_now, str(source["id"])):
+            raise HTTPException(status_code=409, detail=ENRICH_QUIET)
         return await _queued_answer(source, "enrich", "Blank-desc enrich", admin)
     orchestrator = get_orchestrator(db_url)
     run_id, started, reason = await orchestrator.start_manual_enrich_run(dict(source))
@@ -420,10 +458,19 @@ def crawl_status_from_db(conn) -> dict:
     }
 
 
+def _with_alarm(status: dict) -> dict:
+    """Role web: add the crawler alarm's state (S-5)."""
+    if db_connect.process_role() != db_connect.ROLE_WEB:
+        return status
+    from app import crawler_watch
+
+    return {**status, "crawler_alarm": crawler_watch.ALARM.snapshot()}
+
+
 def _crawl_status() -> dict:
     conn = get_db_conn()
     try:
-        return crawl_status_from_db(conn)
+        return _with_alarm(crawl_status_from_db(conn))
     finally:
         conn.close()
 

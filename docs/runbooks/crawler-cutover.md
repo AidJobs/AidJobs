@@ -1,0 +1,148 @@
+# Crawler cutover (S-5)
+
+The backend runs as two systemd units on the Lightsail host:
+
+| Unit | Program | Role | Memory cap |
+| --- | --- | --- | --- |
+| `aidjobs-backend` | `uvicorn main:app --workers 1` | `web` | 800M |
+| `aidjobs-crawler` | `crawl_worker.py` | `crawler` | 500M |
+
+Both units read the same `apps/backend/.env`. Each unit sets `AIDJOBS_PROCESS_ROLE` and `AIDJOBS_CRAWL_CONCURRENCY=1` with `/usr/bin/env` in `ExecStart`, which wins over `.env`. To change the crawl slots, change both units and `infra/lightsail/crawler-undo.conf` together in git.
+
+The helper `apps/backend/scripts/lightsail_units.sh` does every unit action below. Never print `.env` or a process's whole environment.
+
+## Pre-merge read-only checks
+
+Run on the server as `ubuntu` before the cutover merge. None of these changes anything.
+
+```bash
+cd ~/AidJobs
+systemctl --version | head -n 1          # 243 or newer (ExecCondition); production is 255
+test -x /usr/bin/env && echo env-ok
+free -m
+systemctl show aidjobs-backend -p MemoryCurrent -p MemoryPeak
+ls /etc/systemd/system/aidjobs-backend.service.d/
+# No drop-in may replace ExecStart or set the role or crawl slots:
+grep -l -E 'ExecStart|AIDJOBS_PROCESS_ROLE|AIDJOBS_CRAWL_CONCURRENCY|MemoryMax' \
+  /etc/systemd/system/aidjobs-backend.service.d/* || echo no-conflicting-drop-in
+systemctl list-unit-files 'aidjobs*'      # only aidjobs-backend before the cutover
+systemctl is-active aidjobs-backend pgbouncer caddy
+NAMES="AIDJOBS_DB_URL AIDJOBS_DISABLE_SCHEDULER AIDJOBS_PROCESS_ROLE AIDJOBS_CRAWL_CONCURRENCY RESEND_API_KEY AIDJOBS_HEALTH_TO AIDJOBS_HEALTH_FROM"
+if command -v node >/dev/null; then
+  node scripts/env_check.mjs $NAMES
+else
+  # The host may have no Node; print only whether each name is set.
+  apps/backend/.venv/bin/python -c 'import sys; from dotenv import dotenv_values; e = dotenv_values("apps/backend/.env"); [print(n, "set" if (e.get(n) or "").strip() else "not set") for n in sys.argv[1:]]' $NAMES
+fi
+```
+
+`RESEND_API_KEY` and `AIDJOBS_HEALTH_TO` must be set, or the crawler alarm is only logged.
+
+Database and scheduler switch, read only:
+
+```bash
+cd ~/AidJobs/apps/backend
+.venv/bin/python - <<'EOF'
+import psycopg2
+from dotenv import dotenv_values
+env = dotenv_values(".env")
+print("scheduler disabled:", (env.get("AIDJOBS_DISABLE_SCHEDULER") or "").lower() == "true")
+conn = psycopg2.connect(env["AIDJOBS_DB_URL"], connect_timeout=5)
+conn.set_session(readonly=True)
+cur = conn.cursor()
+cur.execute("SELECT holder_role, expires_at > now() FROM scheduler_lease WHERE name = 'crawl_scheduler'")
+print("lease:", cur.fetchall())
+cur.execute("SELECT count(*) FROM crawl_requests WHERE status IN ('queued', 'running')")
+print("open crawl requests:", cur.fetchone()[0])
+cur.execute("SELECT count(*) FROM catalogue_signals WHERE consumed_at IS NULL")
+print("pending signals:", cur.fetchone()[0])
+cur.execute("SELECT count(*) FROM crawl_logs WHERE status = 'running'")
+print("running crawls:", cur.fetchone()[0])
+conn.close()
+EOF
+```
+
+Expected: scheduler disabled `False`; lease `[('all', True)]`; 0 open requests and 0 pending signals; ideally 0 running crawls (a running crawl is interrupted by the restart). `MemoryPeak` of the combined process should be well under 800M.
+
+## Cutover
+
+Needs its own owner approval naming the head commit, at a quiet time (not near midnight UTC, not Sunday 09:45–10:30 IST).
+
+Merging runs Deploy Lightsail. `lightsail_deploy.sh` then:
+
+1. pulls `main`, rebuilds the venv and applies and checks migrations;
+2. stops `aidjobs-crawler` if it is installed (it is not on the first cutover);
+3. installs both units (the sync starts only the website);
+4. restarts `aidjobs-backend` as role `web`; the old role `all` process releases the lease as it stops;
+5. waits for `/api/healthz` and checks that the running website is role `web`;
+6. enables and starts `aidjobs-crawler`, checks its role and slots, and waits up to 90 s for the crawler to hold the lease.
+
+If step 5 or 6 fails, the deploy fails and says crawling is off or unconfirmed. Read `journalctl -u aidjobs-backend -n 100` and `journalctl -u aidjobs-crawler -n 100`, then fix and rerun Deploy Lightsail, or undo.
+
+## Live checks after merge
+
+1. `/api/healthz` `git_sha` equals the squash SHA, and `/api/db/status` answers ok.
+2. Both units active: `systemctl is-active aidjobs-backend aidjobs-crawler`.
+3. The lease is held by the crawler:
+   `cd ~/AidJobs/apps/backend && .venv/bin/python -m app.crawler_watch lease` prints `crawler`.
+   `/api/admin/crawl/status` (admin session) shows under `data`: `scheduler.role` `crawler`, `pool.global_max` 1 and `crawler_alarm.active` false.
+4. A crawl is followed by a website pass and a revalidate 200. Wait for a scheduled crawl that changes jobs:
+   - `journalctl -u aidjobs-crawler` shows the crawl;
+   - `journalctl -u aidjobs-backend` then shows `catalogue signal(s) consumed`, `[catalogue_rebuild] pass done` and `[catalogue_revalidate] frontend answered 200`.
+   A crawl that changes nothing may skip the hook; wait for one that changes jobs.
+5. Memory per unit: `systemctl show aidjobs-backend aidjobs-crawler -p Id -p MemoryCurrent -p MemoryPeak`.
+6. Next day: `Daily pass for <date>` appears once in `journalctl -u aidjobs-crawler` and never in `aidjobs-backend`. The daily pass is counted per process, so a crawler restart that day runs it again; check `systemctl show aidjobs-crawler -p NRestarts`.
+7. No `[crawler_watch] ALARM` lines in the website log.
+
+## Alarm
+
+The website (role `web`) reads the scheduler lease every minute. If the crawler has not held a live lease for 10 minutes, it logs `[crawler_watch] ALARM` and mails `AIDJOBS_HEALTH_TO` through the crawl-health mail settings. It repeats the mail every 6 hours and mails once when the crawler is back. `/api/db/status` is unchanged.
+
+`aidjobs-crawler` restarts itself after a crash or a watchdog timeout (120 s without a heartbeat). It stays down after exit 2 (refused settings) or exit 3 (scheduler did not start: `AIDJOBS_DISABLE_SCHEDULER=true` or no `catalogue_signals` table). Fix the cause, then `sudo systemctl restart aidjobs-crawler`.
+
+## Undo
+
+### Immediate undo (on the server, no git change)
+
+```bash
+cd ~/AidJobs
+bash apps/backend/scripts/lightsail_units.sh undo
+```
+
+This disables and stops `aidjobs-crawler`, installs `infra/lightsail/crawler-undo.conf` as `/etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf`, restarts `aidjobs-backend` as role `all` and checks its health.
+
+By hand, if the helper cannot run:
+
+```bash
+sudo systemctl disable --now aidjobs-crawler
+sudo cp ~/AidJobs/infra/lightsail/crawler-undo.conf \
+  /etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf
+sudo systemctl daemon-reload
+sudo systemctl restart aidjobs-backend
+curl -fsS http://127.0.0.1:8000/api/healthz
+```
+
+While that drop-in exists, the crawler unit will not start, and every later deploy keeps the undo and prints `UNDO STATE`.
+
+Once role `all` holds the lease it clears the split's leftovers by itself (`[crawler_watch] role all cleared leftovers`):
+
+- unconsumed catalogue signals are marked consumed and old consumed ones are deleted; the startup pass has already loaded the catalogue, and one more pass is requested if a leftover had changed. Search-engine notices for those leftovers are not sent;
+- running crawl requests whose run ended are settled from that run; other queued or running requests are cancelled, so start them again if still wanted.
+
+To split again: `bash apps/backend/scripts/lightsail_units.sh resume`.
+
+### Permanent undo (git revert)
+
+1. Do the immediate undo first. The old deploy script does not know `aidjobs-crawler`, so a running crawler would keep the lease.
+2. Open a PR with `git revert <S-5 squash SHA>` and merge it with its own approval.
+3. After that deploy, confirm `[aidjobs] process role: all` in the website log and `scheduler.role` `all` on `/api/admin/crawl/status`.
+4. With the owner's approval for host deletes, remove the leftovers:
+   ```bash
+   sudo rm /etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf
+   sudo rm /etc/systemd/system/aidjobs-crawler.service
+   sudo rm -r /etc/systemd/system/aidjobs-crawler.service.d
+   sudo systemctl daemon-reload
+   sudo systemctl restart aidjobs-backend
+   ```
+
+The code before S-5 does not clear leftover signals or requests, so let step 1 finish and see the lease held by role `all` before reverting.

@@ -1,7 +1,8 @@
 name: Deploy Lightsail
 
 # After a merge to main that can change the running backend, SSH to the
-# Lightsail host and run lightsail_deploy.sh (pull, rebuild, restart, health).
+# Lightsail host and run lightsail_deploy.sh (pull, rebuild, crawler off, website
+# restart and health, then crawler on with its scheduler lease confirmed).
 # Same spirit as Render's former "On Commit" auto-deploy. Frontend stays on
 # Vercel. Manual runs: Actions → Deploy Lightsail → Run workflow.
 on:

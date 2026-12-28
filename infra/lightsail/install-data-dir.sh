@@ -32,9 +32,11 @@ sudo mkdir -p "$DATA_DIR"
 sudo chown ubuntu:ubuntu "$DATA_DIR"
 sudo chmod 750 "$DATA_DIR"
 
-# Keep the unit file in sync with the repository copy (includes AIDJOBS_DATA_DIR).
-sudo cp "$UNIT_SRC" "$UNIT_DST"
-sudo systemctl daemon-reload
+# Keep the unit files in sync with the repository copies (both include AIDJOBS_DATA_DIR).
+AIDJOBS_ROOT="${AIDJOBS_ROOT:-/home/ubuntu/AidJobs}"
+export AIDJOBS_ROOT
+bash "$AIDJOBS_ROOT/apps/backend/scripts/lightsail_units.sh" stop-crawler
+bash "$AIDJOBS_ROOT/apps/backend/scripts/lightsail_units.sh" install
 
 # Restart so the process sees AIDJOBS_DATA_DIR. Health check afterwards.
 sudo systemctl restart "$SERVICE"
@@ -58,6 +60,8 @@ if [ "$ok" -ne 1 ]; then
   sudo systemctl --no-pager -l status "$SERVICE" || true
   exit 1
 fi
+
+bash "$AIDJOBS_ROOT/apps/backend/scripts/lightsail_units.sh" start-crawler
 
 # Prove the directory is writable by the service user and list mode only.
 test -d "$DATA_DIR"

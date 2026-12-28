@@ -270,6 +270,7 @@ jobs:
           app/job_url.py
           app/search_indexing.py
           crawl_worker.py
+          app/crawler_watch.py
           crawler_v2/run_handle.py
           crawler_v2/job_pages.py
           crawler_v2/listing_fingerprint.py

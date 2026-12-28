@@ -76,6 +76,7 @@ async def lifespan(app: FastAPI):
     stop_scheduler = None
     scheduler_start_task = None
     signal_task = None
+    watch_task = None
     role = _website_role()
     aidjobs_env = os.getenv("AIDJOBS_ENV", "production").lower()
     if aidjobs_env == "dev":
@@ -102,6 +103,10 @@ async def lifespan(app: FastAPI):
         from app.catalogue_rebuild import start_catalogue_signal_loop
 
         signal_task = start_catalogue_signal_loop()
+        # S-5: an alarm when the crawl program stops holding the scheduler lease.
+        from app import crawler_watch
+
+        watch_task = crawler_watch.start_watch()
     else:
         # Start crawler orchestrator after startup caches so due crawls do not overlap fill.
         try:
@@ -118,6 +123,12 @@ async def lifespan(app: FastAPI):
                     while not index_ready() and asyncio.get_running_loop().time() < deadline:
                         await asyncio.sleep(0.25)
                     await start_scheduler(db_url)
+                    # S-5: clear signals and crawl requests left by the split, once this
+                    # process holds the scheduler lease.
+                    import orchestrator
+                    from app import crawler_watch
+
+                    await crawler_watch.clear_leftovers(orchestrator.current_orchestrator())
 
                 scheduler_start_task = asyncio.create_task(_start_scheduler_after_search_fill())
             else:
@@ -129,6 +140,10 @@ async def lifespan(app: FastAPI):
     
     # Shutdown
     try:
+        if watch_task is not None:
+            watch_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await watch_task
         if signal_task is not None:
             signal_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

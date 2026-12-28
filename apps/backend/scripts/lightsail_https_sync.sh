@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or refresh Caddy + the systemd unit for HTTPS on api.aidjobs.co.
+# Install or refresh Caddy + the systemd units for HTTPS on api.aidjobs.co.
 # Safe to re-run. Expects AIDJOBS_ROOT (default ~/AidJobs) and that DNS for
 # api.aidjobs.co already points at this host before the first certificate.
 set -euo pipefail
@@ -26,11 +26,13 @@ if ! command -v caddy >/dev/null 2>&1; then
 fi
 
 sudo cp "$CADDYFILE_SRC" /etc/caddy/Caddyfile
-sudo cp "$UNIT_SRC" /etc/systemd/system/${SERVICE}.service
-# Keep the deploy-env drop-in if present (written by lightsail_deploy.sh).
-sudo systemctl daemon-reload
+# Both units; existing drop-ins (deploy-env, pgbouncer, an undo) are kept.
+# The crawler is only installed here: lightsail_deploy.sh starts it after the
+# website has restarted as role web and is healthy.
+AIDJOBS_ROOT="$ROOT" bash "$ROOT/apps/backend/scripts/lightsail_units.sh" install
 sudo systemctl enable --now "$SERVICE"
 sudo systemctl enable --now caddy
 sudo systemctl reload caddy || sudo systemctl restart caddy
 
 echo "HTTPS sync done. Check: curl -fsS https://api.aidjobs.co/api/healthz"
+echo "Crawler unit installed, not started by the sync (lightsail_deploy.sh starts it)."

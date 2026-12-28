@@ -3,9 +3,9 @@ process of its own that runs as AIDJOBS_PROCESS_ROLE=crawler.
 
     AIDJOBS_PROCESS_ROLE=crawler python crawl_worker.py
 
-Nothing starts it yet: production runs one process, the website, as role all, which runs the
-scheduler itself and never loads this module. S-5 adds its systemd unit and switches the website to
-role web; this program is then the only one that crawls.
+Production starts it from infra/lightsail/aidjobs-crawler.service (S-5), while the website runs as
+role web; this program is then the only one that crawls. The website never loads this module.
+Runbook and undo: docs/runbooks/crawler-cutover.md.
 
 What it does:
 

@@ -67,7 +67,7 @@ Do **not** start this list until the owner has approved the named throwaway reso
    export AIDJOBS_EXPECTED_SHA='<full-or-short-sha>'
    bash infra/lightsail/bootstrap-from-repo.sh --prove --with-deploy
    ```
-5. Assert `GET http://127.0.0.1:8000/api/healthz` → `status: ok` and `git_sha` matches.
+5. Assert `GET http://127.0.0.1:8000/api/healthz` → `status: ok` and `git_sha` matches. `aidjobs-crawler` is installed and stays off on a throwaway host.
 6. **Same-day delete** of throwaway instance (and any throwaway DB). Record a short result note (like T1-02 Phase B).
 7. Confirm production `aidjobs-backend` untouched; D-11 keep 7 unchanged.
 
@@ -84,6 +84,7 @@ Only with explicit owner direction. Prefer snapshot restore when the goal is “
 3. Decrypt real settings; do **not** leave `AIDJOBS_DISABLE_SCHEDULER=true` unless intentional.
 4. DNS for `api.aidjobs.co` before relying on Caddy (`--with-caddy` / full `lightsail_https_sync.sh`).
 5. Deeper SSH deploy-key / sudoers hardening remains **T8-07**.
+6. Two units (S-5): `aidjobs-backend` (website, role `web`) and `aidjobs-crawler` (crawl program, role `crawler`). Bootstrap starts the crawler only after the website is healthy, and leaves it off while `AIDJOBS_DISABLE_SCHEDULER=true`. Confirm with `systemctl is-active aidjobs-backend aidjobs-crawler`. Do not start the crawler on a second host while the old host still crawls the same database. Checks and undo: `docs/runbooks/crawler-cutover.md`.
 
 ---
 
