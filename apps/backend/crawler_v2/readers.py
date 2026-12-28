@@ -597,6 +597,8 @@ class GreenhouseFeedReader(Reader):
     record_class = "api"
     budget_group = "greenhouse"
     label = "Greenhouse feed reader"
+    # The crawl hands it the source's saved jobs as source["saved_jobs"] (C-4).
+    reads_saved_jobs = True
 
     def first_request(self, source: Dict) -> Optional[Request]:
         token = greenhouse_token(source.get("careers_url") or "")
@@ -626,7 +628,7 @@ class GreenhouseFeedReader(Reader):
         if jobs is None:
             return None
         if fetch is not None and token != "unknown":
-            await _fill_greenhouse_posted_on(jobs, token, fetch)
+            await _fill_greenhouse_posted_on(jobs, token, fetch, source.get("saved_jobs"))
         logger.info("Greenhouse feed reader found %s jobs", len(jobs))
         return ListingResult.from_report(self.name, jobs, report)
 
@@ -666,13 +668,21 @@ def _detail_refusal(answer: Response) -> bool:
 
 
 async def _fill_greenhouse_posted_on(
-    jobs: List[Dict], token: str, fetch: Fetch
+    jobs: List[Dict], token: str, fetch: Fetch, saved: Optional[Dict] = None
 ) -> None:
     """Fetch single-job bodies for first_published, capped; stop further fetches on refusal.
 
     A 404 or malformed body skips that job only; a refusal stops the remainder of the cap.
+    A job saved with a posting date is not fetched (C-4): the save keeps the stored day.
     """
-    missing = [job for job in jobs if not job.get("posted_on") and job.get("reference")]
+    missing = []
+    for job in jobs:
+        if job.get("posted_on") or not job.get("reference"):
+            continue
+        known = job_pages.saved_listing_match(saved, job.get("apply_url"))
+        if known is not None and known.has_posted_on:
+            continue
+        missing.append(job)
     for job in missing[:GREENHOUSE_DETAIL_CAP]:
         answer = await fetch(Request(greenhouse_job_url(token, job["reference"])))
         if _detail_refusal(answer):
@@ -1016,6 +1026,7 @@ class OracleListingReader(Reader):
     record_class = "api"
     budget_group = "oracle"
     label = "Oracle listing reader"
+    reads_saved_jobs = True
 
     def first_request(self, source: Dict) -> Optional[Request]:
         listing = oracle_listing_url(source.get("careers_url") or "")
@@ -1151,12 +1162,20 @@ class OracleListingReader(Reader):
 
         details_ok = True
         detail_stop: Optional[str] = None
+        saved = source.get("saved_jobs")
+        detailed: set[int] = set()
         if listing_done and stop is None:
-            limit = min(len(jobs), DETAIL_CAP)
-            if len(jobs) > DETAIL_CAP:
+            # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
+            # as read. Only the required rows count toward the cap, and a rotation read that
+            # fails other than by refusal leaves the listing complete.
+            required, rotation = job_pages.api_detail_reads(jobs, source, deadline_on_detail=True)
+            to_read = required + rotation[: max(0, DETAIL_CAP - len(required))]
+            limit = min(len(to_read), DETAIL_CAP)
+            if len(required) > DETAIL_CAP:
                 details_ok = False
                 detail_stop = "detail cap"
-            for job in jobs[:limit]:
+            rotating = {id(job) for job in rotation}
+            for job in to_read[:limit]:
                 answer = await fetch(
                     Request(
                         oracle_detail_url(host, site_number, job["reference"]),
@@ -1168,16 +1187,23 @@ class OracleListingReader(Reader):
                     detail_stop = "job detail unread"
                     break
                 if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 detail = oracle_detail_item(answer.body, job["reference"])
                 if detail is None:
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 oracle_apply_detail(job, detail)
+                detailed.add(id(job))
                 if not str(job.get("title") or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
             if not details_ok and detail_stop is None:
@@ -1232,6 +1258,14 @@ class OracleListingReader(Reader):
                 stop=detail_stop or "job detail unread",
             )
 
+        for job in jobs:
+            known = job_pages.saved_listing_match(saved, job["apply_url"])
+            if known is not None and id(job) not in detailed:
+                job_pages.keep_saved_row(job, known)
+                if known.has_posted_on:
+                    # The stored day is the detail's ExternalPostedStartDate.
+                    job.pop("posted_on", None)
+
         logger.info("Oracle listing reader found %s jobs", len(jobs))
         return ListingResult.from_report(self.name, jobs, report)
 
@@ -1248,6 +1282,7 @@ class CornerstoneListingReader(Reader):
     record_class = "api"
     budget_group = "cornerstone"
     label = "Cornerstone listing reader"
+    reads_saved_jobs = True
 
     def first_request(self, source: Dict) -> Optional[Request]:
         listing = cornerstone_listing_url(source.get("careers_url") or "")
@@ -1382,11 +1417,20 @@ class CornerstoneListingReader(Reader):
         details_ok = True
         detail_stop: Optional[str] = None
         detail_requests = 0
+        saved = source.get("saved_jobs")
+        detailed: set[int] = set()
         if jobs and ((listing_done and stop is None) or stop == "page cap"):
-            for job in jobs:
+            # A saved job's detail is not downloaded again (C-4) except in turn; it still counts
+            # as read. The listing carries the deadline: a different one is read again. The cap
+            # reached, or a read that fails other than by refusal, on a rotation row leaves the
+            # listing complete (every required row is read).
+            required, rotation = job_pages.api_detail_reads(jobs, source)
+            rotating = {id(job) for job in rotation}
+            for job in required + rotation:
                 if detail_requests >= cornerstone_fields.DETAIL_CAP:
-                    details_ok = False
-                    detail_stop = "detail cap"
+                    if id(job) not in rotating:
+                        details_ok = False
+                        detail_stop = "detail cap"
                     break
                 answer = await fetch(
                     Request(
@@ -1411,19 +1455,26 @@ class CornerstoneListingReader(Reader):
                     detail_stop = "job detail unread"
                     break
                 if answer.stop or answer.status != 200 or not (answer.body or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 detail = cornerstone_detail_payload(answer.body)
                 if detail is None:
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
                     continue
                 description = cornerstone_apply_detail(job, detail)
+                detailed.add(id(job))
                 if description:
                     job["description"] = description
                 elif cornerstone_description_missing(detail.get("externalDescription")):
                     if detail_requests >= cornerstone_fields.DETAIL_CAP:
+                        if job_pages.drop_rotation_read(job, rotating, detailed):
+                            break
                         details_ok = False
                         detail_stop = "detail cap"
                         break
@@ -1449,16 +1500,22 @@ class CornerstoneListingReader(Reader):
                         or advert.status != 200
                         or not (advert.body or "").strip()
                     ):
+                        if job_pages.drop_rotation_read(job, rotating, detailed):
+                            continue
                         details_ok = False
                         detail_stop = "job detail unread"
                         continue
                     text = cornerstone_job_ad(advert.body)
                     if text:
                         job["description"] = text
+                    elif job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     else:
                         details_ok = False
                         detail_stop = "job detail unread"
                 if not str(job.get("title") or "").strip():
+                    if job_pages.drop_rotation_read(job, rotating, detailed):
+                        continue
                     details_ok = False
                     detail_stop = "job detail unread"
 
@@ -1494,6 +1551,11 @@ class CornerstoneListingReader(Reader):
             ):
                 final_stop = stop or "stated total unread"
             report = incomplete(final_stop or "pager short", expected=expected, pages=pages)
+
+        for job in jobs:
+            known = job_pages.saved_listing_match(saved, job["apply_url"])
+            if known is not None and id(job) not in detailed:
+                job_pages.keep_saved_row(job, known)
 
         logger.info("Cornerstone listing reader found %s jobs", len(jobs))
         return ListingResult.from_report(self.name, jobs, report)

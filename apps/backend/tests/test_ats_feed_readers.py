@@ -17,6 +17,7 @@ from contracts.outbound import (
 )
 from contracts.reader import CANDIDATE_FIELDS, UNSAVED_FIELDS, Request, Response
 from crawler_v2 import ats_feeds
+from crawler_v2.job_pages import link_key, saved_job
 from crawler_v2.readers import (
     GREENHOUSE_DETAIL_CAP,
     AshbyFeedReader,
@@ -299,6 +300,70 @@ def test_greenhouse_detail_cap_limits_fetches():
     assert len(calls) == GREENHOUSE_DETAIL_CAP
     filled = sum(1 for job in result.jobs if job.get("posted_on"))
     assert filled == GREENHOUSE_DETAIL_CAP
+
+
+def _greenhouse_read_with_saved(saved):
+    """C-4: the 4002 row omits first_published; return the single-job GETs made."""
+    record = _record("greenhouse")
+    detail = (_FIXTURES / "greenhouse" / "job_4002.json").read_text(encoding="utf-8")
+    calls: list[str] = []
+
+    async def fetch(request: Request) -> Response:
+        calls.append(request.url)
+        return Response(200, detail, content_type="application/json")
+
+    result = asyncio.run(
+        GreenhouseFeedReader().read(
+            Response(200, _body("greenhouse")),
+            {"careers_url": record["url"], "saved_jobs": saved},
+            fetch=fetch,
+        )
+    )
+    return result, calls
+
+
+def _greenhouse_saved(job_index: int, **fields):
+    url = _record("greenhouse")["jobs"][job_index]["apply_url"]
+    return {link_key(url): [saved_job(f"stored-{job_index}", None, hidden=False, **fields)]}
+
+
+def test_greenhouse_skips_the_detail_of_a_job_saved_with_a_posting_date():
+    result, calls = _greenhouse_read_with_saved(
+        _greenhouse_saved(1, title="Role", has_posted_on=True)
+    )
+    assert calls == []
+    # The stored posting day stays: the row carries none, so the save does not compare it.
+    assert "posted_on" not in result.jobs[1]
+    assert result.jobs[1]["description"] == _record("greenhouse")["jobs"][1]["description"]
+
+
+def test_greenhouse_reads_the_detail_of_a_job_saved_without_a_posting_date():
+    result, calls = _greenhouse_read_with_saved(
+        _greenhouse_saved(1, title="Role", has_posted_on=False)
+    )
+    assert len(calls) == 1 and "/jobs/4002" in calls[0]
+    assert result.jobs[1]["posted_on"] == "2026-11-05"
+
+
+@pytest.mark.parametrize("saved", [None, {}])
+def test_greenhouse_reads_the_detail_of_a_new_job(saved):
+    result, calls = _greenhouse_read_with_saved(saved)
+    assert len(calls) == 1 and "/jobs/4002" in calls[0]
+    assert result.jobs[1]["posted_on"] == "2026-11-05"
+
+
+def test_greenhouse_reads_the_detail_when_only_another_job_is_saved_with_a_date():
+    _result, calls = _greenhouse_read_with_saved(
+        _greenhouse_saved(0, title="Role", has_posted_on=True)
+    )
+    assert len(calls) == 1 and "/jobs/4002" in calls[0]
+
+
+def test_greenhouse_reads_the_detail_when_the_dated_saved_job_is_hidden():
+    url = _record("greenhouse")["jobs"][1]["apply_url"]
+    saved = {link_key(url): [saved_job("h", None, hidden=True, title="Role", has_posted_on=True)]}
+    _result, calls = _greenhouse_read_with_saved(saved)
+    assert len(calls) == 1
 
 
 def test_greenhouse_detail_cap_constant():

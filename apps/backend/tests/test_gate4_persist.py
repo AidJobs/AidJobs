@@ -495,6 +495,38 @@ def test_listing_only_crawl_of_a_saved_job_is_not_an_update(monkeypatch, caplog)
     assert "changed fields: none" in caplog.text
 
 
+def test_an_api_row_whose_saved_detail_was_skipped_is_only_a_sighting(monkeypatch):
+    # C-4: an Oracle / Cornerstone listing row for a saved job whose detail was not downloaded.
+    # The listing title differs from the detail title the job was saved under and the listing
+    # carries only an excerpt; keep_saved_row puts the stored title back and drops the excerpt.
+    from contracts.persist import SIGHTINGS_SQL
+    from crawler_v2.job_pages import keep_saved_row, saved_job
+    from crawler_v2.simple_crawler import enrich_jobs
+
+    def listing_row():
+        return {"title": "Officer", "apply_url": URL, "reference": REFERENCE,
+                "record_class": "api", "description": "Short advert", "admitted": True}
+
+    known = saved_job("row-1", None, hidden=False, title=TITLE, description_chars=len(FULL_ADVERT))
+    job = listing_row()
+    keep_saved_row(job, known)
+    enrich_jobs([job])
+    cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
+    counts = _save_through_crawler(monkeypatch, cursor, [job])
+    assert (counts["inserted"], counts["updated"], counts["failed"]) == (0, 0, 0)
+    writes = _writes(cursor)
+    assert not any(sql.lstrip().upper().startswith("INSERT INTO JOBS") for sql, _ in writes)
+    assert [sql for sql, _ in writes if sql.startswith("UPDATE jobs")] == [SIGHTINGS_SQL], (
+        "same identity keys, the stored description and derived fields kept: only the sighting"
+    )
+    assert "Short advert" not in repr([params for _sql, params in writes])
+
+    # Without the safeguards the listing title is a different identity: a new row.
+    cursor = FakeCursor([])
+    counts = _save_through_crawler(monkeypatch, cursor, [listing_row()])
+    assert counts["inserted"] == 1
+
+
 def test_listing_only_text_never_replaces_the_stored_text_derived_fields():
     cursor = FakeCursor([_stored(**FROM_FULL_ADVERT)])
     outcome = persist_candidate(
