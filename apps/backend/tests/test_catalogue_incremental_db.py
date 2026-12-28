@@ -286,6 +286,41 @@ def test_null_and_empty_and_shifted_values_differ(r3):
     assert _digest(job) != one
 
 
+def test_infinite_deadlines_and_cascaded_updates_keep_the_digest_right(r3):
+    source = _add_source("Edge")
+    job = _insert(source, 1)
+    seen = set()
+    for value in ("NULL", "'infinity'", "'-infinity'", "DATE '2030-01-01'"):
+        _sql(f"UPDATE jobs SET deadline = {value} WHERE id = %s", (job,))
+        assert _digest(job) == _expected(job)
+        seen.add(_digest(job))
+    assert len(seen) == 4
+    _sql("DELETE FROM sources WHERE id = %s", (source["id"],))
+    assert _sql("SELECT source_id FROM jobs WHERE id = %s", (job,))[0][0] is None
+    assert _digest(job) == _expected(job)
+
+
+def test_a_trigger_missing_a_column_or_an_unknown_trigger_turns_the_path_off(r3):
+    source = _add_source("Columns")
+    _insert(source, 1)
+    assert _pass() == "full"
+    columns = ", ".join(c for c in inc.TRIGGER_COLUMNS if c != "title")
+    _sql(f"CREATE OR REPLACE TRIGGER {inc.TRIGGER_NAME} BEFORE INSERT OR UPDATE OF {columns}"
+         f" ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.{inc.FUNCTION_NAME}()")
+    assert _pass() == "held"
+    _apply(_forward())
+    assert _pass() == "full"
+    _sql("CREATE FUNCTION public.a_other() RETURNS trigger LANGUAGE plpgsql"
+         " AS $$ BEGIN NEW.title := NEW.title || '!'; RETURN NEW; END $$")
+    _sql("CREATE TRIGGER a_other BEFORE UPDATE ON public.jobs FOR EACH ROW"
+         " EXECUTE FUNCTION public.a_other()")
+    try:
+        assert _pass() == "held"
+    finally:
+        _sql("DROP FUNCTION public.a_other() CASCADE")
+    assert _pass() == "full"
+
+
 def test_incremental_passes_equal_a_full_rebuild_on_postgresql(r3):
     a, b = _add_source("Alpha"), _add_source("Beta")
     org = _org()

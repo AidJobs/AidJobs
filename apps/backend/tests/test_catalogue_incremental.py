@@ -11,6 +11,7 @@ import hashlib
 import logging
 import random
 import re
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -320,7 +321,14 @@ def test_without_the_column_one_probe_and_then_todays_pass(monkeypatch, caplog):
     assert caplog.text.count("no jobs.content_digest column") == 1
 
 
-def test_a_failed_probe_is_tried_again_on_the_next_pass(monkeypatch):
+def _clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(inc, "_now", lambda: now[0])
+    return now
+
+
+def test_a_failed_probe_is_tried_again_after_a_backoff(monkeypatch):
+    now = _clock(monkeypatch)
     answers = [RuntimeError("down"), False]
 
     def probe():
@@ -331,6 +339,9 @@ def test_a_failed_probe_is_tried_again_on_the_next_pass(monkeypatch):
 
     monkeypatch.setattr(inc, "_probe_digest", probe)
     assert inc.prepare() is None
+    assert inc.prepare() is None
+    assert answers == [False]  # not asked again at once
+    now[0] += inc.PROBE_RETRY_S
     assert inc.prepare() is None
     assert inc.prepare() is None
     assert answers == []
@@ -446,16 +457,17 @@ def test_hub_and_country_membership_follow_the_change(db):
 
 
 def test_only_changed_jobs_are_derived_and_hubs_once_per_job(db, monkeypatch):
-    rebuild.run_startup_pass()
-    before = {j["id"]: j for j in psi.get_cached_index()}
-    catalog_before = {e["path"]: e for e in landings_mod.get_cached_catalog()}
     hub_calls: list[str] = []
     iso_calls: list[Any] = []
     real_hub, real_iso = landings_mod.hub_membership, psi.resolve_iso
+    monkeypatch.setattr(psi, "resolve_iso",
+                        lambda c, loc: iso_calls.append(loc) or real_iso(c, loc))
+    rebuild.run_startup_pass()
+    iso_calls.clear()
+    before = {j["id"]: j for j in psi.get_cached_index()}
+    catalog_before = {e["path"]: e for e in landings_mod.get_cached_catalog()}
     monkeypatch.setattr(inc, "_hub_membership",
                         lambda **kw: hub_calls.append(kw["title"]) or real_hub(**kw))
-    monkeypatch.setattr(inc, "_resolve_iso",
-                        lambda c, loc: iso_calls.append(loc) or real_iso(c, loc))
     db.jobs[_jid(1)].update(title="Logistics Officer")
     assert _pass() == "incremental"
     assert hub_calls == ["Logistics Officer"]
@@ -503,17 +515,31 @@ def test_unchanged_pass_keeps_memory_and_later_swap_has_new_last_seen(db):
     _assert_equals_full(db)
 
 
-def test_the_six_hour_refresh_still_swaps(db):
+def test_the_six_hour_refresh_still_swaps(db, monkeypatch, caplog):
     rebuild.run_startup_pass()
     later = SEEN + timedelta(days=1)
     for j in db.jobs.values():
         j["last_seen_at"] = later
-    with rebuild._fp_lock:
-        rebuild._swapped = rebuild._swapped._replace(
-            at=rebuild._swapped.at - rebuild.REFRESH_UNCHANGED_AFTER_S)
-    _pass()
+    real = time.monotonic
+    monkeypatch.setattr(time, "monotonic", lambda: real() + rebuild.REFRESH_UNCHANGED_AFTER_S)
+    with caplog.at_level(logging.INFO, logger="app.catalogue_rebuild"):
+        assert _pass() == "incremental"
+    assert "swapping to refresh last-seen dates" in caplog.text
     assert {j["last_seen_at"] for j in psi.get_cached_index()} == {later.isoformat()}
     assert len(db.hooks) == 1
+    _assert_equals_full(db)
+
+
+def test_a_full_pass_kept_with_new_last_seen_becomes_the_baseline(db):
+    rebuild.run_startup_pass()
+    catalog = landings_mod.get_cached_catalog()
+    for i in range(0, 110, 2):
+        db.jobs[_jid(i)]["last_seen_at"] = SEEN + timedelta(days=1)
+    facts_cache._reset_cache_for_tests()
+    assert _pass() == "full"
+    assert landings_mod.get_cached_catalog() is catalog  # R-1 kept memory
+    db.jobs[_jid(1)]["title"] = "Logistics Officer"
+    assert _pass() == "incremental"
     _assert_equals_full(db)
 
 
@@ -541,26 +567,43 @@ def test_r2_targets_match_a_full_rebuild(db):
 # --- fallbacks --------------------------------------------------------------------------------
 
 
-def test_drop_ids_falls_back_to_a_full_rebuild(db):
+def test_drop_ids_of_a_still_open_job_continues_incrementally(db):
     rebuild.run_startup_pass()
     psi.drop_ids([_jid(0)])
-    assert _pass() == "full"
+    assert _pass() == "incremental"
     assert _jid(0) in {j["id"] for j in psi.get_cached_index()}
     assert len(db.hooks) == 2
     _assert_equals_full(db)
     assert _pass() == "incremental"
 
 
-def test_a_drop_during_the_load_is_kept_out_and_the_next_pass_is_full(db):
+def test_drop_ids_after_expiry_continues_incrementally(db):
+    rebuild.run_startup_pass()
+    db.jobs[_jid(3)]["status"] = "expired"
+    db.jobs[_jid(4)]["deleted_at"] = SEEN
+    psi.drop_ids([_jid(3), _jid(4)])
+    assert _pass() == "incremental"
+    assert not {_jid(3), _jid(4)} & {j["id"] for j in psi.get_cached_index()}
+    _assert_equals_full(db)
+
+
+def test_a_search_index_rebuilt_outside_the_pass_falls_back(db):
+    rebuild.run_startup_pass()
+    psi.rebuild_from_jobs(db.full_jobs())
+    assert _pass() == "full"
+    _assert_equals_full(db)
+
+
+def test_a_drop_during_the_load_is_kept_out_until_the_next_swap(db):
     rebuild.run_startup_pass()
     db.jobs[_jid(1)]["title"] = "Logistics Officer"
     db.during_load = lambda: psi.drop_ids([_jid(2)])
     _pass()
     assert _jid(2) not in {j["id"] for j in psi.get_cached_index()}
-    assert _pass() == "full"
-    # R-1 keeps that index while the fingerprint is unchanged; the next change swaps in full.
+    # R-1 keeps that index while the fingerprint is unchanged; the next change swaps it all.
+    assert _pass() == "incremental"
     db.jobs[_jid(1)]["title"] = "Logistics Lead"
-    assert _pass() == "full"
+    assert _pass() == "incremental"
     _assert_equals_full(db)
 
 
@@ -573,15 +616,23 @@ def test_landings_or_facts_replaced_outside_fall_back(db):
     _assert_equals_full(db)
 
 
-@pytest.mark.parametrize("change", ["rules", "trigger", "day", "constants"])
+def test_a_new_day_removes_past_deadlines_incrementally(db, monkeypatch):
+    db.jobs[_jid(5)]["deadline"] = TODAY
+    rebuild.run_startup_pass()
+    db.today = TODAY + timedelta(days=1)
+    monkeypatch.setattr(psi, "_server_today", lambda: db.today)
+    assert _pass() == "incremental"
+    assert _jid(5) not in {j["id"] for j in psi.get_cached_index()}
+    _assert_equals_full(db)
+
+
+@pytest.mark.parametrize("change", ["rules", "trigger", "constants"])
 def test_rule_changes_fall_back(db, monkeypatch, change):
     rebuild.run_startup_pass()
     if change == "rules":
         monkeypatch.setattr(facts_cache, "_rules_version", lambda: "other-rules")
     elif change == "trigger":
         db.identity = ("trigger", 2)
-    elif change == "day":
-        db.today = TODAY + timedelta(days=1)
     else:
         monkeypatch.setattr(landings_mod, "INDEX_ON", 5)
     assert _pass() == "full"
@@ -656,6 +707,25 @@ def test_a_load_error_falls_back_to_todays_full_pass(db, monkeypatch, where):
     assert _pass() == "incremental"
 
 
+def test_repeated_load_errors_back_off_to_todays_pass(db, monkeypatch, caplog):
+    now = _clock(monkeypatch)
+    rebuild.run_startup_pass()
+    monkeypatch.setattr(facts_cache, "_load_open_job_facts", lambda *a: {})
+    monkeypatch.setattr(db_config, "get_connection_params", lambda: None)
+    db.calls.clear()
+    with caplog.at_level(logging.INFO, logger="app.catalogue_incremental"):
+        for _ in range(inc.FAILURES_BEFORE_BACKOFF + 3):
+            db.fail = "open_ids"
+            rebuild._rebuild_pass_keep_previous_on_error()
+            assert inc.last_mode() == "fallback"
+    assert len(_calls(db, "identity")) == inc.FAILURES_BEFORE_BACKOFF
+    assert caplog.text.count("staying on the full pass") == 1
+    db.fail = None
+    now[0] += inc.FAILURE_BACKOFF_S
+    assert _pass() == "full"
+    assert _pass() == "incremental"
+
+
 def test_a_build_error_falls_back_to_the_full_builders(db, monkeypatch):
     rebuild.run_startup_pass()
     db.jobs[_jid(1)]["title"] = "Logistics Officer"
@@ -694,7 +764,7 @@ def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch):
             "contract_type", "advert_language", "status", "deleted_at"}
     assert set(inc.DIGEST_COLUMNS) == read
     assert "last_seen_at" not in inc.DIGEST_COLUMNS
-    assert inc.OPEN_IDS_SQL.split("FROM")[0].split() == ["SELECT", "id::text"]
+    assert inc.open_ids_sql().split("FROM")[0].split() == ["SELECT", "id::text"]
     conn = _RowsConn([])
     monkeypatch.setattr(psycopg2, "connect", lambda **kw: conn)
     monkeypatch.setattr(db_config, "get_connection_params", lambda: {"host": "fake"})
@@ -702,6 +772,48 @@ def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch):
     loader = conn.log[-1]
     assert " ".join(landings_mod.OPEN_JOB_COLUMNS_SQL.split()) in loader
     used = set(re.findall(r"\bj\.(\w+)", loader)) - {"id", "last_seen_at"}
-    used |= set(re.findall(r"\b(title|description|deadline|contract_type|is_remote|"
-                           r"advert_language|source_id|org_name)\b", facts_cache.FACTS_DIGEST_SQL))
     assert used <= set(inc.DIGEST_COLUMNS)
+
+    facts_inputs = _identifiers(facts_cache.FACTS_DIGEST_SQL)
+    assert {"title", "description", "deadline", "org_name"} <= facts_inputs
+    assert facts_inputs <= set(inc.DIGEST_COLUMNS)
+
+    raw: list[str] = []
+    monkeypatch.setattr(_RowsCur, "execute", lambda self, sql, params=None: raw.append(sql))
+    monkeypatch.setattr(_RowsCur, "fetchmany", lambda self, n: [], raising=False)
+    facts_cache._load_open_job_facts(None, None, {})
+    original = _select_list(raw[-1])
+    ours = _select_list(inc._facts_rows_sql(False))
+    assert ours == original
+    assert _identifiers(original) - _FACTS_ALIASES <= set(inc.DIGEST_COLUMNS)
+
+
+_SQL_WORDS = {"md5", "concat_ws", "chr", "coalesce", "is", "not", "null", "text", "as", "case",
+              "when", "then", "end", "and", "left", "s"}
+_FACTS_ALIASES = {"id", "description_for_facts", "rolling_source", "digest"}
+
+
+def _identifiers(sql: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[A-Za-z_][A-Za-z_0-9]*", sql)} - _SQL_WORDS
+
+
+def _select_list(sql: str) -> str:
+    flat = " ".join(re.sub(r"--[^\n]*", "", sql).split())
+    return flat.split("SELECT ", 1)[1].split(" FROM jobs", 1)[0]
+
+
+def test_the_open_job_queries_follow_the_rule_at_call_time(monkeypatch):
+    from contracts import open_job
+
+    monkeypatch.setattr(open_job, "OPEN_JOBS_SQL", "status = 'other'")
+    assert "status = 'other'" in inc.open_ids_sql()
+    assert "j.status = 'other'" in inc.digest_rows_sql()
+
+
+def test_the_pass_logs_how_many_facts_rows_it_read(db, caplog):
+    with caplog.at_level(logging.INFO, logger="app.catalogue_incremental"):
+        rebuild.run_startup_pass()
+        assert "110 facts rows read" in caplog.text
+        db.jobs[_jid(1)]["title"] = "Logistics Officer"
+        assert _pass() == "incremental"
+        assert "1 facts rows read" in caplog.text

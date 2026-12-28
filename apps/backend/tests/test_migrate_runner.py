@@ -666,13 +666,20 @@ def test_r3_sql_adds_one_empty_column_and_a_trigger_for_every_writer():
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS content_digest text;"
     ]
     assert "DEFAULT" not in forward.upper() and "NOT NULL" not in forward.upper()
-    assert re.search(
-        rf"CREATE OR REPLACE TRIGGER {inc.TRIGGER_NAME}\s+BEFORE INSERT OR UPDATE ON public\.jobs"
-        rf"\s+FOR EACH ROW EXECUTE FUNCTION public\.{inc.FUNCTION_NAME}\(\);", forward)
+    trigger = re.search(
+        rf"CREATE OR REPLACE TRIGGER {inc.TRIGGER_NAME}\s+BEFORE INSERT OR UPDATE OF ([\w,\s]+?)"
+        rf"\s+ON public\.jobs\s+FOR EACH ROW EXECUTE FUNCTION public\.{inc.FUNCTION_NAME}\(\);",
+        forward)
+    assert trigger
+    fired_by = [c.strip() for c in trigger.group(1).split(",")]
+    assert fired_by == [*inc.DIGEST_COLUMNS, "content_digest"]
+    assert "last_seen_at" not in fired_by
     body = forward.split("$r3$")[1]
     assert inc.function_fingerprint(body) == inc.FUNCTION_FINGERPRINT
     assert set(re.findall(r"NEW\.(\w+)", body)) == set(inc.DIGEST_COLUMNS) | {"content_digest"}
     assert inc.digest_sql("NEW") in body
+    assert ("CASE WHEN isfinite(NEW.deadline) THEN (NEW.deadline - DATE '2000-01-01')::text"
+            " ELSE NEW.deadline::text END") in body
     assert "RAISE EXCEPTION" in forward
     assert f"DROP TRIGGER IF EXISTS {inc.TRIGGER_NAME} ON public.jobs;" in rollback
     assert f"DROP FUNCTION IF EXISTS public.{inc.FUNCTION_NAME}();" in rollback
