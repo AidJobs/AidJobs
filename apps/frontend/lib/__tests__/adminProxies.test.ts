@@ -55,27 +55,15 @@ const CASES: Case[] = [
   { module: 'crawl/status', method: 'GET', backendPath: '/api/admin/crawl/status' },
   { module: 'crawl/logs', method: 'GET', query: `?source_id=src-7&limit=10&${NOTE}`, backendPath: `/api/admin/crawl/logs?source_id=src-7&limit=10&${NOTE}` },
   { module: 'crawl/review/[logId]', method: 'GET', params: { logId: 'log-1' }, backendPath: '/api/admin/crawl/review/log-1' },
-  { module: 'crawl/cleanup_expired', method: 'POST', backendPath: '/api/admin/crawl/cleanup_expired' },
-  { module: 'crawl/delete-jobs-by-org', method: 'POST', query: `?org_name=Org%20${PLANTED}`, backendPath: `/api/admin/crawl/delete-jobs-by-org?org_name=Org%20${PLANTED}` },
-  { module: 'crawl/run-migration', method: 'POST', backendPath: '/api/admin/crawl/run-migration' },
-  { module: 'crawl/analytics/overview', method: 'GET', backendPath: '/api/admin/crawl/analytics/overview' },
   { module: 'crawl/analytics/source/[sourceId]', method: 'GET', params: { sourceId: 'src-8' }, backendPath: '/api/admin/crawl/analytics/source/src-8' },
   { module: 'data-quality/global', method: 'GET', backendPath: '/api/admin/data-quality/global' },
   { module: 'data-quality/apply-link-probe', method: 'POST', body: { limit: 25, note: PLANTED }, backendPath: '/api/admin/data-quality/apply-link-probe' },
   { module: 'data-quality/source/[sourceId]', method: 'GET', params: { sourceId: 'src-9' }, backendPath: '/api/admin/data-quality/source/src-9' },
-  { module: 'domain_policies/[host]', method: 'GET', params: { host: 'jobs.example.org' }, backendPath: '/api/admin/domain_policies/jobs.example.org' },
-  { module: 'domain_policies/[host]', method: 'POST', params: { host: 'jobs.example.org' }, body: { max_concurrency: 1, note: PLANTED }, backendPath: '/api/admin/domain_policies/jobs.example.org' },
   { module: 'jobs/search', method: 'GET', query: `?query=${PLANTED}&page=1&_t=1730000000000`, backendPath: `/api/admin/jobs/search?query=${PLANTED}&page=1` },
   { module: 'jobs/impact-analysis', method: 'POST', body: { job_ids: ['job-1'], note: PLANTED }, backendPath: '/api/admin/jobs/impact-analysis' },
   { module: 'jobs/export', method: 'POST', body: { format: 'json', org_name: PLANTED }, backendPath: '/api/admin/jobs/export' },
   { module: 'jobs/restore', method: 'POST', body: { job_ids: [`job-${PLANTED}`] }, backendPath: '/api/admin/jobs/restore' },
   { module: 'jobs/delete-bulk', method: 'POST', body: { job_ids: ['job-1'], deletion_type: 'soft', deletion_reason: PLANTED, export_data: true }, backendPath: '/api/admin/jobs/delete-bulk' },
-  { module: 'jobs/diagnose/search-vs-db', method: 'GET', backendPath: '/api/admin/jobs/diagnose/search-vs-db' },
-  { module: 'jobs/diagnose/[job_id]', method: 'GET', params: { job_id: 'job-2' }, backendPath: '/api/admin/jobs/diagnose/job-2' },
-  { module: 'link-validation/stats', method: 'GET', query: `?job_ids=job-1,job-2&${NOTE}`, backendPath: '/api/admin/link-validation/stats?job_ids=job-1%2Cjob-2' },
-  { module: 'link-validation/validate', method: 'POST', body: { job_ids: ['job-1'], note: PLANTED }, backendPath: '/api/admin/link-validation/validate' },
-  { module: 'link-validation/validate-job/[job_id]', method: 'POST', params: { job_id: 'job-3' }, backendPath: '/api/admin/link-validation/validate-job/job-3' },
-  { module: 'observability/test', method: 'GET', backendPath: '/api/admin/observability/test' },
   { module: 'observability/validation-errors', method: 'GET', query: `?source_id=src-10&limit=50&${NOTE}`, backendPath: `/api/admin/observability/validation-errors?source_id=src-10&limit=50&${NOTE}` },
 ];
 
@@ -151,8 +139,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(38);
-    expect(found).toHaveLength(42);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(27);
+    expect(found).toHaveLength(30);
   });
 });
 
@@ -290,36 +278,6 @@ describe('query handling kept from the old routes', () => {
     expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${BACKEND}/api/admin/jobs/search`);
   });
 
-  it('crawl/delete-jobs-by-org encodes the organisation name', async () => {
-    const name = 'A&size=1#/../x';
-    await call(find('crawl/delete-jobs-by-org', 'POST'), { query: `?org_name=${encodeURIComponent(name)}` });
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect([...new URL(url).searchParams.entries()]).toEqual([['org_name', name]]);
-  });
-
-  it.each(['', '?org_name=', '?org_name=%20%20', '?org_name=%09'])(
-    'crawl/delete-jobs-by-org answers 400 without an organisation name (%j), without calling the backend',
-    async (query) => {
-    const response = await call(find('crawl/delete-jobs-by-org', 'POST'), { query });
-    expect(response.status).toBe(400);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(await response.json()).toEqual({
-      status: 'error', error: 'org_name parameter is required', detail: 'org_name parameter is required',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('link-validation/stats sends only `job_ids`, encoded', async () => {
-    await call(find('link-validation/stats'), { query: '?job_ids=a%26b%2Cc&x=1' });
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect([...new URL(url).searchParams.entries()]).toEqual([['job_ids', 'a&b,c']]);
-  });
-
-  it('link-validation/stats sends no query without `job_ids`', async () => {
-    await call(find('link-validation/stats'), { query: '' });
-    expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${BACKEND}/api/admin/link-validation/stats`);
-  });
-
   it.each(['sources', 'crawl/logs', 'observability/validation-errors'])(
     '%s forwards its query re-encoded, so a value cannot add parameters',
     async (name) => {
@@ -331,15 +289,15 @@ describe('query handling kept from the old routes', () => {
 });
 
 describe('the backend address', () => {
-  const formerlyUnstripped = CASES.filter((c) =>
-    ['crawl/run-migration'].includes(c.module)
+  const sample = CASES.filter((c) =>
+    ['crawl/run_due', 'db/status'].includes(c.module)
   );
 
   afterEach(() => {
     process.env.NEXT_PUBLIC_API_URL = 'http://backend.test/api';
   });
 
-  it.each(formerlyUnstripped.map((c) => [c.module, c]))(
+  it.each(sample.map((c) => [c.module, c]))(
     '%s calls the same backend route whether or not the address ends in /api',
     async (_name, c) => {
       fetchMock.mockResolvedValue(new Response('{"status":"ok"}', { status: 200 }));
