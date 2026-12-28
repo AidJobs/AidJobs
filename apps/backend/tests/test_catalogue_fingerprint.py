@@ -130,9 +130,11 @@ class _Hook:
     def __init__(self, answer: Any = True) -> None:
         self.answer = answer
         self.calls = 0
+        self.targets: list[Any] = []
 
-    def __call__(self) -> Any:
+    def __call__(self, *, targets: Any = None) -> Any:
         self.calls += 1
+        self.targets.append(targets)
         return self.answer
 
 

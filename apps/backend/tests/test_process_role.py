@@ -34,12 +34,14 @@ from orchestrator import CrawlerOrchestrator
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 UNUSED_URL = "postgresql://unused@127.0.0.1:5432/unused_test"
 # What the crawler role must never load: the search index, the landings catalogue, the facts
-# cache, the revalidate hook and the search-engine notices (and the search service above them).
+# cache, the revalidate hook and its targets, and the search-engine notices (and the search
+# service above them).
 CACHE_MODULES = (
     "app.public_search_index",
     "app.landings",
     "app.title_facts_cache",
     "app.catalogue_revalidate",
+    "app.catalogue_targets",
     "app.search_indexing",
     "app.search",
 )
@@ -821,7 +823,7 @@ def test_a_consumed_change_reaches_the_catalogue_pass_and_the_revalidate_hook(mo
     monkeypatch.setattr(catalogue_rebuild, "_rebuild_pass_keep_previous_on_error",
                         lambda: passes.append(1) or True)
     monkeypatch.setattr(catalogue_revalidate, "notify_frontend_catalogue_revalidate",
-                        lambda: hooks.append(1) or True)
+                        lambda **_: hooks.append(1) or True)
     monkeypatch.setattr(public_search_index, "drop_ids_or_schedule_rebuild", lambda ids: None)
     monkeypatch.setattr(search_indexing, "schedule_notify_after_finish", lambda **kw: None)
 
