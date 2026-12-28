@@ -280,7 +280,7 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         )
     _record_swap(fingerprint if index_ok else None, built_catalog, generation)
     if change is not None:
-        change.swapped()
+        change.swapped(generation)
     _set_pass_fingerprint(fingerprint)
     catalogue_targets.observe_memory(after_pass_swap=True)
     logger.info(

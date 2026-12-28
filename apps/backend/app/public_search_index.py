@@ -305,22 +305,17 @@ def _browse_sectors(facts: dict[str, Any]) -> list[str]:
     return [s for s in (facts.get("sectors") or []) if isinstance(s, str) and s.strip()]
 
 
-def enrich_index_row(
-    raw: dict[str, Any],
-    *,
-    iso_of: Any = None,
-    hubs_of: Any = None,
-) -> dict[str, Any]:
+def enrich_index_row(raw: dict[str, Any], *, hubs_of: Any = None) -> dict[str, Any]:
     """Derive PublicSite fields once at rebuild. Facts must already be attached.
 
-    ``iso_of`` and ``hubs_of`` let the change-only pass (R-3) share these two answers with
-    the landings; without them resolve_iso and hub_membership are used.
+    ``hubs_of`` lets the change-only pass (R-3) share the hub answer with the landings;
+    without it hub_membership is used.
     """
     title = str(raw.get("title") or "")
     org = str(raw.get("org_name") or "")
     location = raw.get("location_raw")
     location_s = location if isinstance(location, str) else None
-    iso = (iso_of or resolve_iso)(raw.get("country_iso"), location_s)
+    iso = resolve_iso(raw.get("country_iso"), location_s)
     country = country_name(iso)
     place = _build_place(location_s, iso, country)
     scope = classify_location_scope_public(location_s, title, iso)

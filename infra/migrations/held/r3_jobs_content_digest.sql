@@ -1,8 +1,8 @@
--- R-3: jobs.content_digest, kept by a trigger on every INSERT and UPDATE of a job.
--- The crawler's save writes it in the same statement as the job; so does every other writer
--- (admin edits, expiry, backfills). A write that changes none of the covered columns (a
--- sighting's last_seen_at) keeps the stored value. The catalogue pass reads this digest to
--- find the changed jobs instead of hashing every description.
+-- R-3: jobs.content_digest, kept by a trigger on every INSERT of a job and every UPDATE that
+-- names a covered column or content_digest. The crawler's save writes it in the same statement
+-- as the job; so does every other writer (admin edits, expiry, backfills). A sighting's
+-- last_seen_at update does not fire it. The catalogue pass reads this digest to find the
+-- changed jobs instead of hashing every description.
 -- HELD: lives under infra/migrations/held/ and is listed under [held], so neither
 -- migrate.py apply nor the Lightsail deploy runs it. Production apply needs its own
 -- named owner approval (promote to [active] per held/README.md). No row writes: existing rows
@@ -79,7 +79,7 @@ BEGIN
         || coalesce(octet_length(NEW.country_iso)::text || ':' || NEW.country_iso, '-')
         || coalesce(octet_length(NEW.us_state)::text || ':' || NEW.us_state, '-')
         || coalesce(octet_length(NEW.is_remote::text)::text || ':' || NEW.is_remote::text, '-')
-        || coalesce(octet_length((NEW.deadline - DATE '2000-01-01')::text)::text || ':' || (NEW.deadline - DATE '2000-01-01')::text, '-')
+        || coalesce(octet_length((CASE WHEN isfinite(NEW.deadline) THEN (NEW.deadline - DATE '2000-01-01')::text ELSE NEW.deadline::text END))::text || ':' || (CASE WHEN isfinite(NEW.deadline) THEN (NEW.deadline - DATE '2000-01-01')::text ELSE NEW.deadline::text END), '-')
         || coalesce(octet_length(NEW.apply_url)::text || ':' || NEW.apply_url, '-')
         || coalesce(octet_length(NEW.source_id::text)::text || ':' || NEW.source_id::text, '-')
         || coalesce(octet_length(NEW.organisation_id::text)::text || ':' || NEW.organisation_id::text, '-')
@@ -95,7 +95,8 @@ $r3$;
 
 -- Named to fire after jobs_tsv_trigger (BEFORE triggers fire in name order).
 CREATE OR REPLACE TRIGGER r3_jobs_content_digest_trigger
-    BEFORE INSERT OR UPDATE ON public.jobs
+    BEFORE INSERT OR UPDATE OF title, org_name, location_raw, country_iso, us_state, is_remote, deadline, apply_url, source_id, organisation_id, description, contract_type, advert_language, status, deleted_at, content_digest
+    ON public.jobs
     FOR EACH ROW EXECUTE FUNCTION public.jobs_content_digest_update();
 
 DO $$
@@ -110,9 +111,22 @@ BEGIN
           AND t.tgfoid = 'public.jobs_content_digest_update()'::regprocedure
           AND t.tgtype = 23  -- FOR EACH ROW (1) + BEFORE (2) + INSERT (4) + UPDATE (16)
           AND t.tgqual IS NULL
-          AND cardinality(t.tgattr::int2[]) = 0
+          AND ARRAY(SELECT a.attname::text FROM pg_attribute a
+                     WHERE a.attrelid = t.tgrelid AND a.attnum = ANY(t.tgattr::int2[])
+                     ORDER BY 1)
+              = ARRAY(SELECT c FROM unnest(ARRAY['title', 'org_name', 'location_raw', 'country_iso', 'us_state', 'is_remote', 'deadline', 'apply_url', 'source_id', 'organisation_id', 'description', 'contract_type', 'advert_language', 'status', 'deleted_at', 'content_digest']) AS c ORDER BY 1)
     ) THEN
-        RAISE EXCEPTION 'r3_jobs_content_digest_trigger is not BEFORE INSERT OR UPDATE on every column';
+        RAISE EXCEPTION 'r3_jobs_content_digest_trigger is not BEFORE INSERT OR UPDATE OF the covered columns';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_trigger t
+        WHERE t.tgrelid = 'public.jobs'::regclass AND NOT t.tgisinternal
+          AND (t.tgtype::int & 3) = 3
+          AND t.tgname <> 'r3_jobs_content_digest_trigger'
+          AND (t.tgname <> 'jobs_tsv_trigger'
+               OR t.tgfoid IS DISTINCT FROM to_regprocedure('public.jobs_tsv_update()')::oid)
+    ) THEN
+        RAISE EXCEPTION 'public.jobs has another BEFORE row trigger besides jobs_tsv_trigger';
     END IF;
 END $$;
 

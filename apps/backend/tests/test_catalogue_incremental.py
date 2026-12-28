@@ -171,9 +171,6 @@ class FakeSnapshot:
         self.db._note("identity")
         return self.db.identity
 
-    def today(self):
-        return self.db.today
-
     def open_ids(self):
         self.db._note("open_ids")
         return [j["id"] for j in self.db._open()]

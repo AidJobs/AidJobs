@@ -1,24 +1,27 @@
 """Change-only catalogue rebuild (R-3).
 
-``jobs.content_digest`` is kept by a database trigger on every INSERT and UPDATE of a job
-(infra/migrations/held/r3_jobs_content_digest.sql), so the crawler's save, an admin edit,
-expiry and a backfill all leave the digest of the row they wrote. While that column is absent
-the catalogue pass is exactly the one before R-3: one catalogue lookup per process finds no
-column and nothing else changes.
+``jobs.content_digest`` is kept by a database trigger on every INSERT of a job and every
+UPDATE that names a covered column (infra/migrations/held/r3_jobs_content_digest.sql), so the
+crawler's save, an admin edit, expiry and a backfill all leave the digest of the row they
+wrote. While that column is absent the catalogue pass is exactly the one before R-3: one
+catalogue lookup per process finds no column and nothing else changes.
 
 With the column, each pass reads one REPEATABLE READ snapshot:
 
-* the open job ids alone (``OPEN_IDS_SQL``): ids no longer open are removed;
+* the open job ids alone (``open_ids_sql``): ids no longer open are removed;
 * each open job's digest, ``last_seen_at`` and the inputs from outside the row
   (``sources.org_type``, ``organisations.ein`` and ``excluded_reason``): a job whose values
   differ from the last pass, or that is new, is changed;
 * the full rows and the title-facts inputs of the changed jobs only.
 
-The search index and the landings then re-derive only the changed jobs (hubs and country once
-per job) and re-emit only the landings those jobs and the removed ones touch. The result is
-the one a full rebuild gives. Anything that cannot be proved equal is a full rebuild: the first
-pass, a rules or trigger change, a new day, memory changed outside the pass (``drop_ids``),
-the 6-hour refresh, or an error.
+The search index and the landings then re-derive only the changed jobs (country once per job,
+hubs once when both ask with the same inputs) and re-emit only the landings touched by changed
+or removed jobs or by a new ``last_seen_at``. The result is the one a full rebuild gives.
+
+``drop_ids``, a new day and R-1's 6-hour refresh stay incremental: the baseline is the
+database snapshot, not the served index, and no derived field depends on the day. Anything
+that cannot be proved equal is a full rebuild: the first pass, a rules or trigger change,
+title facts, landings or the search index rebuilt outside the pass, or an error.
 """
 from __future__ import annotations
 
@@ -27,7 +30,6 @@ import logging
 import threading
 import time
 from contextlib import contextmanager
-from datetime import date
 from typing import Any, Iterable, Iterator, NamedTuple, Optional
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,12 @@ logger = logging.getLogger(__name__)
 TRIGGER_NAME = "r3_jobs_content_digest_trigger"
 FUNCTION_NAME = "jobs_content_digest_update"
 STATEMENT_TIMEOUT = "15s"
+# After a failed look for the column, wait this long before looking again.
+PROBE_RETRY_S = 300.0
+# After this many failed loads in a row, stay on the full pass for FAILURE_BACKOFF_S.
+FAILURES_BEFORE_BACKOFF = 3
+FAILURE_BACKOFF_S = 3600.0
+_now = time.monotonic
 
 # Every jobs column the catalogue reads, except id (the key) and last_seen_at (read each pass).
 DIGEST_COLUMNS = (
@@ -54,10 +62,14 @@ DIGEST_COLUMNS = (
     "status",
     "deleted_at",
 )
+# The UPDATE OF list of the trigger: a sighting's last_seen_at does not fire it.
+TRIGGER_COLUMNS = DIGEST_COLUMNS + ("content_digest",)
 # Text forms that do not depend on the session's settings.
 _AS_TEXT = {
     "is_remote": "{c}::text",
-    "deadline": "({c} - DATE '2000-01-01')::text",
+    "deadline": (
+        "(CASE WHEN isfinite({c}) THEN ({c} - DATE '2000-01-01')::text ELSE {c}::text END)"
+    ),
     "source_id": "{c}::text",
     "organisation_id": "{c}::text",
     "deleted_at": "({c} IS NULL)::text",
@@ -106,10 +118,13 @@ COLUMN_SQL = """
     )
 """
 # Every BEFORE row trigger on jobs, in firing order: ours must be the last, enabled, and fire
-# on every INSERT and UPDATE without a condition.
+# on every INSERT and every UPDATE of TRIGGER_COLUMNS without a condition.
 TRIGGERS_SQL = """
     SELECT t.tgname::text, t.oid::text, t.xmin::text, t.tgenabled::text, t.tgtype::int,
-           t.tgqual IS NULL, cardinality(t.tgattr::int2[]),
+           t.tgqual IS NULL,
+           ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
+                  WHERE a.attrelid = t.tgrelid AND a.attnum = ANY(t.tgattr::int2[])
+                  ORDER BY 1),
            p.oid::text, p.xmin::text, p.proname::text, n.nspname::text, p.prosrc,
            p.proconfig::text
     FROM pg_catalog.pg_trigger t
@@ -120,6 +135,16 @@ TRIGGERS_SQL = """
     ORDER BY t.tgname::text COLLATE "C"
 """
 FUNCTION_CONFIG = '{"search_path=pg_catalog, pg_temp"}'
+# The one other BEFORE row trigger allowed on jobs: it writes only search_tsv, so an UPDATE OF
+# trigger cannot miss a covered column it changed.
+TSV_TRIGGER = ("jobs_tsv_trigger", "jobs_tsv_update", "public")
+TSV_FUNCTION_FINGERPRINT = function_fingerprint(
+    "BEGIN NEW.search_tsv := setweight(to_tsvector('english', COALESCE(NEW.title, '')), 'A')"
+    " || setweight(to_tsvector('english', COALESCE(NEW.org_name, '')), 'B')"
+    " || setweight(to_tsvector('english', COALESCE(NEW.description_snippet, '')), 'C')"
+    " || setweight(to_tsvector('english', COALESCE(array_to_string(NEW.mission_tags, ' '),"
+    " '')), 'D'); RETURN NEW; END;"
+)
 
 
 def _open_sql(alias: str = "") -> str:
@@ -128,8 +153,12 @@ def _open_sql(alias: str = "") -> str:
     return open_jobs_sql(alias)
 
 
-OPEN_IDS_SQL = f"SELECT id::text FROM jobs WHERE {_open_sql()}"
-DIGEST_ROWS_SQL = f"""
+def open_ids_sql() -> str:
+    return f"SELECT id::text FROM jobs WHERE {_open_sql()}"
+
+
+def digest_rows_sql() -> str:
+    return f"""
     SELECT j.id::text,
            CASE WHEN j.content_digest IS NULL THEN {digest_sql('j')}
                 ELSE j.content_digest END,
@@ -236,21 +265,23 @@ class _Snapshot:
          body, config) = rows[-1]
         if not (
             name == TRIGGER_NAME and enabled == "O" and kind == 23 and no_when
-            and columns == 0 and fname == FUNCTION_NAME and schema == "public"
+            and sorted(columns or ()) == sorted(TRIGGER_COLUMNS)
+            and fname == FUNCTION_NAME and schema == "public"
             and config == FUNCTION_CONFIG
             and function_fingerprint(body) == FUNCTION_FINGERPRINT
         ):
             return None
+        for other in rows[:-1]:
+            if ((other[0], other[9], other[10]) != TSV_TRIGGER
+                    or function_fingerprint(other[11]) != TSV_FUNCTION_FINGERPRINT):
+                return None
         return (oid, xmin, foid, fxmin)
 
-    def today(self) -> date:
-        return self._all("SELECT CURRENT_DATE")[0][0]
-
     def open_ids(self) -> list[str]:
-        return [r[0] for r in self._all(OPEN_IDS_SQL)]
+        return [r[0] for r in self._all(open_ids_sql())]
 
     def digest_rows(self) -> dict[str, DigestRow]:
-        return {r[0]: DigestRow(*r[1:]) for r in self._all(DIGEST_ROWS_SQL)}
+        return {r[0]: DigestRow(*r[1:]) for r in self._all(digest_rows_sql())}
 
     def landing_rows(self, ids: Optional[list[str]] = None) -> list[dict[str, Any]]:
         from psycopg2.extras import RealDictCursor
@@ -322,12 +353,6 @@ def _hub_membership(**kwargs: Any) -> set[str]:
     return landings.hub_membership(**kwargs)
 
 
-def _resolve_iso(country_iso: Any, location: Any) -> Optional[str]:
-    from app import public_search_index as psi
-
-    return psi.resolve_iso(country_iso, location)
-
-
 class _Part(NamedTuple):
     org: str
     # (kind, slug, label) of every landing but the organisation's, repeats kept.
@@ -356,9 +381,7 @@ def _derive(job: dict[str, Any]) -> _Part:
 
     index_row = None
     if job.get("id") and job.get("org_name"):
-        index_row = psi.enrich_index_row(
-            job, iso_of=_resolve_iso, hubs_of=hubs_of if shared else None
-        )
+        index_row = psi.enrich_index_row(job, hubs_of=hubs_of if shared else None)
 
     org_name = (job.get("org_name") or "").strip()
     if not org_name:
@@ -570,13 +593,17 @@ class _State(NamedTuple):
     facts: dict
     rules: tuple
     trigger: tuple
-    day: tuple
     derived: Derived
     swapped: Any
+    # The search index generation of that swap; drop_ids leaves it as it is.
+    generation: int
 
 
 _lock = threading.Lock()
 _ready: Optional[bool] = None
+_probe_after = 0.0
+_failures = 0
+_resume_at = 0.0
 _state: Optional[_State] = None
 _last_mode = "held"
 _off_logged = False
@@ -615,15 +642,19 @@ def _standard_loaders() -> bool:
 
 def prepare() -> Optional["ChangePass"]:
     """A change-only pass when jobs.content_digest exists; None while it is held."""
-    global _ready
+    global _ready, _probe_after
     from app.db_config import db_config
 
     if not _standard_loaders():
         return None
     if _ready is None:
+        if _now() < _probe_after:
+            _set_mode("held")
+            return None
         try:
             found = _probe_digest()
         except Exception as exc:
+            _probe_after = _now() + PROBE_RETRY_S
             if db_config.get_connection_params():
                 logger.warning(
                     "[catalogue_incremental] could not look for jobs.content_digest (%s);"
@@ -637,6 +668,9 @@ def prepare() -> Optional["ChangePass"]:
                 " held); every catalogue pass is a full one")
     if not _ready:
         _set_mode("held")
+        return None
+    if _now() < _resume_at:
+        _set_mode("fallback")
         return None
     return ChangePass()
 
@@ -668,8 +702,7 @@ def _rules_key() -> tuple:
     )
 
 
-def _fallback_reason(state: Optional[_State], rules: tuple, trigger: tuple,
-                     day: tuple) -> Optional[str]:
+def _fallback_reason(state: Optional[_State], rules: tuple, trigger: tuple) -> Optional[str]:
     from app import catalogue_rebuild as rebuild
     from app import landings, public_search_index
     from app import title_facts_cache as tfc
@@ -682,8 +715,6 @@ def _fallback_reason(state: Optional[_State], rules: tuple, trigger: tuple,
         return "rules changed"
     if trigger != state.trigger:
         return "digest trigger changed"
-    if day != state.day:
-        return "new day"
     with tfc._lock:
         if tfc._cache is not state.facts:
             return "title facts replaced outside the pass"
@@ -691,15 +722,15 @@ def _fallback_reason(state: Optional[_State], rules: tuple, trigger: tuple,
         swapped = rebuild._swapped
     if swapped is None or swapped is not state.swapped:
         return "last swap not recorded"
+    # drop_ids only removes served rows; the baseline still holds the database's jobs, and
+    # R-1 swaps and calls the hook because the index version moved.
     with public_search_index._cv:
         if (not public_search_index._built
-                or public_search_index._index_version != swapped.index_version):
-            return "search index changed outside the pass"
+                or public_search_index._published_generation != state.generation):
+            return "search index rebuilt outside the pass"
     with landings._lock:
         if landings._catalog is not swapped.catalog:
             return "landings replaced outside the pass"
-    if time.monotonic() - swapped.at >= rebuild.REFRESH_UNCHANGED_AFTER_S:
-        return "6-hour refresh"
     return None
 
 
@@ -724,14 +755,12 @@ class ChangePass:
         self._facts: dict = {}
         self._rules: tuple = ()
         self._trigger: tuple = ()
-        self._day: tuple = ()
         self._base: Optional[Derived] = None
         self._derived: Optional[Derived] = None
 
     def load(self) -> bool:
         """Fill title facts and ``jobs``. False when the trigger cannot be trusted."""
-        global _off_logged, _rules_seen
-        from app import public_search_index as psi
+        global _off_logged, _rules_seen, _failures
         from app import title_facts_cache as tfc
 
         started = time.monotonic()
@@ -750,8 +779,7 @@ class ChangePass:
                 return False
             _off_logged = False
             rules = _rules_key()
-            day = (snap.today(), psi._server_today())
-            reason = _fallback_reason(state, rules, trigger, day)
+            reason = _fallback_reason(state, rules, trigger)
             open_ids = snap.open_ids()
             current = snap.digest_rows()
             if set(open_ids) != current.keys() or len(open_ids) != len(current):
@@ -764,6 +792,7 @@ class ChangePass:
             facts: dict[str, dict[str, Any]] = {}
             digests: dict[str, str] = {}
             by_id: dict[str, dict[str, Any]] = {}
+            facts_read = 0
             if reason is None and state is not None:
                 self.mode = "incremental"
                 self.changed = select_changed_ids(state.keys, current)
@@ -781,6 +810,7 @@ class ChangePass:
                     )
                 if self.changed:
                     for row in snap.facts_rows(self.changed):
+                        facts_read += 1
                         job_id = str(row["id"])
                         if job_id in prev_facts and prev_digests.get(job_id) == row["digest"]:
                             facts[job_id] = prev_facts[job_id]
@@ -814,6 +844,7 @@ class ChangePass:
                         digests[job_id] = now[job_id]
                 if fetch is None or fetch:
                     for row in snap.facts_rows(fetch):
+                        facts_read += 1
                         job_id = str(row["id"])
                         facts[job_id] = tfc._facts_from_open_row(row)
                         digests[job_id] = row["digest"]
@@ -832,19 +863,28 @@ class ChangePass:
         self._by_id = by_id
         self._keys = {i: row.key() for i, row in current.items()}
         self._facts = facts
-        self._rules, self._trigger, self._day = rules, trigger, day
+        self._rules, self._trigger = rules, trigger
         self.jobs = [by_id[i] for i in sorted(by_id)]
+        _failures = 0
         _set_mode(self.mode)
         if self.mode == "incremental":
             logger.info(
-                "[catalogue_incremental] %s changed and %s removed of %s open jobs in %.1fs",
-                len(self.changed), len(self.removed), len(self.jobs),
+                "[catalogue_incremental] %s changed and %s removed of %s open jobs"
+                " (%s facts rows read) in %.1fs",
+                len(self.changed), len(self.removed), len(self.jobs), facts_read,
                 time.monotonic() - started)
         else:
             logger.info(
-                "[catalogue_incremental] full rebuild of %s open jobs (%s) in %.1fs",
-                len(self.jobs), reason, time.monotonic() - started)
+                "[catalogue_incremental] full rebuild of %s open jobs (%s; %s facts rows read)"
+                " in %.1fs",
+                len(self.jobs), reason, facts_read, time.monotonic() - started)
         return True
+
+    def _record(self, derived: Derived, recorded: Any, generation: int) -> None:
+        global _state
+        with _lock:
+            _state = _State(self._keys, self._by_id, self._facts, self._rules, self._trigger,
+                            derived, recorded, generation)
 
     def kept(self) -> None:
         """R-1 kept the landings and index: remember the new digests for the next pass."""
@@ -858,23 +898,23 @@ class ChangePass:
                     _state = _state._replace(keys=self._keys, jobs=self._by_id,
                                              facts=self._facts)
             return
-        # A full load whose catalogue R-1 kept: start from what memory holds, if equal.
+        # A full load whose catalogue R-1 kept: memory has the same content and may lag only
+        # in last_seen_at, so this load becomes the baseline for the next pass.
         with rebuild._fp_lock:
             recorded = rebuild._swapped
+        with psi._cv:
+            generation = psi._published_generation
+            same = recorded is not None and psi._index_version == recorded.index_version
+        if not same:
+            _forget_state()
+            return
         try:
             derived = Derived.build(self.jobs)
-            with psi._cv:
-                index = psi._index
-            if recorded is None or recorded.catalog != derived.catalog or index != derived.index:
-                _forget_state()
-                return
         except Exception:
             logger.exception("[catalogue_incremental] could not record the kept catalogue")
             _forget_state()
             return
-        with _lock:
-            _state = _State(self._keys, self._by_id, self._facts, self._rules, self._trigger,
-                            self._day, derived, recorded)
+        self._record(derived, recorded, generation)
 
     def build(self) -> Optional[Derived]:
         """The landings and index for ``jobs``; None when they must be built the full way."""
@@ -891,9 +931,12 @@ class ChangePass:
             _forget_state()
         return self._derived
 
-    def swapped(self) -> None:
-        """Record what this pass published, if it is exactly what was built."""
-        global _state
+    def swapped(self, generation: int) -> None:
+        """Record this pass's build once it was published under ``generation``.
+
+        The served index may lack ids dropped during the load; the baseline keeps the
+        database's jobs, which the next swap publishes again if they are still open.
+        """
         from app import catalogue_rebuild as rebuild
         from app import public_search_index as psi
 
@@ -904,26 +947,35 @@ class ChangePass:
             _forget_state()
             return
         with psi._cv:
-            exact = psi._index is derived.index and psi._index_version == recorded.index_version
-        if not exact:
+            published = psi._published_generation == generation
+        if not published:
             _forget_state()
             return
-        with _lock:
-            _state = _State(self._keys, self._by_id, self._facts, self._rules, self._trigger,
-                            self._day, derived, recorded)
+        self._record(derived, recorded, generation)
 
 
 def failed() -> None:
     """The change-only load failed: this pass and the next are full."""
+    global _failures, _resume_at
     _forget_state()
     _set_mode("fallback")
+    _failures += 1
+    if _failures >= FAILURES_BEFORE_BACKOFF:
+        _resume_at = _now() + FAILURE_BACKOFF_S
+        logger.warning(
+            "[catalogue_incremental] %s failed loads in a row; staying on the full pass for"
+            " %.0f minutes", _failures, FAILURE_BACKOFF_S / 60)
 
 
 def reset_for_tests() -> None:
     global _ready, _state, _last_mode, _off_logged, _rules_seen
+    global _probe_after, _failures, _resume_at
     with _lock:
         _state = None
     _ready = None
+    _probe_after = 0.0
+    _failures = 0
+    _resume_at = 0.0
     _last_mode = "held"
     _off_logged = False
     _rules_seen = None
