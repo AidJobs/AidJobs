@@ -1,13 +1,10 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { CATALOGUE_CACHE_TAG } from '@/lib/site/catalogueCache';
+import { fullPlan, planFromBody, type RevalidatePlan } from '@/lib/site/revalidateTargets';
 
 export const dynamic = 'force-dynamic';
 
 const SECRET_HEADER = 'x-aidjobs-revalidate-secret';
-
-/** Catalogue paths only. Never `revalidatePath('/', 'layout')` and never job leaves. */
-export const CATALOGUE_REVALIDATE_PATHS = ['/', '/about', '/sitemap.xml', '/sitemap-index.xml'] as const;
 
 function secretsMatch(provided: string, expected: string): boolean {
   const a = createHash('sha256').update(provided).digest();
@@ -29,13 +26,21 @@ export async function POST(request: Request): Promise<Response> {
     return unauthorized();
   }
 
-  revalidateTag(CATALOGUE_CACHE_TAG, 'max');
-  for (const path of CATALOGUE_REVALIDATE_PATHS) {
+  let plan: RevalidatePlan;
+  try {
+    plan = planFromBody(await request.text());
+  } catch {
+    plan = fullPlan('targets unreadable');
+  }
+  for (const tag of plan.tags) {
+    revalidateTag(tag, 'max');
+  }
+  for (const path of plan.paths) {
     revalidatePath(path);
   }
 
   return Response.json(
-    { ok: true, tag: CATALOGUE_CACHE_TAG, paths: [...CATALOGUE_REVALIDATE_PATHS] },
+    { ok: true, ...plan },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 }

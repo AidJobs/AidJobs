@@ -11,7 +11,7 @@ import {
   WARMING_MAX_ATTEMPTS,
   WARMING_RETRY_DELAY_MS,
 } from './loadJobs';
-import { catalogueNext, PAGE_REVALIDATE_S } from './catalogueCache';
+import { homeNext } from './catalogueCache';
 import { toRawJob, type SearchCardItem } from './toRawJob';
 
 /** Retry 503 (warming) only — never 429 (T6-04). */
@@ -222,9 +222,9 @@ export async function searchDiscoveryPage({
         serverIsr ? { omitClientIp: true } : undefined,
       ),
     };
-    // Server ISR fetches share the catalogue tag; the browser list stays live and untagged.
+    // Server ISR fetches share the home tag; the browser list stays live and untagged.
     if (serverIsr) {
-      init.next = catalogueNext(PAGE_REVALIDATE_S);
+      init.next = homeNext();
     }
     const res = await fetchImpl(url, init);
     if (!res.ok) {

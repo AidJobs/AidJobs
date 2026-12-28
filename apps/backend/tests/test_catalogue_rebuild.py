@@ -322,7 +322,7 @@ def test_notify_skips_when_secret_unset(monkeypatch):
     monkeypatch.delenv("AIDJOBS_REVALIDATE_SECRET", raising=False)
     called = {"n": 0}
 
-    def post(_url: str, _token: str) -> int:
+    def post(_url: str, _token: str, _payload: dict) -> int:
         called["n"] += 1
         return 200
 
@@ -336,7 +336,7 @@ def test_notify_posts_secret_header_without_logging_it(monkeypatch):
 
     seen: list[tuple[str, str]] = []
 
-    def post(url: str, token: str) -> int:
+    def post(url: str, token: str, _payload: dict) -> int:
         seen.append((url, token))
         return 200
 
@@ -358,7 +358,7 @@ def test_changed_success_notifies_frontend(monkeypatch):
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
     monkeypatch.setattr(
         "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
-        lambda: calls.append("hook"),
+        lambda **_: calls.append("hook"),
     )
 
     async def scenario() -> None:
@@ -377,7 +377,7 @@ def test_idle_success_skips_frontend_notify(monkeypatch):
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
     monkeypatch.setattr(
         "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
-        lambda: calls.append("hook"),
+        lambda **_: calls.append("hook"),
     )
 
     async def scenario() -> None:
@@ -395,7 +395,7 @@ def test_failed_pass_skips_frontend_notify(monkeypatch):
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: False)
     monkeypatch.setattr(
         "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
-        lambda: calls.append("hook"),
+        lambda **_: calls.append("hook"),
     )
 
     async def scenario() -> None:
@@ -411,7 +411,7 @@ def test_startup_success_notifies_frontend(monkeypatch):
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
     monkeypatch.setattr(
         "app.catalogue_revalidate.notify_frontend_catalogue_revalidate",
-        lambda: calls.append("hook"),
+        lambda **_: calls.append("hook"),
     )
     rebuild.run_startup_pass()
     assert calls == ["hook"]
@@ -421,7 +421,7 @@ def test_notify_failure_does_not_fail_the_pass(monkeypatch):
     monkeypatch.setattr(rebuild, "DEBOUNCE_S", 0.05)
     monkeypatch.setattr(rebuild, "_rebuild_pass_keep_previous_on_error", lambda: True)
 
-    def boom() -> None:
+    def boom(**_) -> None:
         raise RuntimeError("frontend down")
 
     monkeypatch.setattr(

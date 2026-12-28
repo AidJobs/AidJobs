@@ -2,6 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { landingNext } from '@/lib/site/catalogueCache';
 
 const root = path.resolve(__dirname, '../..');
 
@@ -36,10 +37,12 @@ describe('T6-05 ISR quota revalidate windows', () => {
     expect(index).not.toMatch(/export const revalidate = 600;/);
   });
 
-  it('landing fetch revalidate is 21600 and tagged catalogue', () => {
-    const landings = fs.readFileSync(path.join(root, 'lib/site/landings.ts'), 'utf8');
-    expect(landings).toContain('catalogueNext(PAGE_REVALIDATE_S)');
-    expect(landings).not.toContain('revalidate: 600');
+  it('landing fetch revalidate is 21600 with its own tag, not the catalogue tag (R-2)', () => {
+    expect(landingNext('country', 'ke')).toEqual({
+      revalidate: 21600,
+      tags: ['landing:/country/ke', 'landings'],
+    });
+    expect(landingNext('country', 'ke').tags).not.toContain('catalogue');
   });
 
   it('llms.txt stays on 3600', () => {

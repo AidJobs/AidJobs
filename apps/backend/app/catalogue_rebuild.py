@@ -213,6 +213,9 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         )
         return ok
 
+    from app import catalogue_targets
+
+    catalogue_targets.note_memory_before_swap()
     built_catalog = None
     index_ok = True
     try:
@@ -241,6 +244,7 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         )
     _record_swap(fingerprint if index_ok else None, built_catalog, generation)
     _set_pass_fingerprint(fingerprint)
+    catalogue_targets.observe_memory(after_pass_swap=True)
     logger.info(
         "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs (ok=%s, fingerprint %s)",
         len(jobs),
@@ -350,9 +354,15 @@ def _notify_frontend_if_changed(fingerprint: Optional[str], *, startup: bool) ->
     """Call the revalidate hook unless the website already has this catalogue.
 
     ``fingerprint`` is None when the pass could not compute one: the hook is called.
+    The hook names the landings, home and sitemaps changed since the website last answered
+    (app.catalogue_targets), or asks for a full refresh.
     """
     global _notified_fingerprint
+    from app import catalogue_targets
+
     if fingerprint is not None and fingerprint == _notified():
+        if startup:
+            catalogue_targets.adopt_memory()
         logger.info(
             "[catalogue_rebuild] revalidate hook skipped%s: the website already has catalogue %s",
             " on the startup pass" if startup else "",
@@ -362,10 +372,13 @@ def _notify_frontend_if_changed(fingerprint: Optional[str], *, startup: bool) ->
     try:
         from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
 
-        answered = notify_frontend_catalogue_revalidate()
+        targets = catalogue_targets.targets_for_hook()
+        answered = notify_frontend_catalogue_revalidate(targets=targets.payload)
     except Exception:
         logger.exception("[catalogue_rebuild] frontend revalidate hook failed")
         return
+    if answered is True:
+        catalogue_targets.acknowledge(targets)
     if answered is True and fingerprint is not None:
         with _fp_lock:
             _notified_fingerprint = fingerprint
@@ -851,3 +864,6 @@ def reset_for_tests() -> None:
         _notified_fingerprint = None
         _notified_loaded = False
     catalogue_fingerprint.reset_for_tests()
+    from app import catalogue_targets
+
+    catalogue_targets.reset_for_tests()

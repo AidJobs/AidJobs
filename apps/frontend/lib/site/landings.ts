@@ -9,7 +9,7 @@ import {
   type LandingKind,
 } from './landingPaths';
 import { edgeRateHeaders } from './edgeRateHeaders';
-import { catalogueNext, PAGE_REVALIDATE_S, SITEMAP_REVALIDATE_S } from './catalogueCache';
+import { landingNext, sitemapNext } from './catalogueCache';
 import { backendOrigin } from './loadJobs';
 
 export type { LandingKind } from './landingPaths';
@@ -236,7 +236,8 @@ export async function loadLandingsCatalog(
       catalogServerIsr ? { omitClientIp: true } : undefined,
     ),
   };
-  if (fetchImpl === fetch) catalogInit.next = catalogueNext(SITEMAP_REVALIDATE_S);
+  // Only the sitemap reads the catalogue list, so it shares the sitemap tag.
+  if (fetchImpl === fetch) catalogInit.next = sitemapNext();
   const res = await fetchImpl(`${origin}/api/public/landings`, catalogInit);
   if (!res.ok) throw new Error(`landings catalog answered ${res.status}`);
   const body = (await res.json()) as CatalogBody;
@@ -270,8 +271,9 @@ export async function loadLanding(
         serverIsr ? { omitClientIp: true } : undefined,
       ),
     };
-    // Cache successful landing payloads like the home list (ISR); mocks omit `next`.
-    if (fetchImpl === fetch) init.next = catalogueNext(PAGE_REVALIDATE_S);
+    // One tag per landing, so the revalidate hook refreshes only the landings that changed (R-2);
+    // mocks omit `next`.
+    if (fetchImpl === fetch) init.next = landingNext(kind, slug);
     const res = await fetchImpl(
       `${origin}/api/public/landings/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`,
       init,

@@ -4,7 +4,7 @@
  */
 
 import { edgeRateHeaders } from './edgeRateHeaders';
-import { catalogueNext, SITEMAP_REVALIDATE_S } from './catalogueCache';
+import { sitemapNext } from './catalogueCache';
 import { backendOrigin } from './loadJobs';
 
 /** Max URLs per job sitemap file (debt T6-06; Google allows 50k). */
@@ -150,7 +150,7 @@ async function fetchFeedPage(
         serverIsr ? { omitClientIp: true } : undefined,
       ),
     };
-    if (fetchImpl === fetch) init.next = catalogueNext(SITEMAP_REVALIDATE_S);
+    if (fetchImpl === fetch) init.next = sitemapNext();
     const res = await fetchImpl(url, init);
     if (!res.ok) {
       // Retry 503 only — never 429 (T6-04 stampede).
