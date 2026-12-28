@@ -254,13 +254,15 @@ def observe_memory(*, after_pass_swap: bool) -> Optional[Snapshot]:
         else:
             old, new = _last.landings, snap.landings
             changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-            if changed - _pending_landings:
+            if changed:
+                # A landing already pending can change again while a hook is in flight;
+                # bump the counter so that second change is not cleared by the 2xx.
                 _pending_landings.update(changed)
                 _seq += 1
-            if snap.home != _last.home and not _pending_home:
+            if snap.home != _last.home:
                 _pending_home = True
                 _seq += 1
-            if snap.sitemap != _last.sitemap and not _pending_sitemap:
+            if snap.sitemap != _last.sitemap:
                 _pending_sitemap = True
                 _seq += 1
         _last = snap
@@ -301,9 +303,9 @@ def acknowledge(sent: Targets) -> None:
             _pending_landings.clear()
             _pending_home = _pending_sitemap = False
             _pending_full = None
-        else:
-            # Something changed while the hook was in flight: keep every flag for the next one.
-            _pending_landings.difference_update(sent.landings)
+        # A sequence mismatch means something changed while the hook was in flight.
+        # Keep every pending flag, including a landing, home or sitemap the send
+        # named that changed again, so the next hook still refreshes it.
         _seq += 1
 
 

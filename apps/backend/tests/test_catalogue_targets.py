@@ -474,9 +474,86 @@ def test_an_answer_only_clears_what_it_was_sent():
         targets._pending_home = True
         targets._seq += 1
     targets.acknowledge(sent)
-    assert targets.pending_for_tests() == {
-        "landings": ["/org/b"], "home": True, "sitemap": False, "full": None,
-    }
+    pending = targets.pending_for_tests()
+    assert "/org/b" in pending["landings"]
+    assert pending["home"] is True
+    assert pending["sitemap"] is False
+    assert pending["full"] is None
+
+
+def _stub_snapshots(monkeypatch, snaps):
+    seq = iter(snaps)
+    monkeypatch.setattr(targets, "take_snapshot", lambda previous=None: next(seq))
+    monkeypatch.setattr(targets, "_absorb_outside_changes_locked", lambda catalog, version: None)
+
+
+def _snap(landings, home="h0", sitemap="s0"):
+    return targets.Snapshot(landings, home, sitemap, object(), 1)
+
+
+def test_the_same_landing_changing_again_while_a_hook_is_in_flight_stays_pending(monkeypatch):
+    """A landing already named by the in-flight hook can change again before the 2xx."""
+    _stub_snapshots(monkeypatch, [
+        _snap({"/org/a": "1"}),
+        _snap({"/org/a": "2"}),
+        _snap({"/org/a": "2"}),
+        _snap({"/org/a": "3"}),
+        _snap({"/org/a": "3"}),
+    ])
+    targets.reset_for_tests()
+    targets.observe_memory(after_pass_swap=True)
+    targets._pending_full = None
+    targets.observe_memory(after_pass_swap=True)
+    sent = targets.targets_for_hook()
+    assert sent.payload["landings"] == ["/org/a"]
+    targets.observe_memory(after_pass_swap=True)
+    targets.acknowledge(sent)
+    assert "/org/a" in targets.pending_for_tests()["landings"]
+    nxt = targets.targets_for_hook()
+    assert nxt.payload["scope"] == "targeted"
+    assert "/org/a" in nxt.payload["landings"]
+
+
+def test_home_changing_again_while_a_hook_is_in_flight_stays_pending(monkeypatch):
+    _stub_snapshots(monkeypatch, [
+        _snap({"/org/a": "1"}, home="h0"),
+        _snap({"/org/a": "1"}, home="h1"),
+        _snap({"/org/a": "1"}, home="h1"),
+        _snap({"/org/a": "1"}, home="h2"),
+        _snap({"/org/a": "1"}, home="h2"),
+    ])
+    targets.reset_for_tests()
+    targets.observe_memory(after_pass_swap=True)
+    targets._pending_full = None
+    targets.observe_memory(after_pass_swap=True)
+    sent = targets.targets_for_hook()
+    assert sent.payload["home"] is True
+    targets.observe_memory(after_pass_swap=True)
+    targets.acknowledge(sent)
+    assert targets.pending_for_tests()["home"] is True
+    nxt = targets.targets_for_hook()
+    assert nxt.payload["home"] is True
+
+
+def test_sitemap_changing_again_while_a_hook_is_in_flight_stays_pending(monkeypatch):
+    _stub_snapshots(monkeypatch, [
+        _snap({"/org/a": "1"}, sitemap="s0"),
+        _snap({"/org/a": "1"}, sitemap="s1"),
+        _snap({"/org/a": "1"}, sitemap="s1"),
+        _snap({"/org/a": "1"}, sitemap="s2"),
+        _snap({"/org/a": "1"}, sitemap="s2"),
+    ])
+    targets.reset_for_tests()
+    targets.observe_memory(after_pass_swap=True)
+    targets._pending_full = None
+    targets.observe_memory(after_pass_swap=True)
+    sent = targets.targets_for_hook()
+    assert sent.payload["sitemap"] is True
+    targets.observe_memory(after_pass_swap=True)
+    targets.acknowledge(sent)
+    assert targets.pending_for_tests()["sitemap"] is True
+    nxt = targets.targets_for_hook()
+    assert nxt.payload["sitemap"] is True
 
 
 # --- process roles (S-3) --------------------------------------------------------------------
