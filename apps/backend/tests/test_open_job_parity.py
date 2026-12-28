@@ -288,8 +288,6 @@ OTHER_OPEN_COPIES = {
 STATUS_ONLY = {
     "app/crawler_admin.py": 3,
     "app/data_quality.py": 2,
-    "app/enrichment_consistency.py": 2,
-    "app/enrichment_dashboard.py": 4,
     "app/job_management.py": 2,
     "app/pipeline_api.py": 3,
     "app/source_health.py": 1,

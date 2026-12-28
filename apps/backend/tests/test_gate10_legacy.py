@@ -66,6 +66,35 @@ def test_removed_admin_routes_are_absent(monkeypatch):
     assert "/api/admin/setup/status" in [getattr(route, "path", "") for route in app.routes]
 
 
+def test_old_enrichment_path_stays_deleted(monkeypatch):
+    """X-3: the old OpenRouter enrichment is gone; UNICEF blank-description enrich stays."""
+    for relative in (
+        "app/ai_service.py",
+        "app/enrichment.py",
+        "app/enrichment_consistency.py",
+        "app/enrichment_dashboard.py",
+        "app/enrichment_feedback.py",
+        "app/enrichment_ground_truth.py",
+        "app/enrichment_history.py",
+        "app/enrichment_preprocessor.py",
+        "app/enrichment_review.py",
+        "app/enrichment_worker.py",
+        "core/job_categorizer.py",
+    ):
+        assert not (ROOT / relative).exists()
+    proxies = REPO / "apps" / "frontend" / "app" / "api" / "admin"
+    assert not (proxies / "jobs" / "enrich").exists()
+    assert (proxies / "crawl" / "enrich_blank" / "route.ts").exists()
+    client = TestClient(app)
+    signed_in = session_headers(monkeypatch)
+    assert client.post("/admin/jobs/enrich/batch", json={"job_ids": ["1"]},
+                       headers=signed_in).status_code == 404
+    assert client.post("/api/admin/jobs/enrich/batch", json={"job_ids": ["1"]},
+                       headers=signed_in).status_code == 404
+    assert client.get("/api/admin/enrichment/quality-dashboard",
+                      headers=signed_in).status_code == 404
+
+
 def test_v1_admin_pages_remain():
     admin = REPO / "apps" / "frontend" / "app" / "admin"
     for relative in (

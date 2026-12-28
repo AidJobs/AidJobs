@@ -5,7 +5,7 @@ section-aware boilerplate stripping, and credibility guardrails that suppress
 SDGs on non-programmatic roles. Organisation priors are intentionally omitted
 until a measured dry-run gate passes.
 
-Output shape matches the enrichment columns used later by apply_enrichment_rules:
+Output shape matches the old enrichment columns on jobs:
 impact_domain, impact_confidences, functional_role, functional_confidences,
 sdgs, sdg_confidences, confidence_overall, low_confidence, low_confidence_reason,
 matched_keywords, enrichment_version.
@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-# Keep in lockstep with app.enrichment.CANONICAL_IMPACT_DOMAINS (32 entries).
+# The 32 canonical impact domains; core.browse_sectors maps every one to a browse sector.
 CANONICAL_IMPACT_DOMAINS: frozenset[str] = frozenset(
     {
         "Climate & Environment",

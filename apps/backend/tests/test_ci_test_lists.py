@@ -82,16 +82,9 @@ EXCUSED: dict[str, str] = {
         "Cannot be imported (needs crawler.api_fetch, which no longer exists). Broken script "
         "named like a test; remove in TD-03 (T3-05)."
     ),
-    "apps/backend/scripts/test_ai_service.py": "Manual script named like a test; TD-03, T3-05.",
     "apps/backend/scripts/test_crawl_direct.py": "Manual script named like a test; TD-03, T3-05.",
     "apps/backend/scripts/test_dashboard_endpoints.py": (
         "Manual script named like a test; TD-03, T3-05."
-    ),
-    "apps/backend/scripts/test_enrichment_fixes.py": (
-        "Manual script named like a test (old enrichment code); TD-03, T3-01, T3-05."
-    ),
-    "apps/backend/scripts/test_enrichment_pipeline.py": (
-        "Manual script named like a test (old enrichment code); TD-03, T3-01, T3-05."
     ),
     "apps/backend/scripts/test_extraction.py": "Manual script named like a test; TD-03, T3-05.",
     "apps/backend/scripts/test_extraction_via_api.py": (
