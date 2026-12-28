@@ -478,7 +478,8 @@ def test_a_queued_crawl_request_is_claimed_started_and_settled_from_its_run(fake
     request_id = fake.db.queue(source_id)
     assert _serve(fake) == 1
     row = fake.db.requests[request_id]
-    assert (row["status"], row["picked_by"]) == ("running", HOLDER)
+    assert (row["status"], row["picked_by"]) == ("running", fake.worker.holder)
+    assert fake.worker.holder.startswith(HOLDER) and fake.worker.holder != HOLDER
     assert row["picked_at"] is not None and row["run_id"] in fake.db.runs
     assert fake.orch.events == [("crawl", source_id)]
     assert fake.worker.served == 1
@@ -628,12 +629,54 @@ def test_a_request_left_running_without_a_run_by_an_earlier_program_is_queued_ag
     theirs = fake.db.queue(fake.db.add_source("Theirs"), status="running", picked_at=_now(),
                            picked_by=OTHER)
     mine = fake.db.queue(fake.db.add_source("Mine"), status="running", picked_at=_now(),
-                         picked_by=HOLDER)
+                         picked_by=fake.worker.holder)
     _serve(fake)
-    assert fake.db.requests[theirs]["picked_by"] == HOLDER
+    assert fake.db.requests[theirs]["picked_by"] == fake.worker.holder
     assert fake.db.requests[theirs]["run_id"] in fake.db.runs
     assert fake.db.requests[mine]["run_id"] is None, "this process's own claim is left alone"
     assert any("queued again" in m for m in _messages(caplog, logging.WARNING))
+
+
+def test_the_request_holder_is_the_lease_holder_plus_a_per_run_suffix(fake):
+    lease_id = fake.orch._lease_holder.holder_id
+    assert fake.worker.holder.startswith(lease_id)
+    assert fake.worker.holder != lease_id
+    other = crawl_worker.CrawlWorker(UNUSED_URL, orch=fake.orch, handle_signals=False)
+    assert other.holder.startswith(lease_id) and other.holder != fake.worker.holder
+
+
+def test_a_leftover_claim_with_the_lease_holder_id_or_an_old_suffix_is_queued_again(fake):
+    """A restart that reuses host:pid:boot must not keep leftover running rows from the
+    previous process; a still-in-progress claim of this run stays excluded."""
+    lease_id = fake.orch._lease_holder.holder_id
+    bare = fake.db.queue(fake.db.add_source("Bare"), status="running", picked_at=_now(),
+                         picked_by=lease_id)
+    previous = fake.db.queue(fake.db.add_source("Previous"), status="running", picked_at=_now(),
+                             picked_by=lease_id + ":deadbeef")
+    mine = fake.db.queue(fake.db.add_source("Mine"), status="running", picked_at=_now(),
+                         picked_by=fake.worker.holder)
+    _serve(fake)
+    assert fake.db.requests[bare]["picked_by"] == fake.worker.holder
+    assert fake.db.requests[bare]["run_id"] in fake.db.runs
+    assert fake.db.requests[previous]["picked_by"] == fake.worker.holder
+    assert fake.db.requests[previous]["run_id"] in fake.db.runs
+    assert fake.db.requests[mine]["run_id"] is None, "this run's own claim is left alone"
+
+
+def test_a_lost_lease_stops_claiming_the_rest_of_the_batch(fake):
+    ids = [fake.db.queue(fake.db.add_source(f"S{n}")) for n in range(3)]
+
+    def drop_after_first(source):
+        fake.orch._lease_state = None
+        return fake.orch.new_run(), True
+
+    fake.orch.crawl = drop_after_first
+    assert _serve(fake) == 1
+    first, second, third = (fake.db.requests[i] for i in ids)
+    assert first["status"] == "running" and first["run_id"] in fake.db.runs
+    assert (second["status"], second["picked_by"]) == ("queued", None)
+    assert (third["status"], third["picked_by"]) == ("queued", None)
+    assert fake.orch.events == [("crawl", first["source_id"])]
 
 
 def test_a_full_batch_is_followed_at_once_by_the_next(fake, monkeypatch):
@@ -657,7 +700,7 @@ def test_requests_wait_for_the_scheduler_lease(fake):
         await _until(lambda: fake.db.requests[request_id]["run_id"] is not None)
 
     assert _run(fake, then=open_later) == 0
-    assert fake.db.requests[request_id]["picked_by"] == HOLDER
+    assert fake.db.requests[request_id]["picked_by"] == fake.worker.holder
 
 
 def test_finished_requests_are_pruned_hourly_and_open_ones_never(fake, monkeypatch):
@@ -777,7 +820,7 @@ def test_a_request_start_that_hangs_is_cut_off_after_the_drain_time(fake, monkey
     assert time.monotonic() - started < 5
     assert cancelled == [True] and fake.orch.events[-1] == "stop"
     row = fake.db.requests[request_id]
-    assert (row["status"], row["picked_by"], row["run_id"]) == ("running", HOLDER, None)
+    assert (row["status"], row["picked_by"], row["run_id"]) == ("running", fake.worker.holder, None)
     assert any("still being started" in m for m in _messages(caplog, logging.WARNING))
 
 
@@ -969,7 +1012,11 @@ def test_a_request_loop_that_dies_ends_the_program_with_exit_1(fake, caplog, mon
 def test_the_heartbeat_pings_the_watchdog_and_logs_a_status_line(fake, caplog, monkeypatch):
     monkeypatch.setattr(crawl_worker, "HEARTBEAT_LOG_SECONDS", 0.03)
     caplog.set_level(logging.INFO)
-    assert _run(fake, lambda: fake.notes.count("WATCHDOG=1") >= 8) == 0
+    started = time.monotonic()
+    # Eight watchdog pings can finish before 30 ms of wall time on Windows; wait for the
+    # status interval as well so the "alive" line has a chance to be written.
+    assert _run(fake, lambda: fake.notes.count("WATCHDOG=1") >= 8
+                and time.monotonic() - started >= 0.05) == 0
     lines = [m for m in _messages(caplog) if "alive:" in m]
     assert lines, "a status line"
     assert "scheduler lease held" in lines[0] and "0 crawl(s) in flight" in lines[0]

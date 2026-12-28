@@ -18,7 +18,10 @@ What it does:
   (FOR UPDATE SKIP LOCKED, oldest first), marked running and started as role all's crawl-now
   route starts it; it is closed as done or failed from its run's own result in crawl_logs, or at
   once as failed with the reason when the start is refused. A row an earlier program left running
-  without a run is queued again; finished rows are kept REQUEST_KEEP_DAYS days.
+  without a run is queued again; finished rows are kept REQUEST_KEEP_DAYS days. The request
+  holder is the scheduler lease holder id plus a per-run random suffix, so a leftover row from a
+  previous run that reused the same host:pid:boot is queued again; a claim of this run stays
+  excluded. Inside a claim batch the lease is checked again before each claim.
 - Heartbeat: the lease row's renewed_at, renewed every minute by the orchestrator, is the
   heartbeat the website reads. Here every HEARTBEAT_SECONDS the program checks that its tasks
   still run (a dead one ends it with exit 1, so the service manager restarts it), pings systemd's
@@ -36,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import secrets
 import signal
 import socket
 import sys
@@ -143,7 +147,9 @@ _SETTLE_SQL = """
 """
 
 # Claimed by an earlier program that ended before its start was recorded. Only the lease holder
-# serves requests, so no live program is still starting these.
+# serves requests, so no live program is still starting these. picked_by is this run's holder
+# (lease holder id plus a per-run suffix), so a leftover row from a previous run with the same
+# host:pid:boot is queued again, and a still-in-progress claim of this run is left alone.
 _REQUEUE_SQL = """
     UPDATE crawl_requests
     SET status = 'queued', picked_at = NULL, picked_by = NULL
@@ -282,6 +288,9 @@ class CrawlWorker:
         self._last_prune: Optional[float] = None
         self._consumer_task: Optional[asyncio.Task] = None
         self._heartbeat_task: Optional[asyncio.Task] = None
+        # Created once per instance: a restart that reuses host:pid:boot must not match leftover
+        # running rows from the previous process. The scheduler lease holder_id is unchanged.
+        self._holder_suffix = secrets.token_hex(8)
 
     @property
     def stopping(self) -> bool:
@@ -289,7 +298,7 @@ class CrawlWorker:
 
     @property
     def holder(self) -> str:
-        return self.orch._lease_holder.holder_id
+        return f"{self.orch._lease_holder.holder_id}:{self._holder_suffix}"
 
     async def run(self) -> int:
         restore = None
@@ -394,6 +403,11 @@ class CrawlWorker:
             await self._settle(prune=prune, requeue=True)
             taken = 0
             while taken < REQUEST_BATCH and not self.stopping:
+                # The request loop waited for the lease once; recheck before each claim so a
+                # lost lease does not keep claiming. A row already claimed may finish starting.
+                # "held" is orchestrator.LEASE_HELD; "no_table" leaves the gate open (S-2).
+                if self.orch._lease_state not in ("held", "no_table"):
+                    break
                 request = await asyncio.to_thread(self._transaction, self._claim)
                 if request is None:
                     break

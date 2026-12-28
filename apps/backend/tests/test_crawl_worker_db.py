@@ -57,7 +57,12 @@ def crawler(db, monkeypatch):  # noqa: F811
 
 
 def _worker(orch=None):
-    return crawl_worker.CrawlWorker(TEST_URL, orch=orch or _orch(), handle_signals=False)
+    orch = orch or _orch()
+    # Direct serve_requests_once does not start the lease loop; production waits first.
+    # Mark the lease held so the in-batch recheck allows claims. start() resets this.
+    if orch._lease_state is None:
+        orch._lease_state = orchestrator.LEASE_HELD
+    return crawl_worker.CrawlWorker(TEST_URL, orch=orch, handle_signals=False)
 
 
 def _queue(source_id, kind="crawl", **fields):
@@ -153,7 +158,9 @@ def test_a_request_is_served_settled_and_its_change_signalled_to_the_website(cra
     asyncio.run(scenario())
     (run_id, status, message), = _runs(source["id"])
     assert (status, message) == ("ok", "Found 1 jobs")
-    assert _request(request_id) == ("done", orch._lease_holder.holder_id, run_id,
+    assert worker.holder.startswith(orch._lease_holder.holder_id)
+    assert worker.holder != orch._lease_holder.holder_id
+    assert _request(request_id) == ("done", worker.holder, run_id,
                                     "ok: Found 1 jobs", True, True)
     # Found one job it already had: nothing changed, as S-3's crawler role records it.
     assert _signals() == [("crawl", source["id"], run_id, False)]
@@ -200,16 +207,24 @@ def test_requests_left_by_a_killed_program_are_requeued_or_settled(crawler):
     assert _request(ended) == ("failed", "old-host:9:boot", run_id,
                                f"interrupted: {orchestrator.SHUTDOWN_MESSAGE}", True, True)
     # This process's own claim without a run yet is never requeued, and the final settle at a
-    # stop never requeues anything.
+    # stop never requeues anything. A leftover whose picked_by is the lease holder id (no
+    # suffix) or a previous suffix is queued again: a restart may reuse host:pid:boot.
     mine = _queue(_add_source("Mine")["id"], status="running", picked_at=datetime.now(),
                   picked_by=worker.holder)
     theirs = _queue(_add_source("Theirs")["id"], status="running", picked_at=datetime.now(),
                     picked_by="old-host:9:boot")
+    bare = _queue(_add_source("Bare")["id"], status="running", picked_at=datetime.now(),
+                  picked_by=worker.orch._lease_holder.holder_id)
+    previous = _queue(_add_source("Previous")["id"], status="running", picked_at=datetime.now(),
+                      picked_by=worker.orch._lease_holder.holder_id + ":deadbeef")
+    assert worker.holder != worker.orch._lease_holder.holder_id
     _settle(worker, requeue=False)
     assert _request(theirs)[0] == "running"
     _settle(worker)
     assert _request(mine)[:2] == ("running", worker.holder)
     assert _request(theirs)[0] == "queued"
+    assert _request(bare)[0] == "queued"
+    assert _request(previous)[0] == "queued"
 
 
 def test_only_old_finished_requests_are_pruned(crawler):
@@ -257,7 +272,7 @@ def test_a_stop_interrupts_the_crawl_settles_its_request_and_releases_the_lease(
     assert asyncio.run(scenario()) == 0
     (run_id, status, message), = _runs(source["id"])
     assert (status, message) == ("interrupted", orchestrator.SHUTDOWN_MESSAGE)
-    assert _request(request_id)[:4] == ("failed", orch._lease_holder.holder_id, run_id,
+    assert _request(request_id)[:4] == ("failed", worker.holder, run_id,
                                         f"interrupted: {orchestrator.SHUTDOWN_MESSAGE}")
     assert _lease() == [], "released, so the next start takes it at once"
     assert _lock(source["id"]) is None
