@@ -362,6 +362,8 @@ class _Part(NamedTuple):
     index_row: Optional[dict[str, Any]]
 
 
+# Any new input to _derive (or to what it calls) must be covered by DIGEST_COLUMNS,
+# DigestRow.key or _rules_key, or an unchanged part could be reused stale.
 def _derive(job: dict[str, Any]) -> _Part:
     """Everything one job adds to the landings and the search index, worked out once."""
     from app import landings as lm

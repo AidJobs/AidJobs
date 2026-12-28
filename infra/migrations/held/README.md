@@ -106,6 +106,8 @@ Run these read-only on production and record the output before merging the R-3 p
 
 The promote PR also updates the `ci.yml` check that expects `jobs_tsv_trigger` to be the only trigger on `jobs`, and the `test_migrate_runner.py` expectations. If it adds R-3 to the ownership test schema (`tests/test_crawl_ownership.py`), that schema needs `t204_us_state.sql` first and `_all_but_lifecycle` must leave out `content_digest`. The backend looks for the column once per process; the deploy's restart after the apply finds it. After the apply, the backend log shows `[catalogue_incremental] full rebuild of ...` on the first pass and `... changed and ... removed of ... open jobs` on the next.
 
+**Later triggers on `jobs`:** any new trigger on `jobs` must be reviewed against R-3. A trigger that changes a covered column could leave `content_digest` stale, and an unknown BEFORE row trigger turns the change-only path off.
+
 **Backfill (the expected next step with the promote PR; described only, not run; its own owner approval, a write to the jobs database):** rows saved before the apply keep a NULL digest until they change. The pass computes their digest while reading, so nothing is stale, but that hashing costs about 460 ms against 49 ms for 5,000 rows on each pass. Plan the backfill alongside the promote and run it after the apply, in batches at a quiet time:
 
 ```sql

@@ -723,6 +723,20 @@ def test_repeated_load_errors_back_off_to_todays_pass(db, monkeypatch, caplog):
     assert _pass() == "incremental"
 
 
+def test_a_successful_load_between_failures_resets_the_count(db, monkeypatch):
+    _clock(monkeypatch)
+    rebuild.run_startup_pass()
+    monkeypatch.setattr(facts_cache, "_load_open_job_facts", lambda *a: {})
+    monkeypatch.setattr(db_config, "get_connection_params", lambda: None)
+    for _ in range(2):
+        for _ in range(inc.FAILURES_BEFORE_BACKOFF - 1):
+            db.fail = "open_ids"
+            rebuild._rebuild_pass_keep_previous_on_error()
+            assert inc.last_mode() == "fallback"
+        assert _pass() == "full"
+    assert _pass() == "incremental"
+
+
 def test_a_build_error_falls_back_to_the_full_builders(db, monkeypatch):
     rebuild.run_startup_pass()
     db.jobs[_jid(1)]["title"] = "Logistics Officer"
