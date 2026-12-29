@@ -436,19 +436,30 @@ phase_pgbouncer() {
     trap - EXIT
   fi
 }
+# A throwaway host never crawls, and its website would raise the crawler alarm.
+require_throwaway_scheduler_off() {
+  [ "$ROLE" = "throwaway" ] && [ "$DRY_RUN" -eq 0 ] && [ -f "$BACKEND/.env" ] || return 0
+  local mode
+  mode="$(AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" mode)" \
+    || die "could not read the scheduler switch"
+  [ "$mode" = disabled ] \
+    || die "throwaway needs AIDJOBS_DISABLE_SCHEDULER=true in .env and no undo drop-in (mode: $mode)"
+}
+
 # --- Phase 11: Caddy + unit / loopback-only ---------------------------------
 phase_unit_or_caddy() {
   [ "$WITH_UNIT" -eq 1 ] || { log "phase 11: unit/Caddy skipped"; return 0; }
+  require_throwaway_scheduler_off
   if [ "$LOOPBACK_ONLY" -eq 1 ]; then
     log "phase 11: loopback-only systemd unit (no production Caddy/TLS)"
     if [ "$DRY_RUN" -eq 1 ]; then
-      log "dry-run: would install aidjobs-backend.service and enable"
+      log "dry-run: would install aidjobs-backend.service and aidjobs-crawler.service"
       return 0
     fi
     unit_src="$SCRIPT_DIR/aidjobs-backend.service"
     [ -f "$unit_src" ] || die "missing $unit_src"
-    sudo cp "$unit_src" /etc/systemd/system/aidjobs-backend.service
-    sudo systemctl daemon-reload
+    AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler
+    AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" install
     sudo systemctl enable aidjobs-backend
     # Start only if .env exists; otherwise leave enabled for later.
     if [ -f "$BACKEND/.env" ]; then
@@ -458,7 +469,7 @@ phase_unit_or_caddy() {
     fi
   else
     log "phase 11: lightsail_https_sync.sh (Caddy + unit; needs DNS for api.aidjobs.co)"
-    run bash "$BACKEND/scripts/lightsail_https_sync.sh"
+    run bash "$BACKEND/scripts/lightsail_https_sync.sh" --install-only
   fi
 }
 
@@ -466,6 +477,7 @@ phase_unit_or_caddy() {
 phase_deploy() {
   [ "$WITH_DEPLOY" -eq 1 ] || { log "phase 12: deploy skipped (pass --with-deploy)"; return 0; }
   log "phase 12: lightsail_deploy.sh (existing semantics; T1-01 out of scope)"
+  require_throwaway_scheduler_off
   if [ "$LOOPBACK_ONLY" -eq 1 ]; then
     log "loopback-only: writing .deploy-env + restart instead of full deploy HTTPS sync"
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -489,6 +501,47 @@ EOF
   else
     run bash "$BACKEND/scripts/lightsail_deploy.sh"
   fi
+}
+
+# --- Phase 12b: crawler unit (S-5) ------------------------------------------
+# Started only after the website is healthy. A throwaway host never crawls.
+phase_crawler() {
+  [ "$WITH_UNIT" -eq 1 ] || { log "phase 12b: crawler skipped"; return 0; }
+  if [ "$ROLE" = "throwaway" ]; then
+    require_throwaway_scheduler_off
+    log "phase 12b: throwaway: aidjobs-crawler installed and left off"
+    if [ "$DRY_RUN" -eq 0 ]; then
+      AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler
+      sudo systemctl disable aidjobs-crawler >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+  if [ "$WITH_DEPLOY" -eq 1 ] && [ "$LOOPBACK_ONLY" -eq 0 ]; then
+    log "phase 12b: crawler already handled by lightsail_deploy.sh"
+    return 0
+  fi
+  log "phase 12b: crawler unit after the website is healthy"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    log "dry-run: would start aidjobs-crawler unless the scheduler is disabled"
+    return 0
+  fi
+  [ -f "$BACKEND/.env" ] || { log ".env missing; crawler not started"; return 0; }
+  if [ "$LOOPBACK_ONLY" -eq 0 ]; then
+    # The sync's enable --now keeps an already running website on its old settings.
+    AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler
+    sudo systemctl restart aidjobs-backend
+  fi
+  local deadline=$((SECONDS + HEALTH_TIMEOUT_SEC)) body
+  while true; do
+    if body="$(curl -fsS -m 5 "$HEALTH_URL" 2>/dev/null)"; then
+      case "$body" in
+        *'"status":"ok"'*|*'\"status\": \"ok\"'*) break ;;
+      esac
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || die "website not healthy; crawler not started"
+    sleep 2
+  done
+  AIDJOBS_ROOT="$ROOT" bash "$BACKEND/scripts/lightsail_units.sh" start-crawler
 }
 
 # --- Phase 13: prove --------------------------------------------------------
@@ -542,6 +595,7 @@ main() {
   phase_pgbouncer
   phase_unit_or_caddy
   phase_deploy
+  phase_crawler
   phase_prove
   log "done (role=$ROLE). Zero cloud resources are created by this script."
 }

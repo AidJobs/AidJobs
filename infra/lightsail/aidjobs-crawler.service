@@ -1,0 +1,44 @@
+# AidJobs crawl program on Lightsail (S-5). Installed as /etc/systemd/system/aidjobs-crawler.service
+# Runs the crawl scheduler and the admin's crawl requests as role crawler.
+# Runbook and undo: docs/runbooks/crawler-cutover.md
+[Unit]
+Description=AidJobs crawl program
+After=network-online.target pgbouncer.service aidjobs-backend.service
+Wants=network-online.target
+# Never while the undo drop-in runs the website as role all.
+ConditionPathExists=!/etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf
+# Keep retrying after a crash or a watchdog kill; the website's alarm reports a lasting outage.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/AidJobs/apps/backend
+EnvironmentFile=/home/ubuntu/AidJobs/apps/backend/.env
+EnvironmentFile=-/home/ubuntu/AidJobs/apps/backend/.deploy-env
+Environment=AIDJOBS_DATA_DIR=/var/lib/aidjobs
+Environment=PATH=/home/ubuntu/AidJobs/apps/backend/.venv/bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
+# A leftover installed unit does not start once the repository no longer has this file.
+ExecCondition=/usr/bin/test -f /home/ubuntu/AidJobs/infra/lightsail/aidjobs-crawler.service
+# /usr/bin/env replaces itself with Python, so the main PID stays the same for notify.
+ExecStart=/usr/bin/env AIDJOBS_PROCESS_ROLE=crawler AIDJOBS_CRAWL_CONCURRENCY=1 /home/ubuntu/AidJobs/apps/backend/.venv/bin/python /home/ubuntu/AidJobs/apps/backend/crawl_worker.py
+MemoryMax=500M
+# MemoryMax leaves swap open; a little swap for a short spike, not the host's 2 GB.
+MemorySwapMax=200M
+# Under host-wide memory pressure the kernel picks the crawler before the website.
+OOMScoreAdjust=200
+TimeoutStartSec=120
+# The program's own stop takes at most about a minute.
+TimeoutStopSec=90
+# The program pings every 30 s; systemd arms this after READY=1 and drops it on STOPPING=1.
+WatchdogSec=120
+Restart=on-failure
+RestartSec=15
+# 2: refused settings; 3: the scheduler did not start. A restart cannot fix either.
+RestartPreventExitStatus=2 3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

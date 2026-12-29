@@ -1,5 +1,7 @@
 # AidJobs backend on Lightsail. Installed as /etc/systemd/system/aidjobs-backend.service
 # Uvicorn stays on loopback; Caddy owns ports 80/443.
+# S-5: this unit is the website alone (role web); aidjobs-crawler.service crawls.
+# Undo: docs/runbooks/crawler-cutover.md
 [Unit]
 Description=AidJobs backend API
 After=network-online.target
@@ -16,7 +18,12 @@ Environment=PORT=8000
 # Writable data outside the git tree (survives deploy). Chat 3: indexing state file.
 Environment=AIDJOBS_DATA_DIR=/var/lib/aidjobs
 Environment=PATH=/home/ubuntu/AidJobs/apps/backend/.venv/bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/ubuntu/AidJobs/apps/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+# EnvironmentFile= overrides Environment=, so the role and the crawl slots are set by
+# /usr/bin/env. Both units must pin the same AIDJOBS_CRAWL_CONCURRENCY.
+# --workers 1: exactly one website process (each catalogue signal reaches one consumer);
+# an explicit value also beats WEB_CONCURRENCY or UVICORN_WORKERS in .env.
+ExecStart=/usr/bin/env AIDJOBS_PROCESS_ROLE=web AIDJOBS_CRAWL_CONCURRENCY=1 /home/ubuntu/AidJobs/apps/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --timeout-graceful-shutdown 5
+MemoryMax=800M
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

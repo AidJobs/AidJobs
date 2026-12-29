@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { adminDateTime, relativeTime } from '@/lib/dates';
-import { RefreshCw, Play, Activity, Clock, CheckCircle, XCircle, AlertCircle, TrendingUp, Zap, FileSearch } from 'lucide-react';
+import { RefreshCw, Activity, Clock, CheckCircle, XCircle, AlertCircle, TrendingUp, Zap, FileSearch } from 'lucide-react';
 import CrawlReviewModal from '@/components/admin/CrawlReviewModal';
 import {
   completenessBadge,
@@ -31,7 +31,6 @@ export default function AdminCrawlPage() {
   const [logs, setLogs] = useState<CrawlLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [logsLoading, setLogsLoading] = useState(false);
-  const [runningDue, setRunningDue] = useState(false);
   const [reviewLogId, setReviewLogId] = useState<string | null>(null);
 
   const fetchCrawlStatus = useCallback(async () => {
@@ -119,42 +118,6 @@ export default function AdminCrawlPage() {
     }
   }, [router]);
 
-  const handleRunDue = async () => {
-    setRunningDue(true);
-    try {
-      const res = await fetch('/api/admin/crawl/run_due', {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (res.status === 401) {
-        router.push('/admin/login');
-        return;
-      }
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(errorData.error || 'Failed to run due crawls');
-      }
-
-      const json = await res.json();
-      const queued = json.data?.queued || 0;
-      toast.success(`Queued ${queued} crawl${queued !== 1 ? 's' : ''}`);
-      
-      // Refresh status and logs after a short delay
-      setTimeout(() => {
-        fetchCrawlStatus();
-        fetchLogs();
-      }, 1000);
-    } catch (error) {
-      console.error('Failed to run due crawls:', error);
-      const errorMsg = error instanceof Error ? error.message : 'Failed to run due crawls';
-      toast.error(errorMsg);
-    } finally {
-      setRunningDue(false);
-    }
-  };
-
   const handleRefresh = async () => {
     setLoading(true);
     await Promise.all([fetchCrawlStatus(), fetchLogs()]);
@@ -189,20 +152,6 @@ export default function AdminCrawlPage() {
             <p className="text-caption text-[#86868B]">Monitor crawl activity and status</p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleRunDue}
-              disabled={runningDue}
-              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#0071E3] hover:bg-[#0077ED] disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group"
-            >
-              {runningDue ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <Play className="w-4 h-4 text-white" />
-              )}
-              <span className="absolute right-0 top-full mt-1.5 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50 shadow-lg">
-                Run due sources
-              </span>
-            </button>
             <button
               onClick={handleRefresh}
               disabled={loading}

@@ -14,7 +14,8 @@ Acceptance checks (tech-debt close-out plan, S-4; owner, 28 December 2026):
    systemd it is alive when asked, and logs a status line now and then.
 4. Stop: SIGTERM or SIGINT stops new work, lets a request being started finish (bounded), stops
    the orchestrator (crawls interrupted, lease released), settles the requests and exits 0.
-5. Nothing starts it in production, and role all (the website) never loads it.
+5. Role all (the website) never loads it. Since S-5 only the crawler's own systemd unit starts
+   it (tests/test_crawler_cutover.py checks the units and the deploy order).
 """
 from __future__ import annotations
 
@@ -423,9 +424,9 @@ def test_the_website_never_loads_the_crawl_program():
     assert not [p.name for p in runtime if "crawl_worker" in p.read_text(encoding="utf-8")]
 
 
-def test_nothing_in_production_starts_the_crawl_program():
-    """S-5 adds the crawler's unit and the deploy steps; until then no unit, deploy script or
-    deploy workflow names this program, and the one backend unit runs the website."""
+def test_only_the_crawler_unit_starts_the_crawl_program():
+    """S-5: the crawler's systemd unit is the one deploy file that runs this program; the
+    website unit runs the website as role web."""
     deploy = [*sorted(p for p in (REPO / "infra").rglob("*") if p.is_file()),
               *sorted((BACKEND_DIR / "scripts").glob("*.sh")),
               *sorted((REPO / "scripts").glob("*.sh")),
@@ -433,12 +434,18 @@ def test_nothing_in_production_starts_the_crawl_program():
     assert len(deploy) > 10
     named = [p.relative_to(REPO).as_posix() for p in deploy
              if "crawl_worker" in p.read_text(encoding="utf-8", errors="replace")]
-    assert named == []
+    assert named == ["infra/lightsail/aidjobs-crawler.service"]
+    crawler = (REPO / "infra" / "lightsail" / "aidjobs-crawler.service").read_text(
+        encoding="utf-8")
+    starts = [line for line in crawler.splitlines() if line.startswith("ExecStart=")]
+    assert len(starts) == 1 and starts[0].endswith("/crawl_worker.py")
+    assert "AIDJOBS_PROCESS_ROLE=crawler" in starts[0]
     unit = (REPO / "infra" / "lightsail" / "aidjobs-backend.service").read_text(encoding="utf-8")
     starts = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
     assert len(starts) == 1 and "uvicorn main:app" in starts[0]
-    assert "AIDJOBS_PROCESS_ROLE" not in unit
-    assert not list((REPO / "infra").rglob("*crawler*.service"))
+    assert "AIDJOBS_PROCESS_ROLE=web" in starts[0]
+    assert [p.name for p in (REPO / "infra").rglob("*crawler*.service")] == [
+        "aidjobs-crawler.service"]
 
 
 # --- starting -------------------------------------------------------------------------------
@@ -962,6 +969,84 @@ def test_a_sigterm_from_the_service_manager_stops_the_program_with_exit_0():
 
 
 # --- check 3: heartbeat ---------------------------------------------------------------------
+
+
+def test_only_the_installed_unit_watches_its_repository_file(tmp_path):
+    cgroup = tmp_path / "cgroup"
+    cgroup.write_text("0::/system.slice/aidjobs-crawler.service\n", encoding="utf-8")
+    watched = crawl_worker.installed_unit_file(cgroup)
+    assert watched == REPO / "infra" / "lightsail" / "aidjobs-crawler.service"
+    for other in ("0::/user.slice/user-1000.slice/session-3.scope\n",
+                  "0::/system.slice/aidjobs-backend.service\n", ""):
+        cgroup.write_text(other, encoding="utf-8")
+        assert crawl_worker.installed_unit_file(cgroup) is None
+    assert crawl_worker.installed_unit_file(tmp_path / "missing") is None
+
+
+def test_main_hands_the_installed_unit_file_to_the_program(monkeypatch, tmp_path):
+    made = []
+
+    class Worker:
+        def __init__(self, db_url, **kwargs):
+            made.append(kwargs)
+
+        async def run(self):
+            return 0
+
+    monkeypatch.setattr(crawl_worker, "load_dotenv", lambda: None)
+    monkeypatch.setattr(crawl_worker.log_safety, "install", lambda: None)
+    monkeypatch.setattr(crawl_worker.log_safety, "refresh_secrets", lambda: None)
+    monkeypatch.setattr(db_connect, "install", lambda: None)
+    monkeypatch.setattr(crawl_worker, "program_settings", lambda: UNUSED_URL)
+    monkeypatch.setattr(crawl_worker, "installed_unit_file", lambda: tmp_path)
+    monkeypatch.setattr(crawl_worker, "CrawlWorker", Worker)
+    assert crawl_worker.main() == 0
+    assert made == [{"unit_file": tmp_path}]
+
+
+def test_the_program_stops_cleanly_once_its_unit_file_is_gone(fake, tmp_path):
+    unit = tmp_path / "aidjobs-crawler.service"
+    unit.write_text("[Unit]\n", encoding="utf-8")
+    fake.worker.unit_file = unit
+
+    async def scenario():
+        task = asyncio.ensure_future(fake.worker.run())
+        await _until(lambda: fake.notes.count("WATCHDOG=1") >= 3)
+        assert not task.done()
+        unit.unlink()
+        return await asyncio.wait_for(task, 5)
+
+    assert asyncio.run(scenario()) == crawl_worker.EXIT_OK
+    assert "stop" in fake.orch.events and fake.notes[-1] == "STOPPING=1"
+
+
+def test_one_missing_read_of_the_unit_file_does_not_stop_the_program(fake, monkeypatch,
+                                                                    tmp_path):
+    fake.worker.unit_file = tmp_path / "aidjobs-crawler.service"
+    reads = [True, False, True, False]
+    seen = []
+
+    def gone(path):
+        seen.append(True)
+        return reads.pop(0) if reads else False
+
+    monkeypatch.setattr(crawl_worker, "_gone", gone)
+
+    async def scenario():
+        task = asyncio.ensure_future(fake.worker.run())
+        await _until(lambda: len(seen) >= 6 or task.done())
+        assert not task.done()
+        monkeypatch.setattr(crawl_worker, "_gone", lambda path: seen.append(True) or True)
+        before = len(seen)
+        code = await asyncio.wait_for(task, 5)
+        assert len(seen) - before == 2
+        return code
+
+    assert asyncio.run(scenario()) == crawl_worker.EXIT_OK
+
+
+def test_a_manual_run_watches_no_unit_file(fake):
+    assert fake.worker.unit_file is None
 
 
 async def _fails():

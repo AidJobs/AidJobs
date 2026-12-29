@@ -52,9 +52,9 @@ rm -f "$TMP"
 printf '/var/log/postgresql/pgbouncer.log {\n    daily\n    rotate 14\n    compress\n    delaycompress\n    missingok\n    notifempty\n    copytruncate\n    maxsize 200M\n}\n' | sudo tee /etc/logrotate.d/pgbouncer >/dev/null
 
 echo "== service"
-sudo mkdir -p /etc/systemd/system/pgbouncer.service.d /etc/systemd/system/aidjobs-backend.service.d
+sudo mkdir -p /etc/systemd/system/pgbouncer.service.d /etc/systemd/system/aidjobs-backend.service.d /etc/systemd/system/aidjobs-crawler.service.d
 printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=always\nRestartSec=2\n' | sudo tee /etc/systemd/system/pgbouncer.service.d/restart.conf >/dev/null
-printf '[Unit]\nWants=pgbouncer.service\nAfter=pgbouncer.service\n' | sudo tee /etc/systemd/system/aidjobs-backend.service.d/pgbouncer.conf >/dev/null
+printf '[Unit]\nWants=pgbouncer.service\nAfter=pgbouncer.service\n' | sudo tee /etc/systemd/system/aidjobs-backend.service.d/pgbouncer.conf /etc/systemd/system/aidjobs-crawler.service.d/pgbouncer.conf >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable pgbouncer >/dev/null 2>&1
 sudo systemctl restart pgbouncer

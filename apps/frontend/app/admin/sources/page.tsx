@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { adminDateTime } from '@/lib/dates';
 import { sourceRowActions } from '@/lib/admin/danger';
+import { createQueuedRefresh, queuedCrawlMessage } from '@/lib/admin/queuedCrawl';
 import {
   ADAPTIVE_SCHEDULE_NOTE,
   MAX_CUSTOM_FREQ_DAYS,
@@ -183,8 +184,20 @@ export default function AdminSourcesPage() {
   // Track which source is currently running a manual crawl
   // AbortController ref for race condition protection
   const abortControllerRef = useRef<AbortController | null>(null);
+  // The latest fetchSources, or null once the page is unmounted.
+  const fetchSourcesRef = useRef<((silent?: boolean) => Promise<void>) | null>(null);
+  // Moves on whenever that changes.
+  const fetchSourcesVersion = useRef(0);
+  const pageMountedRef = useRef(false);
+  // The normal load still in flight, if any.
+  const normalLoadRef = useRef<AbortController | null>(null);
 
-  const fetchSources = useCallback(async () => {
+  // A silent refresh keeps the table on screen, gives way to a normal load and is dropped if a
+  // newer load overtook it. No list answer is used once the page is unmounted.
+  const fetchSources = useCallback(async (silent: boolean = false) => {
+    if (!pageMountedRef.current || (silent && normalLoadRef.current)) {
+      return;
+    }
     // Cancel previous request if still pending
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -192,8 +205,15 @@ export default function AdminSourcesPage() {
     
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
+    const version = fetchSourcesVersion.current;
+    const stale = () =>
+      !pageMountedRef.current ||
+      (silent && (abortControllerRef.current !== abortController || fetchSourcesVersion.current !== version));
     
-    setLoading(true);
+    if (!silent) {
+      normalLoadRef.current = abortController;
+      setLoading(true);
+    }
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -209,6 +229,7 @@ export default function AdminSourcesPage() {
         credentials: 'include',
         signal: abortController.signal,
       });
+      if (stale()) return;
 
       if (res.status === 401) {
         router.push('/admin/login');
@@ -221,28 +242,53 @@ export default function AdminSourcesPage() {
       }
 
       const json = await res.json();
+      if (stale()) return;
       if (json.status === 'ok' && json.data) {
         setSources(json.data.items || []);
         setTotal(json.data.total || 0);
       } else {
         console.error('Invalid sources response:', json);
-        setSources([]);
-        setTotal(0);
+        if (!silent) {
+          setSources([]);
+          setTotal(0);
+        }
       }
     } catch (error) {
       // Ignore abort errors (request was cancelled)
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (stale() || (error instanceof Error && error.name === 'AbortError')) {
         return;
       }
       console.error('Failed to fetch sources:', error);
-      toast.error('Failed to fetch sources');
+      if (!silent) {
+        toast.error('Failed to fetch sources');
+      }
     } finally {
+      if (normalLoadRef.current === abortController) {
+        normalLoadRef.current = null;
+      }
       // Only set loading to false if this is the current request
-      if (abortControllerRef.current === abortController) {
+      if (!silent && !stale() && abortControllerRef.current === abortController) {
         setLoading(false);
       }
     }
   }, [page, statusFilter, searchQuery, router]);
+
+  useLayoutEffect(() => {
+    pageMountedRef.current = true;
+    return () => {
+      pageMountedRef.current = false;
+      abortControllerRef.current?.abort();
+      normalLoadRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    fetchSourcesRef.current = fetchSources;
+    return () => {
+      fetchSourcesRef.current = null;
+      fetchSourcesVersion.current += 1;
+    };
+  }, [fetchSources]);
 
   useEffect(() => {
     fetchSources();
@@ -383,6 +429,15 @@ export default function AdminSourcesPage() {
       };
     }
   }, [showCrawlDetails, selectedSourceForDetails?.id, refreshCrawlDetails]);
+
+  // Queued crawl and enrich: refresh the sources list once the crawl program has had time.
+  const [queuedRefresh] = useState(createQueuedRefresh);
+  useEffect(() => {
+    queuedRefresh.mount(() => {
+      void fetchSourcesRef.current?.(true);
+    });
+    return () => queuedRefresh.unmount();
+  }, [queuedRefresh]);
 
   const [exportingSourceId, setExportingSourceId] = useState<string | null>(null);
 
@@ -871,6 +926,14 @@ export default function AdminSourcesPage() {
 
       const json = await res.json();
       if (json.status === 'ok') {
+        const queued = queuedCrawlMessage(json);
+        if (queued !== null) {
+          toast.success(queued);
+          if (queuedRefresh.schedule()) {
+            void fetchSourcesRef.current?.();
+          }
+          return;
+        }
         toast.success(
           json.message ||
             json.data?.message ||
@@ -936,6 +999,14 @@ export default function AdminSourcesPage() {
 
       const json = await res.json();
       if (json.status === 'ok') {
+        const queued = queuedCrawlMessage(json);
+        if (queued !== null) {
+          toast.success(queued);
+          if (queuedRefresh.schedule()) {
+            void fetchSourcesRef.current?.();
+          }
+          return;
+        }
         const message =
           json.data?.message ||
           json.message ||

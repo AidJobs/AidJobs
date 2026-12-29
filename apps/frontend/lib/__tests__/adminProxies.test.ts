@@ -51,7 +51,6 @@ const CASES: Case[] = [
   { module: 'db/status', method: 'GET', backendPath: '/api/admin/db/status' },
   { module: 'crawl/run', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/run' },
   { module: 'crawl/enrich_blank', method: 'POST', body: { source_id: 'src-6', note: PLANTED }, backendPath: '/api/admin/crawl/enrich_blank' },
-  { module: 'crawl/run_due', method: 'POST', backendPath: '/api/admin/crawl/run_due' },
   { module: 'crawl/status', method: 'GET', backendPath: '/api/admin/crawl/status' },
   { module: 'crawl/logs', method: 'GET', query: `?source_id=src-7&limit=10&${NOTE}`, backendPath: `/api/admin/crawl/logs?source_id=src-7&limit=10&${NOTE}` },
   { module: 'crawl/review/[logId]', method: 'GET', params: { logId: 'log-1' }, backendPath: '/api/admin/crawl/review/log-1' },
@@ -139,8 +138,8 @@ describe('the table', () => {
       }
     }
     expect(found.sort()).toEqual(CASES.map((c) => `${c.method} ${c.module}`).sort());
-    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(27);
-    expect(found).toHaveLength(30);
+    expect(new Set(found.map((f) => f.split(' ')[1])).size).toBe(26);
+    expect(found).toHaveLength(29);
   });
 });
 
@@ -290,8 +289,12 @@ describe('query handling kept from the old routes', () => {
 
 describe('the backend address', () => {
   const sample = CASES.filter((c) =>
-    ['crawl/run_due', 'db/status'].includes(c.module)
+    ['sources/[id]/activate', 'db/status'].includes(c.module)
   );
+
+  it('is checked on one POST and one GET proxy', () => {
+    expect(sample.map((c) => c.method).sort()).toEqual(['GET', 'POST']);
+  });
 
   afterEach(() => {
     process.env.NEXT_PUBLIC_API_URL = 'http://backend.test/api';

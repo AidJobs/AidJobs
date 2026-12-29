@@ -9,7 +9,9 @@ Additive scripts so a blank Ubuntu Lightsail box can become an AidJobs backend p
 
 | Path | Role |
 | --- | --- |
-| `aidjobs-backend.service` | systemd unit (uvicorn on `127.0.0.1:8000`) |
+| `aidjobs-backend.service` | website systemd unit (uvicorn on `127.0.0.1:8000`, role `web`, 800M) |
+| `aidjobs-crawler.service` | crawl program systemd unit (role `crawler`, 500M); see `docs/runbooks/crawler-cutover.md` |
+| `crawler-undo.conf` | drop-in that puts the website back on role `all` |
 | `Caddyfile` | `api.aidjobs.co` → loopback `:8000` |
 | `install-data-dir.sh` | `/var/lib/aidjobs` + unit sync + healthz |
 | `bootstrap-from-repo.sh` | Ordered bootstrap phases (OS, uv/Python 3.11.9, swap, firewall notes, SSH baseline, settings, unit, optional PgBouncer/deploy/prove) |
@@ -17,7 +19,7 @@ Additive scripts so a blank Ubuntu Lightsail box can become an AidJobs backend p
 | `decrypt-env.sh` | `age -d` into `.env` mode 600; never prints values |
 | `testdata/` | Dummy `throwaway.env.example` only (no private keys / no `.age` in git) |
 
-Related (elsewhere): `apps/backend/scripts/lightsail_deploy.sh`, `lightsail_https_sync.sh`, `infra/pgbouncer/*`.
+Related (elsewhere): `apps/backend/scripts/lightsail_deploy.sh`, `lightsail_https_sync.sh`, `lightsail_units.sh`, `infra/pgbouncer/*`.
 
 ## Hard gates
 

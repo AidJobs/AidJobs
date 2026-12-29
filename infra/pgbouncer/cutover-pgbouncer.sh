@@ -24,11 +24,15 @@ wait_healthy() {  # waits up to about 2 minutes for /api/db/status to answer 200
   return 1
 }
 
+export AIDJOBS_ROOT=/home/ubuntu/AidJobs
+
 roll_back() {
   echo "ROLLING BACK: $1"
+  bash "$APP/scripts/lightsail_units.sh" stop-crawler || true
   install -m 600 "$BK" "$ENVFILE"
   sudo systemctl restart aidjobs-backend
   if wait_healthy; then
+    bash "$APP/scripts/lightsail_units.sh" start-crawler || echo "the crawler did not start again"
     echo "ROLLED BACK: the previous .env is restored and the backend is healthy again; backup kept: $BK"
   else
     echo "ROLLED BACK but the backend is NOT healthy: check journalctl -u aidjobs-backend"
@@ -44,6 +48,7 @@ fi
 echo "server commit: $(cd /home/ubuntu/AidJobs && git rev-parse --short HEAD)"
 
 install -m 600 "$ENVFILE" "$BK" || { echo "ABORT: could not back up the .env"; exit 1; }
+bash "$APP/scripts/lightsail_units.sh" stop-crawler || { echo "ABORT: could not stop the crawler"; exit 1; }
 "$PY" - "$ENVFILE" <<'EOF'
 import re, sys
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
@@ -84,4 +89,5 @@ echo "PgBouncer client logins: $LOGINS_BEFORE before, $LOGINS_AFTER after"
 ERRS=$(journalctl -u aidjobs-backend --since '2 min ago' --no-pager | grep -c -i -E 'OperationalError|could not connect|Traceback')
 echo "error-ish log lines in the last 2 minutes: $ERRS"
 [ "$ERRS" = 0 ] || roll_back "errors in the backend log"
+bash "$APP/scripts/lightsail_units.sh" start-crawler || roll_back "the crawler did not start"
 echo "done: the backend uses PgBouncer. Rollback: bash rollback-pgbouncer.sh   (backup: $BK)"

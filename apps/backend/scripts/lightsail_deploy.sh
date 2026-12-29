@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the AidJobs backend on the Lightsail host: fast-forward main, rebuild
-# the venv from the lock, restart systemd, and check /api/healthz.
+# the venv from the lock, restart the website unit, check /api/healthz, then
+# start the crawler unit and confirm its scheduler lease.
 # Run as ubuntu on the instance (GitHub Actions SSHs here after each relevant
 # merge to main). Does not crawl, write the jobs database, or reindex by hand;
 # a restart rebuilds in-memory caches the same way a Render redeploy did.
@@ -84,11 +85,27 @@ EOF
   sudo systemctl daemon-reload
 fi
 
-# Keep Caddy + the systemd unit aligned with infra/lightsail after each pull.
+# S-5 order: crawler off, units refreshed, website restarted (an old role all process
+# releases the scheduler lease here), website healthy, then the crawler.
+CRAWLER_PENDING=1
+report_crawler() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ "$CRAWLER_PENDING" -eq 1 ]; then
+    echo "Deploy stopped before the crawler was confirmed; crawling is off or unconfirmed." >&2
+    echo "See docs/runbooks/crawler-cutover.md (undo: bash $BACKEND/scripts/lightsail_units.sh undo)" >&2
+  fi
+}
+trap report_crawler EXIT
+export AIDJOBS_ROOT="$ROOT"
+bash "$BACKEND/scripts/lightsail_units.sh" stop-crawler
+
+# Keep Caddy + the systemd units aligned with infra/lightsail after each pull.
 # Always restart the backend afterwards: enable --now does not reload env
 # (AIDJOBS_GIT_SHA) when the unit is already running.
 if [ -x "$BACKEND/scripts/lightsail_https_sync.sh" ]; then
-  bash "$BACKEND/scripts/lightsail_https_sync.sh"
+  bash "$BACKEND/scripts/lightsail_https_sync.sh" --install-only
+else
+  bash "$BACKEND/scripts/lightsail_units.sh" install
 fi
 sudo systemctl restart "$SERVICE"
 
@@ -98,8 +115,7 @@ while true; do
     case "$body" in
       *'"status":"ok"'*|*'\"status\": \"ok\"'*)
         echo "Health ok: $body"
-        echo "Deployed $SHA"
-        exit 0
+        break
         ;;
     esac
   fi
@@ -110,3 +126,7 @@ while true; do
   fi
   sleep 2
 done
+
+bash "$BACKEND/scripts/lightsail_units.sh" start-crawler
+CRAWLER_PENDING=0
+echo "Deployed $SHA"
