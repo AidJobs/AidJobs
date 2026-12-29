@@ -6,14 +6,14 @@ Files in this directory are **not** applied by `migrate.py apply` or by Lightsai
 |---|---|
 | `c1_jobs_source_id_index_rollback.sql` | Rollback companion for C-1; forward file is under `infra/migrations/` and `[active]`. `DROP INDEX CONCURRENTLY` (psql only, no `BEGIN`/`COMMIT`). Never listed in the manifest |
 | `c3_jobs_tsv_trigger_columns_rollback.sql` | Rollback companion for C-3; forward file is under `infra/migrations/` and `[active]`. Restores `jobs_tsv_trigger` to `BEFORE INSERT OR UPDATE` on every column (`CREATE OR REPLACE TRIGGER` in place, one transaction). Never listed in the manifest |
-| `r3_jobs_content_digest.sql` / `r3_jobs_content_digest_rollback.sql` | R-3 (tech-debt close-out plan, 26 Dec 2026): adds an empty `jobs.content_digest` and `r3_jobs_content_digest_trigger` (`BEFORE INSERT OR UPDATE OF` the covered columns and `content_digest`, every writer), which keeps an MD5 of the columns the catalogue reads. No row writes; existing rows stay NULL and the catalogue pass computes their digest while reading until the backfill below. Needs its own named production-apply approval; then promote the forward file to `[active]` as below. The rollback stays here and is never listed in the manifest |
+| `r3_jobs_content_digest_rollback.sql` | Rollback companion for R-3; forward file is under `infra/migrations/` and `[active]`. Drops `r3_jobs_content_digest_trigger`, `jobs_content_digest_update()` and `jobs.content_digest` in one transaction (5 s lock timeout); a running backend's next catalogue pass finds no trigger and runs the full pass, as before R-3. Rolling back also needs a PR that moves the forward file back to `held/` and `[held]`, and the tracking-row delete before any re-promote. Never listed in the manifest |
 | `s2_safety_tables_rollback.sql` | Rollback companion for S-2; forward file is under `infra/migrations/` and `[active]`. `DROP TABLE IF EXISTS` for `crawl_requests`, `catalogue_signals` and `scheduler_lease` in one transaction (5 s lock timeout); a running process then finds no lease table at its next renewal and runs the scheduler without a lease, as before S-2. Rolling back also needs a PR that moves the forward file back to `held/` and `[held]` and removes the three tables from `02_grants.sql`, and the tracking-row delete before any re-promote. Never listed in the manifest |
 | `t204_us_state_rollback.sql` | Rollback companion for T2-04; forward file is under `infra/migrations/` and `[active]` (PR2). Never listed in the manifest |
 | `t206_consecutive_empty_rollback.sql` | Rollback companion for T2-06; forward file is under `infra/migrations/` and `[active]`. Never listed in the manifest |
 | `t208_apply_link_health_rollback.sql` | Rollback companion for T2-08 PR1; forward file is under `infra/migrations/` and `[active]`. Never listed in the manifest |
 | `w69_d7_first_seen_rollback.sql` | Rollback companion for W-69 / D-7; never listed in the manifest |
 
-**Promoted (no longer held):** `gate8_organisations.sql` (#560; applied 17 Dec 2026); `gate8_organisation_foreign_keys.sql` (#564; merge/deploy applies when `AIDJOBS_MIGRATE_DB_URL` is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`); `c1_jobs_source_id_index.sql` (C-1 promote, owner approved 27 Dec 2026; held by #623; the deploy's `migrate.py apply` builds `idx_jobs_source_id` `CONCURRENTLY` once, in `[active]` order); `s2_safety_tables.sql` (S-2 promote, owner approved 27 Dec 2026; held by #628). The deploy's `migrate.py apply` creates `scheduler_lease`, `catalogue_signals` and `crawl_requests` once, in `[active]` order, with the master database user (production's migrate URL; `aidjobs_migrate` lacks REFERENCES on `sources` and `crawl_logs`). Merge it at a quiet time: the foreign keys briefly lock writes to `sources` and `crawl_logs` (5 s lock timeout). The deploy's restart comes after the apply, so the new process finds the table; then check that the `crawl_scheduler` row appears in `scheduler_lease` and renews about every 60 s (a process looks for the table once, at startup: if the tables are ever created another way, restart the backend service by hand). The same PR added the three tables to `infra/roles/02_grants.sql`; never hand-run that file before this promote is merged and applied. And `c3_jobs_tsv_trigger_columns.sql` (C-3 promote, owner approved 27 Dec 2026; held by #627; the deploy's `migrate.py apply` narrows `jobs_tsv_trigger` once, last in `[active]`).
+**Promoted (no longer held):** `gate8_organisations.sql` (#560; applied 17 Dec 2026); `gate8_organisation_foreign_keys.sql` (#564; merge/deploy applies when `AIDJOBS_MIGRATE_DB_URL` is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`); `c1_jobs_source_id_index.sql` (C-1 promote, owner approved 27 Dec 2026; held by #623; the deploy's `migrate.py apply` builds `idx_jobs_source_id` `CONCURRENTLY` once, in `[active]` order); `s2_safety_tables.sql` (S-2 promote, owner approved 27 Dec 2026; held by #628). The deploy's `migrate.py apply` creates `scheduler_lease`, `catalogue_signals` and `crawl_requests` once, in `[active]` order, with the master database user (production's migrate URL; `aidjobs_migrate` lacks REFERENCES on `sources` and `crawl_logs`). Merge it at a quiet time: the foreign keys briefly lock writes to `sources` and `crawl_logs` (5 s lock timeout). The deploy's restart comes after the apply, so the new process finds the table; then check that the `crawl_scheduler` row appears in `scheduler_lease` and renews about every 60 s (a process looks for the table once, at startup: if the tables are ever created another way, restart the backend service by hand). The same PR added the three tables to `infra/roles/02_grants.sql`; never hand-run that file before this promote is merged and applied. `c3_jobs_tsv_trigger_columns.sql` (C-3 promote, owner approved 27 Dec 2026; held by #627; the deploy's `migrate.py apply` narrows `jobs_tsv_trigger` once, in `[active]` order). And `r3_jobs_content_digest.sql` (R-3 promote, built with owner approval 29 Dec 2026; held by #643; merging it needs a named production-apply approval). The deploy's `migrate.py apply` adds an empty `jobs.content_digest` and `r3_jobs_content_digest_trigger` (`BEFORE INSERT OR UPDATE OF` the covered columns and `content_digest`, every writer) once, last in `[active]`; the trigger keeps an MD5 of the columns the catalogue reads. No row writes: existing rows stay NULL and the catalogue pass computes their digest while reading until the backfill below.
 
 To promote a held migration: move it to `infra/migrations/`, add its name under `[active]` in `manifest.txt` (in order), remove it from `[held]`, open a PR, and get a separate production-apply approval (and migrate role if not yet created).
 
@@ -83,7 +83,7 @@ After the apply, run check 2 again (expected `0`), and the `pg_trigger` query (n
 
 ## R-3: checks before the production apply
 
-Run these read-only on production and record the output before merging the R-3 promote PR.
+**Run read-only on production on 29 December 2026 (00:39 UTC) for the R-3 promote PR, all passing.** The output is in the promote PR's body. Run them again right before merging it; the merge's deploy applies the file.
 
 1. **Only the C-3 trigger is on `jobs`.** The R-3 trigger fires only on updates that name a covered column, so another BEFORE row trigger could change one unseen. The migration refuses any other BEFORE row trigger, and the catalogue pass stays on full passes if one appears or `jobs_tsv_update()` differs from the C-3 body (C-3 check 3 above).
 
@@ -92,7 +92,7 @@ Run these read-only on production and record the output before merging the R-3 p
     WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal;
    ```
 
-   Expected: one row, `jobs_tsv_trigger` on `BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags`. Anything else is a stop.
+   Expected: one row, `jobs_tsv_trigger` on `BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags`. Anything else is a stop. Also run C-3 check 3 (expected `t`).
 
 2. **The names are free** (expected `0` and NULL):
 
@@ -104,11 +104,20 @@ Run these read-only on production and record the output before merging the R-3 p
 
 3. **No long transaction is open** (C-3 check 4 above). `ADD COLUMN` takes a brief ACCESS EXCLUSIVE lock on `jobs` and waits at most 5 s.
 
-The promote PR also updates the `ci.yml` check that expects `jobs_tsv_trigger` to be the only trigger on `jobs`, and the `test_migrate_runner.py` expectations. If it adds R-3 to the ownership test schema (`tests/test_crawl_ownership.py`), that schema needs `t204_us_state.sql` first and `_all_but_lifecycle` must leave out `content_digest`. The backend looks for the column once per process; the deploy's restart after the apply finds it. After the apply, the backend log shows `[catalogue_incremental] full rebuild of ...` on the first pass and `... changed and ... removed of ... open jobs` on the next.
+4. **R-3 has not been applied yet** (expected `0`):
+
+   ```sql
+   SELECT count(*) FROM public.aidjobs_schema_migrations
+    WHERE filename = 'r3_jobs_content_digest.sql';
+   ```
+
+If the apply fails anyway (lock timeout or guard), its transaction rolls back: no column, function or trigger is left, no tracking row is written, and the deploy stops before the restart, so the old process keeps serving. After a lock timeout, re-run the Deploy Lightsail workflow at a quieter time.
+
+`ci.yml` asserts both triggers on `jobs` after the apply, and the ownership test schema (`tests/test_crawl_ownership.py`) applies R-3 after `t204_us_state.sql` and C-3. The backend looks for the column once per process; the deploy's restart after the apply finds it. After the apply, the backend log shows `[catalogue_incremental] full rebuild of ...` on the first pass and `... changed and ... removed of ... open jobs` on the next.
 
 **Later triggers on `jobs`:** any new trigger on `jobs` must be reviewed against R-3. A trigger that changes a covered column could leave `content_digest` stale, and an unknown BEFORE row trigger turns the change-only path off.
 
-**Backfill (the expected next step with the promote PR; described only, not run; its own owner approval, a write to the jobs database):** rows saved before the apply keep a NULL digest until they change. The pass computes their digest while reading, so nothing is stale, but that hashing costs about 460 ms against 49 ms for 5,000 rows on each pass. Plan the backfill alongside the promote and run it after the apply, in batches at a quiet time:
+**Backfill (a later named step after the promote; not part of the promote PR; described only, not run; its own owner approval, a write to the jobs database):** rows saved before the apply keep a NULL digest until they change. The pass computes their digest while reading, so nothing is stale, but that hashing costs about 460 ms against 49 ms for 5,000 rows on each pass. Run it after the apply as its own step, in batches at a quiet time:
 
 ```sql
 UPDATE public.jobs SET content_digest = ''
