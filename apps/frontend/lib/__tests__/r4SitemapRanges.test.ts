@@ -11,9 +11,7 @@ import { GET as sitemapIndex } from '@/app/sitemap-index.xml/route';
 import { SITEMAP_CACHE_TAG } from '@/lib/site/catalogueCache';
 import { jobPath } from '@/lib/site/jobPath';
 import {
-  jobsForSitemapId,
   loadSitemapJobCount,
-  loadSitemapJobs,
   loadSitemapJobsRange,
   SITEMAP_JOBS_PER_FILE,
   sitemapIdList,
@@ -127,16 +125,15 @@ describe('R-4 count and ranges', () => {
   });
 
   it.each([1, 4_999, 5_000, 5_001, 10_000, 10_001, 23_456])(
-    'the children cover all %i jobs exactly once and match the pre-R-4 slices',
+    'the children cover all %i jobs exactly once in order',
     async (n) => {
       const jobs = jobsOf(n);
       const feed = fakeFeed(jobs);
-      const before = await loadSitemapJobs(feed.options);
       const ids = sitemapIdList(await loadSitemapJobCount(feed.options)).slice(1);
       const all: SitemapJob[] = [];
       for (const { id } of ids) {
         const range = await loadSitemapJobsRange(id, feed.options);
-        expect(range).toEqual(jobsForSitemapId(before, id));
+        expect(range).toEqual(jobs.slice((id - 1) * 10_000, id * 10_000));
         all.push(...range);
       }
       expect(all).toEqual(jobs);
@@ -197,6 +194,14 @@ describe('R-4 keeps the feed checks', () => {
 
   it('rejects a next offset that skips jobs', () =>
     fails((d, call) => (call === 1 ? { ...d, next_offset: 6_000 } : d), /incomplete/));
+
+  it('rejects a page with more jobs than were asked for', async () => {
+    const more = /sent more jobs than were asked for/;
+    await fails((d) => ({ ...d, items: jobs.slice(0, 10_000), next_offset: 10_000 }), more);
+    await fails((d) => ({ ...d, items: jobs.slice(0, 5_001), next_offset: 5_001 }), more);
+    await fails((d, call) => (call === 2 ? { ...d, items: jobs.slice(5_000, 10_001), next_offset: 10_001 } : d), more);
+    await fails((d) => ({ ...d, items: jobs.slice(10_000 - 1), next_offset: null }), more, 2);
+  });
 
   it('rejects an empty page inside the range', () =>
     fails((d, call) => (call === 2 ? { ...d, items: [] } : d), /empty page/));

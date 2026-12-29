@@ -4,8 +4,8 @@
 
 import {
   jobSitemapFileCount,
-  jobsForSitemapId,
-  loadSitemapJobs,
+  loadSitemapJobCount,
+  loadSitemapJobsRange,
   SITEMAP_JOBS_PER_FILE,
   sitemapIdList,
 } from '../site/loadSitemapJobs';
@@ -29,8 +29,10 @@ function page(
   };
 }
 
-describe('loadSitemapJobs', () => {
-  it('pages until complete and sorts by id', async () => {
+const loadChild = (options: Parameters<typeof loadSitemapJobsRange>[1]) => loadSitemapJobsRange(1, options);
+
+describe('loadSitemapJobsRange', () => {
+  it('pages through the range in id order', async () => {
     const fetches: string[] = [];
     const fetchImpl: typeof fetch = async (input) => {
       const url = String(input);
@@ -40,8 +42,8 @@ describe('loadSitemapJobs', () => {
           JSON.stringify(
             page(
               [
-                { id: 'b', title: 'B', last_seen_at: null },
                 { id: 'a', title: 'A', last_seen_at: '2026-12-01T00:00:00+00:00' },
+                { id: 'b', title: 'B', last_seen_at: null },
               ],
               3,
               0,
@@ -56,7 +58,7 @@ describe('loadSitemapJobs', () => {
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     };
-    const jobs = await loadSitemapJobs({
+    const jobs = await loadChild({
       origin: 'http://backend.test',
       fetchImpl,
       pageSize: 2,
@@ -64,6 +66,27 @@ describe('loadSitemapJobs', () => {
     });
     expect(jobs.map((j) => j.id)).toEqual(['a', 'b', 'c']);
     expect(fetches).toHaveLength(2);
+  });
+
+  it('rejects a feed that is out of id order', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response(
+        JSON.stringify(
+          page(
+            [
+              { id: 'b', title: 'B', last_seen_at: null },
+              { id: 'a', title: 'A', last_seen_at: null },
+            ],
+            2,
+            0,
+            null,
+          ),
+        ),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    await expect(
+      loadChild({ origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} }),
+    ).rejects.toThrow(/out of id order/);
   });
 
   it('throws when pages do not reach total', async () => {
@@ -75,7 +98,7 @@ describe('loadSitemapJobs', () => {
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     await expect(
-      loadSitemapJobs({ origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} }),
+      loadChild({ origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} }),
     ).rejects.toThrow(/incomplete/);
   });
 
@@ -86,7 +109,7 @@ describe('loadSitemapJobs', () => {
         headers: { 'content-type': 'application/json' },
       });
     await expect(
-      loadSitemapJobs({ origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} }),
+      loadChild({ origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} }),
     ).rejects.toThrow(/ready with zero/);
   });
 
@@ -103,7 +126,7 @@ describe('loadSitemapJobs', () => {
       );
     };
     await expect(
-      loadSitemapJobs({
+      loadChild({
         origin: 'http://backend.test',
         fetchImpl,
         maxRetries: 1,
@@ -120,7 +143,7 @@ describe('loadSitemapJobs', () => {
       return new Response('slow down', { status: 429 });
     };
     await expect(
-      loadSitemapJobs({
+      loadChild({
         origin: 'http://backend.test',
         fetchImpl,
         maxRetries: 3,
@@ -140,7 +163,7 @@ describe('loadSitemapJobs', () => {
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     };
-    const jobs = await loadSitemapJobs({
+    const jobs = await loadChild({
       origin: 'http://backend.test',
       fetchImpl,
       maxRetries: 2,
@@ -162,14 +185,20 @@ describe('sitemap chunking helpers', () => {
     expect(sitemapIdList(25_000)).toEqual([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }]);
   });
 
-  it('slices jobs for sitemap id >= 1', () => {
+  it('loads child 1 only up to the jobs available and refuses id 0', async () => {
     const jobs = Array.from({ length: 5 }, (_, i) => ({
       id: `id-${i}`,
       title: `T${i}`,
       last_seen_at: null,
     }));
-    // Temporarily exercise with small lists via slice math (helpers use 10k).
-    expect(jobsForSitemapId(jobs, 0)).toEqual([]);
-    expect(jobsForSitemapId(jobs, 1).map((j) => j.id)).toEqual(jobs.map((j) => j.id));
+    const fetchImpl: typeof fetch = async () =>
+      new Response(JSON.stringify(page(jobs, jobs.length, 0, null)), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    const options = { origin: 'http://backend.test', fetchImpl, sleepImpl: async () => {} };
+    await expect(loadSitemapJobsRange(0, options)).rejects.toThrow(/invalid sitemap id/);
+    expect(await loadSitemapJobCount(options)).toBe(5);
+    expect((await loadSitemapJobsRange(1, options)).map((j) => j.id)).toEqual(jobs.map((j) => j.id));
   });
 });

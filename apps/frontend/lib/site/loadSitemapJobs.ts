@@ -177,49 +177,6 @@ async function fetchFeedPage(
   }
 }
 
-/**
- * Every open job from the sitemap feed. Throws on warming exhausted, incomplete
- * pages, or ready-zero (caller alerts then rethrows / soft-fails). The sitemap routes use
- * `loadSitemapJobCount` and `loadSitemapJobsRange` (R-4); this is the whole-list walk.
- */
-export async function loadSitemapJobs(options: LoadSitemapOptions = {}): Promise<SitemapJob[]> {
-  const origin = (options.origin ?? backendOrigin()).replace(/\/+$/, '');
-  const timeoutMs = options.timeoutMs ?? SITEMAP_FEED_TIMEOUT_MS;
-  const pageSize = Math.max(1, Math.min(SITEMAP_FEED_PAGE_SIZE, options.pageSize ?? SITEMAP_FEED_PAGE_SIZE));
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const sleepImpl = options.sleepImpl ?? defaultSleep;
-  const maxRetries = options.maxRetries ?? 3;
-  const signal = timeoutSignal(timeoutMs);
-
-  const first = await fetchFeedPage(origin, 0, pageSize, signal, fetchImpl, maxRetries, sleepImpl);
-  if (first.total === 0 || (first.items.length === 0 && first.source === 'index')) {
-    throw new Error('sitemap feed ready with zero open jobs');
-  }
-
-  const byId = new Map<string, SitemapJob>();
-  for (const job of first.items) byId.set(job.id, job);
-
-  let nextOffset = first.next_offset;
-  while (nextOffset !== null) {
-    const page = await fetchFeedPage(origin, nextOffset, pageSize, signal, fetchImpl, maxRetries, sleepImpl);
-    if (page.total !== first.total) {
-      throw new Error(`sitemap feed total changed (${first.total} → ${page.total})`);
-    }
-    for (const job of page.items) byId.set(job.id, job);
-    if (page.items.length === 0) {
-      throw new Error('sitemap feed returned an empty page before completion');
-    }
-    nextOffset = page.next_offset;
-  }
-
-  if (byId.size !== first.total) {
-    throw new Error(`sitemap feed incomplete: got ${byId.size} of ${first.total}`);
-  }
-
-  // Stable order by id (matches backend).
-  return Array.from(byId.values()).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-
 /** One feed reader bound to a call's options and timeout. */
 function feedReader(options: LoadSitemapOptions) {
   const origin = (options.origin ?? backendOrigin()).replace(/\/+$/, '');
@@ -309,13 +266,6 @@ export async function loadSitemapJobsRange(
 export function jobSitemapFileCount(jobCount: number): number {
   if (jobCount <= 0) return 0;
   return Math.ceil(jobCount / SITEMAP_JOBS_PER_FILE);
-}
-
-/** Slice jobs for sitemap id `n` where n >= 1 (id 0 is static+landings). */
-export function jobsForSitemapId(jobs: SitemapJob[], sitemapId: number): SitemapJob[] {
-  if (sitemapId < 1) return [];
-  const start = (sitemapId - 1) * SITEMAP_JOBS_PER_FILE;
-  return jobs.slice(start, start + SITEMAP_JOBS_PER_FILE);
 }
 
 /** `{ id }` list for `generateSitemaps`: 0 = static+landings, 1…N = job chunks. */

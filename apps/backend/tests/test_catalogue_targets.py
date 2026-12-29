@@ -617,6 +617,76 @@ def test_the_retry_of_a_failed_unchanged_startup_still_adopts(world, saved, monk
     assert targets.pending_for_tests() == NOTHING_PENDING
 
 
+def test_the_retry_after_a_failed_startup_that_swapped_another_catalogue_is_full(
+    world, saved, monkeypatch
+):
+    rebuild.run_startup_pass()  # saves the notified fingerprint
+    _forget_process_memory()
+    original = world["db"].rows[3]["title"]
+    world["db"].rows[3]["title"] = "Logistics Officer"
+
+    def facts_down() -> int:
+        raise RuntimeError("title facts failed")
+
+    spawned: list[int] = []
+    monkeypatch.setattr(rebuild, "_spawn", lambda _delay, gen, loop=None: spawned.append(gen))
+    monkeypatch.setattr(facts_cache, "rebuild_sync", facts_down)
+    assert rebuild.run_startup_pass() is False
+    served = {j["id"]: j["title"] for j in psi.get_cached_index()}
+    assert served[world["db"].rows[3]["id"]] == "Logistics Officer"
+    assert len(world["hook"].sent) == 1
+
+    monkeypatch.setattr(facts_cache, "rebuild_sync", lambda: facts_cache.cache_size())
+    world["db"].rows[3]["title"] = original  # back to the saved catalogue
+    rebuild._after_sleep(spawned[0])
+    assert len(world["hook"].sent) == 2
+    assert world["hook"].last == {
+        "schema": 1, "scope": "full", "reason": "no catalogue observed in this process yet",
+    }
+    assert targets.pending_for_tests() == NOTHING_PENDING
+
+
+def test_the_incremental_path_refreshes_the_sitemap_list_and_sends_a_return(monkeypatch):
+    from contextlib import contextmanager
+
+    from app import catalogue_incremental as inc
+    from tests import test_catalogue_incremental as r3
+
+    db = r3.FakeDb()
+
+    @contextmanager
+    def snapshot():
+        yield r3.FakeSnapshot(db)
+
+    monkeypatch.setattr(inc, "_probe_digest", lambda: True)
+    monkeypatch.setattr(inc, "_snapshot", snapshot)
+    monkeypatch.setattr(psi, "_server_today", lambda: r3.TODAY)
+    hook = _Hook()
+    monkeypatch.setattr("app.catalogue_revalidate.notify_frontend_catalogue_revalidate", hook)
+    assert rebuild.run_startup_pass() is True
+
+    def feed() -> dict[str, str]:
+        return {i["id"]: i["title"] for i in psi.query_sitemap_jobs(limit=5000)["items"]}
+
+    before = feed()
+    job = db.jobs[r3._jid(3)]
+    original = job["title"]
+    job["title"] = "Logistics Officer"
+    _idle_pass()
+    assert inc.last_mode() == "incremental"
+    assert feed()[job["id"]] == "Logistics Officer"
+    assert len(hook.sent) == 1
+
+    job["title"] = original
+    _changed_pass()
+    assert inc.last_mode() == "incremental"
+    assert feed() == before
+    assert len(hook.sent) == 2
+    payload = _targeted(hook.last)
+    assert payload["sitemap"] is True and payload["landings"]
+    assert targets.pending_for_tests() == NOTHING_PENDING
+
+
 def test_an_unchanged_pass_keeps_the_sitemap_list(world, monkeypatch):
     rebuild.run_startup_pass()
     real = psi.is_still_open
