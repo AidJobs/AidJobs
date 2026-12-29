@@ -241,16 +241,22 @@ def overdue_hours(next_run_at, *, now=None):
     return (now - next_run_at).total_seconds() / 3600
 
 
+# C-6: which sources the scheduler crawls and in what order, shared by the due selection and
+# the wait after a round.
+_ACTIVE_SOURCE_SQL = "status = 'active'"
+_DUE_ORDER_SQL = (
+    f"{_ACTIVE_SOURCE_SQL} AND (next_run_at IS NULL OR next_run_at <= NOW())"
+    " ORDER BY next_run_at NULLS FIRST, id"
+)
+
 # C-6: what the scheduler waits for after a round. The interval is the database's, so a skew
 # between this process's clock and the database's does not move it.
-_NEXT_DUE_SQL = """
+_NEXT_DUE_SQL = f"""
     SELECT
         EXISTS (
             SELECT 1 FROM (
                 SELECT id FROM sources
-                WHERE status = 'active'
-                  AND (next_run_at IS NULL OR next_run_at <= NOW())
-                ORDER BY next_run_at NULLS FIRST, id
+                WHERE {_DUE_ORDER_SQL}
                 LIMIT %(limit)s
             ) next_round
             WHERE next_round.id <> ALL(%(attempted)s::uuid[])
@@ -258,7 +264,7 @@ _NEXT_DUE_SQL = """
         (
             SELECT EXTRACT(EPOCH FROM (MIN(next_run_at) - NOW()))
             FROM sources
-            WHERE status = 'active'
+            WHERE {_ACTIVE_SOURCE_SQL}
               AND next_run_at > NOW()
               AND id <> ALL(%(attempted)s::uuid[])
         )
@@ -711,15 +717,13 @@ class CrawlerOrchestrator:
         conn = self._get_db_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("""
+                cur.execute(f"""
                     SELECT id, org_name, careers_url, source_type, org_type,
                            parser_hint, crawl_frequency_days, consecutive_failures,
                            consecutive_nochange, last_crawled_at, next_run_at,
                            status, last_crawl_status
                     FROM sources
-                    WHERE status = 'active'
-                    AND (next_run_at IS NULL OR next_run_at <= NOW())
-                    ORDER BY next_run_at NULLS FIRST, id
+                    WHERE {_DUE_ORDER_SQL}
                     LIMIT %s
                 """, (limit,))
                 return [dict(source) for source in cur.fetchall()]
