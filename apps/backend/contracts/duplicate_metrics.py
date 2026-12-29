@@ -6,6 +6,7 @@ sources (T2-06 owns empty/drop/pause).
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from contracts.count_dedupe import (
@@ -57,6 +58,10 @@ def per_source_duplicate_stats(
 
     Rate = extra_rows / open_n (0 when open_n is 0). Extra = open_n − unique
     (org, title, place) **within that source**.
+
+    Beside the D-8 rate: distinct_url_extras sums, per duplicate group, its distinct
+    non-empty apply URLs minus one; shared_apply_url_rows counts the source's open rows
+    whose non-empty apply URL another open row of that source also uses.
     """
     require_count_dedupe_algorithm(algorithm_id)
     by_source: Dict[str, List[Mapping[str, Any]]] = {}
@@ -74,18 +79,29 @@ def per_source_duplicate_stats(
     stats: List[Dict[str, Any]] = []
     for sid, group in sorted(by_source.items(), key=lambda item: labels[item[0]].casefold()):
         keys = set()
+        group_sizes: Counter = Counter()
+        group_urls: Dict[tuple, set] = {}
+        url_uses: Counter = Counter()
         for row in group:
-            keys.add(
-                count_key(
-                    org_key(_row_get(row, "organisation_id"), _row_get(row, "org_name")),
-                    _row_get(row, "title"),
-                    place_key(_row_get(row, "location_raw", "location")),
-                )
+            key = count_key(
+                org_key(_row_get(row, "organisation_id"), _row_get(row, "org_name")),
+                _row_get(row, "title"),
+                place_key(_row_get(row, "location_raw", "location")),
             )
+            keys.add(key)
+            group_sizes[key] += 1
+            url = str(_row_get(row, "apply_url") or "").strip()
+            if url:
+                group_urls.setdefault(key, set()).add(url)
+                url_uses[url] += 1
         open_n = len(group)
         unique_n = len(keys)
         extra = open_n - unique_n
         rate = 0.0 if open_n == 0 else extra / open_n
+        distinct_url_extras = sum(
+            min(len(urls) - 1, group_sizes[key] - 1) for key, urls in group_urls.items()
+        )
+        shared_apply_url_rows = sum(uses for uses in url_uses.values() if uses > 1)
         stats.append(
             {
                 "source_id": sid,
@@ -94,6 +110,8 @@ def per_source_duplicate_stats(
                 "unique_n": unique_n,
                 "extra_rows": extra,
                 "rate": rate,
+                "distinct_url_extras": distinct_url_extras,
+                "shared_apply_url_rows": shared_apply_url_rows,
             }
         )
     return stats
@@ -125,7 +143,9 @@ def format_duplicate_mail_lines(
         lines.append(
             f"  - {s.get('label') or s.get('source_id')}: "
             f"{pct:.1f}% "
-            f"(extra {int(s.get('extra_rows') or 0)} of {int(s.get('open_n') or 0)} open)"
+            f"(extra {int(s.get('extra_rows') or 0)} of {int(s.get('open_n') or 0)} open); "
+            f"{int(s.get('distinct_url_extras') or 0)} extras with distinct apply URLs; "
+            f"{int(s.get('shared_apply_url_rows') or 0)} open rows share an apply URL"
         )
     return lines
 

@@ -8,6 +8,9 @@ response body.
 
 T2-06: dedicated Zero jobs / sharp drop section (Agent C). T2-07 duplicate-rate
 lines (Agent B) append via duplicate_lines — do not invent those metrics here.
+
+The mail splits into new issues, ongoing issues and paused sources, using only sources
+and crawl_logs. When the crawl history cannot be read, compose_message's layout is sent.
 """
 from __future__ import annotations
 
@@ -15,8 +18,8 @@ import json
 import logging
 import os
 import re
-from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib import error, request
 
 from app.log_safety import redact_exception
@@ -45,6 +48,39 @@ _SHARP_DROP_RE = re.compile(
 _NO_JOBS_RE = re.compile(r"\bNo jobs found\b", re.IGNORECASE)
 _INFRA_TAG_RE = re.compile(r"\(infra\)", re.IGNORECASE)
 _MIN_PREVIOUS_KEPT = 5
+
+# orchestrator._update_source records every third empty listing as fail on the source only;
+# crawl_logs keeps the run's own warn/ok status.
+_EMPTY_ESCALATION = "Empty listing three times in a row"
+
+HISTORY_RUNS = 30
+ONGOING_MIN_RUNS = 2
+ONGOING_MIN_AGE = timedelta(days=3)
+_HISTORY_SAVEPOINT = "crawl_health_history"
+_PAUSED_MESSAGE_LIMIT = 200
+
+_SECTIONS = (
+    ("failed", "Failed"),
+    ("infrastructure", "Infrastructure"),
+    ("partial", "Partial (listing incomplete or warn)"),
+    ("zero_jobs_sharp_drop", "Zero jobs / sharp drop"),
+    ("refused_challenge", "Refused / challenge"),
+    ("overdue", "Overdue vs target"),
+    ("half_matched", "Half-matched (did not count)"),
+)
+# Infrastructure's (infra) tag is not in crawl_logs and Overdue depends on next_run_at,
+# so neither has a history to walk; both stay in the main sections.
+_ONGOING_LABELS = {
+    "failed": "failed",
+    "partial": "partial",
+    "zero_jobs_sharp_drop": "zero jobs",
+    "refused_challenge": "refused / challenge",
+    "half_matched": "half-matched",
+}
+_RUN_FIELDS = (
+    "listing_complete", "listing_stop", "counted", "matched_active", "active_at_start",
+    "found", "valid_count", "observed",
+)
 
 
 def utc_today() -> date:
@@ -265,6 +301,7 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
         """
         SELECT s.id, s.org_name, s.status, s.org_type, s.crawl_frequency_days,
                s.next_run_at, s.last_crawl_status, s.last_crawl_message,
+               s.last_crawled_at, r.ran_at AS last_run_at,
                r.listing_complete, r.listing_stop, r.counted,
                r.matched_active, r.active_at_start,
                r.found, r.valid_count, r.observed,
@@ -295,6 +332,312 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
         """
     )
     return [dict(row) for row in cur.fetchall()]
+
+
+def load_crawl_history(cur, source_ids: Sequence[Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """Recent finished runs per source, newest first, with load_source_health_rows' filters.
+
+    One run beyond HISTORY_RUNS is read so the oldest run in the window still has its
+    previous kept count for the sharp-drop check.
+    """
+    ids = [str(source_id) for source_id in source_ids]
+    if not ids:
+        return {}
+    cur.execute(
+        """
+        SELECT s.id::text AS source_id, r.*
+        FROM unnest(%s::uuid[]) AS s(id)
+        JOIN LATERAL (
+            SELECT ran_at, status, message, listing_complete, listing_stop, counted,
+                   matched_active, active_at_start, found, valid_count, observed
+            FROM crawl_logs
+            WHERE source_id = s.id
+              AND status IS DISTINCT FROM 'running'
+              AND (run_kind IS NULL OR run_kind <> 'blank_desc_enrich')
+            ORDER BY ran_at DESC
+            LIMIT %s
+        ) r ON TRUE
+        ORDER BY s.id, r.ran_at DESC
+        """,
+        (ids, HISTORY_RUNS + 1),
+    )
+    history: Dict[str, List[Dict[str, Any]]] = {}
+    for row in cur.fetchall():
+        run = dict(row)
+        history.setdefault(str(run.pop("source_id")), []).append(run)
+    return history
+
+
+def _utc(value: Any) -> Optional[datetime]:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _run_row(row: Dict[str, Any], runs: List[Dict[str, Any]], index: int) -> Dict[str, Any]:
+    """The source as it stood after runs[index], using that run's own status and message."""
+    run = runs[index]
+    previous = runs[index + 1] if index + 1 < len(runs) else {}
+    view = dict(row)
+    for field in _RUN_FIELDS:
+        view[field] = run.get(field)
+    view.update(
+        last_crawl_status=run.get("status"),
+        last_crawl_message=run.get("message"),
+        prev_valid_count=previous.get("valid_count"),
+        prev_observed=previous.get("observed"),
+        next_run_at=None,
+    )
+    return view
+
+
+def _is_empty_escalation(row: Dict[str, Any]) -> bool:
+    status = (row.get("last_crawl_status") or "").lower()
+    return status in ("fail", "failed") and _EMPTY_ESCALATION in (
+        row.get("last_crawl_message") or ""
+    )
+
+
+def _issue_kind(row: Dict[str, Any], bucket: str) -> str:
+    if bucket == "zero_jobs_sharp_drop":
+        return "zero jobs" if is_zero_jobs_row(row) else "sharp drop"
+    return _ONGOING_LABELS[bucket]
+
+
+def _same_issue(row: Dict[str, Any], bucket: str, kind: str, view: Dict[str, Any],
+                now: datetime) -> bool:
+    if bucket == "zero_jobs_sharp_drop":
+        if kind == "zero jobs":
+            return is_zero_jobs_row(view)
+        return is_sharp_drop_row(view) and not is_zero_jobs_row(view)
+    if bucket == "partial" and (view.get("listing_stop") or "") != (row.get("listing_stop") or ""):
+        return False
+    return bool(classify_sources([view], now=now)[bucket])
+
+
+def _streak(row: Dict[str, Any], bucket: str, kind: str, runs: List[Dict[str, Any]],
+            now: datetime) -> Tuple[int, Optional[datetime]]:
+    count = 0
+    since: Optional[datetime] = None
+    for index in range(min(len(runs), HISTORY_RUNS)):
+        ran_at = _utc(runs[index].get("ran_at"))
+        if ran_at is None or not _same_issue(row, bucket, kind, _run_row(row, runs, index), now):
+            break
+        count += 1
+        since = ran_at
+    return count, since
+
+
+def _paused_line(row: Dict[str, Any]) -> str:
+    last = _utc(row.get("last_run_at")) or _utc(row.get("last_crawled_at"))
+    when = last.date().isoformat() if last else "unknown"
+    message = " ".join((row.get("last_crawl_message") or "").split()) or "(no message)"
+    if len(message) > _PAUSED_MESSAGE_LIMIT:
+        message = message[: _PAUSED_MESSAGE_LIMIT - 1].rstrip() + "…"
+    return f"{_source_label(row)} — last crawl {when}: {message}"
+
+
+def sources_needing_history(
+    rows: List[Dict[str, Any]], *, now: Optional[datetime] = None
+) -> List[Any]:
+    """Ids of unpaused sources flagged in a section that has a history to walk."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    ids = []
+    for row in rows:
+        if (row.get("status") or "") in ("paused", "deleted") or row.get("id") is None:
+            continue
+        buckets = classify_sources([row], now=now)
+        if any(buckets[bucket] for bucket in _ONGOING_LABELS):
+            ids.append(row["id"])
+    return ids
+
+
+def split_health_issues(
+    rows: List[Dict[str, Any]],
+    history: Dict[str, List[Dict[str, Any]]],
+    *,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """New issues (the usual sections), ongoing issues and paused sources.
+
+    An issue is ongoing when the same classification has held for at least ONGOING_MIN_RUNS
+    consecutive runs and the first of them ran at least ONGOING_MIN_AGE ago. The empty-listing
+    escalation is classified from its crawl_logs run, so it is one zero-jobs issue.
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    now = _utc(now)
+    new: Dict[str, List[str]] = classify_sources([], now=now)
+    ongoing: Dict[str, List[str]] = {bucket: [] for bucket in _ONGOING_LABELS}
+    paused: List[str] = []
+    for row in rows:
+        status = row.get("status") or ""
+        if status == "deleted":
+            continue
+        if status == "paused":
+            paused.append(_paused_line(row))
+            continue
+        runs = history.get(str(row.get("id"))) or []
+        last_run = _utc(row.get("last_run_at"))
+        if last_run is not None:
+            # A crawl that finished between the two reads is not part of this row's streak.
+            runs = [run for run in runs
+                    if _utc(run.get("ran_at")) is None or _utc(run.get("ran_at")) <= last_run]
+        current = row
+        if runs and _is_empty_escalation(row):
+            latest = _run_row(row, runs, 0)
+            if is_zero_jobs_row(latest):
+                current = dict(row, last_crawl_status=latest["last_crawl_status"],
+                               last_crawl_message=latest["last_crawl_message"])
+        buckets = classify_sources([current], now=now)
+        for bucket, items in buckets.items():
+            if not items:
+                continue
+            if bucket not in _ONGOING_LABELS:
+                new[bucket].extend(items)
+                continue
+            kind = _issue_kind(current, bucket)
+            count, since = _streak(current, bucket, kind, runs, now)
+            if count >= ONGOING_MIN_RUNS and since is not None and now - since >= ONGOING_MIN_AGE:
+                day = since.date().isoformat()
+                if count >= HISTORY_RUNS:
+                    span = f"since {day} or earlier (at least {count} runs)"
+                else:
+                    span = f"since {day} ({count} runs)"
+                ongoing[bucket].append(f"{_source_label(row)} — {kind} {span}")
+            else:
+                new[bucket].extend(items)
+    return {
+        "new": new,
+        "ongoing": [line for bucket in _ONGOING_LABELS for line in ongoing[bucket]],
+        "paused": paused,
+    }
+
+
+def compose_split_message(
+    split: Dict[str, Any],
+    *,
+    day: date,
+    d7_lines: Optional[List[str]] = None,
+    duplicate_lines: Optional[List[str]] = None,
+) -> str:
+    """Plain-text body with new issues, ongoing issues and paused sources."""
+    new = split.get("new") or {}
+    ongoing = split.get("ongoing") or []
+    paused = split.get("paused") or []
+    lines = [
+        f"AidJobs crawl health — {day.isoformat()} UTC",
+        "",
+        "New issues (Infrastructure and Overdue are always listed here):",
+        "",
+    ]
+
+    def section(title: str, items: List[str]) -> None:
+        lines.append(f"{title}:")
+        lines.extend([f"  - {item}" for item in items] or ["  (none)"])
+        lines.append("")
+
+    any_new = False
+    for bucket, title in _SECTIONS:
+        items = new.get(bucket) or []
+        any_new = any_new or bool(items)
+        section(title, items)
+    if not any_new:
+        if ongoing and paused:
+            note = ("No new crawl-health issues today; ongoing issues and paused sources "
+                    "are listed below.")
+        elif ongoing:
+            note = "No new crawl-health issues today; ongoing issues are listed below."
+        elif paused:
+            note = ("No crawl-health issues for active sources today; paused sources "
+                    "are listed below.")
+        else:
+            note = "No crawl-health issues for active sources today."
+        lines.extend([note, ""])
+    section("Ongoing (unchanged)", ongoing)
+    section("Paused sources", paused)
+    if d7_lines:
+        lines.extend(d7_lines)
+        lines.append("")
+    if duplicate_lines:
+        lines.extend(duplicate_lines)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _split_with_history(
+    cur, rows: List[Dict[str, Any]], now: datetime
+) -> Optional[Dict[str, Any]]:
+    """The split, or None when the history could not be read. A savepoint keeps a failed
+    history query from aborting the surrounding transaction (the day claim)."""
+    autocommit = getattr(getattr(cur, "connection", None), "autocommit", False) is True
+    if not autocommit:
+        cur.execute(f"SAVEPOINT {_HISTORY_SAVEPOINT}")
+    try:
+        ids = sources_needing_history(rows, now=now)
+        history = load_crawl_history(cur, ids) if ids else {}
+        split = split_health_issues(rows, history, now=now)
+    except Exception as exc:
+        if not autocommit:
+            cur.execute(f"ROLLBACK TO SAVEPOINT {_HISTORY_SAVEPOINT}")
+        logger.warning(
+            "[crawl_health] crawl history skipped (%s); using the unsplit layout",
+            redact_exception(exc),
+        )
+        split = None
+    if not autocommit:
+        cur.execute(f"RELEASE SAVEPOINT {_HISTORY_SAVEPOINT}")
+    return split
+
+
+def _compose_body(
+    cur,
+    *,
+    day: date,
+    now: Optional[datetime] = None,
+    d7_lines: Optional[List[str]] = None,
+) -> Tuple[str, Dict[str, List[str]]]:
+    if now is None:
+        now = datetime.now(timezone.utc)
+    rows = load_source_health_rows(cur)
+    buckets = classify_sources(rows, now=now)
+    # Before the duplicate metrics, so a recovered history failure cannot cost them.
+    split = _split_with_history(cur, rows, now)
+    # T2-07 (Agent B): duplicate-rate metrics. T2-06 (Agent C): load empty/drop/pause
+    # lines separately; do not replace this hook.
+    duplicate_lines = None
+    try:
+        from contracts.duplicate_metrics import load_duplicate_mail_lines
+
+        duplicate_lines = load_duplicate_mail_lines(cur)
+    except Exception as exc:
+        logger.warning(
+            "[crawl_health] duplicate metrics skipped (%s)",
+            redact_exception(exc),
+        )
+    if split is None:
+        body = compose_message(buckets, day=day, d7_lines=d7_lines,
+                               duplicate_lines=duplicate_lines)
+    else:
+        body = compose_split_message(split, day=day, d7_lines=d7_lines,
+                                     duplicate_lines=duplicate_lines)
+    return body, buckets
+
+
+def compose_crawl_health_body(
+    cur,
+    *,
+    day: Optional[date] = None,
+    now: Optional[datetime] = None,
+    d7_lines: Optional[List[str]] = None,
+) -> str:
+    """Compose the crawl-health body from a RealDictCursor without claiming the day or
+    sending mail. Read-only: safe on a read-only transaction."""
+    body, _buckets = _compose_body(cur, day=day or utc_today(), now=now, d7_lines=d7_lines)
+    return body
 
 
 def claim_utc_day(cur, day: date) -> bool:
@@ -428,26 +771,7 @@ def run_crawl_health_once(
         if not claim_utc_day(cur, day):
             conn.rollback()
             return None
-        rows = load_source_health_rows(cur)
-        buckets = classify_sources(rows)
-        # T2-07 (Agent B): duplicate-rate metrics. T2-06 (Agent C): load empty/drop/pause
-        # lines separately; do not replace this hook.
-        duplicate_lines = None
-        try:
-            from contracts.duplicate_metrics import load_duplicate_mail_lines
-
-            duplicate_lines = load_duplicate_mail_lines(cur)
-        except Exception as exc:
-            logger.warning(
-                "[crawl_health] duplicate metrics skipped (%s)",
-                redact_exception(exc),
-            )
-        body = compose_message(
-            buckets,
-            day=day,
-            d7_lines=d7_lines,
-            duplicate_lines=duplicate_lines,
-        )
+        body, buckets = _compose_body(cur, day=day, d7_lines=d7_lines)
         # Commit the claim before any provider call (survives kill/restart).
         conn.commit()
 
@@ -528,7 +852,11 @@ def run_crawl_health_once(
 
 __all__ = [
     "classify_sources",
+    "compose_crawl_health_body",
     "compose_message",
+    "compose_split_message",
+    "load_crawl_history",
+    "split_health_issues",
     "is_sharp_drop_row",
     "is_zero_jobs_row",
     "run_crawl_health_once",
