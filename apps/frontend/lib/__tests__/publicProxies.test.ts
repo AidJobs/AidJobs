@@ -26,8 +26,6 @@ type Route = {
 const ROUTES: Route[] = [
   { module: 'db/status', method: 'GET', url: '/api/db/status', backendPath: '/api/db/status',
     errorShape: { status: 'error' } },
-  { module: 'search/status', method: 'GET', url: '/api/search/status', backendPath: '/api/search/status',
-    errorShape: { status: 'error' } },
 ];
 
 const fetchMock = jest.fn();
@@ -135,10 +133,16 @@ describe('GET db/status', () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
     expect((await call(ROUTES[0])).headers.get('cache-control')).toBe('no-store');
   });
+});
 
-  it('leaves the other public routes as they were', async () => {
-    fetchMock.mockResolvedValue(new Response('{"status":"ok"}', { status: 200 }));
-    expect((await call(ROUTES[1])).headers.get('cache-control')).toBeNull();
+describe('removed public proxy routes', () => {
+  it.each(['status', 'facets'])('answers 404 for /api/search/%s without calling the backend', async (part) => {
+    expect(fs.existsSync(path.join(API_ROOT, 'search', part, 'route.ts'))).toBe(false);
+    const { GET } = await import('@/app/api/search/[...path]/route');
+    const request = new NextRequest(`http://site.test/api/search/${part}`);
+    const response = await GET(request, { params: Promise.resolve({ path: [part] }) });
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

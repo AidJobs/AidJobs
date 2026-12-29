@@ -41,10 +41,6 @@ EXCUSED: dict[str, str] = {
         "5 of 6 tests fail: they call /api/admin/normalize routes that are no longer mounted "
         "(404). Stale; delete with the dead admin code or restore with the route (TD-03)."
     ),
-    "apps/backend/tests/test_capabilities.py": (
-        "1 of 3 fails: it expects the 'findearn' capability to be true, the code returns false. "
-        "Decide with the unused-routes review (T3-09)."
-    ),
     "apps/backend/tests/test_normalization.py": (
         "3 of 13 fail on the old validator's handling of an empty country. app.normalizer is "
         "used only by the old SQL search path; repair or remove with T4-05."
@@ -52,14 +48,6 @@ EXCUSED: dict[str, str] = {
     "apps/backend/tests/test_normalize.py": (
         "4 of 31 fail (country name to code, tag lists). core.normalize is used only by the old "
         "SQL search path; repair or remove with T4-05."
-    ),
-    "apps/backend/tests/test_search.py": (
-        "5 of 25 fail on the old /api/search/query answer shape (no 'data' key) and 7 need a "
-        "database. It exercises the old SQL search path; repair or remove with T4-05."
-    ),
-    "apps/backend/tests/test_search_params.py": (
-        "8 of 26 fail (country name to code, tag filters return nothing). It exercises the old "
-        "SQL search parameter handling; repair or remove with T4-05."
     ),
     # --- other places a test_*.py exists ---
     "apps/backend/scripts/test_crawl_direct.py": "Manual script named like a test; TD-03, T3-05.",

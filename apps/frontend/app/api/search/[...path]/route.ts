@@ -1,7 +1,6 @@
 /**
  * T6-04: authenticated search proxy (replaces next.config `/api/search` rewrite).
  * Injects X-AidJobs-Edge-Key + optional X-AidJobs-Client-Ip via backendProxy.
- * `/api/search/status` keeps its dedicated route file (more specific).
  * W-1: a successful GET query without free text may be edge-cached for 60 s (searchEdgeCache);
  * every other answer says no-store, so CloudFront's default error caching cannot keep it.
  */
@@ -11,7 +10,7 @@ import { hasFreeText, sharedSearchCaching } from '@/lib/site/searchEdgeCache';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED = new Set(['query', 'facets']);
+const ALLOWED = new Set(['query']);
 
 function backendPath(req: NextRequest, parts: string[]): string | null {
   if (parts.length !== 1 || !ALLOWED.has(parts[0])) return null;
@@ -29,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
   const { path: parts } = await ctx.params;
   const path = backendPath(req, parts ?? []);
   if (!path) return notFound();
-  const shareable = parts[0] === 'query' && !hasFreeText(req.nextUrl.searchParams);
+  const shareable = !hasFreeText(req.nextUrl.searchParams);
   return proxyToBackend({
     route: `GET /api/search/${parts[0]}`,
     path,

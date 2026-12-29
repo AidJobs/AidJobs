@@ -173,12 +173,6 @@ brotli==1.2.1 \
     # via
     #   -c requirements.txt
     #   -r requirements.in
-camel-converter==6.0.0 \
-    --hash=sha256:46cd2c5608f81442ce36853a21c14c2b08313806cfb00dba4353e3b944575d20 \
-    --hash=sha256:ca5e712b57dd3139ee12f6959e32dd37cfa32ea27f120c281f2aa3930d2dc853
-    # via
-    #   -c requirements.txt
-    #   meilisearch
 certifi==2026.10.23 \
     --hash=sha256:a9895e6e2758b371e0545e321a3a8fd1fcfd9829ada8824a936dfb16aaaf36cd \
     --hash=sha256:e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1
@@ -732,12 +726,6 @@ lxml==6.1.3 \
     # via
     #   -c requirements.txt
     #   -r requirements.in
-meilisearch==0.31.0 \
-    --hash=sha256:0a45949245fac2f5622510b25d80f8d3e074ee1538adb907cff1aad8ec53293a \
-    --hash=sha256:3dba5d8df5bfc93c1270299b8bca5b520f6cad6e172d3dccdcff43604d3cf8c7
-    # via
-    #   -c requirements.txt
-    #   -r requirements.in
 packaging==26.3 \
     --hash=sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79 \
     --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
@@ -831,7 +819,6 @@ pydantic==2.9.0 \
     # via
     #   -c requirements.txt
     #   -r requirements.in
-    #   camel-converter
     #   fastapi
 pydantic-core==2.23.2 \
     --hash=sha256:0102e49ac7d2df3379ef8d658d3bc59d3d769b0bdb17da189b75efa861fc07b4 \
@@ -1178,7 +1165,6 @@ requests==2.34.2 \
     # via
     #   -c requirements.txt
     #   -r requirements.in
-    #   meilisearch
 ruff==0.17.3 \
     --hash=sha256:029c37cbd3de48ca37aa12117bead2d065f15da17d66bf84e0d4274013705db2 \
     --hash=sha256:27bb571ac78fef178fe5118d2827df95c2aae74a48fff2b15f6acd03af5ff5bb \

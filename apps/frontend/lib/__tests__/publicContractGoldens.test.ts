@@ -2,7 +2,7 @@
  * @jest-environment node
  *
  * T1-08: four public contract goldens + fail-on-drop.
- * Sync checklist (manual until T4-03): search-card ↔ project_card / SEARCH_CARD_VIEW_KEYS;
+ * Sync checklist (manual until T4-03): search-card ↔ project_card;
  * public-job ↔ public_job_payload + _PUBLIC_FIELDS; landing-catalog-item ↔ catalog_public_view;
  * landing-job-card ↔ _LIST_FIELDS (includes us_state; FE mapLandingJob does not map it).
  */

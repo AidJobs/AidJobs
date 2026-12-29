@@ -66,13 +66,18 @@ NOT_FOR_THE_APP = PERSONAL_TABLES | {
 OPS_SCRIPT_GRANTS = {
     "organisations": {"SELECT", "UPDATE"},  # match_organisation_eins.py (T2-05 Slice C)
 }
-# Held on production but used by no code since the old enrichment path was deleted (X-3).
+# Held on production but used by no code since the old enrichment path (X-3) and the dead
+# admin and internal routes (X-7) were deleted.
 # Revoking them changes the production database, a separate step with its own approval.
 UNUSED_GRANTS_KEPT = {
     "enrichment_feedback": {"SELECT", "INSERT", "UPDATE"},
     "enrichment_ground_truth": {"SELECT", "INSERT", "UPDATE"},
     "enrichment_reviews": {"SELECT", "INSERT", "UPDATE"},
     "enrichment_history": {"SELECT", "INSERT"},
+    "domain_policies": {"SELECT", "INSERT", "UPDATE"},
+    "link_validations": {"SELECT", "INSERT", "UPDATE"},
+    "robots_cache": {"SELECT"},
+    "jobs_side": {"SELECT"},
 }
 # The migrations before the roles existed; every later one grants its new tables itself.
 # Migrations that predate the "new table grants itself" rule, plus Gate 8 (DDL applied 17 Dec
@@ -89,10 +94,8 @@ BASELINE_MIGRATIONS = frozenset({
     "w52_sources_status_check.sql", "w53_sources_type_check.sql",
     "w69_d7_first_seen.sql",
 })
-# SQL whose table is a variable: app/pipeline_api.py reads jobs or, in shadow mode, jobs_side.
-DYNAMIC_TABLES = {
-    "app/pipeline_api.py": {"jobs": {"SELECT"}, "jobs_side": {"SELECT"}},
-}
+# SQL whose table is a variable. None since app/pipeline_api.py went (X-7).
+DYNAMIC_TABLES: dict[str, dict[str, set[str]]] = {}
 ALLOWED_PRIVILEGES = {"SELECT", "INSERT", "UPDATE", "DELETE"}
 
 # The scan reads only the code's string literals (Python's tokenizer, so imports and comments
@@ -254,9 +257,9 @@ def test_the_code_scan_finds_the_tables_it_is_known_to_use():
     assert needs["jobs"] == {"SELECT", "INSERT", "UPDATE", "DELETE"}
     # UPDATE: a takeover locks the row FOR UPDATE.
     assert needs["crawl_locks"] == {"SELECT", "INSERT", "UPDATE", "DELETE"}
-    # Only the admin reads it since core/robots.py went (W-34); the fetch policy keeps
-    # robots.txt answers in memory.
-    assert needs["robots_cache"] == {"SELECT"}
+    # No code reads it since the admin robots route went (X-7); the fetch policy keeps
+    # robots.txt answers in memory (W-34).
+    assert "robots_cache" not in needs
     assert needs["shortlists"] == {"SELECT"}
     assert "contracts" not in needs  # Python's "from contracts.x import" is not SQL
     assert not any("TRUNCATE" in p for p in needs.values())

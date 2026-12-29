@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import pytest
 
 import orchestrator as orchestrator_module
-from app.crawler_admin import run_due, run_source
+from app.crawler_admin import run_source
 from orchestrator import (
     GLOBAL_MAX_CONCURRENCY,
     MAX_SOURCES_PER_RUN,
@@ -862,4 +862,3 @@ def test_manual_route_returns_without_awaiting_the_locked_runner():
     admin = inspect.getsource(inspect.getmodule(run_source))
     assert "get_orchestrator" in admin
     assert "SimpleOrchestrator" not in admin
-    assert "run_due_sources_once(wait=False)" in inspect.getsource(run_due)

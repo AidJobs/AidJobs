@@ -73,10 +73,6 @@ const nextConfig = {
         destination: `${backend}/api/healthz`,
       },
       {
-        source: '/api/capabilities',
-        destination: `${backend}/api/capabilities`,
-      },
-      {
         source: '/api/jobs/:path*',
         destination: `${backend}/api/jobs/:path*`,
       },

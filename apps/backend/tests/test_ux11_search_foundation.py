@@ -1,4 +1,4 @@
-"""UX-11 PR 1: search tie-breaker, open-only /api/jobs/{id}, DB off the event loop."""
+"""UX-11 PR 1: open-only /api/jobs/{id}, search and DB work off the event loop."""
 from __future__ import annotations
 
 import asyncio
@@ -9,17 +9,9 @@ import app.search as search
 from contracts.open_job import server_today
 
 
-def test_database_order_by_includes_id_tie_breaker():
-    src = inspect.getsource(search.SearchService._search_database_sync)
-    assert "last_seen_at DESC, id DESC" in src
-    assert "deadline ASC NULLS LAST, id ASC" in src
-    assert "created_at DESC" not in src
-
-
-def test_search_database_and_job_lookups_use_to_thread():
+def test_search_and_job_lookups_use_to_thread():
     for name in (
-        "_search_database",
-        "_get_database_facets",
+        "search_query",
         "get_job_by_id",
         "get_public_job_by_id",
     ):

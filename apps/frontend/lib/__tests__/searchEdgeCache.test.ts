@@ -192,9 +192,10 @@ describe('GET /api/search/query', () => {
 });
 
 describe('other search routes stay uncached', () => {
-  it('GET /api/search/facets sends no-store', async () => {
+  it('GET /api/search/facets, now removed, answers 404 with no-store', async () => {
     backend(OK_BODY);
     const response = await get('?country=US', {}, 'facets');
+    expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 

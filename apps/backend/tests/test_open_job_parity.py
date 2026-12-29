@@ -289,7 +289,6 @@ STATUS_ONLY = {
     "app/crawler_admin.py": 3,
     "app/data_quality.py": 2,
     "app/job_management.py": 2,
-    "app/pipeline_api.py": 3,
     "app/source_health.py": 1,
     "app/sources.py": 1,
     "contracts/d7.py": 2,  # expire/extend shelf UPDATE … status = 'active' guards
@@ -343,12 +342,13 @@ def test_every_comparison_of_a_deadline_with_the_day_is_known():
     assert found == DEADLINE_COMPARISONS
 
 
-def test_the_search_where_list_uses_the_shared_predicate():
-    """The SQL search's WHERE list is the shared predicate, not three separate literals."""
+def test_the_search_module_uses_the_shared_predicate():
+    """The search module's job lookups use the shared predicate, not separate literals."""
     from contracts.open_job import open_jobs_sql
 
     source = (BACKEND / "app" / "search.py").read_text(encoding="utf-8")
-    assert "where_conditions = [open_jobs_sql()]" in source
+    assert "WHERE {open_jobs_sql()}" in source
+    assert 'AND {open_jobs_sql("j")}' in source
     assert '"(deadline IS NULL OR deadline >= CURRENT_DATE)"' not in source
     assert open_jobs_sql() == CANONICAL_SQL
     assert _normalise(open_jobs_sql("j")) == CANONICAL_SQL

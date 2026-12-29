@@ -1,7 +1,7 @@
 import type { RawJob } from './jobs';
 import { EMPTY_FACTS, parseFacts } from './facts';
 
-/** Wire shape for discovery / search `view=card` items (shared by loadJobs + discoverySearch). */
+/** Wire shape for discovery / search `view=card` items (used by discoverySearch). */
 export type SearchCardItem = {
   id?: unknown;
   title?: unknown;

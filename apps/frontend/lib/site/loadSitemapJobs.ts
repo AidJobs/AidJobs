@@ -1,6 +1,6 @@
 /**
  * T6-06: load open jobs from the light sitemap feed (`GET /api/sitemap/jobs`).
- * Does not use interactive `loadOpenJobs` / search paging (5k hard cap).
+ * Does not use interactive search paging (5k hard cap).
  */
 
 import { edgeRateHeaders } from './edgeRateHeaders';

@@ -1,6 +1,6 @@
 """Security stage 3: no new place may put exception text into an API response or a stored message.
 
-A static tripwire over app/, main.py, the link validator and the crawl modules. Inside every
+A static tripwire over app/, main.py and the crawl modules. Inside every
 `except ... as NAME:` block, in any function, it finds where NAME (or traceback.format_exc())
 reaches a `raise HTTPException(...)`, a `return`, a `JSONResponse(...)`, a dict entry or dict
 literal, an error/message variable, an append/update, or a call that stores a crawl outcome
@@ -31,7 +31,6 @@ ALLOWED: dict[str, int] = {}
 DESCRIBERS = {
     "describe_check_failure": "app/job_management.py",
     "describe_failure": "app/sources.py",
-    "describe_link_failure": "core/link_validator.py",
     "fetch_message": "contracts/outbound.py",
 }
 
@@ -40,9 +39,6 @@ MASKERS = {
 }
 
 TRUSTED = {**DESCRIBERS, **MASKERS}
-
-# Outside app/: modules that build admin responses from exception handling.
-EXTRA_SCANNED = ["core/link_validator.py"]
 
 # Modules that store crawl outcomes the Crawls and Sources pages show (crawl_logs.message,
 # sources.last_crawl_message, failed_inserts.error, crawl_requests.result). The only place a
@@ -60,7 +56,7 @@ def _crawl_files():
 
 def _scanned_files():
     return ([BACKEND / "main.py"] + sorted((BACKEND / "app").glob("*.py"))
-            + [BACKEND / rel for rel in EXTRA_SCANNED] + _crawl_files())
+            + _crawl_files())
 
 
 def _module(rel):
@@ -277,23 +273,23 @@ def test_exception_text_in_an_internal_error_message_is_found():
         "    except Exception as e:\n"
         "        raise InternalError(f'Failed to work: {e}', cause=e)\n"
     )
-    assert _findings_in(source) == {"core/link_validator.py::route": 1}
+    assert _findings_in(source) == {"app/example.py::route": 1}
     helper = source.replace("InternalError(f'Failed to work: {e}', cause=e)",
                             "_item_error(f'Failed: {e}', 'job', job_id, e)")
-    assert _findings_in(helper) == {"core/link_validator.py::route": 1}
+    assert _findings_in(helper) == {"app/example.py::route": 1}
     safe = source.replace("f'Failed to work: {e}'", "'Failed to work'")
     assert _findings_in(safe) == {}
     positional = source.replace("cause=e", "e")
     assert _findings_in(positional.replace("f'Failed to work: {e}'", "'Failed to work'")) == {}
     keyword = source.replace("InternalError(f'Failed to work: {e}', cause=e)",
                              "InternalError(message=f'Failed to work: {e}', cause=e)")
-    assert _findings_in(keyword) == {"core/link_validator.py::route": 1}
+    assert _findings_in(keyword) == {"app/example.py::route": 1}
     status = source.replace("InternalError(f'Failed to work: {e}', cause=e)",
                             "InternalError('Failed to work', cause=e, status_code=len(str(e)))")
-    assert _findings_in(status) == {"core/link_validator.py::route": 1}
+    assert _findings_in(status) == {"app/example.py::route": 1}
 
 
-def _findings_in(source, rel="core/link_validator.py"):
+def _findings_in(source, rel="app/example.py"):
     """findings() over one in-memory source, for the tests of the rules themselves."""
     counts = Counter()
     for func in ast.walk(ast.parse(source)):
@@ -316,8 +312,8 @@ def test_a_result_dict_with_exception_text_is_found():
         "        result = {'valid': False, 'error': f'Validation error: {str(e)}'}\n"
         "        return result\n"
     )
-    assert _findings_in(source) == {"core/link_validator.py::validate_url": 1}
-    described = source.replace("f'Validation error: {str(e)}'", "describe_link_failure(e)")
+    assert _findings_in(source) == {"app/example.py::validate_url": 1}
+    described = source.replace("f'Validation error: {str(e)}'", "describe_failure(e)")
     assert _findings_in(described) == {}
 
 
@@ -329,12 +325,7 @@ def test_a_dict_inside_a_finding_is_counted_once():
         "    except Exception as e:\n"
         "        return {'error': str(e), 'nested': {'why': str(e)}}\n"
     )
-    assert _findings_in(source) == {"core/link_validator.py::route": 1}
-
-
-def test_the_link_validator_is_scanned():
-    assert BACKEND / "core/link_validator.py" in _scanned_files()
-    assert not {k for k in findings() if k.startswith("core/link_validator.py::")}
+    assert _findings_in(source) == {"app/example.py::route": 1}
 
 
 def test_the_crawl_modules_are_scanned():

@@ -1,6 +1,5 @@
 /**
  * UX-11 PR 3: page-sized PublicSite discovery search (in-memory index path).
- * Interactive home uses this instead of full-catalog loadOpenJobs.
  */
 
 import type { RawJob } from './jobs';
