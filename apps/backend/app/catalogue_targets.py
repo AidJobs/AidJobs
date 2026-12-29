@@ -74,6 +74,8 @@ class _NotBuilt(Exception):
 _lock = threading.Lock()
 _last: Optional[Snapshot] = None
 _pending_landings: set[str] = set()
+# The counter value of each pending landing's latest change.
+_landing_changed_at: dict[str, int] = {}
 _pending_home = False
 _pending_sitemap = False
 # Why the next hook must refresh everything; None when targeted is enough.
@@ -143,7 +145,10 @@ def home_digest(index: list[dict[str, Any]]) -> str:
 
 def sitemap_digest(index: list[dict[str, Any]], catalog: list[dict[str, Any]]) -> str:
     """Digest of the sitemap inputs: open job ids and titles (``query_sitemap_jobs``) and the
-    indexable landing paths (child sitemap 0)."""
+    indexable landing paths (child sitemap 0).
+
+    The sitemap index and every child sitemap read this same sorted list (a count and fixed
+    ranges), so one change to the set refreshes all of them through the one sitemap tag."""
     from app.public_search_index import _server_today, is_still_open
 
     today = _server_today()
@@ -259,6 +264,7 @@ def observe_memory(*, after_pass_swap: bool) -> Optional[Snapshot]:
                 # bump the counter so that second change is not cleared by the 2xx.
                 _pending_landings.update(changed)
                 _seq += 1
+                _landing_changed_at.update(dict.fromkeys(changed, _seq))
             if snap.home != _last.home:
                 _pending_home = True
                 _seq += 1
@@ -301,12 +307,26 @@ def acknowledge(sent: Targets) -> None:
     with _lock:
         if _seq == sent.seq:
             _pending_landings.clear()
+            _landing_changed_at.clear()
             _pending_home = _pending_sitemap = False
             _pending_full = None
-        # A sequence mismatch means something changed while the hook was in flight.
-        # Keep every pending flag, including a landing, home or sitemap the send
-        # named that changed again, so the next hook still refreshes it.
+        else:
+            # Something changed while the hook was in flight. A sent landing that did not
+            # change since is cleared; one that changed again, and the home, sitemap and
+            # full flags, stay for the next hook.
+            for path in sent.landings:
+                if _landing_changed_at.get(path, 0) <= sent.seq:
+                    _pending_landings.discard(path)
+                    _landing_changed_at.pop(path, None)
         _seq += 1
+
+
+def has_pending() -> bool:
+    """Whether the next hook would refresh anything."""
+    with _lock:
+        return bool(_pending_landings) or _pending_home or _pending_sitemap or (
+            _pending_full is not None
+        )
 
 
 def adopt_memory() -> None:
@@ -317,6 +337,7 @@ def adopt_memory() -> None:
         return
     with _lock:
         _pending_landings.clear()
+        _landing_changed_at.clear()
         _pending_home = _pending_sitemap = False
         _pending_full = None
         _seq += 1
@@ -352,6 +373,7 @@ def reset_for_tests() -> None:
     with _lock:
         _last = None
         _pending_landings.clear()
+        _landing_changed_at.clear()
         _pending_home = _pending_sitemap = False
         _pending_full = "no catalogue observed in this process yet"
         _seq += 1

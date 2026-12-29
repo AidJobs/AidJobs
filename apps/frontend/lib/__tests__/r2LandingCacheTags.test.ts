@@ -8,7 +8,7 @@
 import { HOME_CACHE_TAG, LANDINGS_CACHE_TAG, SITEMAP_CACHE_TAG } from '@/lib/site/catalogueCache';
 import { searchDiscoveryPage } from '@/lib/site/discoverySearch';
 import { LANDING_KINDS, loadLanding, loadLandingsCatalog, pathFor, type LandingKind } from '@/lib/site/landings';
-import { loadSitemapJobs } from '@/lib/site/loadSitemapJobs';
+import { loadSitemapJobCount, loadSitemapJobsRange } from '@/lib/site/loadSitemapJobs';
 import { planFromBody } from '@/lib/site/revalidateTargets';
 
 type Init = RequestInit & { next?: { revalidate?: number; tags?: string[] } };
@@ -116,8 +116,11 @@ describe('R-2 home and sitemap fetch tags', () => {
       status: 'ok',
       data: { items: [{ id: 'a', title: 'Driver', last_seen_at: null }], total: 1, offset: 0, limit: 5000, next_offset: null, source: 'index' },
     });
-    await loadSitemapJobs({ origin: ORIGIN });
+    await loadSitemapJobCount({ origin: ORIGIN });
+    await loadSitemapJobsRange(1, { origin: ORIGIN });
+    expect(feed).toHaveBeenCalledTimes(2);
     expect(initOf(feed).next).toEqual({ revalidate: 3600, tags: [SITEMAP_CACHE_TAG] });
+    expect(initOf(feed, 1).next).toEqual({ revalidate: 3600, tags: [SITEMAP_CACHE_TAG] });
 
     const list = stubFetch({ status: 'ok', data: { items: [], index_on: 3 } });
     await loadLandingsCatalog({ origin: ORIGIN });

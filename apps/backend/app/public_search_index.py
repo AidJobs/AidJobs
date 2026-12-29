@@ -1004,11 +1004,12 @@ def drop_ids(ids: Iterable[str]) -> int:
     if not wanted:
         return 0
     with _cv:
-        global _index, _tombstones, _index_version
+        global _index, _tombstones, _index_version, _sitemap_cache
         before = len(_index)
         _tombstones |= wanted
         _index = [j for j in _index if j.get("id") not in wanted]
         _index_version += 1
+        _sitemap_cache = None
         return before - len(_index)
 
 
@@ -1062,7 +1063,7 @@ def publish_index(
     generation: int,
 ) -> int:
     """Swap in a built index under the generation and tombstone rules of rebuild_sync."""
-    global _index, _built, _tombstones, _published_generation, _index_version
+    global _index, _built, _tombstones, _published_generation, _index_version, _sitemap_cache
     with _cv:
         if generation < _published_generation:
             logger.info(
@@ -1076,6 +1077,7 @@ def publish_index(
             new_index = [j for j in new_index if j.get("id") not in during]
         _index = new_index
         _index_version += 1
+        _sitemap_cache = None
         _built = True
         _published_generation = generation
         # Keep only in-flight tombstones still present in this load (delete-vs-SELECT race).
@@ -1297,6 +1299,48 @@ def project_sitemap_item(job: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# R-4: the sorted open jobs of one index version. Lists in ``_index`` are replaced, never
+# changed in place, so the build runs outside ``_lock``. Lock order: ``_sitemap_lock``, ``_lock``.
+_sitemap_lock = threading.Lock()
+# (index version, the ``_index`` list itself, server day, sorted open jobs)
+_sitemap_cache: Optional[tuple[int, list[dict[str, Any]], date, tuple[dict[str, Any], ...]]] = None
+
+
+def _sorted_sitemap_jobs() -> Optional[tuple[dict[str, Any], ...]]:
+    """Open jobs sorted by id, built once per index version (and per server day, because a
+    deadline passes at UTC midnight without a swap). None while the index is warming."""
+    global _sitemap_cache
+    with _lock:
+        built = _built
+    if not built:
+        # Starts the single-flight rebuild, as every other reader does.
+        if get_live_index() is None:
+            return None
+    with _sitemap_lock:
+        with _lock:
+            if not _built:
+                return None
+            index, version, cached = _index, _index_version, _sitemap_cache
+        today = _server_today()
+        if (
+            cached is not None
+            and cached[0] == version
+            and cached[1] is index
+            and cached[2] == today
+        ):
+            return cached[3]
+        rows = sorted(
+            (j for j in index if is_still_open(j, server_today=today)),
+            key=lambda j: str(j.get("id") or ""),
+        )
+        open_jobs = tuple(rows)
+        with _lock:
+            # A swap meanwhile cleared the cache; this list answers only the request that built it.
+            if _index is index and _index_version == version:
+                _sitemap_cache = (version, index, today, open_jobs)
+        return open_jobs
+
+
 def query_sitemap_jobs(*, offset: int = 0, limit: int = SITEMAP_FEED_DEFAULT_LIMIT) -> dict[str, Any]:
     """Page open jobs from the in-memory index for sitemap builds (W-57 / T6-06).
 
@@ -1306,8 +1350,8 @@ def query_sitemap_jobs(*, offset: int = 0, limit: int = SITEMAP_FEED_DEFAULT_LIM
     """
     offset = max(0, int(offset or 0))
     limit = max(1, min(SITEMAP_FEED_MAX_LIMIT, int(limit or SITEMAP_FEED_DEFAULT_LIMIT)))
-    jobs = get_live_index()
-    if jobs is None:
+    open_jobs = _sorted_sitemap_jobs()
+    if open_jobs is None:
         return {
             "items": [],
             "total": 0,
@@ -1316,9 +1360,6 @@ def query_sitemap_jobs(*, offset: int = 0, limit: int = SITEMAP_FEED_DEFAULT_LIM
             "next_offset": None,
             "source": "warming",
         }
-    server_today = _server_today()
-    open_jobs = [j for j in jobs if is_still_open(j, server_today=server_today)]
-    open_jobs.sort(key=lambda j: str(j.get("id") or ""))
     total = len(open_jobs)
     page_items = open_jobs[offset : offset + limit]
     items = [project_sitemap_item(j) for j in page_items]
