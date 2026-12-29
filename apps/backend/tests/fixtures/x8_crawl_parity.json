@@ -47,7 +47,7 @@
           ],
           "admitted": true
         },
-        "key": "2da3a5aeaa8544335a7b6c1ca42191d5",
+        "canonical_hash": "2da3a5aeaa8544335a7b6c1ca42191d5",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       },
@@ -68,7 +68,7 @@
           ],
           "admitted": true
         },
-        "key": "1ce3028905675ecca5e552f33c2f08ac",
+        "canonical_hash": "1ce3028905675ecca5e552f33c2f08ac",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       },
@@ -89,7 +89,7 @@
           ],
           "admitted": true
         },
-        "key": "fd8a9b5aa554514f16d75d1c9a159da8",
+        "canonical_hash": "fd8a9b5aa554514f16d75d1c9a159da8",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       }
@@ -165,7 +165,7 @@
           "contract_type": "FULL_TIME",
           "admitted": true
         },
-        "key": "9081b131f4e551364718257a111e9cd0",
+        "canonical_hash": "9081b131f4e551364718257a111e9cd0",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       },
@@ -185,7 +185,7 @@
           ],
           "admitted": true
         },
-        "key": "3a25d9608b6db0bfe982c220af40e038",
+        "canonical_hash": "3a25d9608b6db0bfe982c220af40e038",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       }
@@ -260,7 +260,7 @@
           ],
           "admitted": true
         },
-        "key": "5a0bba9dae7187c24011c68c12d66b5e",
+        "canonical_hash": "5a0bba9dae7187c24011c68c12d66b5e",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       },
@@ -281,7 +281,7 @@
           ],
           "admitted": true
         },
-        "key": "67843fd1dd2b54e550db4e7c04091b30",
+        "canonical_hash": "67843fd1dd2b54e550db4e7c04091b30",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       }
@@ -355,7 +355,7 @@
           ],
           "admitted": true
         },
-        "key": "4cd75598de88fd26aad538232a02d761",
+        "canonical_hash": "4cd75598de88fd26aad538232a02d761",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       },
@@ -375,7 +375,7 @@
           ],
           "admitted": true
         },
-        "key": "e7a10bfe1e83f41aa46cc47f0d883a47",
+        "canonical_hash": "e7a10bfe1e83f41aa46cc47f0d883a47",
         "outcome": "created",
         "careers_url": "https://relief.example/careers/vacancies"
       }

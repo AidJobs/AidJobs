@@ -113,12 +113,12 @@ def saved(monkeypatch):
         start = len(cursor.statements)
         snapshot = dict(candidate)
         outcome = real(cur, candidate, **kwargs)
-        key = identity.write_key(snapshot["title"], snapshot["apply_url"],
-                                 kwargs.get("reference"), heuristics=kwargs["heuristics"])
+        digest = identity.write_key(snapshot["title"], snapshot["apply_url"],
+                                    kwargs.get("reference"), heuristics=kwargs["heuristics"])
         inserts = [params for sql, params in cursor.statements[start:]
                    if sql.lstrip().upper().startswith("INSERT")]
-        assert any(key in list(params) for params in inserts), "identity key not inserted"
-        records.append({"candidate": snapshot, "key": key, "outcome": outcome,
+        assert any(digest in list(params) for params in inserts), "identity hash not inserted"
+        records.append({"candidate": snapshot, "canonical_hash": digest, "outcome": outcome,
                         "careers_url": kwargs.get("careers_url")})
         return outcome
 
@@ -237,7 +237,7 @@ def test_every_crawler_saves_with_the_same_result_and_key(saved, crawler_type):
     assert len(created) == 1
     assert counts == RECORDED["direct"]
     [record] = saved
-    assert record["key"] == identity.algorithm_b("Programme Officer", CAREERS + "/22-po")
+    assert record["canonical_hash"] == identity.algorithm_b("Programme Officer", CAREERS + "/22-po")
 
 
 def test_identity_keys_are_byte_identical():
@@ -302,8 +302,9 @@ def test_dead_crawler_hooks_stay_removed():
 def test_global_heuristics_is_a_constant(monkeypatch):
     assert getattr(identity, "EXTRACTION_GLOBAL_HEURISTICS", None) is True
     monkeypatch.setenv("EXTRACTION_GLOBAL_HEURISTICS", "false")
-    key = identity.write_key("Programme Officer", "https://example.org/jobs/1")
-    assert key == "534618b6e994bde00d08cd0bead39fbd"
+    assert identity.write_key(
+        "Programme Officer", "https://example.org/jobs/1",
+    ) == "534618b6e994bde00d08cd0bead39fbd"
     assert SimpleCrawler(DB_URL, store_html=False).use_global_heuristics is True
     assert len(load_duplicate_mail_lines(_Cursor())) == 2
     for relative in ("crawler_v2/simple_crawler.py", "contracts/identity.py",
