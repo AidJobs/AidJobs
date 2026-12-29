@@ -136,8 +136,30 @@ SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes: the longest wait between rounds
 MAX_SOURCES_PER_RUN = 20
 # C-6: a wait for a due source ends this long after its time, and is never shorter.
 SCHEDULER_MIN_SLEEP_SECONDS = 1
-# C-6: the daily pass, paused retry, crawl-health mail and enrich autopilot run at most this often.
+# C-6: the enrich autopilot runs in the scheduler loop at most this often.
 PERIODIC_TASKS_INTERVAL_SECONDS = 300
+# C-7: the daily task (daily pass, paused retry, crawl-health mail).
+DAILY_TASK_OFFSET_SECONDS = 60  # after 00:00 UTC, so the database's CURRENT_DATE has moved on
+DAILY_BATCH_PAUSE_SECONDS = 5
+DAILY_ERROR_BACKOFF_SECONDS = 30
+DAILY_ERROR_BACKOFF_MAX_SECONDS = 900
+DAILY_ROLLOVER_RETRY_SECONDS = 30
+# The mail goes out this long after the day's pass started even when the pass is unfinished.
+DAILY_MAIL_DEADLINE_SECONDS = 3600
+_SHELF_MAIL_KEYS = ("shelf_expired", "shelf_extended", "shelf_inconclusive")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _daily_backoff(failures: int, base: float = DAILY_ERROR_BACKOFF_SECONDS) -> float:
+    return min(base * 2 ** min(max(failures - 1, 0), 16), DAILY_ERROR_BACKOFF_MAX_SECONDS)
+
+
+def _daily_made_progress(outcome: Dict) -> bool:
+    return any(outcome.get(key) for key in (
+        "expired", "descriptions_dropped", "unread_suppressed", *_SHELF_MAIL_KEYS))
 # After a refusal or a challenge, the next scheduled crawl waits at least this long (W-34).
 REFUSAL_WAIT = timedelta(hours=24)
 # T2-06: empty listing streak that counts as one source failure (per third empty).
@@ -491,11 +513,19 @@ class CrawlerOrchestrator:
         self._enrich_autopilot_pause_logged: set = set()
         # The database's day of the last complete daily pass in this process.
         self._daily_pass_day = None
-        # Ids probed inconclusive (or otherwise) this database day so budgeted
-        # re-checks advance past sticky inconclusive heads across scheduler rounds.
+        # C-7: every id probed this database day in this process; none is probed twice a day.
         self._shelf_skip_day = None
         self._shelf_skip_ids: set = set()
+        # C-7: the day's D-7 counts for the mail; the shelf counts add up over its batches.
         self._last_d7_mail: dict = {}
+        self._d7_mail_day = None
+        # C-7: the daily task. _daily_db_day is the CURRENT_DATE the last prepare read;
+        # while _daily_after_day is set, a database day not past it is left alone.
+        self._daily_task: Optional[asyncio.Task] = None
+        self._daily_stop = threading.Event()
+        self._daily_db_day = None
+        self._daily_after_day = None
+        self._paused_retry_failed = False
         # T2-06: soft per-process daily cap for weekly paused-source probes.
         self._paused_retry_day = None
         self._paused_retry_count = 0
@@ -1833,7 +1863,7 @@ class CrawlerOrchestrator:
         """Deadline expiry + D-7 unread suppress. No outbound shelf probes.
 
         Runs once per database calendar day; None when today's pass is already done.
-        A pass that had to skip rows a crawl was holding is tried again on the next round.
+        A pass that had to skip rows a crawl was holding is tried again in the next batch.
         """
         conn = self._get_db_conn()
         unread_suppressed: list = []
@@ -1849,7 +1879,9 @@ class CrawlerOrchestrator:
                     cur.execute(_STEP_TIMEOUTS_SQL)
                     cur.execute("SELECT CURRENT_DATE")
                     day = cur.fetchone()[0]
-                    if day == self._daily_pass_day:
+                    self._daily_db_day = day
+                    after = self._daily_after_day
+                    if day == self._daily_pass_day or (after is not None and day <= after):
                         conn.rollback()
                         return None
                     outcome = daily_pass(cur)
@@ -1894,16 +1926,17 @@ class CrawlerOrchestrator:
     def _daily_pass_apply_shelf(self, *, d7_ready: bool = True, day=None) -> Dict:
         """Re-check apply URLs for shelf-due jobs; page past inconclusive with exclude_ids.
 
-        Stops when a page is short, the probe budget is hit (shelf_left so the next
-        scheduler round continues), or listing fails before any probe (shelf_left).
-        Skip-ids persist for the database day so sticky inconclusive heads do not
-        consume every budget forever.
+        Stops when a page is short or the probe budget is hit (shelf_left so the next
+        batch continues). A listing, apply or unexpected failure leaves shelf_left and
+        shelf_error and keeps the ids already committed. Losing the lease or a stop ends
+        the probes with shelf_left. Every probed id stays excluded for the database day.
         """
         shelf_expired: list = []
         shelf_extended: list = []
         shelf_inconclusive = 0
         probed_this_call: list[str] = []
         shelf_left = False
+        shelf_error = False
         if not d7_ready:
             return {
                 "shelf_expired_ids": shelf_expired,
@@ -1916,77 +1949,107 @@ class CrawlerOrchestrator:
         if day is not None and day != self._shelf_skip_day:
             self._shelf_skip_day = day
             self._shelf_skip_ids = set()
-        while True:
-            exclude = list(self._shelf_skip_ids | set(probed_this_call))
-            conn = self._get_db_conn()
-            try:
-                try:
-                    with conn.cursor() as cur:
-                        cur.execute(_STEP_TIMEOUTS_SQL)
-                        candidates = list_shelf_due(
-                            cur, limit=SHELF_PROBE_LIMIT, exclude_ids=exclude
-                        )
-                    conn.commit()
-                except Exception:
-                    conn.rollback()
-                    logger.exception("[orchestrator] D-7 shelf list failed")
-                    candidates = []
-                    if not probed_this_call:
-                        shelf_left = True
-            finally:
-                conn.close()
-            if not candidates:
-                break
-            gone_ids: list[str] = []
-            keep_ids: list[str] = []
-            batch_inconclusive = 0
-            for row in candidates:
-                probed_this_call.append(row["id"])
-                label = probe_apply_url(row.get("apply_url") or "")
-                if is_gone(label):
-                    gone_ids.append(row["id"])
-                elif is_still_there(label):
-                    keep_ids.append(row["id"])
-                else:
-                    batch_inconclusive += 1
-            shelf_inconclusive += batch_inconclusive
-            batch_expired: list = []
-            batch_extended: list = []
-            if gone_ids or keep_ids:
-                conn2 = self._get_db_conn()
+        try:
+            while True:
+                if not self._daily_may_probe():
+                    shelf_left = True
+                    break
+                exclude = list(self._shelf_skip_ids)
+                conn = self._get_db_conn()
                 try:
                     try:
-                        with conn2.cursor() as cur:
+                        with conn.cursor() as cur:
                             cur.execute(_STEP_TIMEOUTS_SQL)
-                            batch_expired = expire_shelf_gone(cur, gone_ids)
-                            batch_extended = extend_shelf_kept(cur, keep_ids)
-                        conn2.commit()
+                            candidates = list_shelf_due(
+                                cur, limit=SHELF_PROBE_LIMIT, exclude_ids=exclude
+                            )
+                        conn.commit()
                     except Exception:
-                        conn2.rollback()
-                        logger.exception("[orchestrator] D-7 shelf-life apply failed")
-                        batch_expired = []
-                        batch_extended = []
+                        conn.rollback()
+                        logger.exception("[orchestrator] D-7 shelf list failed")
+                        candidates = []
+                        shelf_error = True
                 finally:
-                    conn2.close()
-            shelf_expired.extend(batch_expired)
-            shelf_extended.extend(batch_extended)
-            # Keep paging while a full page returned; exclude_ids advances past
-            # inconclusive heads so the rest of the due set is still reached.
-            if len(candidates) < SHELF_PROBE_LIMIT:
-                break
-            if len(probed_this_call) >= SHELF_PROBE_BUDGET:
-                # More due rows may remain; do not stamp the day so the next round continues.
-                shelf_left = True
-                break
-        self._shelf_skip_ids.update(probed_this_call)
+                    conn.close()
+                page = len(candidates)
+                candidates = [row for row in candidates if row["id"] not in self._shelf_skip_ids]
+                if not candidates:
+                    break
+                gone_ids: list[str] = []
+                keep_ids: list[str] = []
+                interrupted = False
+                for row in candidates:
+                    if not self._daily_may_probe():
+                        interrupted = True
+                        break
+                    probed_this_call.append(row["id"])
+                    self._shelf_skip_ids.add(row["id"])
+                    label = probe_apply_url(row.get("apply_url") or "")
+                    if is_gone(label):
+                        gone_ids.append(row["id"])
+                    elif is_still_there(label):
+                        keep_ids.append(row["id"])
+                    else:
+                        shelf_inconclusive += 1
+                if self._daily_stop.is_set():
+                    shelf_left = True
+                    break
+                batch_expired: list = []
+                batch_extended: list = []
+                if gone_ids or keep_ids:
+                    conn2 = self._get_db_conn()
+                    try:
+                        try:
+                            with conn2.cursor() as cur:
+                                cur.execute(_STEP_TIMEOUTS_SQL)
+                                batch_expired = expire_shelf_gone(cur, gone_ids)
+                                batch_extended = extend_shelf_kept(cur, keep_ids)
+                            conn2.commit()
+                        except Exception:
+                            conn2.rollback()
+                            logger.exception("[orchestrator] D-7 shelf-life apply failed")
+                            batch_expired = []
+                            batch_extended = []
+                            shelf_error = True
+                    finally:
+                        conn2.close()
+                shelf_expired.extend(batch_expired)
+                shelf_extended.extend(batch_extended)
+                if shelf_error:
+                    break
+                if interrupted:
+                    shelf_left = True
+                    break
+                # Keep paging while a full page returned; exclude_ids advances past
+                # inconclusive heads so the rest of the due set is still reached.
+                if page < SHELF_PROBE_LIMIT:
+                    break
+                if len(probed_this_call) >= SHELF_PROBE_BUDGET:
+                    # More due rows may remain; do not stamp the day so the next batch continues.
+                    shelf_left = True
+                    break
+        except Exception as e:
+            logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+            shelf_error = True
         return {
             "shelf_expired_ids": list(shelf_expired),
             "shelf_extended_ids": list(shelf_extended),
             "shelf_expired": len(shelf_expired),
             "shelf_extended": len(shelf_extended),
             "shelf_inconclusive": shelf_inconclusive,
-            "shelf_left": shelf_left,
+            "shelf_left": shelf_left or shelf_error,
+            "shelf_error": shelf_error,
         }
+
+    def _daily_may_probe(self) -> bool:
+        """Whether a shelf probe may start: no stop, and the lease gate _wait_for_lease uses."""
+        if self._daily_stop.is_set():
+            return False
+        if self._lease_task is None or self._lease_ok is None:
+            return True
+        if not self._lease_ok.is_set():
+            return False
+        return self._lease_state != LEASE_HELD or self._lease_still_valid()
 
     def _daily_pass_combine(self, prepared: Dict, shelf: Dict) -> Dict:
         """Merge prepare + shelf apply into the outcome shape callers and mail expect."""
@@ -2000,7 +2063,8 @@ class CrawlerOrchestrator:
         outcome["shelf_expired"] = int(shelf.get("shelf_expired") or 0)
         outcome["shelf_extended"] = int(shelf.get("shelf_extended") or 0)
         outcome["shelf_inconclusive"] = int(shelf.get("shelf_inconclusive") or 0)
-        outcome["shelf_left"] = bool(shelf.get("shelf_left") or False)
+        outcome["shelf_error"] = bool(shelf.get("shelf_error") or False)
+        outcome["shelf_left"] = bool(shelf.get("shelf_left") or False) or outcome["shelf_error"]
         outcome["expired_ids"] = immediate + shelf_expired_ids
         outcome["d7_counts"] = {
             **counts,
@@ -2009,7 +2073,11 @@ class CrawlerOrchestrator:
             "shelf_extended": outcome["shelf_extended"],
             "shelf_inconclusive": outcome["shelf_inconclusive"],
         }
+        earlier = self._last_d7_mail if day is not None and day == self._d7_mail_day else {}
         self._last_d7_mail = dict(outcome["d7_counts"])
+        for key in _SHELF_MAIL_KEYS:
+            self._last_d7_mail[key] += int(earlier.get(key) or 0)
+        self._d7_mail_day = day
         # Stamp the day only when deadline leftovers and shelf drain are both clear.
         if (
             day is not None
@@ -2017,8 +2085,6 @@ class CrawlerOrchestrator:
             and not outcome.get("shelf_left")
         ):
             self._daily_pass_day = day
-            self._shelf_skip_day = day
-            self._shelf_skip_ids = set()
         logger.info(
             "[orchestrator] Daily pass for %s: %d expired by deadline, %d shelf-life, "
             "%d unread-suppressed, %d descriptions dropped, %d left for the next round",
@@ -2160,11 +2226,16 @@ class CrawlerOrchestrator:
             await self._hand_over("the daily pass", origin="daily_pass", changed=True,
                                   expired_ids=immediate)
         d7_ready = bool(prepared.get("d7_ready"))
-        shelf = await asyncio.to_thread(
-            self._daily_pass_apply_shelf,
-            d7_ready=d7_ready,
-            day=prepared.get("day"),
-        )
+        try:
+            shelf = await asyncio.to_thread(
+                self._daily_pass_apply_shelf,
+                d7_ready=d7_ready,
+                day=prepared.get("day"),
+            )
+        except Exception as e:
+            # The prepare stage is committed: hand it over and leave the day open.
+            logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+            shelf = {"shelf_left": True, "shelf_error": True}
         outcome = self._daily_pass_combine(prepared, shelf)
         shelf_ids = list(outcome.get("shelf_expired_ids") or [])
         if not crawler:
@@ -2526,9 +2597,11 @@ class CrawlerOrchestrator:
 
     async def paused_retry_once(self) -> Optional[Dict]:
         """Weekly paused-source probe; off the event loop. Never raises into the scheduler."""
+        self._paused_retry_failed = False
         try:
             return await asyncio.to_thread(self._paused_retry_once)
         except Exception as e:
+            self._paused_retry_failed = True
             logger.error(
                 "[orchestrator] Paused-retry error: %s",
                 redact_exception(e),
@@ -2796,6 +2869,137 @@ class CrawlerOrchestrator:
             wait = min(wait, periodic_at - time.monotonic())
         return min(cap, max(floor, wait))
 
+    async def _daily_sleep(self, seconds: float) -> None:
+        await asyncio.sleep(max(0.0, seconds))
+
+    async def _daily_gate(self, day) -> bool:
+        """Wait for the lease; False once stopping or once `day` (UTC) is over."""
+        await self._wait_for_lease()
+        return self.running and _utc_now().date() == day
+
+    async def _daily_report(self, state: Dict) -> None:
+        """Paused retry, then the crawl-health mail. A failed attempt is tried again later."""
+        day = state["day"]
+        if not state["paused_done"]:
+            if not await self._daily_gate(day):
+                return
+            self._paused_retry_failed = False
+            try:
+                await self.paused_retry_once()
+                state["paused_done"] = not self._paused_retry_failed
+            except Exception as e:
+                logger.error(f"[orchestrator] Paused-retry error: {redact_exception(e)}")
+        if not state["mail_done"]:
+            if not await self._daily_gate(day):
+                return
+            try:
+                await self.crawl_health_once()
+                state["mail_done"] = True
+            except Exception as e:
+                # Mail must never stop the daily task (W-39 D1).
+                logger.error(f"[orchestrator] Crawl-health error: {redact_exception(e)}")
+        if not (state["paused_done"] and state["mail_done"]):
+            state["report_failures"] += 1
+            state["report_at"] = time.monotonic() + _daily_backoff(state["report_failures"])
+
+    async def _daily_batch(self, state: Dict) -> None:
+        """One daily pass batch; sets when the next one is due or marks the pass drained."""
+        self._daily_db_day = None
+        self._daily_after_day = state["after"] if state["db_day"] is None else None
+        outcome = None
+        failed = False
+        try:
+            outcome = await self.daily_pass_once()
+        except Exception as e:
+            logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+            failed = True
+        finally:
+            self._daily_after_day = None
+        db_day = self._daily_db_day
+        now = time.monotonic()
+        if state["db_day"] is None and db_day is not None:
+            if state["after"] is not None and db_day <= state["after"]:
+                state["rollover_waits"] += 1
+                state["batch_at"] = now + _daily_backoff(
+                    state["rollover_waits"], DAILY_ROLLOVER_RETRY_SECONDS)
+                return
+            state["db_day"] = db_day
+        if failed or (outcome is not None and outcome.get("shelf_error")):
+            state["failures"] += 1
+            state["batch_at"] = now + _daily_backoff(state["failures"])
+            return
+        state["failures"] = 0
+        if outcome is None or not (outcome.get("left") or outcome.get("shelf_left")):
+            state["drained"] = True
+            return
+        if _daily_made_progress(outcome) or not self._daily_may_probe():
+            state["stalls"] = 0
+            state["batch_at"] = now + DAILY_BATCH_PAUSE_SECONDS
+        else:
+            # Rows a crawl keeps holding: wait longer each time they stay put.
+            state["stalls"] += 1
+            state["batch_at"] = now + _daily_backoff(state["stalls"], DAILY_BATCH_PAUSE_SECONDS)
+
+    async def _daily_day(self, day, after):
+        """Drain one UTC day's pass and report it. Returns the database day it worked on."""
+        started = time.monotonic()
+        deadline = started + DAILY_MAIL_DEADLINE_SECONDS
+        midnight = datetime(day.year, day.month, day.day, tzinfo=timezone.utc) + timedelta(days=1)
+        state = {
+            "day": day, "after": after, "db_day": None, "drained": False,
+            "batch_at": started, "failures": 0, "stalls": 0, "rollover_waits": 0,
+            "paused_done": False, "mail_done": False, "report_at": started,
+            "report_failures": 0,
+        }
+        self._last_d7_mail = {}
+        self._d7_mail_day = None
+        while await self._daily_gate(day):
+            now = time.monotonic()
+            reported = state["paused_done"] and state["mail_done"]
+            if not reported and (state["drained"] or now >= deadline) and now >= state["report_at"]:
+                await self._daily_report(state)
+                continue
+            if state["drained"] and reported:
+                break
+            if not state["drained"] and now >= state["batch_at"]:
+                await self._daily_batch(state)
+                continue
+            due = []
+            if not state["drained"]:
+                due.append(state["batch_at"])
+            if not reported:
+                due.append(state["report_at"] if state["drained"]
+                           else max(state["report_at"], deadline))
+            left_today = (midnight - _utc_now()).total_seconds()
+            await self._daily_sleep(min(min(due) - now, left_today))
+        return state["db_day"]
+
+    async def daily_loop(self):
+        """C-7: the daily pass, paused retry and crawl-health mail, at start and after each
+        00:00 UTC, only while this process holds the scheduler lease."""
+        after = None
+        try:
+            while self.running:
+                await self._wait_for_lease()
+                if not self.running:
+                    break
+                day = _utc_now().date()
+                try:
+                    db_day = await self._daily_day(day, after)
+                except Exception as e:
+                    logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+                    await self._daily_sleep(DAILY_ERROR_BACKOFF_MAX_SECONDS)
+                    continue
+                if db_day is not None:
+                    after = db_day
+                next_start = (datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+                              + timedelta(days=1, seconds=DAILY_TASK_OFFSET_SECONDS))
+                wait = (next_start - _utc_now()).total_seconds()
+                if wait > 0 and self.running:
+                    await self._daily_sleep(wait)
+        finally:
+            self._daily_stop.set()
+
     async def scheduler_loop(self):
         """Background scheduler loop with resilient error handling"""
         logger.info("[orchestrator] Scheduler started")
@@ -2809,26 +3013,13 @@ class CrawlerOrchestrator:
             await self._wait_for_lease()
             if not self.running:
                 break
-            # C-6: the periodic tasks run on the first round, then at most once an interval.
+            # C-6: the enrich autopilot runs on the first round, then at most once an interval.
+            # C-7: the daily pass, paused retry and mail run in daily_loop.
             now = time.monotonic()
             periodic = (periodic_ran_at is None
                         or now - periodic_ran_at >= PERIODIC_TASKS_INTERVAL_SECONDS)
             if periodic:
-                # Its own error must not stop the crawls, nor theirs the pass.
-                try:
-                    await self.daily_pass_once()
-                except Exception as e:
-                    logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
-                try:
-                    await self.paused_retry_once()
-                except Exception as e:
-                    logger.error(f"[orchestrator] Paused-retry error: {redact_exception(e)}")
-                try:
-                    await self.crawl_health_once()
-                except Exception as e:
-                    # Mail must never stop crawls (W-39 D1).
-                    logger.error(f"[orchestrator] Crawl-health error: {redact_exception(e)}")
-                periodic_ran_at = time.monotonic()
+                periodic_ran_at = now
             self._last_round = None
             try:
                 await self.run_due_sources_once()
@@ -2860,7 +3051,7 @@ class CrawlerOrchestrator:
                         redact_exception(e),
                         exc_info=True,
                     )
-                # Counted from the end of the group, so none of the four comes round sooner.
+                # Counted from the end of the autopilot, so it does not come round sooner.
                 periodic_ran_at = time.monotonic()
 
             wait = SCHEDULER_INTERVAL_SECONDS
@@ -2898,6 +3089,7 @@ class CrawlerOrchestrator:
                 return
 
         self.running = True
+        self._daily_stop.clear()
         self._lease_ok = asyncio.Event()
         self._lease_state = None
         self._lease_failures = 0
@@ -2908,16 +3100,19 @@ class CrawlerOrchestrator:
             self._lease_task = asyncio.ensure_future(self.lease_loop())
             self._lease_task.add_done_callback(self._lease_task_done)
             self._scheduler_task = asyncio.ensure_future(self.scheduler_loop())
+            self._daily_task = asyncio.ensure_future(self.daily_loop())
         logger.info("[orchestrator] Scheduler task created")
 
     async def stop(self):
         """Stop new crawls; cancel running ones, which record interrupted; wait up to a deadline.
         Then give back the scheduler lease."""
         self.running = False
+        self._daily_stop.set()
         logger.info("[orchestrator] Scheduler stopping...")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + SHUTDOWN_DEADLINE_SECONDS
-        for task in (self._scheduler_task, self._recovery_task, self._lease_task):
+        for task in (self._scheduler_task, self._daily_task, self._recovery_task,
+                     self._lease_task):
             if task is not None:
                 task.cancel()
         for task in list(self._tasks):

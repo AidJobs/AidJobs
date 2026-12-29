@@ -682,7 +682,8 @@ def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
     monkeypatch.setattr("orchestrator.asyncio.sleep", no_sleep)
     orch.running = True
     asyncio.run(orch.scheduler_loop())
-    assert calls == ["pass", "paused_retry", "health", "crawl"]
+    # C-7: the daily pass, paused retry and mail run in daily_loop, apart from the crawls.
+    assert calls == ["crawl"]
 
 
 # --- The preview stays read-only ----------------------------------------------------------------

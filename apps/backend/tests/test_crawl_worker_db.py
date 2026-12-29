@@ -258,6 +258,7 @@ def test_a_stop_interrupts_the_crawl_settles_its_request_and_releases_the_lease(
         await asyncio.sleep(3600)
 
     orch.scheduler_loop = idle  # no daily pass and no due crawls here; the lease is real
+    orch.daily_loop = idle
     orch.crawl_source = crawl_for_ever
     worker = _worker(orch)
 
@@ -291,6 +292,7 @@ async def idle(self):
 
 
 orchestrator.CrawlerOrchestrator.scheduler_loop = idle  # no network: no due crawls, no pass
+orchestrator.CrawlerOrchestrator.daily_loop = idle
 import crawl_worker
 sys.exit(crawl_worker.main())
 """

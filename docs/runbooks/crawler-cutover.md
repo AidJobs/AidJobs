@@ -105,7 +105,7 @@ If any of steps 2 to 6 fails, the deploy fails and says crawling is off or uncon
    ```
    Compare the PgBouncer count with a reading taken before the cutover, or look at the timestamps of any matches.
 7. Next day, the daily pass: `journalctl -u aidjobs-crawler -o short --since yesterday | grep 'Daily pass for <date>'`.
-   - One continuous series from a single crawler PID. The line repeats each round while rows or shelf probes remain, and the series ends with `0 left for the next round`. Shelf probes can add more lines with `0 left`, so check that the series has stopped for the rest of the day.
+   - One continuous series from a single crawler PID, starting about a minute after 00:00 UTC. The line repeats each batch while rows or shelf probes remain, and the series ends with `0 left for the next round`. Shelf probes can add more lines with `0 left`, so check that the series has stopped for the rest of the day.
    - None in `journalctl -u aidjobs-backend` since the cutover.
    - A crawler restart that day starts a new series under a new PID. Check restarts with `systemctl show aidjobs-crawler -p ActiveEnterTimestamp -p MainPID` and `journalctl -u aidjobs-crawler --since yesterday | grep 'crawl program started'`. `NRestarts` misses deploy and manual restarts.
 8. No `[crawler_watch] ALARM` or `could not read the scheduler lease` lines in the website log.
