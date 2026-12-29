@@ -444,7 +444,10 @@ def test_finish_run_updates_the_same_row_and_keeps_ok():
     assert "INSERT INTO crawl_logs" not in sql_text
     assert "DELETE FROM jobs" not in sql_text
     assert "jobs_side" not in sql_text
-    assert "deleted_at" not in sql_text.lower()
+    # Only the C-8 cadence read names deleted_at, to see whether the source has open jobs.
+    cadence = " ".join(orchestrator_module._CADENCE_SQL.split())
+    assert cadence in sql_text
+    assert "deleted_at" not in sql_text.replace(cadence, "").lower()
     log_sql, log_params = _log_update(statements)
     assert "WHERE id = %s AND status = 'running' RETURNING id" in log_sql
     assert log_params[5] == "ok"

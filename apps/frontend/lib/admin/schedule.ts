@@ -1,13 +1,16 @@
 /**
- * Effective crawl schedule helpers mirroring apps/backend/orchestrator.py (W-39 D2).
+ * Effective crawl schedule helpers mirroring apps/backend/orchestrator.py (W-39 D2, C-8).
  *
  * Backend rules:
- * - crawl_frequency_days of null, <= 0, or 3 (legacy column default) means
- *   "use the org-type default": un/ingo = 0.5d (12h), ngo = 1d, private = 5d,
- *   academic = 7d, blank/other = 1d.
- * - Any other positive integer is an explicit custom base in days.
- * - Adaptive rules (health, activity, no-change, failure backoff) and +/-15%
- *   jitter adjust next_run_at around this base.
+ * - crawl_frequency_days of null, <= 0, or 3 (legacy column default) means Auto:
+ *   the interval is the time expected for one new job, measured over the last
+ *   14 days, clamped to 6 hours up to 3 days with open jobs or 14 days without.
+ * - Until a source has 3 days of history, Auto uses the org-type default inside
+ *   that range: un/ingo = 0.5d (12h), ngo = 1d, private = 5d, academic = 7d,
+ *   blank/other = 1d.
+ * - Any other positive integer is an explicit custom interval in days, with no
+ *   rate and no clamp.
+ * - Failure backoff and +/-15% jitter apply to both; Auto stays inside its range.
  */
 
 export const LEGACY_DEFAULT_FREQ_DAYS = 3;
@@ -30,7 +33,7 @@ const ORG_TYPE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const ADAPTIVE_SCHEDULE_NOTE =
-  'Base interval; adaptive rules and ±15% jitter adjust the next run.';
+  'Auto follows how often new jobs appear: every 6 hours to 3 days with open jobs, up to 14 days without. Custom keeps its interval. Failure backoff and ±15% jitter apply to both.';
 
 export type ScheduleMode = 'auto' | 'custom';
 
@@ -89,18 +92,17 @@ export function resolveEffectiveSchedule(
     ? defaultFreqDays(orgType)
     : (crawlFrequencyDays as number);
   const intervalLabel = formatInterval(days);
-  const qualifier = isDefault
-    ? knownKey
-      ? `${ORG_TYPE_LABELS[knownKey]} default`
-      : 'default'
-    : 'custom';
+  const qualifier = knownKey ? `${ORG_TYPE_LABELS[knownKey]} default` : 'default';
+  const summaryLabel = isDefault
+    ? `By new jobs (first 3 days: ${intervalLabel.toLowerCase()}, ${qualifier})`
+    : `${intervalLabel} (custom)`;
 
   return {
     days,
     isDefault,
     orgTypeKey: knownKey,
     intervalLabel,
-    summaryLabel: `${intervalLabel} (${qualifier})`,
+    summaryLabel,
   };
 }
 
@@ -156,7 +158,7 @@ export function crawlFrequencyPayload(
     return {
       ok: false,
       error:
-        '3 days is reserved by the scheduler for the org-type default. Use Auto, or choose another number of days (such as 2 or 4).',
+        '3 days is reserved by the scheduler for automatic scheduling. Use Auto, or choose another number of days (such as 2 or 4).',
     };
   }
   return { ok: true, value: parsed };

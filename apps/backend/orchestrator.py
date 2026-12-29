@@ -1,5 +1,5 @@
 """
-Autonomous crawler orchestrator with adaptive scheduling
+Autonomous crawler orchestrator with scheduling by the rate of new jobs
 """
 import asyncio
 import contextlib
@@ -50,6 +50,7 @@ from crawler_v2.simple_crawler import SimpleCrawler
 logger = logging.getLogger(__name__)
 
 # Decision 13 targets (W-39): twice a day for UN and large NGOs, daily for the rest.
+# Since C-8 these apply only until a source has CADENCE_MIN_HISTORY_DAYS of history.
 # Keys are lower-case; look up with default_freq_days(). Unknown → 1 day.
 DEFAULT_FREQ_DAYS = {
     'un': 0.5,
@@ -58,8 +59,8 @@ DEFAULT_FREQ_DAYS = {
     'academic': 7,
     'private': 5,
 }
-# Stored crawl_frequency_days=3 is the pre-W-39 default; treat as "use org-type default"
-# so live sources with a legacy 3 actually get decision 13 once org_type is set (D2).
+# Stored crawl_frequency_days=3 is the pre-W-39 default; treat as automatic scheduling
+# so live sources with a legacy 3 get the scheduler's own interval (D2, C-8).
 _LEGACY_FREQ_DAYS = 3
 
 
@@ -82,6 +83,54 @@ def resolve_base_freq_days(crawl_frequency_days, org_type: Optional[str]) -> flo
     if crawl_frequency_days == _LEGACY_FREQ_DAYS:
         return default_freq_days(org_type)
     return float(crawl_frequency_days)
+
+
+def is_custom_freq_days(crawl_frequency_days) -> bool:
+    """True for an explicit admin frequency, as resolve_base_freq_days defines one."""
+    return (
+        crawl_frequency_days is not None
+        and crawl_frequency_days > 0
+        and crawl_frequency_days != _LEGACY_FREQ_DAYS
+    )
+
+
+# C-8: the interval is the time expected for one new job, measured over the last 14 days.
+CADENCE_WINDOW_DAYS = 14
+CADENCE_MIN_HISTORY_DAYS = 3
+CADENCE_MIN_DAYS = 0.25
+# Well inside D-7's 7-day unread rule, so a source's open jobs are not hidden between crawls.
+CADENCE_MAX_DAYS_OPEN = 3.0
+CADENCE_MAX_DAYS_EMPTY = 14.0
+
+
+class CadenceInputs(NamedTuple):
+    """What _CADENCE_SQL reads for one source."""
+
+    history_days: Optional[float]  # since the first ok/warn listing crawl; None without one
+    inserted: int  # new jobs in the window, after that first crawl
+    has_open_jobs: bool
+
+
+_LISTING_READ_SQL = (
+    "status IN ('ok', 'warn') AND (run_kind IS NULL OR run_kind <> %(enrich)s)"
+)
+_CADENCE_SQL = f"""
+    WITH first_read AS (
+        SELECT id, ran_at FROM crawl_logs
+        WHERE source_id = %(source_id)s AND ran_at IS NOT NULL AND {_LISTING_READ_SQL}
+        ORDER BY ran_at, id
+        LIMIT 1
+    )
+    SELECT
+        (SELECT EXTRACT(EPOCH FROM (NOW() - f.ran_at)) FROM first_read f),
+        (SELECT COALESCE(SUM(inserted), 0) FROM crawl_logs
+         WHERE source_id = %(source_id)s AND {_LISTING_READ_SQL}
+           AND ran_at >= NOW() - make_interval(hours => %(window_hours)s)
+           AND id <> (SELECT f.id FROM first_read f)),
+        EXISTS (SELECT 1 FROM jobs j
+                WHERE j.source_id = %(source_id)s AND {open_jobs_sql("j")})
+"""
+
 
 def crawl_concurrency() -> int:
     """Crawl slots for this process. Default 1 on the Free-tier memory trial; clamp 1–3."""
@@ -637,89 +686,33 @@ class CrawlerOrchestrator:
         else:
             raise Exception("Database connection failed: Unknown error")
     
-    def health_score(self, source_id: str) -> Optional[Dict]:
-        """The source's health score, read on its own connection; None when it cannot be read."""
-        try:
-            from app.source_health import SourceHealthScorer
-            return SourceHealthScorer(self.db_url).calculate_health_score(str(source_id))
-        except Exception as e:
-            logger.debug(f"[orchestrator] Could not calculate health score: {e}")
-            return None
-
     def compute_next_run(
         self,
         base_freq_days,
         org_type: Optional[str],
-        inserted: int,
-        updated: int,
         consecutive_failures: int,
-        consecutive_nochange: int,
-        source_id: Optional[str] = None,
-        health: Optional[Dict] = None,
+        cadence: Optional[CadenceInputs] = None,
     ) -> datetime:
-        """Next run from the decision-13 base, then adaptive rules (W-39 D2/D3).
+        """Next run from the source's rate of new jobs (C-8).
 
-        Order: resolve base → health may only shorten that base → activity may
-        shorten → no-change and failure backoff may only lengthen → soft low-health
-        lengthen → jitter. REFUSAL_WAIT is applied by the caller after this returns
-        and is never shortened.
+        A custom frequency stays the interval, with no clamp. Otherwise the interval is the
+        time expected for one new job, or the org-type default under 3 days of history,
+        clamped to 6 hours up to 3 days with open jobs or 14 days without. Without cadence
+        inputs the org-type default is used with the 3-day maximum. Then failure backoff,
+        jitter and the clamp again. REFUSAL_WAIT is applied by the caller after this returns.
         """
+        custom = is_custom_freq_days(base_freq_days)
         freq_days = resolve_base_freq_days(base_freq_days, org_type)
-
-        if health is None and source_id:
-            health = self.health_score(source_id)
-        if health:
-            try:
-                recommended = float(health["recommended_frequency_days"])
-                # D3: recommended may only shorten the decision-13 base, before NC/backoff.
-                if recommended < freq_days:
-                    freq_days = recommended
-                    logger.debug(
-                        "[orchestrator] Health recommended frequency shortens base to %s days",
-                        freq_days,
-                    )
-            except Exception as e:
-                logger.debug(f"[orchestrator] Could not apply health recommendation: {e}")
-
-        changes = inserted + updated
-        # Activity may only shorten further (or leave unchanged). Keep the old 0.5-day floors
-        # for the 5- and 10-change bands; wrap with min so a health-shortened 0.25 is not raised.
-        if changes >= 20:
-            freq_days = min(freq_days, max(0.25, freq_days - 2))
-            logger.debug(
-                "[orchestrator] Very high activity (%s changes) -> freq=%s days",
-                changes,
-                freq_days,
-            )
-        elif changes >= 10:
-            freq_days = min(freq_days, max(0.5, freq_days - 1))
-            logger.debug(
-                "[orchestrator] High activity (%s changes) -> freq=%s days",
-                changes,
-                freq_days,
-            )
-        elif changes >= 5:
-            freq_days = min(freq_days, max(0.5, freq_days - 0.5))
-            logger.debug(
-                "[orchestrator] Moderate activity (%s changes) -> freq=%s days",
-                changes,
-                freq_days,
-            )
-        elif changes == 0:
-            if consecutive_nochange >= 5:
-                freq_days = min(21, freq_days + 3)
-                logger.debug(
-                    "[orchestrator] %s consecutive no-changes -> freq=%s days",
-                    consecutive_nochange,
-                    freq_days,
-                )
-            elif consecutive_nochange >= 3:
-                freq_days = min(14, freq_days + 1)
-                logger.debug(
-                    "[orchestrator] %s consecutive no-changes -> freq=%s days",
-                    consecutive_nochange,
-                    freq_days,
-                )
+        ceiling = CADENCE_MAX_DAYS_OPEN
+        if not custom:
+            if cadence is not None:
+                if not cadence.has_open_jobs:
+                    ceiling = CADENCE_MAX_DAYS_EMPTY
+                history = cadence.history_days
+                if history is not None and history >= CADENCE_MIN_HISTORY_DAYS:
+                    window = min(float(CADENCE_WINDOW_DAYS), history)
+                    freq_days = window / cadence.inserted if cadence.inserted > 0 else ceiling
+            freq_days = min(ceiling, max(CADENCE_MIN_DAYS, freq_days))
 
         if consecutive_failures > 0:
             backoff_hours = 6 * (2 ** min(consecutive_failures, 4))
@@ -731,26 +724,44 @@ class CrawlerOrchestrator:
                 backoff_days,
             )
 
-        # Soft lengthen for low health (display reliability still counts only ok). Not the old
-        # |diff|>2 replace that stretched UNICEF to ~5 days.
-        if health:
-            try:
-                if health["score"] < 50:
-                    freq_days = min(14, freq_days + 1)
-            except Exception as e:
-                logger.debug(f"[orchestrator] Could not apply low-health lengthen: {e}")
-
         jitter_factor = random.uniform(0.85, 1.15)
         freq_days *= jitter_factor
+        if not custom:
+            freq_days = min(ceiling, max(CADENCE_MIN_DAYS, freq_days))
         return datetime.utcnow() + timedelta(days=freq_days)
-    
+
+    def _cadence_inputs(self, cur, source_id) -> Optional[CadenceInputs]:
+        """The source's cadence inputs inside the caller's tx; None when they cannot be read."""
+        cur.execute("SAVEPOINT run_cadence")
+        try:
+            cur.execute(_CADENCE_SQL, {
+                "source_id": source_id,
+                "enrich": BLANK_DESC_ENRICH_RUN_KIND,
+                "window_hours": CADENCE_WINDOW_DAYS * 24,
+            })
+            seconds, inserted, has_open_jobs = cur.fetchone()
+            inputs = CadenceInputs(
+                None if seconds is None else float(seconds) / 86400,
+                int(inserted or 0),
+                bool(has_open_jobs),
+            )
+            cur.execute("RELEASE SAVEPOINT run_cadence")
+            return inputs
+        except Exception as exc:
+            cur.execute("ROLLBACK TO SAVEPOINT run_cadence")
+            logger.warning(
+                "[orchestrator] Could not read the cadence inputs for source %s: %s",
+                source_id, redact_exception(exc),
+            )
+            return None
+
     async def get_due_sources(self, limit: int = MAX_SOURCES_PER_RUN) -> List[Dict]:
         """Due sources, oldest first; read off the event loop."""
         return await asyncio.to_thread(self._due_sources, limit)
 
     def _due_sources(self, limit: int) -> List[Dict]:
         """Active sources that are due (C-6): never scheduled first, then the longest due,
-        then by id. One query; health is read only when a run's next time is computed."""
+        then by id. One query."""
         conn = self._get_db_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -944,10 +955,11 @@ class CrawlerOrchestrator:
         finally:
             conn.close()
 
-    def _take_over(self, source_id: str, health: Optional[Dict]) -> bool:
+    def _take_over(self, source_id: str, health: Optional[Dict] = None) -> bool:
         """End an expired lock: owner run fail (counted once), orphans interrupted, lock deleted.
 
         False when the lock is no longer expired, is gone, or its rows are busy (skip, try later).
+        health is unused since C-8 and kept for callers that still pass it.
         """
         conn = self._get_db_conn()
         try:
@@ -1042,7 +1054,7 @@ class CrawlerOrchestrator:
             if not expired:
                 return live_run, False
             # Taken over: acquire again. Not taken over: the lock is live again or busy; re-read.
-            self._take_over(source_id, self.health_score(source_id))
+            self._take_over(source_id, None)
         return None, False
 
     async def begin_run(self, source: Dict, *, scheduled: bool = False):
@@ -1058,7 +1070,7 @@ class CrawlerOrchestrator:
         run_status,
         message,
         counts,
-        health,
+        health=None,
         refused=False,
         failure_class=None,
     ):
@@ -1071,6 +1083,9 @@ class CrawlerOrchestrator:
         T2-06: empty listings bump consecutive_empty (and every third empty counts as one
         source failure without resetting the failure streak). Infra failures do not increment
         consecutive_failures. Refusal and source failures still pause after 5.
+
+        C-8: the next run follows the source's rate of new jobs. health is unused and kept
+        for callers that still pass it.
         """
         from app.failure_class import (
             FAILURE_INFRA,
@@ -1142,9 +1157,8 @@ class CrawlerOrchestrator:
                     message = f"{message} (infra)" if message else "(infra)"
             else:
                 failures += 1
-        next_run_at = self.compute_next_run(
-            freq_days, org_type, inserted, updated, failures, nochange, health=health,
-        )
+        cadence = None if is_custom_freq_days(freq_days) else self._cadence_inputs(cur, source_id)
+        next_run_at = self.compute_next_run(freq_days, org_type, failures, cadence=cadence)
         # Floor only when the crawl budget marked refused (not message text alone).
         if refused:
             next_run_at = max(next_run_at, datetime.utcnow() + REFUSAL_WAIT)
@@ -1310,7 +1324,7 @@ class CrawlerOrchestrator:
             (floor, source_id),
         )
 
-    def _finish(self, source_id, run_id, result: Dict, *, mode: str, health) -> bool:
+    def _finish(self, source_id, run_id, result: Dict, *, mode: str, health=None) -> bool:
         """Close the run if it is still ours. False, with nothing written, when it is not.
 
         mode: 'normal', 'interrupted' (shutdown), 'no_slot' (manual run that never started),
@@ -1429,13 +1443,10 @@ class CrawlerOrchestrator:
     async def finish_run(self, source: Dict, run_id, result: Dict, *, mode: str = "normal"):
         """Ownership-checked finish, off the event loop. Retried once; then left to recovery."""
         source_id = source["id"]
-        health = None
-        if mode == "normal":
-            health = await asyncio.to_thread(self.health_score, source_id)
         for attempt in (1, 2):
             try:
                 ok = await asyncio.to_thread(
-                    self._finish, source_id, run_id, result, mode=mode, health=health
+                    self._finish, source_id, run_id, result, mode=mode, health=None
                 )
                 if ok and db_connect.process_role() == db_connect.ROLE_CRAWLER:
                     await self._hand_over(
@@ -1710,7 +1721,7 @@ class CrawlerOrchestrator:
             _locked_at, expired, live_run = lock
             if not expired:
                 return live_run, False, "locked"
-            self._take_over(source_id, self.health_score(source_id))
+            self._take_over(source_id, None)
         return None, False, "locked"
 
     async def start_manual_enrich_run(self, source: Dict):
@@ -2336,7 +2347,7 @@ class CrawlerOrchestrator:
         taken = 0
         for source_id in expired:
             try:
-                if self._take_over(str(source_id), self.health_score(str(source_id))):
+                if self._take_over(str(source_id), None):
                     taken += 1
             except Exception:
                 logger.error(

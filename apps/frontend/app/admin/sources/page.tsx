@@ -1682,7 +1682,7 @@ export default function AdminSourcesPage() {
                                 : 'bg-white text-[#1D1D1F] border-[#D2D2D7] hover:bg-[#F5F5F7]'
                             }`}
                           >
-                            Auto (by org type)
+                            Auto (by new jobs)
                           </button>
                           <button
                             type="button"
