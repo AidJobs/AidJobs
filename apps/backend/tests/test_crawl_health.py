@@ -688,6 +688,69 @@ def test_a_streak_that_fills_the_window_is_marked_as_at_least():
     assert split["ongoing"] == [
         f"Long — partial since {since} or earlier (at least {ch.HISTORY_RUNS} runs)"
     ]
+    split = _split({"Exact": runs[: ch.HISTORY_RUNS]})
+    assert split["ongoing"] == [f"Exact — partial since {since} ({ch.HISTORY_RUNS} runs)"]
+
+
+def test_changing_counts_in_a_listing_stop_keep_the_partial_streak():
+    split = _split({
+        "Offsets": [_partial(1, "total changed from 22 to 0 on https://x.org/?startrow=117"),
+                    _partial(4, "total changed from 9 to 7 on https://x.org/?startrow=50")],
+        "Codes": [_partial(1, "HTTP 503 on https://x.org/?page=2"),
+                  _partial(4, "HTTP 404 on https://x.org/?page=2")],
+    })
+    assert split["ongoing"] == ["Offsets — partial since 2026-12-25 (2 runs)"]
+    assert split["new"]["partial"] == ["Codes"]
+
+
+def test_an_interrupted_run_neither_counts_nor_breaks_a_streak():
+    stopped = _run(2, "interrupted", "Interrupted: shutdown", listing_complete=None, found=0)
+    split = _split({"Restarted": [_partial(1), stopped, _partial(4)]})
+    assert split["ongoing"] == ["Restarted — partial since 2026-12-25 (2 runs)"]
+
+
+def test_an_earlier_infrastructure_failure_does_not_extend_a_failed_streak():
+    split = _split({"Down": [
+        _run(1, "fail", "HTTP 404", listing_complete=None),
+        _run(4, "fail", "OperationalError: could not connect to server", listing_complete=None),
+    ]})
+    assert split["ongoing"] == []
+    assert split["new"]["failed"] == ["Down"]
+
+
+def test_the_weekly_retry_message_keeps_an_escalation_as_zero_jobs():
+    from orchestrator import WEEKLY_PAUSED_RETRY_MESSAGE
+
+    assert ch._WEEKLY_RETRY == WEEKLY_PAUSED_RETRY_MESSAGE
+    retry = {"last_crawl_status": "fail", "last_crawl_message": WEEKLY_PAUSED_RETRY_MESSAGE}
+    split = _split({"Back": [_empty(8), _empty(12)]}, Back=retry)
+    assert split["ongoing"] == ["Back — zero jobs since 2026-12-17 (2 runs)"]
+    assert not any(split["new"].values())
+
+
+def test_an_escalation_whose_latest_run_is_not_zero_jobs_stays_failed():
+    stopped = _run(0, "interrupted", "Interrupted: no free crawl slot",
+                   listing_complete=None, found=0)
+    escalated = {"last_crawl_status": "fail",
+                 "last_crawl_message": "No jobs found; Empty listing three times in a row"}
+    split = _split({"Queued": [stopped, _empty(1), _empty(5)]}, Queued=escalated)
+    assert split["new"]["failed"] == ["Queued"]
+    assert split["ongoing"] == []
+
+
+def test_a_run_finished_between_the_two_reads_is_left_out():
+    runs = [_partial(1), _partial(4)]
+    row = _live("Raced", runs)
+    split = ch.split_health_issues([row], {"Raced": [_run(0), *runs]}, now=_NOW)
+    assert split["ongoing"] == ["Raced — partial since 2026-12-25 (2 runs)"]
+
+
+def test_a_zero_jobs_run_does_not_extend_a_sharp_drop_streak():
+    phrase = "less than half of previous"
+    latest = _run(1, "warn", phrase, found=3, valid_count=3)
+    split = _split({"Bounce": [latest, _empty(4), _run(7, found=20, valid_count=20)]})
+    assert split["ongoing"] == []
+    assert split["new"]["zero_jobs_sharp_drop"] == ["Bounce (sharp drop kept 3 of previous 0)"]
 
 
 def test_paused_sources_have_their_own_section_only():

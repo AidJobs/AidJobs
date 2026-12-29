@@ -52,6 +52,10 @@ _MIN_PREVIOUS_KEPT = 5
 # orchestrator._update_source records every third empty listing as fail on the source only;
 # crawl_logs keeps the run's own warn/ok status.
 _EMPTY_ESCALATION = "Empty listing three times in a row"
+# orchestrator.WEEKLY_PAUSED_RETRY_MESSAGE replaces that note before the daily mail.
+_WEEKLY_RETRY = "weekly paused retry"
+# Offsets and counts inside listing_stop change from run to run; HTTP codes are kept.
+_STOP_NUMBER_RE = re.compile(r"(HTTP\s+\d+)|\d+", re.IGNORECASE)
 
 HISTORY_RUNS = 30
 ONGOING_MIN_RUNS = 2
@@ -395,9 +399,14 @@ def _run_row(row: Dict[str, Any], runs: List[Dict[str, Any]], index: int) -> Dic
 
 def _is_empty_escalation(row: Dict[str, Any]) -> bool:
     status = (row.get("last_crawl_status") or "").lower()
-    return status in ("fail", "failed") and _EMPTY_ESCALATION in (
-        row.get("last_crawl_message") or ""
+    message = row.get("last_crawl_message") or ""
+    return status in ("fail", "failed") and (
+        _EMPTY_ESCALATION in message or message == _WEEKLY_RETRY
     )
+
+
+def _stop_shape(stop: Any) -> str:
+    return _STOP_NUMBER_RE.sub(lambda m: m.group(1) or "#", stop or "")
 
 
 def _issue_kind(row: Dict[str, Any], bucket: str) -> str:
@@ -412,22 +421,45 @@ def _same_issue(row: Dict[str, Any], bucket: str, kind: str, view: Dict[str, Any
         if kind == "zero jobs":
             return is_zero_jobs_row(view)
         return is_sharp_drop_row(view) and not is_zero_jobs_row(view)
-    if bucket == "partial" and (view.get("listing_stop") or "") != (row.get("listing_stop") or ""):
+    if bucket == "partial" and _stop_shape(view.get("listing_stop")) != _stop_shape(
+        row.get("listing_stop")
+    ):
         return False
     return bool(classify_sources([view], now=now)[bucket])
 
 
+def _is_infra_failure(run: Dict[str, Any]) -> bool:
+    """crawl_logs has no (infra) tag; recover the failures its markers identify."""
+    from app.failure_class import FAILURE_INFRA, classify_failure_class
+
+    status = (run.get("status") or "").lower()
+    return status in ("fail", "failed") and classify_failure_class(
+        status=status, message=run.get("message")
+    ) == FAILURE_INFRA
+
+
 def _streak(row: Dict[str, Any], bucket: str, kind: str, runs: List[Dict[str, Any]],
-            now: datetime) -> Tuple[int, Optional[datetime]]:
+            now: datetime) -> Tuple[int, Optional[datetime], bool]:
+    """Runs in the streak, the earliest one's time, and whether it may go further back.
+
+    Interrupted runs neither count nor break a streak.
+    """
     count = 0
     since: Optional[datetime] = None
     for index in range(min(len(runs), HISTORY_RUNS)):
-        ran_at = _utc(runs[index].get("ran_at"))
-        if ran_at is None or not _same_issue(row, bucket, kind, _run_row(row, runs, index), now):
-            break
+        run = runs[index]
+        ran_at = _utc(run.get("ran_at"))
+        if ran_at is None:
+            return count, since, False
+        if (run.get("status") or "").lower() == "interrupted":
+            continue
+        if bucket == "failed" and index > 0 and _is_infra_failure(run):
+            return count, since, False
+        if not _same_issue(row, bucket, kind, _run_row(row, runs, index), now):
+            return count, since, False
         count += 1
         since = ran_at
-    return count, since
+    return count, since, len(runs) > HISTORY_RUNS
 
 
 def _paused_line(row: Dict[str, Any]) -> str:
@@ -500,10 +532,10 @@ def split_health_issues(
                 new[bucket].extend(items)
                 continue
             kind = _issue_kind(current, bucket)
-            count, since = _streak(current, bucket, kind, runs, now)
+            count, since, beyond = _streak(current, bucket, kind, runs, now)
             if count >= ONGOING_MIN_RUNS and since is not None and now - since >= ONGOING_MIN_AGE:
                 day = since.date().isoformat()
-                if count >= HISTORY_RUNS:
+                if beyond:
                     span = f"since {day} or earlier (at least {count} runs)"
                 else:
                     span = f"since {day} ({count} runs)"

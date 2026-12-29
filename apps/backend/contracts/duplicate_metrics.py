@@ -79,7 +79,6 @@ def per_source_duplicate_stats(
     stats: List[Dict[str, Any]] = []
     for sid, group in sorted(by_source.items(), key=lambda item: labels[item[0]].casefold()):
         keys = set()
-        group_sizes: Counter = Counter()
         group_urls: Dict[tuple, set] = {}
         url_uses: Counter = Counter()
         for row in group:
@@ -89,7 +88,6 @@ def per_source_duplicate_stats(
                 place_key(_row_get(row, "location_raw", "location")),
             )
             keys.add(key)
-            group_sizes[key] += 1
             url = str(_row_get(row, "apply_url") or "").strip()
             if url:
                 group_urls.setdefault(key, set()).add(url)
@@ -98,9 +96,7 @@ def per_source_duplicate_stats(
         unique_n = len(keys)
         extra = open_n - unique_n
         rate = 0.0 if open_n == 0 else extra / open_n
-        distinct_url_extras = sum(
-            min(len(urls) - 1, group_sizes[key] - 1) for key, urls in group_urls.items()
-        )
+        distinct_url_extras = sum(len(urls) - 1 for urls in group_urls.values())
         shared_apply_url_rows = sum(uses for uses in url_uses.values() if uses > 1)
         stats.append(
             {
