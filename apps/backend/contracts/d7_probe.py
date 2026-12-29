@@ -12,6 +12,8 @@ from contracts.outbound import FetchError, fetch_url
 
 PROBE_TIMEOUT_S = 12.0
 PROBE_TOTAL_TIMEOUT_S = 20.0
+# Characters of the fetched page handed to classify_probe. The fetch itself uses the default
+# MAX_RESPONSE_BYTES: fetch_url rejects a larger response instead of truncating it.
 BODY_BYTES = 8000
 
 
@@ -23,7 +25,6 @@ async def _probe_one_async(url: str) -> str:
             headers={"Accept": "text/html,*/*"},
             timeout=PROBE_TIMEOUT_S,
             total_timeout=PROBE_TOTAL_TIMEOUT_S,
-            max_bytes=BODY_BYTES,
         )
         body = (result.text or "")[:BODY_BYTES]
         return classify_probe(int(result.status_code), result.url or url, body)
