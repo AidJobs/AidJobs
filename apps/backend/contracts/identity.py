@@ -4,6 +4,7 @@ import hashlib
 from core.extraction_heuristics import get_canonical_hash, normalize_url
 
 # Always on (X-8). New keys default to algorithm B; both algorithms stay for matching.
+# Changing this constant now affects identity only; link extraction always uses heuristics.
 EXTRACTION_GLOBAL_HEURISTICS = True
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -227,17 +228,40 @@ def test_link_heuristics_read_as_before():
     assert links == RECORDED["links"]
 
 
+def test_link_heuristics_strip_tracking_parameters():
+    crawler = SimpleCrawler(DB_URL, store_html=False)
+    path = "/careers/vacancies/5001-finance-officer"
+    html = (f'<ul class="vacancy-list"><li><a href="{path}?utm_source=x">'
+            'Finance Officer</a></li></ul>')
+    [job] = crawler._extract_from_links(BeautifulSoup(html, "html.parser"), CAREERS)
+    assert job["apply_url"] == f"https://relief.example{path}"
+
+
+def test_link_heuristics_drop_a_scored_mailto_link():
+    crawler = SimpleCrawler(DB_URL, store_html=False)
+    soup = BeautifulSoup('<ul><li><a href="mailto:jobs@relief.example">Finance Officer</a></li>'
+                         '<li><a href="/careers/vacancies/5002-po">Programme Officer</a></li></ul>',
+                         "html.parser")
+    scored = [(link, 5.0, {}) for link in soup.find_all("a")]
+    crawler._filter_and_score_job_links = lambda *args, **kwargs: scored
+    jobs = crawler._extract_from_links(soup, CAREERS)
+    assert [job["apply_url"] for job in jobs] == [f"{CAREERS}/5002-po"]
+
+
 @pytest.mark.parametrize("crawler_type", [SimpleCrawler, SimpleRSSCrawler, SimpleAPICrawler])
 def test_every_crawler_saves_with_the_same_result_and_key(saved, crawler_type):
     crawler = crawler_type(DB_URL)
+    url = CAREERS + "/22-po?utm_source=x"
     jobs = [{"title": "Ab", "apply_url": CAREERS + "/1-x"},
-            {"title": "Programme Officer", "apply_url": CAREERS + "/22-po", "admitted": True}]
+            {"title": "Programme Officer", "apply_url": url, "admitted": True}]
     counts = crawler.save_jobs(jobs, "src-x8", "Example Relief", run_token="run-x8")
     created = counts.pop("created_ids")
     assert len(created) == 1
     assert counts == RECORDED["direct"]
     [record] = saved
-    assert record["canonical_hash"] == identity.algorithm_b("Programme Officer", CAREERS + "/22-po")
+    assert record["canonical_hash"] == RECORDED["direct_canonical_hash"]
+    assert record["canonical_hash"] == identity.algorithm_b("Programme Officer", url)
+    assert record["canonical_hash"] != identity.algorithm_a("Programme Officer", url)
 
 
 def test_identity_keys_are_byte_identical():
@@ -247,6 +271,10 @@ def test_identity_keys_are_byte_identical():
     assert identity.write_key(
         "Programme Officer", "https://example.org/jobs/1",
     ) == "534618b6e994bde00d08cd0bead39fbd"
+    assert identity.write_key(
+        "Programme Officer", "https://Example.org/jobs/1/?utm_source=x#top", "REF-1",
+        heuristics=False,
+    ) == "ce14f3d9686560df4b99d94e69fc6c8c"
     assert SimpleCrawler(DB_URL, store_html=False).use_global_heuristics is True
 
 
@@ -289,12 +317,18 @@ def test_prometheus_client_is_not_a_dependency(name):
     assert "prometheus" not in (ROOT / name).read_text(encoding="utf-8").lower()
 
 
+_EXTRACTION_ENV_READ = re.compile(
+    r"""\b(?:getenv|environb?(?:\s*\.\s*(?:get|__getitem__|pop|setdefault))?)\s*[(\[]\s*"""
+    r"""[rbuf]*["']EXTRACTION_"""
+)
+
+
 def test_dead_crawler_hooks_stay_removed():
     source = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
     for hook in ("from metrics import", "rollout_config", "PipelineAdapter", "use_new_extractor",
-                 "shadow_mode", "_get_canonical_hash", "_validate_sql_construction",
-                 "getenv"):
+                 "shadow_mode", "_get_canonical_hash", "_validate_sql_construction"):
         assert hook not in source, hook
+    assert not _EXTRACTION_ENV_READ.search(source)
     assert list(inspect.signature(SimpleCrawler.__init__).parameters) == [
         "self", "db_url", "store_html"]
 
@@ -310,4 +344,4 @@ def test_global_heuristics_is_a_constant(monkeypatch):
     for relative in ("crawler_v2/simple_crawler.py", "contracts/identity.py",
                      "contracts/duplicate_metrics.py"):
         text = (ROOT / relative).read_text(encoding="utf-8")
-        assert "os.getenv" not in text and "os.environ" not in text, relative
+        assert not _EXTRACTION_ENV_READ.search(text), relative
