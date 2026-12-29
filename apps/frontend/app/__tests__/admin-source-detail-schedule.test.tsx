@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 describe('SourceDetailPage effective schedule display', () => {
-  it('displays 12-hour UN default instead of Every 3 days for legacy crawl_frequency_days=3', async () => {
+  it('displays the new-jobs cadence instead of Every 3 days for legacy crawl_frequency_days=3', async () => {
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/admin/sources/unicef-id') {
@@ -76,7 +76,9 @@ describe('SourceDetailPage effective schedule display', () => {
 
     const text = container.textContent || '';
     expect(text).toContain('Base schedule');
-    expect(text).toContain('Every 12 hours (UN default)');
+    expect(text).toContain('By new jobs (first 3 days: every 12 hours, UN default)');
+    expect(text).toContain('6 hours to 3 days');
+    expect(text).not.toContain('adaptive rules');
     expect(text).not.toContain('Every 3 days');
   });
 

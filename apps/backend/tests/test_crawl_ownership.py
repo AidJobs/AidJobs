@@ -4021,3 +4021,128 @@ def test_r3_digest_trigger_is_applied_and_rolls_back_without_touching_c3(db):
         if ADMIN_URL != TEST_URL:
             _sql("REVOKE EXECUTE ON FUNCTION public.jobs_content_digest_update() FROM PUBLIC")
     assert _jobs_triggers() == applied
+
+
+# ---------------------------------------------------------------------------
+# C-8: the cadence read on PostgreSQL.
+# ---------------------------------------------------------------------------
+
+
+def _c8_run(source_id, days_ago, inserted=0, *, status="ok", updated=0, kind=None):
+    _sql(
+        """
+        INSERT INTO crawl_logs (source_id, ran_at, status, inserted, updated, run_kind)
+        VALUES (%s, NOW() - make_interval(secs => %s), %s, %s, %s, %s)
+        """,
+        (source_id, days_ago * 86400, status, inserted, updated, kind),
+    )
+
+
+def _c8_orch(monkeypatch):
+    """An orchestrator with no jitter that records the interval it computes, in days."""
+    import orchestrator as orchestrator_module
+
+    monkeypatch.setattr(orchestrator_module.random, "uniform", lambda low, high: 1.0)
+    orch = _orch()
+    real = orch.compute_next_run
+    orch.intervals = []
+
+    def recorded(*args, **kwargs):
+        before = datetime.utcnow()
+        run_at = real(*args, **kwargs)
+        orch.intervals.append((run_at - before) / timedelta(days=1))
+        return run_at
+
+    orch.compute_next_run = recorded
+    return orch
+
+
+def _c8_finish(orch, source, result):
+    run_id, started = orch._begin(source["id"], False)
+    assert started
+    assert orch._finish(source["id"], run_id, result, mode="normal", health=None) is True
+    return orch.intervals[-1]
+
+
+def test_c8_the_rate_counts_new_jobs_of_recent_listing_crawls_after_the_first(db, monkeypatch):
+    from crawler_v2.job_pages import BLANK_DESC_ENRICH_RUN_KIND
+
+    source, other = _add_source(), _add_source("Other")
+    sid = source["id"]
+    _store_job(sid, 1)
+    _c8_run(sid, 40, 300, status="fail")  # a failure is not the first crawl
+    _c8_run(sid, 30, 300, kind=BLANK_DESC_ENRICH_RUN_KIND)  # nor is an enrich run
+    _c8_run(sid, 8, 300)  # the first crawl: left out
+    _c8_run(sid, 6, 1, updated=200)
+    _c8_run(sid, 4, 1, status="warn")
+    _c8_run(sid, 3, 1, kind="listing")  # any other run kind is a listing crawl
+    _c8_run(sid, 2, 300, status="fail")
+    _c8_run(sid, 2, 300, status="interrupted")
+    _c8_run(sid, 1, 300, kind=BLANK_DESC_ENRICH_RUN_KIND)
+    _c8_run(other["id"], 20, 300)
+    _c8_run(other["id"], 1, 300)
+    orch = _c8_orch(monkeypatch)
+    # 3 earlier and the finishing run's 1, over 8 days of history.
+    assert _c8_finish(orch, source, _ok(5, 1)) == pytest.approx(2.0, rel=1e-3)
+
+
+def test_c8_the_rate_window_is_the_last_fourteen_days(db, monkeypatch):
+    source = _add_source()
+    _c8_run(source["id"], 60, 300)
+    _c8_run(source["id"], 15, 300)
+    _c8_run(source["id"], 13, 5)
+    orch = _c8_orch(monkeypatch)
+    assert _c8_finish(orch, source, _ok(5, 2)) == pytest.approx(2.0, rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    "job, expected",
+    [
+        (None, 14.0),
+        ({}, 3.0),
+        ({"status": "expired"}, 14.0),
+        ({"hidden": True}, 14.0),
+        ({"deadline": date(2020, 1, 1)}, 14.0),
+    ],
+)
+def test_c8_only_open_jobs_hold_the_interval_at_three_days(db, monkeypatch, job, expected):
+    source, other = _add_source(), _add_source("Other")
+    _store_job(other["id"], 9)
+    if job is not None:
+        _store_job(source["id"], 1, **job)
+    _c8_run(source["id"], 20, 10)
+    orch = _c8_orch(monkeypatch)
+    assert _c8_finish(orch, source, _ok(5, 0)) == pytest.approx(expected, rel=1e-3)
+
+
+def test_c8_a_new_source_uses_its_org_type_default(db, monkeypatch):
+    source = _add_source()
+    orch = _c8_orch(monkeypatch)
+    assert _c8_finish(orch, source, _ok(50, 50)) == pytest.approx(1.0, rel=1e-3)
+    failed = _add_source("Never read")
+    assert _c8_finish(orch, failed, _fail()) == pytest.approx(1.0, rel=1e-3)
+
+
+def test_c8_a_takeover_uses_the_rate(db, monkeypatch):
+    source = _add_source()
+    _c8_run(source["id"], 20, 10)
+    _c8_run(source["id"], 5, 7)
+    orch = _c8_orch(monkeypatch)
+    orch._begin(source["id"], False)
+    _age(source["id"], orch.lock_lifetime.total_seconds() + 60)
+    assert orch._recover_once() == {"expired_locks": 1, "orphaned_runs": 0}
+    assert orch.intervals[-1] == pytest.approx(2.0, rel=1e-3)
+
+
+def test_c8_a_failed_cadence_read_still_finishes_the_run(db, monkeypatch):
+    import orchestrator as orchestrator_module
+
+    monkeypatch.setattr(orchestrator_module, "_CADENCE_SQL", "SELECT 1 / 0")
+    source = _add_source()
+    _sql("UPDATE sources SET org_type = 'academic' WHERE id = %s", (source["id"],))
+    _c8_run(source["id"], 20, 10)
+    orch = _c8_orch(monkeypatch)
+    assert _c8_finish(orch, source, _ok(5, 1)) == pytest.approx(3.0, rel=1e-3)
+    assert _source_fields(source["id"])["last_status"] == "ok"
+    assert _runs(source["id"])[-1][1] == "ok"
+    assert _lock(source["id"]) is None
