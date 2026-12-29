@@ -159,8 +159,11 @@ describe('admin pages after the crawler cutover', () => {
     expect(ok).toBeGreaterThan(-1);
     expect(queued).toBeGreaterThan(ok);
     expect(existing).toBeGreaterThan(queued);
-    const branch = body.slice(queued, body.indexOf('return;', queued));
-    expect(branch).toContain('if (queued !== null) {');
+    // The whole guarded branch, up to its own closing brace.
+    const branch = body.slice(queued).match(
+      /^const queued = queuedCrawlMessage\(json\);\s*if \(queued !== null\) \{([\s\S]*?)\n {8}\}/
+    )?.[1] ?? '';
+    expect(branch).toMatch(/\n {10}return;\s*$/);
     expect(branch).toContain('toast.success(queued);');
     expect(branch).toContain('fetchSources();');
     expect(branch).toContain('if (queuedRefresh.schedule(id)) {');

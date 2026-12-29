@@ -92,8 +92,11 @@ jobs:
       # S-5: systemd-analyze verify on the two Lightsail units. It reads temporary copies in
       # which the server's /home/ubuntu/AidJobs paths point at stand-ins (venv programs, env
       # files), so a missing production path cannot fail it. systemd-analyze only warns about an
-      # unknown setting, so a warning that names an AidJobs unit fails too. crawler-undo.conf is
-      # a drop-in for aidjobs-backend.service and is verified installed as that unit's drop-in.
+      # unknown setting, so a warning that names an AidJobs unit fails too. The step checks unit
+      # syntax and settings; the program paths themselves are pinned by the unit tests in
+      # apps/backend/tests/test_crawler_cutover.py. crawler-undo.conf is a drop-in for
+      # aidjobs-backend.service and is verified installed as that unit's drop-in. A canary, a
+      # drop-in whose program does not exist, must be rejected, which proves drop-ins are read.
       - name: Verify systemd units
         working-directory: .
         shell: bash
@@ -108,7 +111,9 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           host="$work/AidJobs"
           backend="$host/apps/backend"
-          mkdir -p "$backend/.venv/bin" "$host/infra/lightsail" "$work/units" "$work/undo/aidjobs-backend.service.d"
+          host_sed="$(printf '%s\n' "$host" | sed 's/[\\&#]/\\&/g')"
+          mkdir -p "$backend/.venv/bin" "$host/infra/lightsail" "$work/units" \
+            "$work/undo/aidjobs-backend.service.d" "$work/canary/aidjobs-backend.service.d"
           : > "$backend/.env"
           : > "$backend/.deploy-env"
           : > "$backend/crawl_worker.py"
@@ -119,7 +124,7 @@ jobs:
           done
           copy() {
             if [ ! -f "infra/lightsail/$1" ]; then echo "infra/lightsail/$1 is missing"; exit 1; fi
-            sed "s#/home/ubuntu/AidJobs#$host#g" "infra/lightsail/$1" > "$2"
+            sed "s#/home/ubuntu/AidJobs#$host_sed#g" "infra/lightsail/$1" > "$2"
           }
           verify() {
             local dir="$1" out status=0
@@ -145,6 +150,19 @@ jobs:
           copy crawler-undo.conf "$work/undo/aidjobs-backend.service.d/zz-crawler-undo.conf"
           verify "$work/undo" "$work/undo/aidjobs-backend.service"
           echo "Verified infra/lightsail/crawler-undo.conf as a drop-in of aidjobs-backend.service"
+          cp "$work/units/aidjobs-backend.service" "$work/canary/aidjobs-backend.service"
+          printf '[Service]\nExecStart=\nExecStart=%s/aidjobs-canary-missing\n' "$work" \
+            > "$work/canary/aidjobs-backend.service.d/zz-crawler-undo.conf"
+          canary_status=0
+          canary_out="$(SYSTEMD_UNIT_PATH="$work/canary:" systemd-analyze verify --man=no \
+            "$work/canary/aidjobs-backend.service" 2>&1)" || canary_status=$?
+          if [ "$canary_status" -eq 0 ] || ! printf '%s\n' "$canary_out" | grep -q 'aidjobs-canary-missing'; then
+            printf '%s\n' "$canary_out"
+            echo "systemd-analyze verify did not reject the canary drop-in, so drop-ins are not being read"
+            exit 1
+          fi
+          printf '%s\n' "$canary_out"
+          echo "Canary drop-in rejected as expected (exit $canary_status)"
 
       - uses: actions/setup-python@v5
         with:

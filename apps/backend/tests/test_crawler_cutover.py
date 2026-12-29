@@ -167,7 +167,13 @@ for arg in "$@"; do
       echo "verify $arg" >> "$FAKE/log"
       cat "$arg" >> "$FAKE/seen"
       for drop in "$arg.d"/*.conf; do
-        [ -f "$drop" ] && { echo "dropin $drop" >> "$FAKE/log"; cat "$drop" >> "$FAKE/seen"; }
+        [ -f "$drop" ] && [ ! -f "$FAKE/ignore_dropins" ] &&
+          { echo "dropin $drop" >> "$FAKE/log"; cat "$drop" >> "$FAKE/seen";
+            missing="$(sed -n 's#^ExecStart=\(.*/aidjobs-canary-missing\)$#\1#p' "$drop")"
+            if [ -n "$missing" ]; then
+              echo "$arg: Command $missing is not executable: No such file or directory" >&2
+              exit 1
+            fi; }
       done
       workdir="$(sed -n 's/^WorkingDirectory=//p' "$arg")"
       [ -d "$workdir" ] || { echo "$arg: no $workdir" >&2; exit 1; }
@@ -204,6 +210,10 @@ def test_the_ci_unit_check_runs_from_the_root_before_the_test_lists():
     assert names.index(_VERIFY_STEP) < names.index("Lint executed suite")
     text = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "crawler-undo.conf is a drop-in" in text
+    comment = text[:text.index(f"- name: {_VERIFY_STEP}")].rsplit("fi\n", 1)[1]
+    comment = " ".join(line.strip().lstrip("#").strip() for line in comment.splitlines())
+    assert "checks unit syntax and settings" in comment
+    assert "pinned by the unit tests in apps/backend/tests/test_crawler_cutover.py" in comment
 
 
 @pytest.fixture
@@ -215,8 +225,8 @@ def ci_verify(tmp_path):
     script = tmp_path / "step.sh"
     script.write_bytes(_verify_step()["run"].encode("utf-8"))
 
-    def run(absent=False):
-        env = {**os.environ, "FAKE": _posix(fake), "RUNNER_TEMP": _posix(tmp_path)}
+    def run(absent=False, temp=tmp_path):
+        env = {**os.environ, "FAKE": _posix(fake), "RUNNER_TEMP": _posix(temp)}
         wrapper = 'export PATH="$FAKE/bin:$PATH"; '
         if absent:
             wrapper += ('command() { if [ "$1" = -v ] && [ "$2" = systemd-analyze ]; then '
@@ -369,6 +379,7 @@ case "$cmd" in
       printf 'SECRET=hidden\0AIDJOBS_PROCESS_ROLE=%s\0AIDJOBS_CRAWL_CONCURRENCY=1\0' "$role" \
         > "$AIDJOBS_PROC_DIR/100/environ"
     else
+      [ -f "$FAKE/web_dies" ] && rm -f "$FAKE/state/aidjobs-backend" "$AIDJOBS_PROC_DIR/100/environ"
       mkdir -p "$AIDJOBS_PROC_DIR/200"
       role=crawler; slots=1
       [ -f "$FAKE/crawler_role" ] && role="$(cat "$FAKE/crawler_role")"
@@ -475,10 +486,11 @@ def test_the_ci_unit_check_verifies_both_units_and_the_drop_in_on_copies(ci_veri
     verified = [Path(line.split(" ", 1)[1]).name for line in ci_verify.log()
                 if line.startswith("verify ")]
     assert verified == ["aidjobs-backend.service", "aidjobs-crawler.service",
-                        "aidjobs-backend.service"]
+                        "aidjobs-backend.service", "aidjobs-backend.service"]
     dropins = [Path(line.split(" ", 1)[1]).name for line in ci_verify.log()
                if line.startswith("dropin ")]
-    assert dropins == [UNDO_NAME]
+    assert dropins == [UNDO_NAME, UNDO_NAME]
+    assert "Canary drop-in rejected as expected" in done.stdout
     seen = ci_verify.seen()
     assert "/home/ubuntu/AidJobs" not in seen, "server paths are replaced in the copies"
     assert "AIDJOBS_PROCESS_ROLE=crawler" in seen and "AIDJOBS_PROCESS_ROLE=all" in seen
@@ -500,6 +512,23 @@ def test_the_ci_unit_check_fails_on_unit_errors_and_warnings(ci_verify):
     assert ci_verify.run().returncode == 0, "notes about the runner's own units are ignored"
     code.write_text("1", encoding="utf-8")
     assert ci_verify.run().returncode != 0
+
+
+@needs_bash
+def test_the_ci_unit_check_fails_when_systemd_ignores_drop_ins(ci_verify):
+    (ci_verify.fake / "ignore_dropins").touch()
+    done = ci_verify.run()
+    assert done.returncode != 0
+    assert "did not reject the canary drop-in" in done.stdout
+
+
+@needs_bash
+def test_the_ci_unit_check_handles_sed_characters_in_the_temp_path(ci_verify, tmp_path):
+    temp = tmp_path / "a#b&c"
+    temp.mkdir()
+    done = ci_verify.run(temp=temp)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "a#b&c/aidjobs-units." in ci_verify.seen()
 
 
 @needs_bash
@@ -582,6 +611,22 @@ def test_a_crawler_that_died_while_its_settings_were_read_stays_enabled(host, re
     assert done.returncode != 0
     assert "crawling is off" in done.stderr and "journalctl -u aidjobs-crawler" in done.stderr
     assert (host.fake / "state" / "aidjobs-crawler.enabled").exists()
+
+
+@needs_bash
+def test_a_website_that_died_during_startup_reports_the_crawler_still_enabled(host):
+    host.run("install")
+    host.website()
+    (host.fake / "web_dies").touch()
+    done = host.run("start-crawler")
+    assert done.returncode == 1
+    assert "aidjobs-backend stopped while starting aidjobs-crawler" in done.stderr
+    assert "aidjobs-crawler is still enabled and may be running" in done.stderr
+    assert "crawling is off" not in done.stderr
+    assert "journalctl -u aidjobs-crawler" in done.stderr
+    assert host.active("aidjobs-crawler")
+    assert (host.fake / "state" / "aidjobs-crawler.enabled").exists()
+    assert "lease" not in host.log()
 
 
 @needs_bash

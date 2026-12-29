@@ -100,7 +100,7 @@ wait_healthy() {
 }
 
 crawler_failed() {
-  warn "$1; crawling is off. Check: journalctl -u $CRAWLER -n 100. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
+  warn "$1; ${2:-crawling is off}. Check: journalctl -u $CRAWLER -n 100. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
   sudo systemctl --no-pager -l status "$CRAWLER" >&2 || true
   exit 1
 }
@@ -145,7 +145,7 @@ start_crawler() {
   slots="$(running_setting "$CRAWLER" AIDJOBS_CRAWL_CONCURRENCY)"
   web_slots="$(running_setting "$WEB" AIDJOBS_CRAWL_CONCURRENCY)"
   [ -n "$slots" ] || systemctl is-active --quiet "$CRAWLER" || crawler_failed "$CRAWLER stopped while starting"
-  [ -n "$web_slots" ] || systemctl is-active --quiet "$WEB" || crawler_failed "$WEB stopped while starting $CRAWLER"
+  [ -n "$web_slots" ] || systemctl is-active --quiet "$WEB" || crawler_failed "$WEB stopped while starting $CRAWLER" "$CRAWLER is still enabled and may be running"
   [ "$web_slots" = "$slots" ] || crawler_mismatch "the two units run with different AIDJOBS_CRAWL_CONCURRENCY"
 
   deadline=$((SECONDS + LEASE_TIMEOUT_SEC))
