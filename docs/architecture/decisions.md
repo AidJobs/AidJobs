@@ -12,9 +12,9 @@
 | D-4 | Phase-1 states | CA, DC, NY, IL, MA, TX, PA, FL, WA, CO, MN (then VA, MD, …). | TD plan |
 | D-5 | “Nonprofit” | IRS 501(c)(3) via stored EIN; not universities/hospitals/trade associations/unions in phase 1. | TD plan; Gate 8 / T2-05 |
 | D-6 | International sources | Keep existing crawls; stop new international onboard. | TD plan |
-| D-7 | No-deadline / unread sources | Working end **60 days** from first seen; hide unread source after **N=7** days (successful-read refine 17 Dec). Implemented W-69 / W-72 / recovery. | TD plan; contract |
+| D-7 | No-deadline / unread sources | Working end **60 days** from first seen; hide unread source after **N=7** days (successful-read refine 17 Dec). Implemented W-69 / W-72 / recovery. 30 December 2026: in the re-check classifier an employer HTTP 410 and a final URL path of `/vacancies/vacancy-not-found.aspx` are `hard_404` (built in #653, not yet merged). | TD plan; contract |
 | D-8 | Job identity | Keep title + cleaned apply link; add count/de-dupe safeguards; revisit employer id if dupes >3%. | TD plan |
-| D-9 | 404 vs 410 | Keep **404**; true 410 deferred. | TD plan |
+| D-9 | 404 vs 410 | Keep **404**; true 410 deferred. Unchanged by the 30 December 2026 D-7 decision on employer 410 responses. | TD plan |
 | D-10 | Server/DB location | Not decided yet — measure from US after caching work. | TD plan |
 | D-11 | Lightsail snapshots | **On** (keep 7). | TD plan; ledger |
 | D-12 | Frontend host | Production frontend is Amplify Gen 3 `aidjobs-frontend` (us-east-1), Amplify Pro (USD 20 a month, overage off). Canonical `https://www.aidjobs.co`; apex 308 to www. Vercel Git disconnected; Vercel project kept until the owner decides to remove it. Git auto-deploy failed for #605–#608; restored 26 December 2026 by #609 (both `aidjobs-frontend` and spare `aidjobs-frontend-2`); cause unproved. 21 December goal: notes-only and backend-only merges should not rebuild the website; Amplify Gen 3 does not currently skip those merges by path. Replaced 24 December 2026. | TD plan |
