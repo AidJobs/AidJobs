@@ -24,7 +24,7 @@ from tests.role_grants import GRANTS_FILE, ROLES_DIR, privileges_by_role, table_
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parents[1]
 INFRA = REPO / "infra"
-CODE = [p for d in ("app", "core", "crawler_v2", "pipeline", "contracts", "security")
+CODE = [p for d in ("app", "core", "crawler_v2", "contracts", "security")
         for p in sorted((BACKEND / d).rglob("*.py"))]
 CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py", BACKEND / "crawl_worker.py"]
 
@@ -89,11 +89,8 @@ BASELINE_MIGRATIONS = frozenset({
     "w52_sources_status_check.sql", "w53_sources_type_check.sql",
     "w69_d7_first_seen.sql",
 })
-# SQL whose table is a variable: pipeline/db_insert.py writes self.jobs_table (JOBS_TABLE,
-# default jobs; the server does not set it); app/pipeline_api.py reads jobs or, in shadow mode,
-# jobs_side.
+# SQL whose table is a variable: app/pipeline_api.py reads jobs or, in shadow mode, jobs_side.
 DYNAMIC_TABLES = {
-    "pipeline/db_insert.py": {"jobs": {"SELECT", "INSERT", "UPDATE"}},
     "app/pipeline_api.py": {"jobs": {"SELECT"}, "jobs_side": {"SELECT"}},
 }
 ALLOWED_PRIVILEGES = {"SELECT", "INSERT", "UPDATE", "DELETE"}

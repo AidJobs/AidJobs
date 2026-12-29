@@ -1091,7 +1091,7 @@ def test_the_crawler_collects_no_contacts(caplog):
 # Nothing else speaks for AidJobs ------------------------------------------------------------
 
 _PRODUCTION = ["main.py", "orchestrator.py", "app", "contracts", "core", "crawler", "crawler_v2",
-               "pipeline", "security"]
+               "security"]
 
 
 def _production_files():
@@ -1120,13 +1120,13 @@ def test_only_known_third_parties_are_called_outside_the_fetch_policy():
         path.relative_to(BACKEND).as_posix() for path in _production_files()
         if clients.search(path.read_text(encoding="utf-8", errors="replace"))
     }
-    # OpenRouter for the dormant extractor's AI fallback, which the crawler no longer calls
-    # (contract section 10 amendment). Countries are read offline (W-27, W-37). IndexNow /
+    # The dormant extractor's OpenRouter fallback is gone (X-8). Countries are read offline
+    # (W-27, W-37). IndexNow /
     # Google Indexing API after crawl finish (UX-24 PR 2).
     # T6-05: catalogue_revalidate POSTs only to our own frontend ISR hook, not a crawl target.
     assert found <= {"app/search_indexing.py",
-                     "app/catalogue_revalidate.py",
-                     "pipeline/ai_fallback.py"}
+                     "app/catalogue_revalidate.py"}
+    assert not (BACKEND / "pipeline" / "ai_fallback.py").exists()
     assert not (BACKEND / "app" / "ai_service.py").exists()
     assert not (BACKEND / "core" / "net.py").exists()
     assert not (BACKEND / "core" / "robots.py").exists()

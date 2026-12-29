@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-import core.rollout_config as rollout_config
 from contracts.outbound import FetchResult, crawl_budget
 from crawler_v2 import simple_crawler
 from crawler_v2.job_pages import (
@@ -67,12 +66,8 @@ def _row(n, host="relief.example"):
 
 
 @pytest.fixture
-def crawler(monkeypatch):
+def crawler():
     """A SimpleCrawler whose database reads, stored copies and job pages are all fakes."""
-    monkeypatch.setattr(
-        rollout_config, "_rollout_config",
-        types.SimpleNamespace(should_use_new_extractor=lambda url: False, rollout_percent=0),
-    )
     crawler = SimpleCrawler("postgresql://unused@127.0.0.1/none")
     crawler.html_storage = None
     crawler.quality_scorer = None

@@ -225,7 +225,7 @@ CANONICAL_SQL = (
     "status = 'active' AND deleted_at IS NULL AND (deadline IS NULL OR deadline >= CURRENT_DATE)"
 )
 
-SCAN_DIRS = ("app", "core", "contracts", "crawler_v2", "crawler", "pipeline", "security", "config")
+SCAN_DIRS = ("app", "core", "contracts", "crawler_v2", "crawler", "security", "config")
 SCAN_FILES = ("orchestrator.py", "main.py")
 
 

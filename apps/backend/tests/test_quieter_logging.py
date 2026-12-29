@@ -10,13 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import types
 from datetime import datetime
 
 import pytest
 
 import core.html_storage as html_storage_module
-import core.rollout_config as rollout_config
 import crawler_v2.job_pages as job_pages
 from contracts.admission import log_admission_rejections
 from contracts.outbound import crawl_budget
@@ -132,11 +130,7 @@ def one_day(monkeypatch):
 
 
 @pytest.fixture
-def crawler(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        rollout_config, "_rollout_config",
-        types.SimpleNamespace(should_use_new_extractor=lambda url: False, rollout_percent=0),
-    )
+def crawler(tmp_path):
     crawler = SimpleCrawler("postgresql://unused@127.0.0.1/none")
     crawler.database = _Database()
     crawler._get_db_conn = crawler.database.connect

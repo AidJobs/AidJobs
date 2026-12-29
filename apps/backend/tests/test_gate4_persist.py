@@ -1201,14 +1201,11 @@ def test_manual_crawl_still_uses_the_single_orchestrator():
 
 def test_production_extractor_does_not_insert():
     html = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
-    assert "enable_storage=False" in html
-    assert "shadow_mode=False" in html
-    extractor = (ROOT / "pipeline" / "extractor.py").read_text(encoding="utf-8")
-    guard = "if db_url and (enable_storage is None or enable_storage):"
-    assert guard in extractor
-    db_url = "postgresql://example"
-    enable_storage = False
-    assert not (db_url and (enable_storage is None or enable_storage))
+    # X-8: the dormant pipeline extractor and its rollout branch are gone.
+    assert not (ROOT / "pipeline" / "extractor.py").exists()
+    assert "pipeline." not in html
+    assert "Extractor(" not in html
+    assert "db_insert" not in html
     for name in ("rss_crawler.py", "api_crawler.py"):
         text = (ROOT / "crawler_v2" / name).read_text(encoding="utf-8")
         # W-35 3b: feed/JSON readers; dead pipeline.extractor calls removed.
