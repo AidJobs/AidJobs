@@ -3495,6 +3495,22 @@ def test_a_dropped_description_stays_dropped_until_its_job_reopens(db):
     assert _blank_for_pages(source["id"], 3) is False
 
 
+def test_the_page_plan_keeps_blank_jobs_inside_the_retention_or_due_today(db):
+    source = _add_source()
+    cases = {
+        1: "deadline = CURRENT_DATE, expired_at = NOW() - interval '100 days'",
+        2: "deadline = CURRENT_DATE - 89, expired_at = NOW()",
+        3: "deadline = CURRENT_DATE - 1, expired_at = NOW() - interval '89 days'",
+        4: "deadline = CURRENT_DATE - 1, expired_at = NOW() - interval '100 days'",
+        5: "deadline = CURRENT_DATE - 90, expired_at = NOW()",
+    }
+    for n, assignment in cases.items():
+        _store_job(source["id"], n, status="expired", description=None)
+        _sql(f"UPDATE jobs SET {assignment} WHERE title = %s", (f"Programme Officer {n}",))
+    blank = {n: _blank_for_pages(source["id"], n) for n in cases}
+    assert blank == {1: True, 2: True, 3: True, 4: False, 5: False}
+
+
 def test_the_daily_pass_skips_a_row_a_crawl_holds_and_finishes_it_on_the_next_round(db):
     source = _add_source()
     for n in (1, 2):

@@ -410,6 +410,76 @@ def test_other_jobs_still_take_the_incoming_description(stored):
     assert "description = %s" in _written(statements)
 
 
+def _assignments(statements):
+    """The columns and values of the writer's one field update."""
+    sql, params = next(
+        (sql, params) for sql, params in statements
+        if sql.startswith("UPDATE jobs SET") and "updated_at = %s" in sql
+    )
+    names = [part.split(" = ")[0] for part in sql[len("UPDATE jobs SET "):].split(", ")]
+    return dict(zip(names, params))
+
+
+BOARD = "https://nature.wd108.myworkdayjobs.com/ExternalCareers"
+LEGACY_URL = "https://nature.wd108.myworkdayjobs.com/job/City/Role_JR1"
+HEALED_URL = "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/City/Role_JR1"
+
+
+def _persist_healed(*rows):
+    cursor = Cursor(rows)
+    outcome = persist_candidate(
+        cursor, {"title": TITLE, "apply_url": LEGACY_URL, "admitted": True,
+                 "description": ADVERT},
+        observed_at=WHEN, heuristics=False, source_id="src-1", careers_url=BOARD,
+    )
+    return outcome, cursor.statements
+
+
+def _board_row(url, **overrides):
+    return _closed(canonical_hash=algorithm_a(TITLE, url), apply_url=url, **overrides)
+
+
+def test_a_healed_legacy_hash_match_keeps_its_dropped_description():
+    outcome, statements = _persist_healed(_board_row(LEGACY_URL))
+    assert outcome == "updated"
+    written = _assignments(statements)
+    assert written["apply_url"] == HEALED_URL
+    assert "description" not in written
+
+
+def test_another_loaded_row_is_not_taken_for_the_match():
+    other = _board_row(LEGACY_URL, id="row-0")
+    match = _board_row(HEALED_URL, status="active", expired_at=None, deadline=None)
+    outcome, statements = _persist_healed(other, match)
+    assert outcome == "updated"
+    assert _assignments(statements)["description"] == ADVERT
+    update = next(params for sql, params in statements if "description = %s" in sql)
+    assert update[-1] == "row-1"
+
+    other = _board_row(LEGACY_URL, id="row-0", status="active", expired_at=None, deadline=None)
+    _outcome, statements = _persist_healed(other, _board_row(HEALED_URL))
+    assert "description = %s" not in _written(statements)
+
+
+def test_derived_fields_still_come_from_the_ignored_advert():
+    advert = (
+        "Le chargé de programme coordonne les équipes de terrain et prépare les rapports "
+        "pour la direction. Ce poste est entièrement en télétravail."
+    )
+    outcome, statements, _returned = _persist(_closed(), description=advert)
+    assert outcome == "updated"
+    written = _assignments(statements)
+    assert "description" not in written
+    assert (written["work_modality"], written["advert_language"]) == ("remote", "fr")
+
+
+@pytest.mark.parametrize("deadline", ["soon", "2026-13-01", "12/01/2026"])
+def test_an_unreadable_incoming_deadline_keeps_the_description(deadline):
+    outcome, statements, _returned = _persist(_closed(), description=ADVERT, deadline=deadline)
+    assert outcome == "updated"
+    assert _assignments(statements)["description"] == ADVERT
+
+
 def test_the_page_plan_read_leaves_out_kept_blank_descriptions():
     from crawler_v2.simple_crawler import SimpleCrawler
 
