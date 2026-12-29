@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { adminDateTime } from '@/lib/dates';
 import { sourceRowActions } from '@/lib/admin/danger';
+import { createQueuedRefresh, queuedCrawlMessage } from '@/lib/admin/queuedCrawl';
 import {
   ADAPTIVE_SCHEDULE_NOTE,
   MAX_CUSTOM_FREQ_DAYS,
@@ -383,6 +384,17 @@ export default function AdminSourcesPage() {
       };
     }
   }, [showCrawlDetails, selectedSourceForDetails?.id, refreshCrawlDetails]);
+
+  // Queued crawl and enrich: refresh the open details once the crawl program has had time.
+  const [queuedRefresh] = useState(() =>
+    createQueuedRefresh((sourceId) => {
+      void refreshCrawlDetails(sourceId, true);
+    })
+  );
+  useEffect(() => {
+    queuedRefresh.setOpenSource(showCrawlDetails ? selectedSourceForDetails?.id ?? null : null);
+    return () => queuedRefresh.setOpenSource(null);
+  }, [queuedRefresh, showCrawlDetails, selectedSourceForDetails?.id]);
 
   const [exportingSourceId, setExportingSourceId] = useState<string | null>(null);
 
@@ -871,6 +883,15 @@ export default function AdminSourcesPage() {
 
       const json = await res.json();
       if (json.status === 'ok') {
+        const queued = queuedCrawlMessage(json);
+        if (queued !== null) {
+          toast.success(queued);
+          fetchSources();
+          if (queuedRefresh.schedule(id)) {
+            await refreshCrawlDetails(id, false);
+          }
+          return;
+        }
         toast.success(
           json.message ||
             json.data?.message ||
@@ -936,6 +957,15 @@ export default function AdminSourcesPage() {
 
       const json = await res.json();
       if (json.status === 'ok') {
+        const queued = queuedCrawlMessage(json);
+        if (queued !== null) {
+          toast.success(queued);
+          fetchSources();
+          if (queuedRefresh.schedule(id)) {
+            await refreshCrawlDetails(id, false);
+          }
+          return;
+        }
         const message =
           json.data?.message ||
           json.message ||

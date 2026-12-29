@@ -89,6 +89,63 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # S-5: systemd-analyze verify on the two Lightsail units. It reads temporary copies in
+      # which the server's /home/ubuntu/AidJobs paths point at stand-ins (venv programs, env
+      # files), so a missing production path cannot fail it. systemd-analyze only warns about an
+      # unknown setting, so a warning that names an AidJobs unit fails too. crawler-undo.conf is
+      # a drop-in for aidjobs-backend.service and is verified installed as that unit's drop-in.
+      - name: Verify systemd units
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v systemd-analyze >/dev/null 2>&1; then
+            echo "systemd-analyze is not installed; skipping the systemd unit check"
+            exit 0
+          fi
+          systemd-analyze --version
+          work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aidjobs-units.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          host="$work/AidJobs"
+          backend="$host/apps/backend"
+          mkdir -p "$backend/.venv/bin" "$host/infra/lightsail" "$work/units" "$work/undo/aidjobs-backend.service.d"
+          : > "$backend/.env"
+          : > "$backend/.deploy-env"
+          : > "$backend/crawl_worker.py"
+          cp infra/lightsail/aidjobs-crawler.service "$host/infra/lightsail/"
+          for program in python uvicorn; do
+            printf '#!/bin/sh\nexit 0\n' > "$backend/.venv/bin/$program"
+            chmod +x "$backend/.venv/bin/$program"
+          done
+          copy() {
+            if [ ! -f "infra/lightsail/$1" ]; then echo "infra/lightsail/$1 is missing"; exit 1; fi
+            sed "s#/home/ubuntu/AidJobs#$host#g" "infra/lightsail/$1" > "$2"
+          }
+          verify() {
+            local dir="$1" out status=0
+            shift
+            out="$(SYSTEMD_UNIT_PATH="$dir:" systemd-analyze verify --man=no "$@" 2>&1)" || status=$?
+            if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+            if [ "$status" -ne 0 ]; then echo "systemd-analyze verify failed (exit $status)"; exit 1; fi
+            if printf '%s\n' "$out" | grep -Eq 'aidjobs-(backend|crawler)\.service|zz-crawler-undo\.conf'; then
+              echo "systemd-analyze verify reported a problem in an AidJobs unit"
+              exit 1
+            fi
+          }
+          for unit in aidjobs-backend.service aidjobs-crawler.service; do
+            copy "$unit" "$work/units/$unit"
+          done
+          verify "$work/units" "$work/units/aidjobs-backend.service" "$work/units/aidjobs-crawler.service"
+          for unit in aidjobs-backend.service aidjobs-crawler.service; do
+            echo "Verified infra/lightsail/$unit"
+          done
+          # crawler-undo.conf is a drop-in, so it is checked on a second copy of the website unit.
+          echo "infra/lightsail/crawler-undo.conf is a drop-in for aidjobs-backend.service"
+          cp "$work/units/aidjobs-backend.service" "$work/undo/aidjobs-backend.service"
+          copy crawler-undo.conf "$work/undo/aidjobs-backend.service.d/zz-crawler-undo.conf"
+          verify "$work/undo" "$work/undo/aidjobs-backend.service"
+          echo "Verified infra/lightsail/crawler-undo.conf as a drop-in of aidjobs-backend.service"
+
       - uses: actions/setup-python@v5
         with:
           python-version-file: apps/backend/.python-version
