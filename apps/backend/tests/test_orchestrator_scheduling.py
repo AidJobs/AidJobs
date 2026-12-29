@@ -1285,6 +1285,35 @@ def test_c6_a_backlog_without_a_started_crawl_waits(loop_orch, monkeypatch):
     assert _rounds(loop_orch, monkeypatch, 2) == [300, 300]
 
 
+@pytest.mark.parametrize("outcome", ["locked", "refused", "error"])
+def test_c6_a_source_falling_due_during_a_round_that_started_nothing_waits(
+    loop_orch, monkeypatch, outcome
+):
+    table = loop_orch.schedule
+    table.add("a", -10)
+    table.add("new", 5)
+    loop_orch.outcomes["a"] = outcome
+    loop_orch.crawl_seconds = 10
+    assert _rounds(loop_orch, monkeypatch, 1) == [300]
+    assert table.rounds == [["a"]]
+    assert [r["id"] for r in table.due()] == ["a", "new"]
+
+
+def test_c6_a_source_falling_due_just_after_an_empty_round_waits(loop_orch, monkeypatch):
+    table = loop_orch.schedule
+    table.add("new", 5)
+    select = loop_orch.get_due_sources
+
+    async def then_time_passes(limit=MAX_SOURCES_PER_RUN):
+        sources = await select(limit)
+        table.now += 10
+        return sources
+
+    loop_orch.get_due_sources = then_time_passes
+    assert _rounds(loop_orch, monkeypatch, 1) == [300]
+    assert table.rounds == [[]]
+
+
 def test_c6_twenty_stuck_sources_ahead_of_a_backlog_do_not_spin(loop_orch, monkeypatch):
     for n in range(25):
         loop_orch.schedule.add(f"s{n:02d}", -100 + n)
@@ -1337,6 +1366,22 @@ def test_c6_periodic_tasks_run_at_start_then_at_most_every_five_minutes(loop_orc
         assert times[0] == 0
         assert 3 <= len(times) < len(loop_orch.schedule.rounds) / 3
         assert all(300 <= b - a <= 302 for a, b in zip(times, times[1:]))
+
+
+def test_c6_a_round_without_periodic_tasks_wakes_when_they_are_due(loop_orch, monkeypatch):
+    loop_orch.schedule.add("a", 100)
+    first, second, _third = _rounds(loop_orch, monkeypatch, 3)
+    assert _about(first, 100)
+    assert second == pytest.approx(300 - first)
+    assert [at for name, at in loop_orch.periodic if name == "daily_pass"] == [0, 300]
+
+
+def test_c6_overdue_periodic_tasks_still_leave_a_one_second_wait(loop_orch, monkeypatch):
+    loop_orch.schedule.add("a", 100)
+    loop_orch.crawl_seconds = 250  # the second round outlasts the periodic interval
+    first, second = _rounds(loop_orch, monkeypatch, 2)
+    assert _about(first, 100)
+    assert second == 1
 
 
 def test_c6_periodic_tasks_are_not_repeated_during_a_backlog(loop_orch, monkeypatch):

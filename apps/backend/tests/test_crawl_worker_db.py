@@ -442,3 +442,32 @@ def test_c6_the_scheduler_drains_a_backlog_and_waits_on_a_locked_source(
     assert waits[0] == 0
     assert 290 < waits[1] <= 300
     assert crawled == [ids[f"backlog{n:02d}"] for n in range(22)]
+
+
+def test_c6_a_backlog_behind_twenty_attempted_sources_waits(db, monkeypatch):  # noqa: F811
+    ids = _schedule([(f"stuck{n:02d}", "active", -1000 + n) for n in range(21)])
+    orch = _orch()
+    attempted = []
+
+    async def stays_due(src):
+        attempted.append(str(src["id"]))
+        return {"status": "ok", "crawl_run_id": "run", "started": True}
+
+    orch.run_source_with_lock = stays_due
+    assert _scheduler_waits(orch, monkeypatch, 1) == [300]
+    assert attempted == [ids[f"stuck{n:02d}"] for n in range(20)]
+
+
+def test_c6_an_attempted_source_does_not_set_the_next_wake(db, monkeypatch):  # noqa: F811
+    _schedule([("attempted", "active", -10), ("other", "active", 200)])
+    orch = _orch()
+
+    async def due_again_soon(src):
+        await asyncio.to_thread(
+            _sql, "UPDATE sources SET next_run_at = NOW() + interval '30 seconds' WHERE id = %s",
+            (src["id"],))
+        return {"status": "ok", "crawl_run_id": "run", "started": True}
+
+    orch.run_source_with_lock = due_again_soon
+    [wait] = _scheduler_waits(orch, monkeypatch, 1)
+    assert 170 < wait <= 202
