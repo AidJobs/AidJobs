@@ -329,16 +329,18 @@ def test_dead_crawler_hooks_stay_removed():
                  "shadow_mode", "_get_canonical_hash", "_validate_sql_construction"):
         assert hook not in source, hook
     assert not _EXTRACTION_ENV_READ.search(source)
-    assert list(inspect.signature(SimpleCrawler.__init__).parameters) == [
-        "self", "db_url", "store_html"]
+    parameters = inspect.signature(SimpleCrawler.__init__).parameters
+    assert list(parameters) == ["self", "db_url", "store_html"]
+    assert parameters["store_html"].kind is inspect.Parameter.KEYWORD_ONLY
 
 
 def test_global_heuristics_is_a_constant(monkeypatch):
     assert getattr(identity, "EXTRACTION_GLOBAL_HEURISTICS", None) is True
     monkeypatch.setenv("EXTRACTION_GLOBAL_HEURISTICS", "false")
-    assert identity.write_key(
-        "Programme Officer", "https://example.org/jobs/1",
-    ) == "534618b6e994bde00d08cd0bead39fbd"
+    title, url = "Programme Officer", "https://Example.org/jobs/1/?utm_source=x#top"
+    expected = identity.algorithm_b(title, url)
+    assert expected != identity.algorithm_a(title, url)
+    assert identity.write_key(title, url) == expected
     assert SimpleCrawler(DB_URL, store_html=False).use_global_heuristics is True
     assert len(load_duplicate_mail_lines(_Cursor())) == 2
     for relative in ("crawler_v2/simple_crawler.py", "contracts/identity.py",
