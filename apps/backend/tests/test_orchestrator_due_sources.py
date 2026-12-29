@@ -224,6 +224,111 @@ def test_get_due_sources_runs_off_the_loop_with_the_default_limit(scheduler):
     assert seen == [(MAX_SOURCES_PER_RUN, False), (3, False)]
 
 
+# --- C-6: due sources chosen and ordered in SQL ----------------------------------------------
+
+
+class _SourcesCursor(_Cursor):
+    """Answers the due query as PostgreSQL would: the WHERE filter, then ORDER BY and LIMIT
+    only when the statement asks for them."""
+
+    def execute(self, sql, params=None):
+        super().execute(sql, params)
+        text = self.conn.statements[-1][0]
+        rows = [dict(r) for r in self.conn.rows if r["status"] == "active"
+                and (r["next_run_at"] is None or r["next_run_at"] <= NOW_UTC)]
+        if "ORDER BY next_run_at NULLS FIRST, id" in text:
+            rows.sort(key=lambda r: (r["next_run_at"] is not None,
+                                     r["next_run_at"] or NOW_UTC, r["id"]))
+        if text.endswith("LIMIT %s"):
+            rows = rows[:params[0]]
+        self.result = rows
+
+    def fetchall(self):
+        return self.result
+
+
+class _SourcesConn(_Conn):
+    def cursor(self, cursor_factory=None):
+        self.factories.append(cursor_factory)
+        return _SourcesCursor(self)
+
+
+def _scored(rows, priority=5):
+    _Scorer.scores = {r["id"]: (priority, 0.0) for r in rows}
+    return rows
+
+
+def test_c6_due_sources_come_never_scheduled_first_then_oldest_then_by_id(scheduler):
+    hour_ago = NOW_UTC - timedelta(hours=1)
+    rows = [
+        _row("d", next_run_at=NOW_UTC),
+        _row("c", next_run_at=hour_ago),
+        _row("b", next_run_at=hour_ago),
+        _row("z"),
+        _row("y"),
+        _row("a", next_run_at=NOW_UTC - timedelta(days=2)),
+    ]
+    _Scorer.scores = {"d": (10, 90.0), "c": (9, 0.0), "b": (1, 0.0), "z": (2, 0.0),
+                      "y": (1, 0.0), "a": (3, 0.0)}
+    conn = _SourcesConn(rows)
+    due = _due(scheduler, conn)
+    assert [s["id"] for s in due] == ["y", "z", "a", "b", "c", "d"]
+    assert len(conn.statements) == 1
+    assert conn.closed == 1
+
+
+def test_c6_due_selection_scores_no_source_and_returns_the_plain_rows(scheduler):
+    rows = _scored([_row("a"), _row("b", next_run_at=NOW_UTC)])
+    due = _due(scheduler, _SourcesConn(rows))
+    assert due == rows
+    assert _Scorer.made == [] and _Scorer.calls == []
+
+
+@pytest.mark.parametrize("hour", [0, 9, 12, 16, 17, 23])
+def test_c6_the_time_of_day_does_not_change_the_order(scheduler, hour):
+    _Clock.hour_now = hour
+    rows = [_row("low"), _row("mid", next_run_at=NOW_UTC - timedelta(hours=1)),
+            _row("top", next_run_at=NOW_UTC)]
+    _Scorer.scores = {"low": (3, 100.0), "mid": (4, 0.0), "top": (9, 0.0)}
+    due = _due(scheduler, _SourcesConn(rows))
+    assert [s["id"] for s in due] == ["low", "mid", "top"]
+
+
+def test_c6_at_most_twenty_due_sources_are_read_by_default(scheduler):
+    rows = _scored([_row(f"s{n:02d}", next_run_at=NOW_UTC - timedelta(minutes=n))
+                    for n in range(25)])
+    conn = _SourcesConn(rows)
+    scheduler._get_db_conn = lambda: conn
+    due = asyncio.run(scheduler.get_due_sources())
+    assert [s["id"] for s in due] == [f"s{n:02d}" for n in range(24, 4, -1)]
+    [(_sql, params)] = conn.statements
+    assert tuple(params) == (20,)
+
+
+def test_c6_a_smaller_limit_is_applied_by_the_query(scheduler):
+    rows = _scored([_row("b"), _row("a"), _row("c")])
+    conn = _SourcesConn(rows)
+    assert [s["id"] for s in _due(scheduler, conn, limit=2)] == ["a", "b"]
+    assert tuple(conn.statements[0][1]) == (2,)
+    assert _due(scheduler, _SourcesConn(rows), limit=0) == []
+
+
+def test_c6_only_active_sources_that_are_due_are_chosen(scheduler):
+    rows = _scored([
+        _row("due", next_run_at=NOW_UTC),
+        _row("new"),
+        _row("later", next_run_at=NOW_UTC + timedelta(seconds=1)),
+        _row("paused", status="paused"),
+        _row("pending", status="pending_validation"),
+        _row("deleted", status="deleted"),
+    ])
+    conn = _SourcesConn(rows)
+    assert [s["id"] for s in _due(scheduler, conn)] == ["new", "due"]
+    sql = conn.statements[0][0]
+    assert "WHERE status = 'active' AND (next_run_at IS NULL OR next_run_at <= NOW())" in sql
+    assert "crawl_locks" not in sql
+
+
 # --- _get_db_conn ----------------------------------------------------------------------------
 
 

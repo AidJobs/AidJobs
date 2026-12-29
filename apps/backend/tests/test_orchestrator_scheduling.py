@@ -1071,3 +1071,334 @@ def test_the_lease_tasks_use_the_crawler_connection_budget(lease_orch):
 
     asyncio.run(scenario())
     assert set(seen) == {"crawler"}
+
+
+# --- C-6: the wait between scheduler rounds --------------------------------------------------
+
+
+class _Schedule:
+    """public.sources and the database's clock, answering the due query and the query that
+    finds the next due time. Times are seconds on the database's clock."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.rows = {}
+        self.rounds = []
+        self.fail_due = None
+        self.fail_next = None
+        self.connects = 0
+        self.closes = 0
+
+    def add(self, source_id, at=None, status="active"):
+        self.rows[source_id] = {"id": source_id, "at": at, "status": status}
+
+    def due(self):
+        rows = [r for r in self.rows.values() if r["status"] == "active"
+                and (r["at"] is None or r["at"] <= self.now)]
+        return sorted(rows, key=lambda r: (r["at"] is not None, r["at"] or 0, r["id"]))
+
+    def answer(self, sql, params):
+        if sql.startswith("SET LOCAL"):
+            return []
+        if "org_name" in sql:
+            if self.fail_due is not None:
+                raise self.fail_due
+            rows = self.due()
+            if "LIMIT" in sql:
+                rows = rows[:params[0]]
+            self.rounds.append([r["id"] for r in rows])
+            return [{"id": r["id"], "org_name": r["id"], "next_run_at": None} for r in rows]
+        if self.fail_next is not None:
+            raise self.fail_next
+        attempted = set(params["attempted"])
+        backlog = any(r["id"] not in attempted for r in self.due()[:params["limit"]])
+        later = [r["at"] for r in self.rows.values() if r["status"] == "active"
+                 and r["at"] is not None and r["at"] > self.now and r["id"] not in attempted]
+        return [(backlog, (min(later) - self.now) if later else None)]
+
+
+class _ScheduleCursor:
+    def __init__(self, table):
+        self.table = table
+        self.result = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.result = self.table.answer(" ".join(sql.split()), params)
+
+    def fetchall(self):
+        return self.result
+
+    def fetchone(self):
+        return self.result[0] if self.result else None
+
+
+class _ScheduleConn:
+    def __init__(self, table):
+        self.table = table
+        table.connects += 1
+
+    def cursor(self, cursor_factory=None):
+        return _ScheduleCursor(self.table)
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        self.table.closes += 1
+
+
+@pytest.fixture
+def loop_orch(monkeypatch):
+    """A real CrawlerOrchestrator on a fake sources table. Each source's crawl follows
+    `outcomes[id]` (default "ok"); the periodic tasks are counted; sleeps advance the clock."""
+    import app.source_health as source_health
+
+    class _Scorer:
+        def __init__(self, db_url):
+            pass
+
+        def calculate_health_score(self, source_id, source_data=None):
+            return {"score": 80.0, "priority": 5, "components": {"activity": 0.0}}
+
+    monkeypatch.setattr(source_health, "SourceHealthScorer", _Scorer)
+    for name in ("SimpleCrawler", "SimpleRSSCrawler", "SimpleAPICrawler"):
+        monkeypatch.setattr(orchestrator, name, lambda db_url: None)
+    table = _Schedule()
+    monkeypatch.setattr(orchestrator, "time", types.SimpleNamespace(
+        monotonic=lambda: table.now, time=lambda: 1_800_000_000 + table.now,
+        sleep=time.sleep, perf_counter=time.perf_counter))
+    instance = CrawlerOrchestrator("postgresql://unused@127.0.0.1:5432/unused_test")
+    instance._get_db_conn = lambda retries=3, timeout=10: _ScheduleConn(table)
+    instance.schedule = table
+    instance.outcomes = {}
+    instance.crawl_seconds = 0.0
+    instance.crawled = []
+    instance.periodic = []
+    instance.waits = []
+
+    async def run(source):
+        sid = source["id"]
+        outcome = instance.outcomes.get(sid, "ok")
+        table.now += instance.crawl_seconds
+        if outcome == "error":
+            raise psycopg2.OperationalError("could not begin")
+        if outcome == "locked":
+            return {"status": "ok", "crawl_run_id": "other", "started": False}
+        if outcome == "refused":
+            return {"status": "warn", "crawl_run_id": None, "started": False}
+        instance.crawled.append(sid)
+        if outcome == "ok":
+            table.rows[sid]["at"] = table.now + 86400
+        elif outcome == "soon":
+            table.rows[sid]["at"] = table.now + 0.01
+        return {"status": "ok", "crawl_run_id": f"run-{sid}", "started": True}
+
+    def task(name):
+        async def once():
+            instance.periodic.append((name, table.now))
+            return None
+        return once
+
+    instance.run_source_with_lock = run
+    instance.daily_pass_once = task("daily_pass")
+    instance.paused_retry_once = task("paused_retry")
+    instance.crawl_health_once = task("crawl_health")
+    instance.enrich_blank_due_once = task("enrich")
+    return instance
+
+
+def _rounds(orch, monkeypatch, count, on_wait=None):
+    """Run scheduler_loop until it has waited `count` times; return the waits."""
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds):
+        orch.waits.append(seconds)
+        orch.schedule.now += seconds
+        if on_wait is not None:
+            on_wait(len(orch.waits))
+        if len(orch.waits) >= count:
+            orch.running = False
+        await real_sleep(0)
+
+    monkeypatch.setattr(orchestrator.asyncio, "sleep", sleep)
+    orch.running = True
+    asyncio.run(asyncio.wait_for(orch.scheduler_loop(), 10))
+    assert orch.schedule.closes == orch.schedule.connects
+    return orch.waits
+
+
+def _about(wait, seconds):
+    return seconds <= wait <= seconds + 2
+
+
+def test_c6_the_scheduler_sleeps_until_the_next_due_time(loop_orch, monkeypatch):
+    loop_orch.schedule.add("a", 45)
+    loop_orch.schedule.add("b", 200)
+    waits = _rounds(loop_orch, monkeypatch, 2)
+    assert _about(waits[0], 45)
+    assert loop_orch.crawled == ["a"]
+    assert _about(waits[1], 200 - waits[0])
+
+
+@pytest.mark.parametrize("at", [None, 300, 3600])
+def test_c6_the_wait_is_at_most_five_minutes(loop_orch, monkeypatch, at):
+    if at is not None:
+        loop_orch.schedule.add("a", at)
+    loop_orch.schedule.add("paused", 10, status="paused")
+    assert _rounds(loop_orch, monkeypatch, 1) == [300]
+
+
+def test_c6_the_wait_is_measured_on_the_database_clock(loop_orch, monkeypatch, clock):
+    # Python's clock is pinned to another day; only the database's interval counts.
+    loop_orch.schedule.add("a", 90)
+    assert _about(_rounds(loop_orch, monkeypatch, 1)[0], 90)
+
+
+def test_c6_a_source_due_in_a_moment_still_gets_a_short_real_wait(loop_orch, monkeypatch):
+    loop_orch.schedule.add("a", 0.001)
+    [wait] = _rounds(loop_orch, monkeypatch, 1)
+    assert 1 <= wait <= 3
+
+
+def test_c6_a_backlog_is_taken_without_sleeping(loop_orch, monkeypatch):
+    for n in range(45):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+    waits = _rounds(loop_orch, monkeypatch, 3)
+    assert waits == [0, 0, 300]
+    assert loop_orch.crawled == [f"s{n:02d}" for n in range(45)]
+    assert [len(r) for r in loop_orch.schedule.rounds] == [20, 20, 5]
+
+
+@pytest.mark.parametrize("outcome", ["stuck", "locked", "refused", "error", "soon"])
+def test_c6_an_attempted_source_still_due_waits_the_normal_interval(
+    loop_orch, monkeypatch, outcome
+):
+    loop_orch.schedule.add("a", None)
+    loop_orch.outcomes["a"] = outcome
+    assert _rounds(loop_orch, monkeypatch, 3) == [300, 300, 300]
+    assert loop_orch.schedule.rounds == [["a"]] * 3
+
+
+def test_c6_an_attempted_source_waits_for_the_next_other_due_source(loop_orch, monkeypatch):
+    loop_orch.schedule.add("stuck", None)
+    loop_orch.schedule.add("later", 120)
+    loop_orch.outcomes["stuck"] = "stuck"
+    [wait] = _rounds(loop_orch, monkeypatch, 1)
+    assert _about(wait, 120)
+
+
+def test_c6_a_source_already_queued_in_this_process_counts_as_attempted(
+    loop_orch, monkeypatch
+):
+    loop_orch.schedule.add("busy", -10)
+    loop_orch.schedule.add("a", -5)
+    loop_orch._queued.add("busy")
+    assert _rounds(loop_orch, monkeypatch, 1) == [300]
+    assert loop_orch.crawled == ["a"]
+
+
+def test_c6_a_backlog_without_a_started_crawl_waits(loop_orch, monkeypatch):
+    for n in range(25):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+        loop_orch.outcomes[f"s{n:02d}"] = "locked"
+    assert _rounds(loop_orch, monkeypatch, 2) == [300, 300]
+
+
+def test_c6_twenty_stuck_sources_ahead_of_a_backlog_do_not_spin(loop_orch, monkeypatch):
+    for n in range(25):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+        loop_orch.outcomes[f"s{n:02d}"] = "stuck"
+    assert _rounds(loop_orch, monkeypatch, 2) == [300, 300]
+
+
+def test_c6_a_stuck_source_beside_progress_does_not_stop_the_backlog(loop_orch, monkeypatch):
+    loop_orch.schedule.add("stuck", None)
+    loop_orch.outcomes["stuck"] = "locked"
+    for n in range(30):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+    assert _rounds(loop_orch, monkeypatch, 2) == [0, 300]
+    assert len(loop_orch.crawled) == 30
+
+
+def test_c6_a_failed_next_due_read_falls_back_to_five_minutes(loop_orch, monkeypatch, caplog):
+    loop_orch.schedule.add("a", 30)
+    loop_orch.schedule.fail_next = psycopg2.OperationalError("gone")
+    caplog.set_level(logging.WARNING, logger="orchestrator")
+    assert _rounds(loop_orch, monkeypatch, 2) == [300, 300]
+    assert "next due" in caplog.text
+
+
+@pytest.mark.parametrize("error", [psycopg2.OperationalError("down"), ValueError("bad")])
+def test_c6_scheduler_errors_keep_their_backoff(loop_orch, monkeypatch, error):
+    loop_orch.schedule.add("a", 10)
+    loop_orch.schedule.fail_due = error
+    assert _rounds(loop_orch, monkeypatch, 6) == [300, 300, 300, 300, 600, 300]
+
+
+def test_c6_an_error_after_a_backlog_round_still_waits(loop_orch, monkeypatch):
+    for n in range(25):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+
+    def fail_after_first(n):
+        loop_orch.schedule.fail_due = psycopg2.OperationalError("down")
+
+    assert _rounds(loop_orch, monkeypatch, 2, on_wait=fail_after_first) == [0, 300]
+
+
+def test_c6_periodic_tasks_run_at_start_then_at_most_every_five_minutes(loop_orch, monkeypatch):
+    for n in range(1, 15):
+        loop_orch.schedule.add(f"s{n:02d}", n * 60)
+    _rounds(loop_orch, monkeypatch, 14)
+    names = ["daily_pass", "paused_retry", "crawl_health", "enrich"]
+    assert [name for name, _at in loop_orch.periodic[:4]] == names
+    for name in names:
+        times = [at for task, at in loop_orch.periodic if task == name]
+        assert times[0] == 0
+        assert 3 <= len(times) < len(loop_orch.schedule.rounds) / 3
+        assert all(300 <= b - a <= 302 for a, b in zip(times, times[1:]))
+
+
+def test_c6_periodic_tasks_are_not_repeated_during_a_backlog(loop_orch, monkeypatch):
+    for n in range(60):
+        loop_orch.schedule.add(f"s{n:02d}", -100 + n)
+    _rounds(loop_orch, monkeypatch, 3)
+    assert len(loop_orch.periodic) == 4
+
+
+def test_c6_a_long_crawl_round_lets_the_periodic_tasks_run_on_the_next(loop_orch, monkeypatch):
+    loop_orch.schedule.add("a", -1)
+    loop_orch.schedule.add("b", 400)
+    loop_orch.crawl_seconds = 350
+    _rounds(loop_orch, monkeypatch, 2)
+    passes = [at for name, at in loop_orch.periodic if name == "daily_pass"]
+    assert len(passes) == 2 and passes[1] >= 350
+
+
+def test_c6_the_round_keeps_its_return_shape(loop_orch):
+    loop_orch.schedule.add("a")
+    loop_orch.schedule.add("b")
+    assert asyncio.run(loop_orch.run_due_sources_once()) == {"queued": 2}
+    assert asyncio.run(loop_orch.run_due_sources_once()) == {"queued": 0}
+
+
+def test_c6_a_stop_ends_the_wait_at_once(loop_orch):
+    loop_orch.schedule.add("a", 200)
+
+    async def scenario():
+        loop_orch.running = True
+        task = loop_orch._scheduler_task = asyncio.ensure_future(loop_orch.scheduler_loop())
+        await _until(lambda: loop_orch.schedule.connects >= 2
+                     and loop_orch.schedule.closes == loop_orch.schedule.connects)
+        await asyncio.sleep(0.05)
+        await asyncio.wait_for(loop_orch.stop(), 2)
+        await asyncio.wait({task}, timeout=2)
+        return task
+
+    task = asyncio.run(scenario())
+    assert task.cancelled()

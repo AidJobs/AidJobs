@@ -330,3 +330,114 @@ def test_the_crawler_role_refuses_without_its_table_and_exits_3(crawler):
         assert _lease() == []
     finally:
         _sql("ALTER TABLE catalogue_signals_away RENAME TO catalogue_signals")
+
+
+# --- C-6: the scheduler's due selection and wait ---------------------------------------------
+
+
+def _schedule(rows):
+    """Insert sources in one statement; rows are (name, status, seconds from now or None).
+    Returns {name: id}."""
+    inserted = _sql(
+        """
+        INSERT INTO sources (org_name, careers_url, source_type, status, org_type,
+                             crawl_frequency_days, consecutive_failures, next_run_at)
+        SELECT name, 'https://' || name || '.example.org/careers', 'html', status, 'ngo', 3, 0,
+               NOW() + make_interval(secs => offset_s)
+        FROM unnest(%s::text[], %s::text[], %s::float8[]) AS r(name, status, offset_s)
+        RETURNING org_name, id::text
+        """,
+        ([r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows]),
+    )
+    return dict(inserted)
+
+
+def test_c6_due_sources_are_ordered_and_limited_in_sql(db):  # noqa: F811
+    ids = _schedule([
+        ("recent", "active", -60),
+        ("tie1", "active", -7200), ("tie2", "active", -7200), ("tie3", "active", -7200),
+        ("new1", "active", None), ("new2", "active", None),
+        ("old", "active", -86400),
+        ("later", "active", 3600),
+        ("paused", "paused", None),
+        ("pending", "pending_validation", None),
+        ("deleted", "deleted", -60),
+    ])
+    expected = (sorted([ids["new1"], ids["new2"]]) + [ids["old"]]
+                + sorted(ids[f"tie{n}"] for n in (1, 2, 3)) + [ids["recent"]])
+    orch = _orch()
+    due = asyncio.run(orch.get_due_sources())
+    assert [str(s["id"]) for s in due] == expected
+    assert "priority_score" not in due[0]
+    assert [str(s["id"]) for s in asyncio.run(orch.get_due_sources(limit=3))] == expected[:3]
+
+    _schedule([(f"more{n}", "active", -30 + n) for n in range(20)])
+    due = asyncio.run(orch.get_due_sources())
+    assert len(due) == 20
+    assert [str(s["id"]) for s in due[:len(expected)]] == expected
+
+
+def _scheduler_waits(orch, monkeypatch, count):
+    """Run the real scheduler_loop without its periodic tasks; return its waits."""
+    async def nothing():
+        return None
+
+    for name in ("daily_pass_once", "paused_retry_once", "crawl_health_once",
+                 "enrich_blank_due_once"):
+        setattr(orch, name, nothing)
+    waits = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, *args, **kwargs):
+        if asyncio.current_task() is not orch._scheduler_task:
+            return await real_sleep(seconds, *args, **kwargs)
+        waits.append(seconds)
+        if len(waits) >= count:
+            orch.running = False
+        await real_sleep(0)
+
+    async def scenario():
+        monkeypatch.setattr(orchestrator.asyncio, "sleep", sleep)
+        orch.running = True
+        orch._scheduler_task = asyncio.ensure_future(orch.scheduler_loop())
+        await asyncio.wait_for(orch._scheduler_task, 60)
+
+    asyncio.run(scenario())
+    return waits
+
+
+def test_c6_the_scheduler_waits_for_the_next_due_source(db, monkeypatch):  # noqa: F811
+    _schedule([("soon", "active", 120), ("paused", "paused", 20)])
+    [wait] = _scheduler_waits(_orch(), monkeypatch, 1)
+    assert 100 < wait <= 122
+
+
+def test_c6_the_scheduler_drains_a_backlog_and_waits_on_a_locked_source(
+    db, monkeypatch  # noqa: F811
+):
+    ids = _schedule([("locked", "active", None)]
+                    + [(f"backlog{n:02d}", "active", -1000 + n) for n in range(22)])
+    _sql("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, NOW())", (ids["locked"],))
+    orch = _orch()
+    real_run = orch.run_source_with_lock
+    real_round = orch.run_due_sources_once
+    crawled = []
+
+    async def run(src):
+        if str(src["id"]) == ids["locked"]:
+            return await real_run(src)
+        crawled.append(str(src["id"]))
+        return {"status": "ok", "crawl_run_id": "run", "started": True}
+
+    async def round_once(wait=True):
+        result = await real_round(wait)
+        await asyncio.to_thread(
+            _sql, "UPDATE sources SET next_run_at = NOW() + interval '1 day'"
+                  " WHERE id = ANY(%s::uuid[])", (crawled,))
+        return result
+
+    orch.run_source_with_lock = run
+    orch.run_due_sources_once = round_once
+    waits = _scheduler_waits(orch, monkeypatch, 2)
+    assert waits == [0, 300]
+    assert crawled == [ids[f"backlog{n:02d}"] for n in range(22)]
