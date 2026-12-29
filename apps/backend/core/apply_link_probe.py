@@ -13,6 +13,8 @@ from collections import Counter
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 from urllib.parse import urlparse
 
+import httpcore
+
 from contracts.apply_url_probe import DEFINITIVE_LABELS, classify_probe
 from contracts.open_job import open_jobs_sql
 from contracts.outbound import FetchError, FetchResult, fetch_url
@@ -45,6 +47,15 @@ PROBE_TOTAL_TIMEOUT_S = 20.0
 # MAX_RESPONSE_BYTES: fetch_url rejects a larger response instead of truncating it.
 BODY_BYTES = 8000
 DEFINITIVE_LIST_CAP = 40
+# Expected fetch failures. Cancellation and unexpected errors still propagate.
+_PROBE_FAILURES = (
+    httpcore.TimeoutException,
+    httpcore.NetworkError,
+    httpcore.ProtocolError,
+    TimeoutError,
+    OSError,
+    ValueError,
+)
 
 FetchFn = Callable[..., Awaitable[FetchResult]]
 
@@ -105,7 +116,7 @@ async def _probe_one(url: str, fetch: FetchFn) -> tuple[str, int | None, str]:
         return label, int(result.status_code), result.url or url
     except FetchError:
         return "inconclusive", None, url
-    except (TimeoutError, OSError, ValueError):
+    except _PROBE_FAILURES:
         return "inconclusive", None, url
 
 

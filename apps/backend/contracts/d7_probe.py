@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 
+import httpcore
+
 from contracts.apply_url_probe import DEFINITIVE_LABELS, classify_probe
 from contracts.outbound import FetchError, fetch_url
 
@@ -15,6 +17,15 @@ PROBE_TOTAL_TIMEOUT_S = 20.0
 # Characters of the fetched page handed to classify_probe. The fetch itself uses the default
 # MAX_RESPONSE_BYTES: fetch_url rejects a larger response instead of truncating it.
 BODY_BYTES = 8000
+# Expected fetch failures. Cancellation and unexpected errors still propagate.
+_PROBE_FAILURES = (
+    httpcore.TimeoutException,
+    httpcore.NetworkError,
+    httpcore.ProtocolError,
+    TimeoutError,
+    OSError,
+    ValueError,
+)
 
 
 async def _probe_one_async(url: str) -> str:
@@ -30,7 +41,7 @@ async def _probe_one_async(url: str) -> str:
         return classify_probe(int(result.status_code), result.url or url, body)
     except FetchError:
         return "inconclusive"
-    except (TimeoutError, OSError, ValueError):
+    except _PROBE_FAILURES:
         return "inconclusive"
 
 
