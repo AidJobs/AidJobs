@@ -1,5 +1,7 @@
 """Admin Apply-link probe: caps, lock, classifier path; persist labels; no network."""
 import asyncio
+import functools
+import gzip
 from pathlib import Path
 
 import pytest
@@ -9,8 +11,11 @@ from fastapi.testclient import TestClient
 from app import crawler_admin
 from app.apply_link_health import UPDATE_JOB_LINK_HEALTH_SQL, persist_job_link_health
 from app.errors import InternalError, internal_error_handler
-from contracts.outbound import FetchResult
+from contracts import d7_probe, outbound
+from contracts.apply_url_probe import classify_probe
+from contracts.outbound import MAX_RESPONSE_BYTES, FetchResult
 from core import apply_link_probe
+from tests.test_outbound_fetch import _response, _world
 
 CLI_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_apply_links.py"
 
@@ -270,3 +275,105 @@ def test_cli_probe_stays_read_only():
     assert "last_checked_at" not in text
     assert "link_status" not in text
     assert "Never writes the" in text
+
+
+# --- both probes through the real fetch_url, with only the network layer faked ---------------
+
+PROBES = {"d7": d7_probe, "admin": apply_link_probe}
+MARKER = "This job has been filled."
+
+
+def _page(marker_at: int | None = None, size: int = 20_000) -> bytes:
+    """An ASCII page of `size` bytes, with the soft-404 marker starting at `marker_at`."""
+    text = "<p>Programme Officer vacancy</p>" * (size // 32 + 1)
+    text = text[:size]
+    if marker_at is not None:
+        text = text[:marker_at] + MARKER + text[marker_at + len(MARKER):]
+    return text.encode("ascii")
+
+
+def _probe_through_fetch_url(probe: str, response: bytes, monkeypatch):
+    """Run one probe on the real outbound fetch_url. Return its label and the bodies classified."""
+    module = PROBES[probe]
+    assert module.fetch_url is outbound.fetch_url
+    events, resolver, backend_factory, pool_factory = _world([response])
+    monkeypatch.setattr(
+        module,
+        "fetch_url",
+        functools.partial(
+            outbound.fetch_url,
+            resolver=resolver,
+            backend_factory=backend_factory,
+            pool_factory=pool_factory,
+        ),
+    )
+    classified: list[str] = []
+
+    def spy(status, final_url, body):
+        classified.append(body)
+        return classify_probe(status, final_url, body)
+
+    monkeypatch.setattr(module, "classify_probe", spy)
+    row = _row(1)
+    if probe == "d7":
+        label = d7_probe.probe_apply_url(row["apply_url"])
+    else:
+        async def no_sleep(_delay):
+            return None
+
+        report = asyncio.run(apply_link_probe.run_apply_link_probe([row], sleep=no_sleep))
+        assert report["probed"] == 1
+        label = next(name for name, count in report["counts"].items() if count)
+    assert ("connect", "8.8.8.8") in events
+    return label, classified
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize(("status", "expected"), [(200, "ok"), (404, "hard_404")])
+def test_large_page_is_classified_through_real_fetch(probe, status, expected, monkeypatch):
+    page = _page()
+    assert len(page) > 8000
+    label, classified = _probe_through_fetch_url(probe, _response(status, page), monkeypatch)
+    assert label == expected
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_large_gzip_page_is_classified_through_real_fetch(probe, monkeypatch):
+    page = _page()
+    packed = gzip.compress(page)
+    assert len(packed) < 8000 < len(page)
+    response = _response(404, packed, {"Content-Encoding": "gzip"}, reason="Not Found")
+    label, classified = _probe_through_fetch_url(probe, response, monkeypatch)
+    assert label == "hard_404"
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize(
+    ("marker_at", "expected"),
+    [
+        (100, "soft_404"),
+        (8000 - len(MARKER), "soft_404"),
+        (8000 - 5, "ok"),
+        (8000, "ok"),
+        (15_000, "ok"),
+    ],
+    ids=["early", "ends-at-8000", "straddles-8000", "starts-at-8000", "late"],
+)
+def test_soft_404_marker_counts_only_in_first_8000_characters(
+    probe, marker_at, expected, monkeypatch
+):
+    page = _page(marker_at)
+    assert page.find(MARKER.encode("ascii")) == marker_at
+    label, classified = _probe_through_fetch_url(probe, _response(200, page), monkeypatch)
+    assert label == expected
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_page_over_the_normal_response_limit_stays_inconclusive(probe, monkeypatch):
+    page = b"x" * (MAX_RESPONSE_BYTES + 1)
+    label, classified = _probe_through_fetch_url(probe, _response(404, page), monkeypatch)
+    assert label == "inconclusive"
+    assert classified == []
