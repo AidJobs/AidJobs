@@ -377,7 +377,7 @@ def test_failed_hook_keeps_its_targets_for_the_next_one(world):
 
 def test_swaps_without_a_hook_are_accumulated(world):
     """An idle pass swaps without calling the hook; the website may cache pages from that
-    memory, so its changes reach the next hook even when a later pass reverts them."""
+    memory, so its changes reach the next hook even when the catalogue was reverted."""
     rebuild.run_startup_pass()
     before = _served_landings()
     k = _off_home_row(world)
@@ -386,11 +386,9 @@ def test_swaps_without_a_hook_are_accumulated(world):
     _idle_pass()
     touched = _differing(before, _served_landings())
     assert touched and len(world["hook"].sent) == 1
-
-    world["db"].rows[k]["apply_url"] = original  # reverted: R-1 sees the told catalogue again
-    _changed_pass()
+    world["db"].rows[k]["apply_url"] = original
+    _idle_pass()  # idle passes never call the hook
     assert len(world["hook"].sent) == 1
-    assert set(touched) <= set(targets.pending_for_tests()["landings"])
 
     world["db"].rows[3]["title"] = "Logistics Officer"
     before_title = _served_landings()
@@ -398,6 +396,240 @@ def test_swaps_without_a_hook_are_accumulated(world):
     payload = _targeted(world["hook"].last)
     assert set(touched) <= set(payload["landings"])
     assert set(_differing(before_title, _served_landings())) <= set(payload["landings"])
+
+
+# --- R-4: two R-2 follow-ups ----------------------------------------------------------------
+
+NOTHING_PENDING = {"landings": [], "home": False, "sitemap": False, "full": None}
+
+
+def test_returning_to_the_notified_catalogue_sends_the_pending_targets(world):
+    rebuild.run_startup_pass()
+    before = _served_landings()
+    k = _off_home_row(world)
+    original = world["db"].rows[k]["apply_url"]
+    world["db"].rows[k]["apply_url"] = "https://example.org/jobs/moved"
+    _idle_pass()
+    touched = _differing(before, _served_landings())
+    assert touched
+
+    world["db"].rows[k]["apply_url"] = original  # back to the catalogue the website was told
+    _changed_pass()
+    assert len(world["hook"].sent) == 2
+    payload = _targeted(world["hook"].last)
+    assert payload["landings"] == touched
+    assert targets.pending_for_tests() == NOTHING_PENDING
+    _changed_pass()
+    assert len(world["hook"].sent) == 2
+
+
+def test_a_failed_hook_then_a_return_sends_the_pending_targets(world):
+    rebuild.run_startup_pass()
+    original = world["db"].rows[3]["title"]
+    world["hook"].answer = False
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    _changed_pass()
+    first = _targeted(world["hook"].last)
+    world["hook"].answer = True
+    world["db"].rows[3]["title"] = original
+    _changed_pass()
+    assert len(world["hook"].sent) == 3
+    second = _targeted(world["hook"].last)
+    assert second["landings"] == first["landings"] and second["sitemap"] is True
+
+
+def test_a_failing_hook_after_a_return_waits_for_the_next_changed_pass(world):
+    rebuild.run_startup_pass()
+    original = world["db"].rows[3]["title"]
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    _idle_pass()
+    world["db"].rows[3]["title"] = original
+    world["hook"].answer = False
+    with rebuild._lock:
+        rebuild._requests["changed"] += 1
+        gen = rebuild._gen
+    assert rebuild._after_sleep(gen) is None  # a failed hook arms no retry of its own
+    assert len(world["hook"].sent) == 2
+    _idle_pass()
+    assert len(world["hook"].sent) == 2
+    world["hook"].answer = True
+    _changed_pass()
+    assert len(world["hook"].sent) == 3
+    assert targets.pending_for_tests() == NOTHING_PENDING
+
+
+def test_a_return_with_nothing_rendered_changed_calls_no_hook(world, monkeypatch):
+    rebuild.run_startup_pass()
+    monkeypatch.setattr(targets, "landing_digests", lambda _c: {})
+    monkeypatch.setattr(targets, "home_digest", lambda _i: "h")
+    monkeypatch.setattr(targets, "sitemap_digest", lambda _i, _c: "s")
+    targets.reset_for_tests()
+    targets.adopt_memory()
+    original = world["db"].rows[3]["title"]
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    _idle_pass()
+    world["db"].rows[3]["title"] = original
+    _changed_pass()
+    assert len(world["hook"].sent) == 1
+
+
+def _age_last_swap() -> None:
+    with rebuild._fp_lock:
+        rebuild._swapped = rebuild._swapped._replace(
+            at=rebuild._swapped.at - rebuild.REFRESH_UNCHANGED_AFTER_S
+        )
+
+
+def test_the_six_hour_refresh_still_calls_no_hook_when_it_reorders_cards(world):
+    """Targets left by the refresh's own reordering are not a return to the told catalogue."""
+    rebuild.run_startup_pass()
+    for row in world["db"].rows[::2]:
+        row["last_seen_at"] = datetime(2026, 12, 28, 3, 0, tzinfo=timezone.utc)
+    _age_last_swap()
+    version = psi._index_version
+    _changed_pass()
+    assert psi._index_version != version
+    assert targets.pending_for_tests() != NOTHING_PENDING
+    assert len(world["hook"].sent) == 1
+    _changed_pass()
+    assert len(world["hook"].sent) == 1
+
+
+def test_a_later_six_hour_refresh_after_a_sent_return_calls_no_hook(world):
+    rebuild.run_startup_pass()
+    original = world["db"].rows[3]["title"]
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    _changed_pass()
+    world["db"].rows[3]["title"] = original
+    _changed_pass()
+    assert len(world["hook"].sent) == 3
+    for row in world["db"].rows[::2]:
+        row["last_seen_at"] = datetime(2026, 12, 28, 3, 0, tzinfo=timezone.utc)
+    _age_last_swap()
+    _changed_pass()
+    assert len(world["hook"].sent) == 3
+
+
+def _failed_changed_pass(monkeypatch) -> tuple[float, int]:
+    real = landings_mod.load_open_landing_jobs
+
+    def down() -> list:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", down)
+    with rebuild._lock:
+        rebuild._requests["changed"] += 1
+        gen = rebuild._gen
+    follow = rebuild._after_sleep(gen)
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", real)
+    assert follow is not None
+    return follow
+
+
+def test_a_successful_retry_after_a_failed_changed_pass_calls_the_hook(world, monkeypatch):
+    rebuild.run_startup_pass()
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    follow = _failed_changed_pass(monkeypatch)
+    assert len(world["hook"].sent) == 1
+    assert rebuild._after_sleep(follow[1]) is None
+    assert len(world["hook"].sent) == 2
+    assert _targeted(world["hook"].last)["sitemap"] is True
+
+
+def test_the_retry_keeps_the_check_through_repeated_failures(world, monkeypatch):
+    rebuild.run_startup_pass()
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    follow = _failed_changed_pass(monkeypatch)
+    real = landings_mod.rebuild_from_jobs
+
+    def broken(_jobs: Any) -> Any:
+        raise RuntimeError("landings failed")
+
+    monkeypatch.setattr(landings_mod, "rebuild_from_jobs", broken)
+    again = rebuild._after_sleep(follow[1])  # landings fail, the index swaps
+    monkeypatch.setattr(landings_mod, "rebuild_from_jobs", real)
+    assert again is not None and len(world["hook"].sent) == 1
+    rebuild._after_sleep(again[1])
+    assert len(world["hook"].sent) == 2
+    assert _targeted(world["hook"].last)["sitemap"] is True
+
+
+def test_the_retry_of_an_unchanged_catalogue_checks_and_skips(world, monkeypatch, caplog):
+    rebuild.run_startup_pass()
+    follow = _failed_changed_pass(monkeypatch)
+    with caplog.at_level(logging.INFO, logger="app.catalogue_rebuild"):
+        rebuild._after_sleep(follow[1])
+    assert "revalidate hook skipped: the website already has catalogue" in caplog.text
+    assert len(world["hook"].sent) == 1
+
+
+def test_the_retry_check_is_used_once(world, monkeypatch):
+    rebuild.run_startup_pass()
+    follow = _failed_changed_pass(monkeypatch)
+    rebuild._after_sleep(follow[1])
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    _idle_pass()
+    assert len(world["hook"].sent) == 1
+
+
+def test_the_retry_of_a_failed_idle_pass_calls_no_hook(world, monkeypatch):
+    rebuild.run_startup_pass()
+    world["db"].rows[3]["title"] = "Logistics Officer"
+    real = landings_mod.load_open_landing_jobs
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs",
+                        lambda: (_ for _ in ()).throw(RuntimeError("db down")))
+    with rebuild._lock:
+        rebuild._requests["idle"] += 1
+        gen = rebuild._gen
+    follow = rebuild._after_sleep(gen)
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", real)
+    assert follow is not None
+    rebuild._after_sleep(follow[1])
+    assert len(world["hook"].sent) == 1
+
+
+def _failed_startup(monkeypatch) -> int:
+    real = landings_mod.load_open_landing_jobs
+    spawned: list[int] = []
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs",
+                        lambda: (_ for _ in ()).throw(RuntimeError("db down")))
+    monkeypatch.setattr(rebuild, "_spawn", lambda _delay, gen, loop=None: spawned.append(gen))
+    assert rebuild.run_startup_pass() is False
+    monkeypatch.setattr(landings_mod, "load_open_landing_jobs", real)
+    assert len(spawned) == 1
+    return spawned[0]
+
+
+def test_the_retry_of_a_failed_startup_pass_calls_the_hook(world, monkeypatch):
+    gen = _failed_startup(monkeypatch)
+    assert world["hook"].sent == []
+    rebuild._after_sleep(gen)
+    assert len(world["hook"].sent) == 1
+    assert world["hook"].last["scope"] == "full"
+
+
+def test_the_retry_of_a_failed_unchanged_startup_still_adopts(world, saved, monkeypatch):
+    rebuild.run_startup_pass()
+    _forget_process_memory()
+    gen = _failed_startup(monkeypatch)
+    rebuild._after_sleep(gen)
+    assert len(world["hook"].sent) == 1
+    assert targets.pending_for_tests() == NOTHING_PENDING
+
+
+def test_an_unchanged_pass_keeps_the_sitemap_list(world, monkeypatch):
+    rebuild.run_startup_pass()
+    real = psi.is_still_open
+    checks: list[int] = []
+    first = psi.query_sitemap_jobs(offset=0, limit=10)
+    version = psi._index_version
+    monkeypatch.setattr(psi, "is_still_open",
+                        lambda job, **kw: checks.append(1) or real(job, **kw))
+    _changed_pass()  # R-1 keeps the index
+    assert psi._index_version == version
+    checks.clear()
+    assert psi.query_sitemap_jobs(offset=0, limit=10) == first
+    assert checks == []
 
 
 def test_too_many_changed_landings_ask_for_a_full_refresh(world, monkeypatch):
@@ -474,11 +706,9 @@ def test_an_answer_only_clears_what_it_was_sent():
         targets._pending_home = True
         targets._seq += 1
     targets.acknowledge(sent)
-    pending = targets.pending_for_tests()
-    assert "/org/b" in pending["landings"]
-    assert pending["home"] is True
-    assert pending["sitemap"] is False
-    assert pending["full"] is None
+    assert targets.pending_for_tests() == {
+        "landings": ["/org/b"], "home": True, "sitemap": False, "full": None,
+    }
 
 
 def _stub_snapshots(monkeypatch, snaps):
@@ -489,6 +719,26 @@ def _stub_snapshots(monkeypatch, snaps):
 
 def _snap(landings, home="h0", sitemap="s0"):
     return targets.Snapshot(landings, home, sitemap, object(), 1)
+
+
+def test_a_sent_landing_is_cleared_when_only_another_changed_in_flight(monkeypatch):
+    _stub_snapshots(monkeypatch, [
+        _snap({"/org/a": "1", "/org/b": "1"}),
+        _snap({"/org/a": "2", "/org/b": "1"}),
+        _snap({"/org/a": "2", "/org/b": "1"}),
+        _snap({"/org/a": "2", "/org/b": "2"}),
+    ])
+    targets.reset_for_tests()
+    targets.observe_memory(after_pass_swap=True)
+    targets._pending_full = None
+    targets.observe_memory(after_pass_swap=True)
+    sent = targets.targets_for_hook()
+    assert sent.payload["landings"] == ["/org/a"]
+    targets.observe_memory(after_pass_swap=True)
+    targets.acknowledge(sent)
+    assert targets.pending_for_tests() == {
+        "landings": ["/org/b"], "home": False, "sitemap": False, "full": None,
+    }
 
 
 def test_the_same_landing_changing_again_while_a_hook_is_in_flight_stays_pending(monkeypatch):

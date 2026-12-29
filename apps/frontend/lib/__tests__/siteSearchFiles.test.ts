@@ -40,16 +40,18 @@ describe('search engine files', () => {
       backendOrigin: () => 'http://backend.test',
     }));
     jest.doMock('../site/loadSitemapJobs', () => ({
-      loadSitemapJobs: async () => [
-        {
-          id: JOB_ID,
-          title: 'Child Protection Officer',
-          last_seen_at: '2026-12-01T12:00:00+00:00',
-        },
-      ],
+      loadSitemapJobCount: async () => 1,
+      loadSitemapJobsRange: async (id: number) =>
+        id === 1
+          ? [
+              {
+                id: JOB_ID,
+                title: 'Child Protection Officer',
+                last_seen_at: '2026-12-01T12:00:00+00:00',
+              },
+            ]
+          : [],
       sitemapIdList: (n: number) => [{ id: 0 }, ...(n > 0 ? [{ id: 1 }] : [])],
-      jobsForSitemapId: (jobs: Array<{ id: string; title: string; last_seen_at: string | null }>, id: number) =>
-        id === 1 ? jobs : [],
       SITEMAP_FEED_TIMEOUT_MS: 55_000,
     }));
     jest.doMock('../site/sitemapAlert', () => ({
@@ -122,11 +124,13 @@ describe('search engine files', () => {
       backendOrigin: () => 'http://backend.test',
     }));
     jest.doMock('../site/loadSitemapJobs', () => ({
-      loadSitemapJobs: async () => {
+      loadSitemapJobCount: async () => {
+        throw new Error('offline');
+      },
+      loadSitemapJobsRange: async () => {
         throw new Error('offline');
       },
       sitemapIdList: () => [{ id: 0 }],
-      jobsForSitemapId: () => [],
       SITEMAP_FEED_TIMEOUT_MS: 55_000,
     }));
     jest.doMock('../site/sitemapAlert', () => ({
@@ -153,11 +157,13 @@ describe('search engine files', () => {
       backendOrigin: () => 'http://backend.test',
     }));
     jest.doMock('../site/loadSitemapJobs', () => ({
-      loadSitemapJobs: async () => {
+      loadSitemapJobCount: async () => {
+        throw new Error('sitemap feed ready with zero open jobs');
+      },
+      loadSitemapJobsRange: async () => {
         throw new Error('sitemap feed ready with zero open jobs');
       },
       sitemapIdList: () => [{ id: 0 }],
-      jobsForSitemapId: () => [],
       SITEMAP_FEED_TIMEOUT_MS: 55_000,
     }));
     jest.doMock('../site/sitemapAlert', () => ({
@@ -183,11 +189,13 @@ describe('search engine files', () => {
       backendOrigin: () => 'http://backend.test',
     }));
     jest.doMock('../site/loadSitemapJobs', () => ({
-      loadSitemapJobs: async () => {
+      loadSitemapJobCount: async () => {
+        throw new Error('offline');
+      },
+      loadSitemapJobsRange: async () => {
         throw new Error('offline');
       },
       sitemapIdList: () => [{ id: 0 }],
-      jobsForSitemapId: () => [],
       SITEMAP_FEED_TIMEOUT_MS: 55_000,
     }));
     jest.doMock('../site/sitemapAlert', () => ({
