@@ -343,7 +343,7 @@ def test_every_comparison_of_a_deadline_with_the_day_is_known():
 
 
 def test_the_search_module_uses_the_shared_predicate():
-    """The search module's job lookups use the shared predicate, not separate literals."""
+    """The admin database-status counts use the shared predicate, not separate literals."""
     from contracts.open_job import open_jobs_sql
 
     source = (BACKEND / "app" / "search.py").read_text(encoding="utf-8")

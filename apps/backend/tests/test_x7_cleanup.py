@@ -240,6 +240,72 @@ def test_frontend_searches_answer_as_the_index_does(index, query, filters):
     assert _search(query) == json.loads(json.dumps(expected))
 
 
+# Each route parameter on its own: (parameter, query value, index field, value the index gets).
+FORWARDED = [
+    ("q", "health", "q", "health"),
+    ("org", "Alpha", "orgs", ["Alpha"]),
+    ("country", "KE", "countries", ["KE"]),
+    ("deadline", "soon", "deadlines", ["soon"]),
+    ("sector", "Health", "sectors", ["Health"]),
+    ("contract", "Fixed", "contract", ["Fixed"]),
+    ("level", "Senior", "level", ["Senior"]),
+    ("open_to", "International", "open_to", ["International"]),
+    ("work", "Remote", "work", ["Remote"]),
+    ("language", "French", "language", ["French"]),
+    ("day", "2026-12-10", "day", "2026-12-10"),
+    ("mention", "org:Alpha", "mentions", [("org", "Alpha")]),
+    ("today", "2026-12-11", "today", date(2026, 12, 11)),
+    ("sort", "closing", "sort", "closing"),
+    ("facets", "true", "include_facets", True),
+    ("facet_skip", "org", "facet_skip", {"org"}),
+    ("include_open_count", "true", "include_open_count", True),
+    ("page", "2", "page", 2),
+    ("size", "1", "size", 1),
+    ("view", "card", "view", "card"),
+]
+
+# The jobs each narrowing filter leaves, out of "a" and "b".
+NARROWED = {
+    "q": ["a"], "org": ["a"], "country": ["a"], "deadline": ["a"], "sector": ["a"],
+    "contract": ["a"], "level": ["a"], "open_to": ["a"], "work": ["a"], "language": ["a"],
+    "day": ["a"], "mention": ["a"], "today": ["b"],
+}
+
+
+def test_every_forwarded_search_parameter_is_covered():
+    # discovery is accepted from the website and has no effect.
+    assert {row[0] for row in FORWARDED} == FRONTEND_PARAMS - {"discovery"}
+
+
+@pytest.mark.parametrize("param, value, field, expected", FORWARDED,
+                         ids=[row[0] for row in FORWARDED])
+def test_each_search_parameter_reaches_the_index(index, monkeypatch, param, value, field,
+                                                 expected):
+    first = psi.enrich_index_row({
+        **_job("a", "Health Officer", "Alpha", "KE"),
+        "deadline": "2026-12-10", "is_remote": True,
+        "facts": {"sectors": ["Health"], "contract": "Fixed", "level": "Senior",
+                  "openTo": "International", "language": "French"},
+    })
+    jobs = [first, _job("b", "Finance Lead", "Beta", "US")]
+    monkeypatch.setattr(psi, "get_live_index", lambda: list(jobs))
+    seen = []
+    real = psi.query_discovery
+
+    def spy(filters, **kwargs):
+        seen.append({**{name: getattr(filters, name) for name in filters.__slots__}, **kwargs})
+        return real(filters, **kwargs)
+
+    monkeypatch.setattr(psi, "query_discovery", spy)
+    plain = _search("")
+    assert sorted(item["id"] for item in plain["items"]) == ["a", "b"]
+    assert seen[-1][field] != expected
+    data = _search(f"{param}={value}")
+    assert seen[-1][field] == expected
+    if param in NARROWED:
+        assert [item["id"] for item in data["items"]] == NARROWED[param]
+
+
 def test_search_while_warming_stays_a_warming_page(index, monkeypatch):
     monkeypatch.setattr(psi, "get_live_index", lambda: None)
     for query in ("", "discovery=true&sort=recommended"):

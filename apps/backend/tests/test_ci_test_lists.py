@@ -43,11 +43,11 @@ EXCUSED: dict[str, str] = {
     ),
     "apps/backend/tests/test_normalization.py": (
         "3 of 13 fail on the old validator's handling of an empty country. app.normalizer is "
-        "used only by the old SQL search path; repair or remove with T4-05."
+        "unused since X-7 removed the old SQL search path; left for a follow-up."
     ),
     "apps/backend/tests/test_normalize.py": (
-        "4 of 31 fail (country name to code, tag lists). core.normalize is used only by the old "
-        "SQL search path; repair or remove with T4-05."
+        "4 of 31 fail (country name to code, tag lists). core.normalize is unused since X-7 "
+        "removed the old SQL search path; left for a follow-up."
     ),
     # --- other places a test_*.py exists ---
     "apps/backend/scripts/test_crawl_direct.py": "Manual script named like a test; TD-03, T3-05.",

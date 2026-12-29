@@ -43,7 +43,7 @@ export type DiscoveryFilters = {
   facets?: boolean;
   facetSkip?: string[];
   includeOpenCount?: boolean;
-  /** Force discovery path even for an otherwise legacy-shaped request. */
+  /** Unused: every search request sends discovery=true, and the backend always uses its index. */
   discovery?: boolean;
 };
 
