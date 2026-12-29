@@ -8,6 +8,8 @@ Every date is the database's CURRENT_DATE, the rule public search applies.
 Expiry changes lifecycle only (status and expired_at): it never deletes, hides or unhides a row.
 This module does not open a connection, commit or roll back.
 """
+from datetime import date, timedelta
+
 from contracts.open_job import open_jobs_sql
 from contracts.upsert import calendar_day
 
@@ -55,10 +57,19 @@ CLOSED_DAY = "LEAST(deadline, expired_at::date)"
 
 # A closed job: expired, or due to expire by its deadline (the pass expires those first, so the
 # preview, run before the pass, counts the same rows; for those only the deadline is read).
+EXPIRED_PAST_RETENTION_WHERE = (
+    f"status = 'expired' AND {CLOSED_DAY} <= CURRENT_DATE - {DESCRIPTION_DAYS}"
+)
 DESCRIPTION_WHERE = (
     f"description IS NOT NULL AND ("
-    f"(status = 'expired' AND {CLOSED_DAY} <= CURRENT_DATE - {DESCRIPTION_DAYS})"
+    f"({EXPIRED_PAST_RETENTION_WHERE})"
     f" OR ({DEADLINE_WHERE} AND deadline <= CURRENT_DATE - {DESCRIPTION_DAYS}))"
+)
+
+# An expired job past the drop that being seen again, with no new deadline, does not bring back
+# (RETURN_ON_SIGHT_SQL): a description it lacks stays dropped. Never NULL.
+KEPT_WITHOUT_DESCRIPTION_WHERE = (
+    f"COALESCE(({EXPIRED_PAST_RETENTION_WHERE}) AND deadline < CURRENT_DATE, FALSE)"
 )
 
 # The daily pass skips rows a crawl's open transaction holds, so it never waits on a crawl and
@@ -89,6 +100,34 @@ RETURN_ON_SIGHT_SQL = """
                AND (%(prior)s::date IS NULL OR %(prior)s::date >= CURRENT_DATE)))
     RETURNING id
 """
+
+
+def _day(value) -> date | None:
+    text = calendar_day(value)
+    return None if text is None else date.fromisoformat(text)
+
+
+def past_description_retention(status, deadline, expired_at, today: date) -> bool:
+    """DESCRIPTION_WHERE's closed-job condition for one loaded row, whether or not it holds a
+    description: True when the daily pass would drop that job's description on `today`."""
+    limit = today - timedelta(days=DESCRIPTION_DAYS)
+    due = _day(deadline)
+    if status == "expired":
+        closed = [day for day in (due, _day(expired_at)) if day is not None]
+        return bool(closed) and min(closed) <= limit
+    if status == "active":
+        return due is not None and due < today and due <= limit
+    return False
+
+
+def returns_on_sight(deadline, prior_deadline, today: date) -> bool:
+    """RETURN_ON_SIGHT_SQL's answer for an expired job whose deadline after this sighting's
+    write is `deadline` and whose deadline before it was `prior_deadline`."""
+    if deadline is not None:
+        after = _day(deadline)
+        return after is not None and after >= today
+    prior = _day(prior_deadline)
+    return prior is None or prior >= today
 
 
 def _first(row):

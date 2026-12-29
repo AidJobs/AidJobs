@@ -276,7 +276,9 @@ def _closed(**overrides):
 
 def _written(statements):
     """The columns the writer's updates set."""
-    return " ".join(sql for sql, _p in statements if sql.startswith("UPDATE jobs SET"))
+    return " ".join(
+        sql for sql, _p in statements if sql.startswith("UPDATE jobs SET") and sql != RETURN_SQL
+    )
 
 
 def test_the_shared_retention_rule_matches_the_description_drop():
