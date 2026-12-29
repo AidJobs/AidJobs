@@ -609,7 +609,8 @@ def test_a_crawler_that_died_while_its_settings_were_read_stays_enabled(host, re
     (host.fake / "dies_at_show").write_text(read, encoding="utf-8")
     done = host.run("start-crawler")
     assert done.returncode != 0
-    assert "crawling is off" in done.stderr and "journalctl -u aidjobs-crawler" in done.stderr
+    assert "aidjobs-crawler is still enabled and may restart by itself" in done.stderr
+    assert "crawling is off" not in done.stderr and "journalctl -u aidjobs-crawler" in done.stderr
     assert (host.fake / "state" / "aidjobs-crawler.enabled").exists()
 
 
@@ -636,7 +637,8 @@ def test_a_crawler_that_cannot_start_fails_the_step(host):
     (host.fake / "crawler_fails").touch()
     done = host.run("start-crawler")
     assert done.returncode != 0
-    assert "crawling is off" in done.stderr
+    assert "aidjobs-crawler is still enabled and may restart by itself" in done.stderr
+    assert "crawling is off" not in done.stderr
 
 
 @needs_bash

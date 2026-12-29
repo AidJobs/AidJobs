@@ -1,5 +1,5 @@
 // S-5: in role web the backend queues crawl-now and enrich for the crawl program, which looks
-// for queued requests every 15 seconds. The open crawl details are read again after that.
+// for queued requests every 15 seconds. The sources list is read again after that.
 
 export const QUEUED_REFRESH_DELAYS_MS = [20_000, 45_000] as const;
 
@@ -20,14 +20,16 @@ export function queuedCrawlMessage(answer: unknown): string | null {
 }
 
 export type QueuedRefresh = {
-  /** The source whose crawl details are open, or null. Any change drops pending refreshes. */
-  setOpenSource(sourceId: string | null): void;
-  /** Replaces pending refreshes; true when this source's details are open and new ones are set. */
-  schedule(sourceId: string): boolean;
+  /** The page is mounted; refreshes may be scheduled. Safe to call again after unmount. */
+  mount(refresh: () => void): void;
+  /** Drops pending refreshes and refuses new ones until the next mount. */
+  unmount(): void;
+  /** Replaces pending refreshes; false, with nothing scheduled, while the page is unmounted. */
+  schedule(): boolean;
 };
 
-export function createQueuedRefresh(refresh: (sourceId: string) => void): QueuedRefresh {
-  let openSource: string | null = null;
+export function createQueuedRefresh(): QueuedRefresh {
+  let refresh: (() => void) | null = null;
   let timers: ReturnType<typeof setTimeout>[] = [];
 
   const clear = () => {
@@ -36,15 +38,18 @@ export function createQueuedRefresh(refresh: (sourceId: string) => void): Queued
   };
 
   return {
-    setOpenSource(sourceId) {
-      if (sourceId === openSource) return;
-      clear();
-      openSource = sourceId;
+    mount(next) {
+      refresh = next;
     },
-    schedule(sourceId) {
+    unmount() {
+      refresh = null;
       clear();
-      if (openSource !== sourceId) return false;
-      timers = QUEUED_REFRESH_DELAYS_MS.map((delay) => setTimeout(() => refresh(sourceId), delay));
+    },
+    schedule() {
+      clear();
+      const run = refresh;
+      if (!run) return false;
+      timers = QUEUED_REFRESH_DELAYS_MS.map((delay) => setTimeout(run, delay));
       return true;
     },
   };

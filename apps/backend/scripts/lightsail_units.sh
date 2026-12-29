@@ -100,7 +100,7 @@ wait_healthy() {
 }
 
 crawler_failed() {
-  warn "$1; ${2:-crawling is off}. Check: journalctl -u $CRAWLER -n 100. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
+  warn "$1; ${2:-$CRAWLER is still enabled and may restart by itself}. Check: journalctl -u $CRAWLER -n 100. Undo: bash $BACKEND/scripts/lightsail_units.sh undo"
   sudo systemctl --no-pager -l status "$CRAWLER" >&2 || true
   exit 1
 }

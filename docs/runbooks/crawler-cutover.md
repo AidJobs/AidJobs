@@ -80,7 +80,7 @@ Merging runs Deploy Lightsail. `lightsail_deploy.sh` then:
 5. waits for `/api/healthz` and checks that the running website is role `web`;
 6. enables and starts `aidjobs-crawler`, checks its role and slots, and waits up to 90 s for the crawler to hold the lease.
 
-If step 5 or 6 fails, the deploy fails and says crawling is off or unconfirmed. A crawler with the wrong role or slots is stopped and disabled. After a lease timeout the crawler stays enabled and running and may take the lease later. Read `journalctl -u aidjobs-backend -n 100` and `journalctl -u aidjobs-crawler -n 100`, then fix and rerun Deploy Lightsail, or undo.
+If any of steps 2 to 6 fails, the deploy fails and says crawling is off or unconfirmed. A crawler with the wrong role or slots is stopped and disabled. A crawler that did not start or stopped during step 6 stays enabled and may restart by itself. After a lease timeout the crawler stays enabled and running and may take the lease later. Read `journalctl -u aidjobs-backend -n 100` and `journalctl -u aidjobs-crawler -n 100`, then fix and rerun Deploy Lightsail, or undo.
 
 ### Syncing Caddy and the units by hand
 
@@ -135,7 +135,15 @@ sudo cp ~/AidJobs/infra/lightsail/crawler-undo.conf \
   /etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf
 sudo systemctl daemon-reload
 sudo systemctl restart aidjobs-backend
-curl -fsS http://127.0.0.1:8000/api/healthz
+# The website needs time to start; retry for up to 2 minutes.
+deadline=$((SECONDS + 120))
+while ! curl -fsS -m 5 http://127.0.0.1:8000/api/healthz 2>/dev/null; do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo 'aidjobs-backend did not answer within 2 minutes' >&2
+    break
+  fi
+  sleep 2
+done
 ```
 
 While that drop-in exists, the crawler unit will not start, and every later deploy keeps the undo and prints `UNDO STATE`.
@@ -159,6 +167,7 @@ To split again: `bash apps/backend/scripts/lightsail_units.sh resume`.
    Continue only on `unset` or `all`.
 4. With the owner's approval for host deletes, remove the leftovers:
    ```bash
+   sudo systemctl disable --now aidjobs-crawler
    sudo rm /etc/systemd/system/aidjobs-backend.service.d/zz-crawler-undo.conf
    sudo rm /etc/systemd/system/aidjobs-crawler.service
    sudo rm -r /etc/systemd/system/aidjobs-crawler.service.d

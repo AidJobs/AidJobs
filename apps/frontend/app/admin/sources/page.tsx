@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { adminDateTime } from '@/lib/dates';
@@ -184,8 +184,13 @@ export default function AdminSourcesPage() {
   // Track which source is currently running a manual crawl
   // AbortController ref for race condition protection
   const abortControllerRef = useRef<AbortController | null>(null);
+  // The latest fetchSources, or null once the page is unmounted.
+  const fetchSourcesRef = useRef<((silent?: boolean) => Promise<void>) | null>(null);
+  // Moves on whenever that changes.
+  const fetchSourcesVersion = useRef(0);
 
-  const fetchSources = useCallback(async () => {
+  // A silent refresh keeps the table on screen and is dropped if a newer load or unmount overtook it.
+  const fetchSources = useCallback(async (silent: boolean = false) => {
     // Cancel previous request if still pending
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -193,8 +198,13 @@ export default function AdminSourcesPage() {
     
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
+    const version = fetchSourcesVersion.current;
+    const stale = () =>
+      silent && (abortControllerRef.current !== abortController || fetchSourcesVersion.current !== version);
     
-    setLoading(true);
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -210,6 +220,7 @@ export default function AdminSourcesPage() {
         credentials: 'include',
         signal: abortController.signal,
       });
+      if (stale()) return;
 
       if (res.status === 401) {
         router.push('/admin/login');
@@ -222,28 +233,41 @@ export default function AdminSourcesPage() {
       }
 
       const json = await res.json();
+      if (stale()) return;
       if (json.status === 'ok' && json.data) {
         setSources(json.data.items || []);
         setTotal(json.data.total || 0);
       } else {
         console.error('Invalid sources response:', json);
-        setSources([]);
-        setTotal(0);
+        if (!silent) {
+          setSources([]);
+          setTotal(0);
+        }
       }
     } catch (error) {
       // Ignore abort errors (request was cancelled)
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (stale() || (error instanceof Error && error.name === 'AbortError')) {
         return;
       }
       console.error('Failed to fetch sources:', error);
-      toast.error('Failed to fetch sources');
+      if (!silent) {
+        toast.error('Failed to fetch sources');
+      }
     } finally {
       // Only set loading to false if this is the current request
-      if (abortControllerRef.current === abortController) {
+      if (!stale() && abortControllerRef.current === abortController) {
         setLoading(false);
       }
     }
   }, [page, statusFilter, searchQuery, router]);
+
+  useLayoutEffect(() => {
+    fetchSourcesRef.current = fetchSources;
+    return () => {
+      fetchSourcesRef.current = null;
+      fetchSourcesVersion.current += 1;
+    };
+  }, [fetchSources]);
 
   useEffect(() => {
     fetchSources();
@@ -385,16 +409,14 @@ export default function AdminSourcesPage() {
     }
   }, [showCrawlDetails, selectedSourceForDetails?.id, refreshCrawlDetails]);
 
-  // Queued crawl and enrich: refresh the open details once the crawl program has had time.
-  const [queuedRefresh] = useState(() =>
-    createQueuedRefresh((sourceId) => {
-      void refreshCrawlDetails(sourceId, true);
-    })
-  );
+  // Queued crawl and enrich: refresh the sources list once the crawl program has had time.
+  const [queuedRefresh] = useState(createQueuedRefresh);
   useEffect(() => {
-    queuedRefresh.setOpenSource(showCrawlDetails ? selectedSourceForDetails?.id ?? null : null);
-    return () => queuedRefresh.setOpenSource(null);
-  }, [queuedRefresh, showCrawlDetails, selectedSourceForDetails?.id]);
+    queuedRefresh.mount(() => {
+      void fetchSourcesRef.current?.(true);
+    });
+    return () => queuedRefresh.unmount();
+  }, [queuedRefresh]);
 
   const [exportingSourceId, setExportingSourceId] = useState<string | null>(null);
 
@@ -886,9 +908,8 @@ export default function AdminSourcesPage() {
         const queued = queuedCrawlMessage(json);
         if (queued !== null) {
           toast.success(queued);
-          fetchSources();
-          if (queuedRefresh.schedule(id)) {
-            await refreshCrawlDetails(id, false);
+          if (queuedRefresh.schedule()) {
+            void fetchSourcesRef.current?.();
           }
           return;
         }
@@ -960,9 +981,8 @@ export default function AdminSourcesPage() {
         const queued = queuedCrawlMessage(json);
         if (queued !== null) {
           toast.success(queued);
-          fetchSources();
-          if (queuedRefresh.schedule(id)) {
-            await refreshCrawlDetails(id, false);
+          if (queuedRefresh.schedule()) {
+            void fetchSourcesRef.current?.();
           }
           return;
         }

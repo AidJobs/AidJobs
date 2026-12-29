@@ -1,9 +1,9 @@
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 // S-5: a queued crawl-now or enrich on the admin Sources page is answered once and does not
-// also run the role-all handling.
+// also run the role-all handling. The sources list is read again quietly at 20 and 45 seconds.
 const mockRouter = { push: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 
@@ -138,5 +138,276 @@ describe.each([
     const seen = await press(title);
     expect(calls[0]).toBe(route);
     expect(seen).toEqual({ lists: 1, success: [STARTED.message], errors: [] });
+  });
+});
+
+describe.each([
+  ['Run crawl now'],
+  ['Enrich blank descriptions (cap 3)'],
+])('delayed list refresh after a queued %s', (title) => {
+  type Reply = ReturnType<typeof reply>;
+  type Held = { url: string; release: (body?: Reply) => Promise<void> };
+
+  let held: Held[];
+  let holdLists: boolean;
+  let holdAction: boolean;
+  let listName: (params: URLSearchParams) => string;
+  let unmounted: boolean;
+  let errors: ReturnType<typeof jest.spyOn>;
+  let timeouts: ReturnType<typeof jest.spyOn>;
+  let cleared: ReturnType<typeof jest.spyOn>;
+
+  // The 20 and 45 second timers still waiting; other timers on the page are left out.
+  const pendingRefreshes = () => {
+    const gone = new Set<unknown>(cleared.mock.calls.map((call: unknown[]) => call[0]));
+    return timeouts.mock.calls
+      .map((call: unknown[], i: number) => ({ delay: call[1], id: timeouts.mock.results[i].value }))
+      .filter(({ delay, id }: { delay: unknown; id: unknown }) =>
+        (delay === 20_000 || delay === 45_000) && !gone.has(id))
+      .map(({ delay }: { delay: unknown }) => delay);
+  };
+
+  const list = (name: string) =>
+    reply({ status: 'ok', data: { items: [{ ...SOURCE, org_name: name }], total: 45 } });
+  const params = (url: string) => new URL(url, 'http://localhost').searchParams;
+  const lists = () => calls.filter((url) => url.startsWith('/api/admin/sources?'));
+  const text = () => container.textContent ?? '';
+
+  async function flush() {
+    await act(async () => {
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    });
+  }
+
+  async function advance(ms: number) {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+    await flush();
+  }
+
+  function hold(url: string, fallback: Reply) {
+    return new Promise<Reply>((resolve) => {
+      held.push({
+        url,
+        release: async (body) => {
+          resolve(body ?? fallback);
+          await flush();
+        },
+      });
+    });
+  }
+
+  async function mount(strict = false) {
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    unmounted = false;
+    await act(async () => {
+      root.render(strict ? <StrictMode><AdminSourcesPage /></StrictMode> : <AdminSourcesPage />);
+    });
+    await flush();
+  }
+
+  async function unmount() {
+    await act(async () => {
+      root.unmount();
+    });
+    unmounted = true;
+  }
+
+  async function click(button: HTMLButtonElement | null | undefined) {
+    if (!button) throw new Error('no button');
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+  }
+
+  async function queue() {
+    calls = [];
+    await click(container.querySelector<HTMLButtonElement>(`button[title="${title}"]`));
+  }
+
+  async function nextPage() {
+    const next = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Next');
+    await click(next);
+  }
+
+  async function filter(value: string) {
+    const select = container.querySelector('select');
+    if (!select) throw new Error('no status filter');
+    await act(async () => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+  }
+
+  beforeEach(async () => {
+    held = [];
+    holdLists = false;
+    holdAction = false;
+    listName = (p) => `List ${p.get('status')} ${p.get('page')}`;
+    mockRouter.push.mockClear();
+    errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    // The answers ignore the abort signal, so only the page's own checks can drop a late one.
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.startsWith('/api/admin/sources?')) {
+        const body = list(listName(params(url)));
+        return holdLists ? hold(url, body) : body;
+      }
+      if (url === '/api/admin/crawl/run' || url === '/api/admin/crawl/enrich_blank') {
+        return holdAction ? hold(url, reply(QUEUED)) : reply(QUEUED);
+      }
+      return reply({ status: 'ok', data: {} });
+    }) as unknown as typeof fetch;
+    jest.useFakeTimers();
+    timeouts = jest.spyOn(globalThis, 'setTimeout');
+    cleared = jest.spyOn(globalThis, 'clearTimeout');
+    await mount();
+  });
+
+  afterEach(async () => {
+    if (!unmounted) await unmount();
+    timeouts.mockRestore();
+    cleared.mockRestore();
+    jest.useRealTimers();
+    errors.mockRestore();
+  });
+
+  it('reads the list again at 20 and 45 seconds, then stops', async () => {
+    await queue();
+    expect(lists()).toHaveLength(1);
+    await advance(19_999);
+    expect(lists()).toHaveLength(1);
+    listName = () => 'After twenty';
+    await advance(1);
+    expect(lists()).toHaveLength(2);
+    expect(text()).toContain('After twenty');
+    await advance(24_999);
+    expect(lists()).toHaveLength(2);
+    listName = () => 'After forty-five';
+    await advance(1);
+    expect(lists()).toHaveLength(3);
+    expect(text()).toContain('After forty-five');
+    await advance(120_000);
+    expect(lists()).toHaveLength(3);
+  });
+
+  it('does not flash Loading... while it refreshes', async () => {
+    await queue();
+    holdLists = true;
+    let flashed = false;
+    const observer = new MutationObserver(() => {
+      if (text().includes('Loading...')) flashed = true;
+    });
+    observer.observe(container, { childList: true, subtree: true, characterData: true });
+    await advance(20_000);
+    expect(held).toHaveLength(1);
+    expect(text()).not.toContain('Loading...');
+    expect(text()).toContain('List active 1');
+    await held[0].release(list('Refreshed'));
+    observer.disconnect();
+    expect(flashed).toBe(false);
+    expect(text()).toContain('Refreshed');
+  });
+
+  it.each([
+    ['page', () => nextPage(), 'active', '2'],
+    ['filter', () => filter('all'), 'all', '1'],
+  ])('keeps a %s changed in between', async (_name, change, status, page) => {
+    await queue();
+    await advance(5_000);
+    await change();
+    calls = [];
+    await advance(15_000);
+    expect(lists()).toHaveLength(1);
+    const sent = params(lists()[0]);
+    expect([sent.get('status'), sent.get('page')]).toEqual([status, page]);
+    expect(text()).toContain(`List ${status} ${page}`);
+  });
+
+  it('drops a refresh that was started before a filter change', async () => {
+    await queue();
+    holdLists = true;
+    await advance(20_000);
+    expect(held).toHaveLength(1);
+    holdLists = false;
+    await filter('all');
+    expect(text()).toContain('List all 1');
+    await held[0].release(list('Stale'));
+    expect(text()).toContain('List all 1');
+    expect(text()).not.toContain('Stale');
+  });
+
+  it('leaves a newer load in progress alone when an older refresh ends', async () => {
+    await queue();
+    holdLists = true;
+    await advance(20_000);
+    await filter('all');
+    expect(held).toHaveLength(2);
+    await held[0].release(list('Stale'));
+    expect(text()).toContain('Loading...');
+    await held[1].release();
+    expect(text()).toContain('List all 1');
+  });
+
+  it('clears its timers on unmount', async () => {
+    await queue();
+    await advance(10_000);
+    expect(pendingRefreshes()).toEqual([20_000, 45_000]);
+    await unmount();
+    expect(pendingRefreshes()).toEqual([]);
+    await advance(60_000);
+    expect(lists()).toHaveLength(1);
+  });
+
+  it('schedules nothing when the queued answer arrives after unmount', async () => {
+    holdAction = true;
+    await queue();
+    expect(held).toHaveLength(1);
+    await unmount();
+    await held[0].release();
+    expect(pendingRefreshes()).toEqual([]);
+    await advance(60_000);
+    expect(lists()).toHaveLength(0);
+  });
+
+  it.each([
+    ['an expired session', () => reply({}, 401)],
+    ['a failure', () => reply({ error: 'down' }, 500)],
+  ])('ignores %s answered to a refresh after unmount', async (_name, late) => {
+    await queue();
+    holdLists = true;
+    await advance(20_000);
+    expect(held).toHaveLength(1);
+    await unmount();
+    errors.mockClear();
+    await held[0].release(late());
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockToasts.filter((t) => t.kind === 'error')).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current list when a refresh fails', async () => {
+    await queue();
+    holdLists = true;
+    await advance(20_000);
+    expect(held).toHaveLength(1);
+    await held[0].release(reply({ error: 'down' }, 500));
+    expect(text()).toContain('List active 1');
+    expect(mockToasts.filter((t) => t.kind === 'error')).toEqual([]);
+  });
+
+  it('still refreshes after the StrictMode double mount', async () => {
+    await mount(true);
+    await queue();
+    expect(lists()).toHaveLength(1);
+    await advance(45_000);
+    expect(lists()).toHaveLength(3);
   });
 });
