@@ -45,10 +45,6 @@ EXCUSED: dict[str, str] = {
         "1 of 3 fails: it expects the 'findearn' capability to be true, the code returns false. "
         "Decide with the unused-routes review (T3-09)."
     ),
-    "apps/backend/tests/test_extraction.py": (
-        "Collects no tests (a class with __init__ that pytest skips; golden fixtures missing). "
-        "Dead extractor test; remove with TD-03, T3-02."
-    ),
     "apps/backend/tests/test_normalization.py": (
         "3 of 13 fail on the old validator's handling of an empty country. app.normalizer is "
         "used only by the old SQL search path; repair or remove with T4-05."
@@ -66,33 +62,11 @@ EXCUSED: dict[str, str] = {
         "SQL search parameter handling; repair or remove with T4-05."
     ),
     # --- other places a test_*.py exists ---
-    "apps/backend/test_api_source.py": (
-        "Cannot be imported (needs crawler.api_fetch, which no longer exists). Broken script "
-        "named like a test; remove in TD-03 (T3-05)."
-    ),
-    "apps/backend/test_e2e_api_source.py": (
-        "Cannot be imported (needs crawler.api_fetch, which no longer exists). Broken script "
-        "named like a test; remove in TD-03 (T3-05)."
-    ),
     "apps/backend/scripts/test_crawl_direct.py": "Manual script named like a test; TD-03, T3-05.",
     "apps/backend/scripts/test_dashboard_endpoints.py": (
         "Manual script named like a test; TD-03, T3-05."
     ),
     "apps/backend/scripts/test_extraction.py": "Manual script named like a test; TD-03, T3-05.",
-    "apps/backend/scripts/test_extraction_via_api.py": (
-        "Manual script named like a test; TD-03, T3-05."
-    ),
-    "apps/backend/scripts/test_search_api.py": "Manual script named like a test; TD-03, T3-05.",
-    "apps/backend/scripts/test_unesco_extraction.py": (
-        "Cannot be imported (needs crawler.html_fetch, which no longer exists); TD-03, T3-05."
-    ),
-    "apps/backend/scripts/test_unesco_extraction_simple.py": (
-        "Manual script named like a test; TD-03, T3-05."
-    ),
-    "tests/test_insert_builder.py": (
-        "Root tests/ folder, never part of CI (1 of 5 fails). Tests a copy of an insert builder "
-        "written inside the test, not the real code; remove in TD-03."
-    ),
     "tests/test_metrics.py": (
         "Root tests/ folder, never part of CI (6 of 8 fail). Tests the unused metrics.py "
         "fallback; remove in TD-03 (T4-09 names metrics.py)."

@@ -126,6 +126,111 @@ def test_old_enrichment_path_stays_deleted(monkeypatch):
                       headers=signed_in).status_code == 404
 
 
+X6_DELETED = (
+    "requirements-dev.txt",
+    "runtime.txt",
+    "scripts/delete_invalid_jobs.py",
+    "scripts/repair_rejected_jobs.py",
+    "scripts/test_unesco_extraction.py",
+    "scripts/test_extraction_via_api.py",
+    "scripts/test_search_api.py",
+    "scripts/extract_sample_jobs.py",
+    "scripts/diagnose_insertion_flow.py",
+    "scripts/check_sources.py",
+    "scripts/check_undp_crawl.py",
+    "scripts/diagnose_failed_inserts.py",
+    "scripts/test_unesco_extraction_simple.py",
+    "test_api_source.py",
+    "test_e2e_api_source.py",
+    "core/secrets.py",
+    "tests/fixtures/sample_job_1.html",
+    "tests/fixtures/sample_job_2.html",
+    "AI_EXTRACTION_SETUP.md",
+    "AI_EXTRACTION_SOURCE_TYPES.md",
+    "AI_MODEL_CHANGE_PLAN.md",
+    "AI_MODEL_RECOMMENDATIONS.md",
+    "ANSWERS_TO_QUESTIONS.md",
+    "CLARIFICATION_NEEDED.md",
+    "COMPREHENSIVE_CRAWLER_DIAGNOSIS.md",
+    "CRAWLER_ARCHITECTURE_ISSUE.md",
+    "CRAWLER_CONSOLIDATION_COMPLETE.md",
+    "DEPLOYMENT_API_KEY.md",
+    "ENTERPRISE_ROADMAP.md",
+    "HOW_TO_USE_VALIDATION_ERRORS_API.md",
+    "IMPLEMENTATION_COMPLETE.md",
+    "IMPLEMENTATION_SUMMARY.md",
+    "INSERTION_DIAGNOSIS_SUMMARY.md",
+    "ISSUES_AND_FIXES.md",
+    "LEGACY_SCRAPERS_REMOVED.md",
+    "MASTER_PLAN_PRIORITY_ANALYSIS.md",
+    "MODEL_DEFAULT_RECOMMENDATION.md",
+    "NEXT_STEPS.md",
+    "PHASE1_SUMMARY.md",
+    "PHASE2_SETUP_GUIDE.md",
+    "PHASE2_SETUP_WINDOWS.md",
+    "PHASE2_SUMMARY.md",
+    "PHASE3_SUMMARY.md",
+    "PHASE4_MIGRATION_COMPLETE.md",
+    "PHASE4_OVERLAP_ANALYSIS.md",
+    "PHASE4_SUMMARY.md",
+    "PHASE4_UI_UPDATES.md",
+    "PIPELINE_IMPLEMENTATION_SUMMARY.md",
+    "PRE_UPSERT_VALIDATION_COMPLETE.md",
+    "PR_DELIVERY_SUMMARY.md",
+    "PR_DESCRIPTION.md",
+    "PR_SUMMARY.md",
+    "QUICK_CRAWLER_FIX.md",
+    "QUICK_MIGRATION.md",
+    "QUICK_START_PHASE2.md",
+    "ROOT_CAUSE_AND_SOLUTION.md",
+    "SECURE_API_KEY_SETUP.md",
+    "SHADOW_ROLLOUT_SUMMARY.md",
+    "TASKS_1-8_COMPLETE.md",
+    "UI_VS_PHASE4_DECISION.md",
+    "URGENT_DEBUG_STEPS.md",
+    "URGENT_FIX_INSERT_ERROR.md",
+    "VALIDATION_ERROR_LOGGING.md",
+    "WHY_NO_QUALITY_SCORES.md",
+    "WHY_SCRIPTS_HANG.md",
+    "docs/EXTRACTION_RUNBOOK.md",
+    "docs/HOW_TO_CHECK_DEBUG_LOGS.md",
+    "docs/HOW_TO_GENERATE_INTERNAL_API_KEY.md",
+    "docs/INTEGRATION_RUNBOOK.md",
+    "docs/SHADOW_ROLLOUT_ENV_VARS.md",
+    "docs/WHAT_PIPELINE_STORAGE_DOES.md",
+    "scripts/README_UNESCO_FIX.md",
+)
+
+X6_KEPT_SCRIPTS = (
+    "backfill_advert_language",
+    "backfill_remote_modality",
+    "backfill_work_modality",
+    "export_work_modality_sample",
+    "measure_us_nonprofit_share",
+    "set_source_org_types",
+    "offline_crawl_compare",
+    "generate_cookie_secret",
+)
+
+
+def test_unreferenced_scripts_and_notes_stay_deleted():
+    """X-6: unreferenced scripts, notes and packages are gone.
+
+    The 8 ops scripts (close-out plan, decision 5) and the two D-13 files stay.
+    """
+    back = [relative for relative in X6_DELETED if (ROOT / relative).exists()]
+    assert not back, back
+    seed = ROOT / "tests" / "fixtures" / "classifier_seed"
+    assert not [p for p in seed.rglob("*") if p.is_file()]
+    assert not (REPO / "tests" / "test_insert_builder.py").exists()
+    missing = [name for name in X6_KEPT_SCRIPTS if not (ROOT / "scripts" / f"{name}.py").exists()]
+    assert not missing, missing
+    assert (ROOT / "scripts" / "diagnose_enrichment_bias.py").exists()
+    assert (REPO / "tests" / "test_link_heuristics.py").exists()
+    for relative in ("requirements.in", "requirements.txt", "requirements-test.txt",
+                     ".python-version", "scripts/migrate.py", "scripts/lightsail_deploy.sh"):
+        assert (ROOT / relative).exists(), relative
+
 def test_v1_admin_pages_remain():
     admin = REPO / "apps" / "frontend" / "app" / "admin"
     for relative in (
