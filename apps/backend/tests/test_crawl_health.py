@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import inspect
 import io
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import MagicMock
 from urllib import error
 
@@ -532,3 +532,280 @@ def test_scheduler_calls_crawl_health_without_stopping_on_error():
     # Own try so a mail failure does not skip due crawls.
     assert source.index("paused_retry_once") < source.index("crawl_health_once")
     assert source.index("crawl_health_once") < source.index("run_due_sources_once")
+
+
+# New, ongoing and paused ---------------------------------------------------------------------
+
+_NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+_DAY = date(2026, 12, 29)
+_RUN_KEYS = ("listing_complete", "listing_stop", "counted", "matched_active",
+             "active_at_start", "found", "valid_count", "observed")
+
+
+def _run(days_ago, status="ok", message="Found 10", **kwargs):
+    run = {
+        "ran_at": _NOW - timedelta(days=days_ago),
+        "status": status,
+        "message": message,
+        "listing_complete": True,
+        "listing_stop": None,
+        "counted": True,
+        "matched_active": 10,
+        "active_at_start": 10,
+        "found": 10,
+        "valid_count": 10,
+        "observed": 0,
+    }
+    run.update(kwargs)
+    return run
+
+
+def _partial(days_ago, stop="pager not followed"):
+    return _run(days_ago, "warn", "Found 10 jobs; listing partial",
+                listing_complete=False, listing_stop=stop, counted=False)
+
+
+def _empty(days_ago, **kwargs):
+    fields = {"found": 0, "valid_count": 0, "counted": False, "matched_active": 0,
+              "active_at_start": 0}
+    fields.update(kwargs)
+    return _run(days_ago, "warn", "No jobs found", **fields)
+
+
+def _live(name, runs, **kwargs):
+    """The source row load_source_health_rows would give for these runs (newest first)."""
+    latest = runs[0]
+    fields = {key: latest[key] for key in _RUN_KEYS}
+    fields.update(id=name, org_name=name, last_crawl_status=latest["status"],
+                  last_crawl_message=latest["message"], last_run_at=latest["ran_at"])
+    if len(runs) > 1:
+        fields.update(prev_valid_count=runs[1]["valid_count"],
+                      prev_observed=runs[1]["observed"])
+    fields.update(kwargs)
+    return _row(**fields)
+
+
+def _split(sources, **overrides):
+    rows = [_live(name, runs, **overrides.get(name, {})) for name, runs in sources.items()]
+    return ch.split_health_issues(rows, sources, now=_NOW)
+
+
+def test_an_issue_held_for_two_runs_since_three_days_ago_is_ongoing():
+    split = _split({
+        "British Red Cross": [_partial(1), _partial(3), _run(5)],
+        "Fresh": [_partial(0), _partial(2), _run(9)],
+        "Single": [_partial(10), _run(12)],
+    })
+    assert split["ongoing"] == ["British Red Cross — partial since 2026-12-26 (2 runs)"]
+    assert split["new"]["partial"] == ["Fresh", "Single"]
+
+
+def test_a_partial_streak_needs_the_same_listing_stop():
+    split = _split({"Changed": [_partial(1), _partial(5, "no stated total")]})
+    assert split["ongoing"] == []
+    assert split["new"]["partial"] == ["Changed"]
+
+
+def test_each_kind_of_issue_is_walked_back_with_its_own_rule():
+    half = {"counted": False, "matched_active": 1, "active_at_start": 3}
+    split = _split({
+        "Down": [_run(1, "failed", "HTTP 404", listing_complete=None),
+                 _run(4, "failed", "HTTP 500", listing_complete=None)],
+        "Empty": [_empty(1), _empty(4), _run(8)],
+        "Half": [_run(1, **half), _run(4, **half)],
+        "Walled": [_run(1, "failed", "HTTP 429", listing_complete=None),
+                   _run(4, "failed", "HTTP 429", listing_complete=None)],
+    })
+    assert split["ongoing"] == [
+        "Down — failed since 2026-12-25 (2 runs)",
+        "Walled — failed since 2026-12-25 (2 runs)",
+        "Empty — zero jobs since 2026-12-25 (2 runs)",
+        "Walled — refused / challenge since 2026-12-25 (2 runs)",
+        "Half — half-matched since 2026-12-25 (2 runs)",
+    ]
+    assert not any(split["new"].values())
+
+
+def test_a_sharp_drop_streak_uses_each_runs_previous_kept_count():
+    def kept(days_ago, n):
+        return _run(days_ago, found=n, valid_count=n)
+
+    split = _split({"Dropping": [kept(1, 2), kept(4, 5), kept(7, 20)]})
+    assert split["ongoing"] == ["Dropping — sharp drop since 2026-12-25 (2 runs)"]
+    # A sharp drop before a zero-jobs run is a different issue.
+    split = _split({"Mixed": [_empty(1), kept(4, 2), kept(7, 20)]})
+    assert split["ongoing"] == []
+    assert split["new"]["zero_jobs_sharp_drop"][0].startswith("Mixed (zero jobs")
+
+
+def test_the_empty_listing_escalation_is_the_zero_jobs_streak():
+    incomplete = {"listing_complete": False, "listing_stop": "no stated total"}
+    escalated = {"last_crawl_status": "fail",
+                 "last_crawl_message": "No jobs found; Empty listing three times in a row"}
+    split = _split(
+        {"Heal the Bay": [_empty(0, **incomplete), _empty(5, **incomplete),
+                          _empty(10, **incomplete)]},
+        **{"Heal the Bay": escalated},
+    )
+    assert split["ongoing"] == ["Heal the Bay — zero jobs since 2026-12-19 (3 runs)"]
+    assert not any(split["new"].values())
+
+    # Too recent to be ongoing: one zero-jobs entry, neither Failed nor Partial.
+    split = _split(
+        {"Recent": [_empty(0, **incomplete), _empty(1, **incomplete),
+                    _empty(2, **incomplete)]},
+        Recent=escalated,
+    )
+    assert split["ongoing"] == []
+    assert split["new"]["zero_jobs_sharp_drop"] == ["Recent (zero jobs)"]
+    assert split["new"]["failed"] == [] and split["new"]["partial"] == []
+
+
+def test_a_real_failure_after_empty_runs_stays_a_failure():
+    split = _split({"Broken": [_run(0, "failed", "HTTP 404", listing_complete=None, found=0),
+                               _empty(4), _empty(8)]})
+    assert split["new"]["failed"] == ["Broken"]
+    assert split["ongoing"] == []
+
+
+def test_infrastructure_and_overdue_stay_in_the_main_sections():
+    fails = [_run(1, "failed", "connection reset", listing_complete=None),
+             _run(5, "failed", "connection reset", listing_complete=None)]
+    split = _split(
+        {"Infra": fails, "Late": [_run(1), _run(5)]},
+        Infra={"last_crawl_message": "connection reset (infra)"},
+        Late={"next_run_at": _NOW - timedelta(days=20)},
+    )
+    assert split["new"]["infrastructure"] == ["Infra"]
+    assert split["new"]["overdue"][0].startswith("Late")
+    assert split["ongoing"] == []
+
+
+def test_a_streak_that_fills_the_window_is_marked_as_at_least():
+    runs = [_partial(i) for i in range(ch.HISTORY_RUNS + 1)]
+    split = _split({"Long": runs})
+    since = (_NOW - timedelta(days=ch.HISTORY_RUNS - 1)).date().isoformat()
+    assert split["ongoing"] == [
+        f"Long — partial since {since} or earlier (at least {ch.HISTORY_RUNS} runs)"
+    ]
+
+
+def test_paused_sources_have_their_own_section_only():
+    runs = [_run(3, "failed", "Refused: HTTP 202", listing_complete=None),
+            _run(6, "failed", "Refused: HTTP 202", listing_complete=None)]
+    rows = [
+        _live("Oxfam GB", runs, status="paused",
+              last_crawl_message="Refused: HTTP 202 (auto-paused after 5 failures)"),
+        _row(id="never", org_name="Never", status="paused", last_crawl_message=None),
+    ]
+    split = ch.split_health_issues(rows, {"Oxfam GB": runs}, now=_NOW)
+    assert split["paused"] == [
+        "Oxfam GB — last crawl 2026-12-26: Refused: HTTP 202 (auto-paused after 5 failures)",
+        "Never — last crawl unknown: (no message)",
+    ]
+    assert split["ongoing"] == []
+    assert not any(split["new"].values())
+
+
+def test_only_flagged_unpaused_sources_need_history():
+    rows = [
+        _row(id="a", org_name="A", last_crawl_status="failed", listing_complete=None),
+        _row(id="b", org_name="B"),
+        _row(id="c", org_name="C", status="paused", last_crawl_status="failed"),
+        _row(id="d", org_name="D", last_crawl_status="fail",
+             last_crawl_message="reset (infra)", listing_complete=None),
+        _row(id="e", org_name="E", next_run_at=_NOW - timedelta(days=20)),
+    ]
+    assert ch.sources_needing_history(rows, now=_NOW) == ["a"]
+
+
+def test_the_split_message_has_new_ongoing_and_paused_sections():
+    split = {"new": {k: [] for k in _BUCKET_KEYS},
+             "ongoing": ["Old — partial since 2026-12-02 (19 runs)"],
+             "paused": ["Off — last crawl 2026-12-26: HTTP 404"]}
+    split["new"]["failed"] = ["Fresh"]
+    text = ch.compose_split_message(
+        split, day=_DAY, d7_lines=["D-7 block"], duplicate_lines=["Dup block"])
+    order = ["AidJobs crawl health — 2026-12-29 UTC", "New issues", "Failed:\n  - Fresh",
+             "Infrastructure:\n  (none)", "Ongoing (unchanged):\n  - Old — partial",
+             "Paused sources:\n  - Off", "D-7 block", "Dup block"]
+    positions = [text.index(part) for part in order]
+    assert positions == sorted(positions)
+    assert "No crawl-health issues" not in text and "No new crawl-health issues" not in text
+
+
+@pytest.mark.parametrize("ongoing, paused, expected", [
+    ([], [], "No crawl-health issues for active sources today."),
+    (["Old — failed since 2026-12-01 (4 runs)"], [],
+     "No new crawl-health issues today; ongoing issues are listed below."),
+    ([], ["Off — last crawl unknown: (no message)"],
+     "No crawl-health issues for active sources today; paused sources are listed below."),
+    (["Old — failed since 2026-12-01 (4 runs)"], ["Off — last crawl unknown: (no message)"],
+     "No new crawl-health issues today; ongoing issues and paused sources are listed below."),
+])
+def test_the_all_clear_sentence_fits_what_is_listed(ongoing, paused, expected):
+    split = {"new": {k: [] for k in _BUCKET_KEYS}, "ongoing": ongoing, "paused": paused}
+    text = ch.compose_split_message(split, day=_DAY)
+    assert expected in text
+    if not ongoing:
+        assert "Ongoing (unchanged):\n  (none)" in text
+    if not paused:
+        assert "Paused sources:\n  (none)" in text
+
+
+class _FakeCursor:
+    def __init__(self):
+        self.statements = []
+
+    def execute(self, query, params=None):
+        self.statements.append(" ".join(query.split()))
+
+    def fetchone(self):
+        return {"attempted_on": _DAY}
+
+
+def _patch_sources(monkeypatch, sources):
+    rows = [_live(name, runs) for name, runs in sources.items()]
+    monkeypatch.setattr(ch, "utc_today", lambda: _DAY)
+    monkeypatch.setattr(ch, "load_source_health_rows", lambda cur: rows)
+    _patch_duplicate_metrics(monkeypatch, ["Dup block"])
+    return rows
+
+
+def test_the_preview_composes_without_claiming_or_sending(monkeypatch):
+    sources = {"Old": [_partial(1), _partial(5)]}
+    _patch_sources(monkeypatch, sources)
+    monkeypatch.setattr(ch, "load_crawl_history", lambda cur, ids: sources)
+    monkeypatch.setattr(
+        ch, "send_resend", lambda **kwargs: (_ for _ in ()).throw(AssertionError("sent")))
+    cur = _FakeCursor()
+    body = ch.compose_crawl_health_body(cur, now=_NOW)
+    assert "Old — partial since 2026-12-24 (2 runs)" in body
+    assert "Dup block" in body
+    assert cur.statements == ["SAVEPOINT crawl_health_history",
+                              "RELEASE SAVEPOINT crawl_health_history"]
+
+
+def test_a_history_failure_sends_the_old_layout(monkeypatch, caplog):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key_not_real_0123456789")
+    monkeypatch.setenv("AIDJOBS_HEALTH_TO", "ops@example.org")
+    rows = _patch_sources(monkeypatch, {"Old": [_partial(1), _partial(5)]})
+    rows.append(_row(id="p", org_name="Off", status="paused", last_crawl_status="failed",
+                     listing_complete=None))
+
+    def broken(cur, ids):
+        raise RuntimeError("history broke")
+
+    monkeypatch.setattr(ch, "load_crawl_history", broken)
+    sent = {}
+    monkeypatch.setattr(ch, "send_resend", lambda **kwargs: sent.update(kwargs) or 200)
+    cur = _FakeCursor()
+    with caplog.at_level("WARNING", logger="app.crawl_health"):
+        result = ch.run_crawl_health_once(_conn_with_cursor(cur))
+    expected = ch.compose_message(ch.classify_sources(rows), day=_DAY,
+                                  duplicate_lines=["Dup block"])
+    assert sent["text"] == expected
+    assert "ROLLBACK TO SAVEPOINT crawl_health_history" in cur.statements
+    assert "history" in caplog.text
+    assert set(result) == {"day", "delivery", "http_status", "buckets"}
+    assert result["buckets"] == ch.classify_sources(rows)

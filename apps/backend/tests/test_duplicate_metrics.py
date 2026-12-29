@@ -105,6 +105,42 @@ def test_algorithm_mismatch_refuses():
         format_duplicate_mail_lines([], algorithm_id="wrong")
 
 
+def test_distinct_and_shared_apply_urls_are_counted_beside_the_d8_rate():
+    rows = [
+        # Group of three, all distinct: 2 distinct extras.
+        _job(id="1", title="A", apply_url="https://x.org/1"),
+        _job(id="2", title="A", apply_url="https://x.org/2"),
+        _job(id="3", title="A", apply_url="https://x.org/3"),
+        # Group of three, two share a URL: 1 distinct extra.
+        _job(id="4", title="B", apply_url="https://x.org/4"),
+        _job(id="5", title="B", apply_url="https://x.org/4"),
+        _job(id="6", title="B", apply_url="https://x.org/6"),
+        # Empty URLs are ignored.
+        _job(id="7", title="C", apply_url="https://x.org/7"),
+        _job(id="8", title="C", apply_url=""),
+        _job(id="9", title="C", apply_url=None),
+        _job(id="10", title="D", apply_url="  "),
+        _job(id="11", title="D", apply_url="  "),
+        # A shared URL across different titles.
+        _job(id="12", title="E", apply_url="https://x.org/12"),
+        _job(id="13", title="E (Multiple Positions)", apply_url="https://x.org/12"),
+        # Another source reusing a URL does not count here.
+        _job(id="14", source_id="s-b", source_org_name="Source B", apply_url="https://x.org/1"),
+    ]
+    by_label = {s["label"]: s for s in per_source_duplicate_stats(rows)}
+    a = by_label["Source A"]
+    assert (a["open_n"], a["unique_n"], a["extra_rows"]) == (13, 6, 7)
+    assert a["rate"] == 7 / 13
+    assert a["distinct_url_extras"] == 3
+    assert a["shared_apply_url_rows"] == 4
+    b = by_label["Source B"]
+    assert (b["distinct_url_extras"], b["shared_apply_url_rows"]) == (0, 0)
+    assert format_duplicate_mail_lines([a])[1] == (
+        "  - Source A: 53.8% (extra 7 of 13 open); "
+        "3 extras with distinct apply URLs; 4 open rows share an apply URL"
+    )
+
+
 def test_heuristics_flag_soft_pin():
     assert heuristics_flag_mail_line() is None
     assert heuristics_flag_mail_line(current=True) is None

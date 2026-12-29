@@ -637,6 +637,117 @@ def test_the_health_score_queries_can_use_the_id_indexes(db):  # noqa: F811
     assert all("(id)::text" not in p and "(source_id)::text" not in p for p in plans), plans
 
 
+# The daily crawl-health mail: history and its savepoint -------------------------------------
+
+def _add_partial_run(source_id, days_ago, *, status="warn", run_kind=None):
+    _sql(
+        """
+        INSERT INTO crawl_logs (source_id, ran_at, status, message, found, valid_count,
+                                observed, listing_complete, listing_stop, counted, run_kind)
+        VALUES (%s, NOW() - make_interval(days => %s), %s, 'Found 10 jobs; listing partial',
+                10, 10, 0, false, 'pager not followed', false, %s)
+        """,
+        (source_id, days_ago, status, run_kind),
+    )
+
+
+def _health_sources():
+    _sql("TRUNCATE crawl_health_mail")
+    old = _add_source("Old Partial", last_status="warn")
+    _sql("UPDATE sources SET last_crawl_message = 'Found 10 jobs; listing partial' "
+         "WHERE id = %s", (old["id"],))
+    _add_partial_run(old["id"], 1)
+    _add_partial_run(old["id"], 5)
+    paused = _add_source("Off", status="paused", last_status="failed")
+    _sql("UPDATE sources SET last_crawl_message = 'HTTP 404' WHERE id = %s", (paused["id"],))
+    _add_run(paused["id"], "failed", days_ago=2)
+    return old, paused
+
+
+def test_the_crawl_health_history_reads_recent_finished_runs_of_the_given_sources(db):  # noqa: F811
+    from psycopg2.extras import RealDictCursor
+
+    from app import crawl_health as ch
+
+    source = _add_source("Long")
+    other = _add_source("Other")
+    for days_ago in range(1, ch.HISTORY_RUNS + 4):
+        _add_partial_run(source["id"], days_ago)
+    _add_partial_run(source["id"], 0, status="running")
+    _add_partial_run(source["id"], 0, status="ok", run_kind="blank_desc_enrich")
+    _add_partial_run(other["id"], 1)
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            rows = ch.load_source_health_rows(cur)
+            history = ch.load_crawl_history(cur, [r["id"] for r in rows
+                                                  if r["org_name"] == "Long"])
+    finally:
+        conn.close()
+    assert list(history) == [source["id"]]
+    runs = history[source["id"]]
+    # One run beyond the window gives the oldest run its previous kept count.
+    assert len(runs) == ch.HISTORY_RUNS + 1
+    assert {r["status"] for r in runs} == {"warn"}
+    times = [r["ran_at"] for r in runs]
+    assert times == sorted(times, reverse=True)
+    assert runs[0]["listing_stop"] == "pager not followed"
+    assert runs[0]["message"] == "Found 10 jobs; listing partial"
+    long_row = next(r for r in rows if r["org_name"] == "Long")
+    assert long_row["last_run_at"] == runs[0]["ran_at"]
+
+
+def test_the_crawl_health_preview_works_on_a_read_only_cursor(db):  # noqa: F811
+    from psycopg2.extras import RealDictCursor
+
+    from app import crawl_health as ch
+
+    _health_sources()
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        conn.set_session(readonly=True)
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SHOW transaction_read_only")
+            assert cur.fetchone()["transaction_read_only"] == "on"
+            body = ch.compose_crawl_health_body(cur)
+    finally:
+        conn.rollback()
+        conn.close()
+    assert "New issues" in body
+    assert "Old Partial — partial since " in body and "(2 runs)" in body
+    assert "Paused sources:\n  - Off — last crawl " in body and ": HTTP 404" in body
+    assert "Failed:\n  (none)" in body
+    assert "Duplicate rate (org+title+place, open):" in body
+    assert _sql("SELECT count(*) FROM crawl_health_mail")[0][0] == 0
+
+
+def test_a_failed_history_query_keeps_the_claim_and_the_duplicate_metrics(db, monkeypatch):  # noqa: F811
+    from app import crawl_health as ch
+
+    _health_sources()
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key_not_real_0123456789")
+    monkeypatch.setenv("AIDJOBS_HEALTH_TO", "ops@example.org")
+
+    def broken(cur, source_ids):
+        cur.execute("SELECT no_such_column FROM crawl_logs")
+
+    monkeypatch.setattr(ch, "load_crawl_history", broken)
+    sent = {}
+    monkeypatch.setattr(ch, "send_resend", lambda **kwargs: sent.update(kwargs) or 200)
+    conn = psycopg2.connect(TEST_URL)
+    try:
+        result = ch.run_crawl_health_once(conn)
+    finally:
+        conn.close()
+    assert result["delivery"] == "sent"
+    assert _sql("SELECT delivery, http_status FROM crawl_health_mail") == [("sent", 200)]
+    body = sent["text"]
+    assert "New issues" not in body and "Paused sources" not in body
+    assert "Failed:\n  - Off" in body
+    assert "Duplicate rate (org+title+place, open):" in body
+    _sql("TRUNCATE crawl_health_mail")
+
+
 # The migrations ----------------------------------------------------------------------------
 
 def _undo_all():
