@@ -36,3 +36,4 @@ s2_safety_tables.sql
 c3_jobs_tsv_trigger_columns.sql
 
 [held]
+r3_jobs_content_digest.sql

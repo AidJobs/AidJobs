@@ -18,6 +18,7 @@
 -- this dump.
 -- C-3: c3_jobs_tsv_trigger_columns.sql is [active] (promote; applied on Lightsail deploy by
 -- migrate.py apply). This dump keeps the trigger on every UPDATE until the next refresh.
+-- Unapplied (held; R-3 needs its own production-apply approval): r3_jobs_content_digest.sql
 --
 
 --

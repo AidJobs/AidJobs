@@ -305,8 +305,12 @@ def _browse_sectors(facts: dict[str, Any]) -> list[str]:
     return [s for s in (facts.get("sectors") or []) if isinstance(s, str) and s.strip()]
 
 
-def enrich_index_row(raw: dict[str, Any]) -> dict[str, Any]:
-    """Derive PublicSite fields once at rebuild. Facts must already be attached."""
+def enrich_index_row(raw: dict[str, Any], *, hubs_of: Any = None) -> dict[str, Any]:
+    """Derive PublicSite fields once at rebuild. Facts must already be attached.
+
+    ``hubs_of`` lets the change-only pass (R-3) share the hub answer with the landings;
+    without it hub_membership is used.
+    """
     title = str(raw.get("title") or "")
     org = str(raw.get("org_name") or "")
     location = raw.get("location_raw")
@@ -319,7 +323,7 @@ def enrich_index_row(raw: dict[str, Any]) -> dict[str, Any]:
     ein = raw.get("ein")
     excluded_reason = raw.get("excluded_reason")
     hubs = sorted(
-        hub_membership(
+        (hubs_of or hub_membership)(
             org_type=str(raw.get("org_type") or ""),
             org_name=org,
             title=title,
@@ -1038,7 +1042,6 @@ def rebuild_from_jobs(
     generation: Optional[int] = None,
 ) -> int:
     """Replace the whole index from an already loaded open-job list."""
-    global _index, _built, _tombstones, _published_generation, _index_version
     if generation is None:
         generation = begin_rebuild_generation()
     if tombstones_at_start is None:
@@ -1046,6 +1049,20 @@ def rebuild_from_jobs(
             tombstones_at_start = set(_tombstones)
     loaded_ids = {str(j.get("id") or "") for j in jobs if j.get("id")}
     new_index = build_index_from_jobs(jobs)
+    return publish_index(
+        new_index, loaded_ids, tombstones_at_start=tombstones_at_start, generation=generation
+    )
+
+
+def publish_index(
+    new_index: list[dict[str, Any]],
+    loaded_ids: set[str],
+    *,
+    tombstones_at_start: set[str],
+    generation: int,
+) -> int:
+    """Swap in a built index under the generation and tombstone rules of rebuild_sync."""
+    global _index, _built, _tombstones, _published_generation, _index_version
     with _cv:
         if generation < _published_generation:
             logger.info(
