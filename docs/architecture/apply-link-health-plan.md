@@ -38,7 +38,7 @@ Script `apps/backend/scripts/check_apply_links.py`:
 - Default: **shape-only** over open jobs via `AIDJOBS_READONLY_DB_URL` (`transaction_read_only=on`, role `aidjobs_readonly`).
 - `--probe`: sample GETs (cap per host, paced), classify:
   - `ok` — 200/3xx without soft-404 body/final
-  - `hard_404` — HTTP 404 or Workday invalid-url redirect
+  - `hard_404` — HTTP 404 or Workday invalid-url redirect; owner decision 30 December 2026 adds HTTP 410 and a final URL path of `/vacancies/vacancy-not-found.aspx` (built in #653, not yet merged)
   - `soft_404` — 200 with known dead copy (`job not found`, `has been filled`, `error=true`, …)
   - `inconclusive` — 202/WAF, 429, 403, 405, timeout, TLS
 - Prints counts by family and lists definitive failures. **Never writes** the database; never expires jobs.
