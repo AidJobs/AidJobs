@@ -3427,6 +3427,74 @@ def test_an_active_job_is_judged_on_its_deadline_alone_for_the_description_drop(
     assert _job_fields("Programme Officer 1") == ("expired", True, False, True)
 
 
+def test_the_shared_retention_rule_agrees_with_postgresql(db):
+    from contracts import expiry
+
+    source = _add_source()
+    cases = [
+        (status, deadline, expired)
+        for status in ("active", "expired")
+        for deadline in (None, -5, 0, 1, 89, 90, 91)
+        for expired in (None, 0, 89, 90, 91)
+    ]
+    for n, (status, deadline, expired) in enumerate(cases, start=1):
+        _store_job(source["id"], n, status=status)
+        _sql(
+            "UPDATE jobs SET deadline = CURRENT_DATE - %s::int,"
+            " expired_at = (CURRENT_DATE - %s::int)::timestamptz + interval '12 hours'"
+            " WHERE title = %s",
+            (deadline, expired, f"Programme Officer {n}"),
+        )
+    rows = _sql(
+        "SELECT status, deadline, expired_at, CURRENT_DATE,"
+        f" COALESCE(({expiry.DESCRIPTION_WHERE}), FALSE) FROM jobs"
+    )
+    assert len(rows) == len(cases)
+    for status, deadline, expired_at, today, dropped in rows:
+        assert expiry.past_description_retention(status, deadline, expired_at, today) is dropped, (
+            status, deadline, expired_at,
+        )
+
+
+def _blank_for_pages(source_id, n):
+    from crawler_v2.job_pages import link_key
+
+    saved, _turn, _day = _crawler()._saved_jobs_for_pages(source_id, str(uuid.uuid4()))
+    [job] = saved[link_key(f"https://example.org/jobs/{n}")]
+    return job.description_blank
+
+
+def test_a_dropped_description_stays_dropped_until_its_job_reopens(db):
+    source = _add_source()
+    for n in (1, 2, 3, 4):
+        _store_job(source["id"], n, description=None)
+    _expire("Programme Officer 1", deadline="2000-01-01")
+    _expire("Programme Officer 2", deadline="2000-01-01")
+    _expire("Programme Officer 3", deadline="2000-01-01")
+    _expire("Programme Officer 4", days_ago=100)
+    advert = "The programme officer coordinates the field team and reports on delivery."
+    assert [_blank_for_pages(source["id"], n) for n in (1, 2, 3, 4)] == [
+        False, False, False, True,
+    ], "only the job a sighting reopens is still read as blank"
+
+    _manual_run(source, _crawl_rows([
+        {**_job(1), "description": advert},
+        {**_job(2), "description": advert, "deadline": "2999-12-31"},
+        {**_job(3), "deadline": "2999-12-31", "page_not_read": True},
+        {**_job(4), "description": advert},
+    ]))
+    assert _job_fields("Programme Officer 1") == ("expired", True, False, False)
+    assert _job_fields("Programme Officer 2") == ("active", False, False, True)
+    assert _job_fields("Programme Officer 3") == ("active", False, False, False)
+    assert _job_fields("Programme Officer 4") == ("active", False, False, True)
+    assert _blank_for_pages(source["id"], 1) is False
+    assert _blank_for_pages(source["id"], 3) is True, "reopened without a description"
+
+    _manual_run(source, _crawl_rows([{**_job(3), "description": advert}]))
+    assert _job_fields("Programme Officer 3") == ("active", False, False, True)
+    assert _blank_for_pages(source["id"], 3) is False
+
+
 def test_the_daily_pass_skips_a_row_a_crawl_holds_and_finishes_it_on_the_next_round(db):
     source = _add_source()
     for n in (1, 2):
