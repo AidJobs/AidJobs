@@ -356,6 +356,69 @@ describe.each([
     expect(text()).toContain('List all 1');
   });
 
+  it('drops a refresh overtaken while its body was being read', async () => {
+    await queue();
+    holdLists = true;
+    await advance(20_000);
+    expect(held).toHaveLength(1);
+    holdLists = false;
+    let finish: () => void = () => undefined;
+    const body = new Promise<unknown>((resolve) => {
+      finish = () => resolve({ status: 'ok', data: { items: [{ ...SOURCE, org_name: 'Stale' }], total: 45 } });
+    });
+    await held[0].release({ ...list('Stale'), json: () => body });
+    await filter('all');
+    expect(text()).toContain('List all 1');
+    finish();
+    await flush();
+    expect(text()).toContain('List all 1');
+    expect(text()).not.toContain('Stale');
+  });
+
+  it('skips a refresh while a normal load is in flight', async () => {
+    await queue();
+    await advance(19_000);
+    holdLists = true;
+    await filter('all');
+    expect(held).toHaveLength(1);
+    await advance(1_000);
+    expect(held).toHaveLength(1);
+    await held[0].release(reply({ error: 'down' }, 500));
+    expect(text()).not.toContain('Loading...');
+    expect(mockToasts.filter((t) => t.kind === 'error').map((t) => t.message)).toEqual(['Failed to fetch sources']);
+    await advance(25_000);
+    expect(held).toHaveLength(2);
+    expect(params(held[1].url).get('status')).toBe('all');
+    await held[1].release();
+    expect(text()).toContain('List all 1');
+  });
+
+  it('uses the current filter for the reload right after the queued answer', async () => {
+    holdAction = true;
+    await queue();
+    await filter('all');
+    calls = [];
+    await held[0].release();
+    expect(lists()).toHaveLength(1);
+    expect(params(lists()[0]).get('status')).toBe('all');
+    expect(text()).toContain('List all 1');
+  });
+
+  it.each([
+    ['an expired session', () => reply({}, 401)],
+    ['a failure', () => reply({ error: 'down' }, 500)],
+  ])('ignores %s answered to the immediate reload after unmount', async (_name, late) => {
+    holdLists = true;
+    await queue();
+    expect(held).toHaveLength(1);
+    await unmount();
+    errors.mockClear();
+    await held[0].release(late());
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockToasts.filter((t) => t.kind === 'error')).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('clears its timers on unmount', async () => {
     await queue();
     await advance(10_000);
@@ -405,6 +468,7 @@ describe.each([
 
   it('still refreshes after the StrictMode double mount', async () => {
     await mount(true);
+    expect(text()).toContain('List active 1');
     await queue();
     expect(lists()).toHaveLength(1);
     await advance(45_000);

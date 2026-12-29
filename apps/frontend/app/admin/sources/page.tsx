@@ -188,9 +188,16 @@ export default function AdminSourcesPage() {
   const fetchSourcesRef = useRef<((silent?: boolean) => Promise<void>) | null>(null);
   // Moves on whenever that changes.
   const fetchSourcesVersion = useRef(0);
+  const pageMountedRef = useRef(false);
+  // The normal load still in flight, if any.
+  const normalLoadRef = useRef<AbortController | null>(null);
 
-  // A silent refresh keeps the table on screen and is dropped if a newer load or unmount overtook it.
+  // A silent refresh keeps the table on screen, gives way to a normal load and is dropped if a
+  // newer load overtook it. No list answer is used once the page is unmounted.
   const fetchSources = useCallback(async (silent: boolean = false) => {
+    if (!pageMountedRef.current || (silent && normalLoadRef.current)) {
+      return;
+    }
     // Cancel previous request if still pending
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -200,9 +207,11 @@ export default function AdminSourcesPage() {
     abortControllerRef.current = abortController;
     const version = fetchSourcesVersion.current;
     const stale = () =>
-      silent && (abortControllerRef.current !== abortController || fetchSourcesVersion.current !== version);
+      !pageMountedRef.current ||
+      (silent && (abortControllerRef.current !== abortController || fetchSourcesVersion.current !== version));
     
     if (!silent) {
+      normalLoadRef.current = abortController;
       setLoading(true);
     }
     try {
@@ -254,12 +263,24 @@ export default function AdminSourcesPage() {
         toast.error('Failed to fetch sources');
       }
     } finally {
+      if (normalLoadRef.current === abortController) {
+        normalLoadRef.current = null;
+      }
       // Only set loading to false if this is the current request
-      if (!stale() && abortControllerRef.current === abortController) {
+      if (!silent && !stale() && abortControllerRef.current === abortController) {
         setLoading(false);
       }
     }
   }, [page, statusFilter, searchQuery, router]);
+
+  useLayoutEffect(() => {
+    pageMountedRef.current = true;
+    return () => {
+      pageMountedRef.current = false;
+      abortControllerRef.current?.abort();
+      normalLoadRef.current = null;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     fetchSourcesRef.current = fetchSources;
