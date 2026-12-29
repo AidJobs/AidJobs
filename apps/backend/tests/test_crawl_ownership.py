@@ -199,6 +199,12 @@ C3_TRIGGER_MIGRATION = C1_INDEX_MIGRATION.parent / "c3_jobs_tsv_trigger_columns.
 C3_TRIGGER_ROLLBACK = (
     C1_INDEX_MIGRATION.parent / "held" / "c3_jobs_tsv_trigger_columns_rollback.sql"
 )
+# T2-04 [active]: jobs.us_state, which R-3's digest reads. conftest.py keeps the writers' use
+# of it off unless a test opts in.
+T204_US_STATE_MIGRATION = C1_INDEX_MIGRATION.parent / "t204_us_state.sql"
+# R-3 [active], after C-3: jobs.content_digest and its trigger, through the same psql -f path.
+R3_DIGEST_MIGRATION = C1_INDEX_MIGRATION.parent / "r3_jobs_content_digest.sql"
+R3_DIGEST_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "r3_jobs_content_digest_rollback.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -232,7 +238,7 @@ def _migrate_runner():
     migrate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migrate)
     if not migrate._find_psql():
-        pytest.fail("psql is required to apply the C-1, S-2 and C-3 migrations")
+        pytest.fail("psql is required to apply the C-1, S-2, C-3 and R-3 migrations")
     return migrate
 
 
@@ -253,6 +259,7 @@ def schema():
     reset_organisation_id_columns_ready_for_tests()
     _sql(W69_D7_MIGRATION.read_text(encoding="utf-8"))
     reset_d7_columns_ready_for_tests()
+    _sql(T204_US_STATE_MIGRATION.read_text(encoding="utf-8"))
     _sql(GATE8_ORGS_MIGRATION.read_text(encoding="utf-8"))
     reset_organisation_id_columns_ready_for_tests()
     _sql(T206_EMPTY_MIGRATION.read_text(encoding="utf-8"))
@@ -261,14 +268,17 @@ def schema():
     migrate._run_psql_file(ADMIN_URL, C1_INDEX_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
+    migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
-        # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC.
+        # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC. The digest
+        # function is held to the same rule, so a writer needing EXECUTE on it fails here.
         tables = _sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         existing = {r[0] for r in tables}
         for statement in statements_for_tables(existing):
             _sql(statement)
         _sql("REVOKE EXECUTE ON FUNCTION public.jobs_tsv_update() FROM PUBLIC")
+        _sql("REVOKE EXECUTE ON FUNCTION public.jobs_content_digest_update() FROM PUBLIC")
     yield
 
 
@@ -495,11 +505,15 @@ def test_the_crawl_runs_as_the_application_role_without_schema_changes(db):
                 url=TEST_URL)[0] == (False, True)
     for statement in ("CREATE TABLE public.not_allowed ()", "TRUNCATE jobs",
                       "ALTER TABLE jobs ADD COLUMN not_allowed text",
-                      "DROP TRIGGER jobs_tsv_trigger ON jobs"):
+                      "DROP TRIGGER jobs_tsv_trigger ON jobs",
+                      "DROP TRIGGER r3_jobs_content_digest_trigger ON jobs"):
         with pytest.raises(psycopg2.errors.InsufficientPrivilege):
             _sql(statement, url=TEST_URL)
     assert not _sql("SELECT has_function_privilege('public.jobs_tsv_update()', 'EXECUTE')",
                     url=TEST_URL)[0][0]
+    assert not _sql(
+        "SELECT has_function_privilege('public.jobs_content_digest_update()', 'EXECUTE')",
+        url=TEST_URL)[0][0]
 
 
 def test_the_schema_has_every_column_the_crawl_writes(db):
@@ -524,7 +538,7 @@ def test_the_schema_has_every_column_the_crawl_writes(db):
             "inserted", "updated", "skipped", "run_kind"} <= columns("crawl_logs")
     assert set(LIFECYCLE_COLUMNS) | {"observed", "expired", "returned"} <= columns("crawl_logs")
     assert "expired_at" in columns("jobs")
-    assert {"last_checked_at", "link_status"} <= columns("jobs")
+    assert {"last_checked_at", "link_status", "us_state", "content_digest"} <= columns("jobs")
     assert columns("crawl_locks") == {"source_id", "locked_at"}
 
 
@@ -3086,10 +3100,12 @@ def _expiry_record(run_id):
 
 
 def _all_but_lifecycle():
+    # content_digest (R-3) follows status, so it changes with expiry too.
     return {
         r[0]: r[1]
         for r in _sql(
-            "SELECT title, (to_jsonb(j) - 'status' - 'expired_at' - 'last_seen_at')::text"
+            "SELECT title, (to_jsonb(j) - 'status' - 'expired_at' - 'last_seen_at'"
+            " - 'content_digest')::text"
             " FROM jobs j"
         )
     }
@@ -3858,10 +3874,11 @@ def _c3_scenario(monkeypatch, *, bulk):
 
 
 def test_c3_bulk_save_leaves_the_same_rows_as_the_per_job_save(db, monkeypatch):
-    assert C3_NARROWED in _c3_triggerdef()  # baseline + [active], C-3 last, as production
+    assert C3_NARROWED in _c3_triggerdef()  # baseline + [active], as production
     per_job = _c3_scenario(monkeypatch, bulk=False)
     bulk = _c3_scenario(monkeypatch, bulk=True)
     assert _c3_tsv_is_current(), "under the narrowed trigger every saved row's search_tsv is right"
+    assert _r3_digest_is_current(), "every saved row's content_digest is right"
     # 13 got its organisation; 14 kept its stored NULL description; 15 got the full advert.
     assert _sql(
         "SELECT organisation_id::text, description IS NULL FROM jobs WHERE title = ANY(%s)"
@@ -3930,7 +3947,7 @@ def test_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
     source = _add_source()
     _store_job(source["id"], 1)
     narrowed = _c3_triggerdef()
-    assert C3_NARROWED in narrowed  # baseline + [active], C-3 last
+    assert C3_NARROWED in narrowed  # baseline + [active]
     function = _sql("SELECT pg_get_functiondef('public.jobs_tsv_update()'::regprocedure)")[0][0]
     try:
         assert _c3_tsv_is_current(), "an insert fills search_tsv"
@@ -3980,3 +3997,54 @@ def test_c3_trigger_fires_only_for_the_search_columns_and_rolls_back(db):
         _sql(function)
         migrate._run_psql_file(ADMIN_URL, forward)
     assert _c3_triggerdef() == narrowed
+
+
+# ---------------------------------------------------------------------------
+# R-3: the content-digest column and trigger ([active]) sit beside C-3's trigger.
+# ---------------------------------------------------------------------------
+
+
+def _jobs_triggers():
+    return _sql(
+        "SELECT tgname, pg_get_triggerdef(oid) FROM pg_trigger"
+        " WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal ORDER BY tgname"
+    )
+
+
+def _r3_digest_is_current():
+    from app import catalogue_incremental as inc
+
+    return _sql(f"SELECT bool_and(j.content_digest IS NOT DISTINCT FROM {inc.digest_sql('j')})"
+                " FROM jobs j")[0][0]
+
+
+def test_r3_digest_trigger_is_applied_and_rolls_back_without_touching_c3(db):
+    """R-3 [active]: the schema fixture applied the file with migrate.py's psql -f path, as the
+    deploy's apply does. A re-run changes nothing; the held rollback leaves only C-3's trigger,
+    and the forward file restores R-3."""
+    from app import catalogue_incremental as inc
+
+    migrate = _migrate_runner()
+    source = _add_source()
+    _store_job(source["id"], 1)
+    applied = _jobs_triggers()
+    assert [name for name, _ in applied] == ["jobs_tsv_trigger", inc.TRIGGER_NAME]
+    assert C3_NARROWED in applied[0][1]
+    assert (f"BEFORE INSERT OR UPDATE OF {', '.join(inc.TRIGGER_COLUMNS)} ON public.jobs"
+            " FOR EACH ROW EXECUTE FUNCTION") in applied[1][1]
+    assert _r3_digest_is_current(), "an insert fills content_digest"
+    try:
+        migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)  # a re-run changes nothing
+        assert _jobs_triggers() == applied
+        migrate._run_psql_file(ADMIN_URL, R3_DIGEST_ROLLBACK)
+        assert _jobs_triggers() == applied[:1]
+        migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)
+        assert _jobs_triggers() == applied
+        assert _sql("SELECT content_digest FROM jobs")[0][0] is None, "no row is written"
+        _sql("UPDATE jobs SET status = 'expired'")
+        assert _r3_digest_is_current()
+    finally:
+        migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)
+        if ADMIN_URL != TEST_URL:
+            _sql("REVOKE EXECUTE ON FUNCTION public.jobs_content_digest_update() FROM PUBLIC")
+    assert _jobs_triggers() == applied
