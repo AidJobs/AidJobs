@@ -30,6 +30,9 @@ def _reset_notify(monkeypatch):
     monkeypatch.setattr(indexing, "_notify_busy", False)
     monkeypatch.setattr(indexing, "_notify_pending", [])
     monkeypatch.setattr(indexing, "_token_cache", None)
+    # Queue ages are measured against a fixed clock; a test may still override it.
+    # _pacific_today stays real: the cross-process test relies on the actual Pacific day.
+    monkeypatch.setattr(indexing, "_utc_now", lambda: NOW)
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 """The offline country lookup (ledger W-27, W-37): the frontend's table, with no network call."""
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -1068,9 +1068,16 @@ def test_classify_location_scope(location, title, is_remote, country_iso, expect
     )
 
 
-def test_feed_fields_location_pattern_handles_accents_and_stops_at_period():
+def test_feed_fields_location_pattern_handles_accents_and_stops_at_period(monkeypatch):
+    from contracts.deadline_text import fill_deadline
+    from crawler_v2 import simple_crawler
     from crawler_v2.feed_fields import job_from_rss_entry
     from crawler_v2.simple_crawler import enrich_jobs
+
+    # The fixed deadline below must stay plausible whatever the real date is.
+    monkeypatch.setattr(
+        simple_crawler, "fill_deadline", lambda job: fill_deadline(job, today=date(2026, 11, 11))
+    )
 
     entry = {
         "title": "Health Adviser",

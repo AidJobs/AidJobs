@@ -47,8 +47,11 @@ function seed(): InitialJobsSeed {
 describe('T6-23 home JobRow title click', () => {
   let host: HTMLDivElement;
   let root: Root;
+  let now: jest.SpyInstance<number, []>;
 
   beforeEach(() => {
+    // PublicSite reads the day from Date.now after mount; keep it before the job's deadline.
+    now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 20, 12));
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: (query: string) => ({
@@ -95,6 +98,7 @@ describe('T6-23 home JobRow title click', () => {
       root.unmount();
     });
     host.remove();
+    now.mockRestore();
   });
 
   it('opens the panel once and Close does not reopen it', async () => {

@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from datetime import date, timedelta
+from datetime import timedelta
 
 import app.search as search
+from contracts.open_job import server_today
 
 
 def test_database_order_by_includes_id_tie_breaker():
@@ -50,7 +51,7 @@ def test_get_job_by_id_returns_none_for_deleted_or_expired(monkeypatch):
         def close(self):
             pass
 
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (server_today() - timedelta(days=1)).isoformat()
     cases = [
         {
             "id": "del-1",

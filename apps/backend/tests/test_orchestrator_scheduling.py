@@ -805,7 +805,11 @@ def test_a_database_outage_at_startup_waits_warns_once_and_backs_off(lease_orch,
 
 
 def _record_lease_waits(lease_orch, monkeypatch, count, on_wait=None):
-    """Run lease_loop alone with instant sleeps; return the first `count` waits it asked for."""
+    """Run lease_loop alone with instant sleeps; return the `count` waits it asked for.
+
+    The loop is stopped from inside the sleep, when no claim is in flight, and awaited, so no
+    failed claim is left behind to log "Task exception was never retrieved" in a later test.
+    """
     waits = []
     real_sleep = asyncio.sleep
 
@@ -813,20 +817,16 @@ def _record_lease_waits(lease_orch, monkeypatch, count, on_wait=None):
         waits.append(seconds)
         if on_wait is not None:
             on_wait(len(waits))
+        if len(waits) >= count:
+            lease_orch.running = False
         await real_sleep(0)
 
     monkeypatch.setattr(orchestrator.asyncio, "sleep", sleep)
     lease_orch.running = True
     lease_orch._lease_ok = asyncio.Event()
 
-    async def scenario():
-        task = asyncio.ensure_future(lease_orch.lease_loop())
-        while len(waits) < count:
-            await real_sleep(0.001)
-        lease_orch.running = False
-        task.cancel()
-
-    asyncio.run(scenario())
+    asyncio.run(asyncio.wait_for(lease_orch.lease_loop(), 10))
+    assert lease_orch._lease_inflight is None
     return waits
 
 
