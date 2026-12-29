@@ -1,4 +1,5 @@
 """Gate 10 legacy removal. The orchestrator imports the crawlers; they do not import it."""
+import ast
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -46,9 +47,11 @@ def test_orchestrator_imports_the_three_production_crawlers():
 
 
 def test_shadow_catalogue_cannot_be_written():
-    source = (ROOT / "pipeline" / "db_insert.py").read_text(encoding="utf-8")
-    assert "jobs_side" not in source
-    assert "CREATE TABLE" not in source
+    """jobs_side has no writer: pipeline/db_insert.py is gone (X-8) and no crawler names it."""
+    assert not (ROOT / "pipeline" / "db_insert.py").exists()
+    for module in [ROOT / "contracts" / "persist.py", ROOT / "orchestrator.py",
+                   *sorted((ROOT / "crawler_v2").rglob("*.py"))]:
+        assert "jobs_side" not in module.read_text(encoding="utf-8"), module.name
     mounted = (ROOT / "main.py").read_text(encoding="utf-8")
     assert "/api/admin/crawl-v2" not in mounted
 
@@ -56,8 +59,7 @@ def test_shadow_catalogue_cannot_be_written():
 def test_dormant_extractor_part_one_stays_deleted():
     """X-4: the dormant extractor's unused modules, scripts, labelling tool and tests are gone.
 
-    While simple_crawler.py's rollout branch still imports core.rollout_config and
-    pipeline.integration, those and every module pipeline/extractor.py imports must stay.
+    Since X-8 (part 2) no module under crawler_v2/ imports core.rollout_config or pipeline.
     """
     for relative in (
         "pipeline/pdf_extractor.py",
@@ -75,13 +77,29 @@ def test_dormant_extractor_part_one_stays_deleted():
         "tests/unit",
     ):
         assert not (ROOT / relative).exists()
-    html = (ROOT / "crawler_v2" / "simple_crawler.py").read_text(encoding="utf-8")
-    if "from core.rollout_config import" in html:
-        assert (ROOT / "core" / "rollout_config.py").exists()
-    if "from pipeline.integration import" in html:
-        for name in ("__init__", "integration", "extractor", "classifier", "jsonld",
-                     "heuristics", "ai_fallback", "snapshot", "db_insert"):
-            assert (ROOT / "pipeline" / f"{name}.py").exists()
+    modules = sorted((ROOT / "crawler_v2").rglob("*.py"))
+    assert ROOT / "crawler_v2" / "simple_crawler.py" in modules
+    found = {}
+    for module in modules:
+        names = _imported_names(module.read_text(encoding="utf-8"))
+        dormant = sorted(name for name in names
+                         if name == "pipeline" or name.startswith("pipeline.")
+                         or name.split(".")[:2] == ["core", "rollout_config"])
+        if dormant:
+            found[module.relative_to(ROOT).as_posix()] = dormant
+    assert not found, found
+
+
+def _imported_names(source):
+    """Every module name the source imports, at any depth (from x import y gives x and x.y)."""
+    names = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
 
 
 def test_removed_admin_routes_are_absent(monkeypatch):

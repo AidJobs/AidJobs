@@ -53,6 +53,7 @@ from contracts.detail_reader import (
     posting_locations,
     read_detail_fields,
 )
+from contracts.identity import EXTRACTION_GLOBAL_HEURISTICS
 from contracts.open_job import open_jobs_sql
 from contracts.outbound import (
     POLITENESS_STOPS,
@@ -503,34 +504,24 @@ class SimpleCrawler:
     and the general reader. No AI service is called.
     """
     
-    def __init__(self, db_url: str, shadow_mode: bool = False, store_html: bool = True):
+    def __init__(self, db_url: str, *, store_html: bool = True):
         # store_html=False (the admin probe): no HTML storage folder is created or written.
         self.db_url = db_url
         self.timeout = httpx.Timeout(30.0)
-        self.shadow_mode = shadow_mode
-        
-        # Check if global heuristics are enabled
-        import os
-        self.use_global_heuristics = os.getenv('EXTRACTION_GLOBAL_HEURISTICS', 'true').lower() == 'true'
-        
-        if self.use_global_heuristics:
-            try:
-                from core.domain_config import get_domain_config
-                from core.extraction_heuristics import (
-                    filter_and_score_job_links,
-                    get_canonical_hash,
-                    is_mailto_link,
-                    normalize_url,
-                )
-                self._filter_and_score_job_links = filter_and_score_job_links
-                self._normalize_url = normalize_url
-                self._get_canonical_hash = get_canonical_hash
-                self._get_domain_config = get_domain_config
-                self._is_mailto_link = is_mailto_link
-                logger.info("Global extraction heuristics enabled")
-            except ImportError as e:
-                logger.warning(f"Global heuristics not available: {e}")
-                self.use_global_heuristics = False
+
+        # Global heuristics are always on; this is also the identity branch save_jobs uses.
+        from core.domain_config import get_domain_config
+        from core.extraction_heuristics import (
+            filter_and_score_job_links,
+            is_mailto_link,
+            normalize_url,
+        )
+        self.use_global_heuristics = EXTRACTION_GLOBAL_HEURISTICS
+        self._filter_and_score_job_links = filter_and_score_job_links
+        self._normalize_url = normalize_url
+        self._get_domain_config = get_domain_config
+        self._is_mailto_link = is_mailto_link
+        logger.info("Global extraction heuristics enabled")
         
         self.strategy_selector = None
         try:
@@ -1075,168 +1066,40 @@ class SimpleCrawler:
         """Extract jobs from links with job-like patterns (MSF-style)"""
         jobs = []
         
-        # Use global heuristics if enabled
-        if self.use_global_heuristics:
-            # Get domain config for max_links
-            domain_config = self._get_domain_config(base_url)
-            max_links = domain_config.get('max_links_per_page', 500)
-            
-            # Filter and score links using heuristics
-            source_id = _SOURCE_FOR_LOGS.get()
-            scored_links = self._filter_and_score_job_links(soup, base_url, max_links=max_links, source_id=source_id)
-            logger.info(f"Found {len(scored_links)} scored job links (using global heuristics)")
-            
-            # Process scored links (sorted by score descending)
-            for link, score, metadata in scored_links:
-                link_text = link.get_text().strip()
-                href = link.get('href', '').strip()
-                
-                # Double-check: reject mailto links even if they passed scoring
-                if hasattr(self, '_is_mailto_link') and self._is_mailto_link(href):
-                    logger.info(f"HEURISTICS: rejected a mailto link in post-processing for source {source_id or 'unknown'}")
-                    continue
-                
-                # Normalize URL
-                full_url = urljoin(base_url, href)
-                normalized_url = self._normalize_url(full_url)
-                
-                job = {
-                    'title': link_text,
-                    'apply_url': normalized_url,
-                    'extraction_score': score,
-                    'extraction_metadata': metadata
-                }
-                
-                # Try to extract location/deadline from nearby text
-                parent = link.parent
-                if parent:
-                    parent_text = parent.get_text()
-                    next_sibling = parent.find_next_sibling()
-                    if next_sibling:
-                        parent_text += " " + next_sibling.get_text()
-                    
-                    # Look for location
-                    location_patterns = [
-                        r'Location[:\s]+([^\n\r<]+)',
-                        r'Duty Station[:\s]+([^\n\r<]+)',
-                        r'Based in[:\s]+([^\n\r<]+)',
-                    ]
-                    for pattern in location_patterns:
-                        location_match = re.search(pattern, parent_text, re.IGNORECASE)
-                        if location_match:
-                            location = location_match.group(1).strip()
-                            location = re.sub(r'<[^>]+>', '', location)
-                            if 3 <= len(location) < 100:
-                                job['location_raw'] = location
-                                break
-                    
-                    # Look for deadline
-                    deadline_patterns = [
-                        r'Apply by[:\s]+([^\n\r<]+)',
-                        r'Deadline[:\s]+([^\n\r<]+)',
-                        r'Closing[:\s]+([^\n\r<]+)',
-                    ]
-                    for pattern in deadline_patterns:
-                        deadline_match = re.search(pattern, parent_text, re.IGNORECASE)
-                        if deadline_match:
-                            deadline_text = deadline_match.group(1).strip()
-                            deadline_text = re.sub(r'<[^>]+>', '', deadline_text)
-                            deadline_cleaned = self._parse_deadline(deadline_text)
-                            if deadline_cleaned:
-                                job['deadline'] = deadline_cleaned
-                                break
-                
-                jobs.append(job)
-            
-            return jobs
-        
-        # Fallback to original logic if heuristics disabled
-        # Find all links
-        all_links = soup.find_all('a', href=True)
-        
-        # Filter for job-like links - more flexible approach
-        job_keywords = [
-            'position', 'job', 'vacancy', 'career', 'opening', 'opportunity',
-            'recruitment', 'hiring', 'apply', 'application', 'posting',
-            'consultant', 'specialist', 'officer', 'manager', 'coordinator',
-            'analyst', 'advisor', 'assistant', 'director', 'engineer', 'expert'
-        ]
-        
-        # Navigation/menu keywords to exclude
-        nav_keywords = ['home', 'about', 'contact', 'login', 'register', 'search', 'menu', 'skip']
-        
-        job_links = []
-        for link in all_links:
-            link_text = link.get_text().strip()
-            href = link.get('href', '').strip()
-            
-            # Skip navigation/menu links
-            if not link_text or len(link_text) < 5:
-                continue
-            
-            link_text_lower = link_text.lower()
-            href_lower = href.lower()
-            
-            # Skip if it's clearly navigation
-            if any(nav in link_text_lower for nav in nav_keywords) and len(link_text) < 20:
-                continue
-            
-            # Skip anchors and javascript
-            if href.startswith('#') or href.startswith('javascript:'):
-                continue
-            
-            # Strategy 1: Link text or URL contains job keywords
-            has_job_keyword = any(kw in link_text_lower for kw in job_keywords) or any(kw in href_lower for kw in job_keywords)
-            
-            # Strategy 2: Link is substantial (long text, likely a job title)
-            is_substantial = len(link_text) >= 15 and not any(nav in link_text_lower for nav in nav_keywords)
-            
-            # Strategy 3: Link is in a job-related section
-            parent = link.parent
-            is_in_job_section = False
-            if parent:
-                parent_class = parent.get('class', [])
-                parent_id = parent.get('id', '')
-                parent_text = parent.get_text().lower()
-                section_indicators = ['job', 'position', 'vacancy', 'career', 'opportunity', 'listing']
-                is_in_job_section = any(
-                    ind in str(parent_class).lower() or 
-                    ind in str(parent_id).lower() or 
-                    ind in parent_text[:200]  # Check first 200 chars
-                    for ind in section_indicators
-                )
-            
-            if has_job_keyword or (is_substantial and is_in_job_section) or (is_substantial and len(link_text) >= 25):
-                job_links.append(link)
-        
-        logger.info(f"Found {len(job_links)} job-like links")
-        
         # Get domain config for max_links
-        if self.use_global_heuristics:
-            domain_config = self._get_domain_config(base_url)
-            max_links = domain_config.get('max_links_per_page', 500)
-        else:
-            max_links = 150  # Original default
+        domain_config = self._get_domain_config(base_url)
+        max_links = domain_config.get('max_links_per_page', 500)
         
-        for link in job_links[:max_links]:
+        # Filter and score links using heuristics
+        source_id = _SOURCE_FOR_LOGS.get()
+        scored_links = self._filter_and_score_job_links(soup, base_url, max_links=max_links, source_id=source_id)
+        logger.info(f"Found {len(scored_links)} scored job links (using global heuristics)")
+        
+        # Process scored links (sorted by score descending)
+        for link, score, metadata in scored_links:
             link_text = link.get_text().strip()
             href = link.get('href', '').strip()
             
-            if href.startswith('#') or href.startswith('javascript:'):
+            # Double-check: reject mailto links even if they passed scoring
+            if self._is_mailto_link(href):
+                logger.info(f"HEURISTICS: rejected a mailto link in post-processing for source {source_id or 'unknown'}")
                 continue
+            
+            # Normalize URL
+            full_url = urljoin(base_url, href)
+            normalized_url = self._normalize_url(full_url)
             
             job = {
                 'title': link_text,
-                'apply_url': urljoin(base_url, href)
+                'apply_url': normalized_url,
+                'extraction_score': score,
+                'extraction_metadata': metadata
             }
             
-            # Try to extract location/deadline from nearby text (parent, siblings, nearby elements)
+            # Try to extract location/deadline from nearby text
             parent = link.parent
             if parent:
-                # Check parent and siblings
                 parent_text = parent.get_text()
-                
-                # Also check next sibling
                 next_sibling = parent.find_next_sibling()
                 if next_sibling:
                     parent_text += " " + next_sibling.get_text()
@@ -1246,13 +1109,11 @@ class SimpleCrawler:
                     r'Location[:\s]+([^\n\r<]+)',
                     r'Duty Station[:\s]+([^\n\r<]+)',
                     r'Based in[:\s]+([^\n\r<]+)',
-                    r'Location[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)',
                 ]
                 for pattern in location_patterns:
                     location_match = re.search(pattern, parent_text, re.IGNORECASE)
                     if location_match:
                         location = location_match.group(1).strip()
-                        # Clean up HTML tags if any
                         location = re.sub(r'<[^>]+>', '', location)
                         if 3 <= len(location) < 100:
                             job['location_raw'] = location
@@ -1263,14 +1124,12 @@ class SimpleCrawler:
                     r'Apply by[:\s]+([^\n\r<]+)',
                     r'Deadline[:\s]+([^\n\r<]+)',
                     r'Closing[:\s]+([^\n\r<]+)',
-                    r'Due[:\s]+([^\n\r<]+)',
-                    r'Application deadline[:\s]+([^\n\r<]+)',
                 ]
                 for pattern in deadline_patterns:
                     deadline_match = re.search(pattern, parent_text, re.IGNORECASE)
                     if deadline_match:
                         deadline_text = deadline_match.group(1).strip()
-                        deadline_text = re.sub(r'<[^>]+>', '', deadline_text)  # Clean HTML
+                        deadline_text = re.sub(r'<[^>]+>', '', deadline_text)
                         deadline_cleaned = self._parse_deadline(deadline_text)
                         if deadline_cleaned:
                             job['deadline'] = deadline_cleaned
@@ -1700,35 +1559,6 @@ class SimpleCrawler:
         logger.debug(f"Could not parse deadline: {text}")
         return None
     
-    def _validate_sql_construction(self, fields: List[str], values: List, placeholders: List[str], sql_values: List, operation: str = "INSERT") -> None:
-        """
-        Validate SQL construction to catch bugs like duplicate fields or mismatched counts.
-        
-        Raises ValueError if validation fails.
-        """
-        # Check for duplicate fields
-        field_set = set(fields)
-        if len(field_set) != len(fields):
-            duplicates = [f for f in fields if fields.count(f) > 1]
-            raise ValueError(f"{operation} has duplicate fields: {set(duplicates)}")
-        
-        # Check field/placeholder count match
-        if len(fields) != len(placeholders):
-            raise ValueError(f"{operation} field/placeholder mismatch: {len(fields)} fields, {len(placeholders)} placeholders")
-        
-        # Check placeholder/value count match (accounting for NOW() placeholders)
-        now_count = sum(1 for p in placeholders if p == "NOW()")
-        expected_sql_values = len(values) - now_count
-        if len(sql_values) != expected_sql_values:
-            raise ValueError(f"{operation} placeholder/value mismatch: {len(placeholders)} placeholders ({now_count} NOW()), {len(values)} total values, {len(sql_values)} SQL values (expected {expected_sql_values})")
-        
-        # Check that NOW() placeholders align with "NOW()" values
-        for i, (val, placeholder) in enumerate(zip(values, placeholders)):
-            if val == "NOW()" and placeholder != "NOW()":
-                raise ValueError(f"{operation} NOW() value at index {i} doesn't match placeholder '{placeholder}'")
-            if placeholder == "NOW()" and val != "NOW()":
-                raise ValueError(f"{operation} NOW() placeholder at index {i} doesn't match value '{val}'")
-    
     def save_jobs(
         self,
         jobs: List[Dict],
@@ -1790,9 +1620,7 @@ class SimpleCrawler:
                         job['apply_url'] = f"https://placeholder.missing-url/{abs(hash(job.get('title', '')))}"
                         logger.warning(f"Job missing apply_url and no base_url provided, using placeholder: {job.get('title', '')[:50]}")
             
-            # Validation: relaxed in shadow mode
-            min_title_len = 1 if self.shadow_mode else 3
-            if job.get('title') and job.get('apply_url') and len(job.get('title', '')) >= min_title_len:
+            if job.get('title') and job.get('apply_url') and len(job.get('title', '')) >= 3:
                 valid_jobs.append(job)
             else:
                 validation_skipped += 1
@@ -1912,9 +1740,8 @@ class SimpleCrawler:
                             continue
                         
                         # Additional validation before insertion
-                        # Check if title is too short or looks invalid (relaxed in shadow mode)
-                        min_title_len = 1 if self.shadow_mode else 3
-                        if len(title) < min_title_len:
+                        # Check if title is too short
+                        if len(title) < 3:
                             reason = f"Title too short: {title[:50]}"
                             logger.warning(f"Skipping job: {reason}")
                             skipped += 1
@@ -2192,16 +2019,6 @@ class SimpleCrawler:
                         payload=failed_job.get('payload'),
                         operation=failed_job.get('operation', 'insert')
                     )
-        
-        # Update metrics for monitoring
-        try:
-            from metrics import incr_failed, incr_inserted, incr_skipped, incr_updated
-            incr_inserted(inserted)
-            incr_updated(updated)
-            incr_skipped(skipped)
-            incr_failed(failed)
-        except Exception as e:
-            logger.warning(f"Failed to update metrics: {e}")
         
         return {
             'inserted': inserted, 
@@ -3215,40 +3032,9 @@ class SimpleCrawler:
                     }
                 
                 # Extract jobs from listing page
-                # Check if we should use new pipeline extractor (rollout)
-                jobs = []
                 logger.info(f"Starting job extraction for {org_name} (HTML length: {len(html)} chars)")
                 
-                # Check rollout config for new extractor
-                use_new_extractor = False
-                try:
-                    from core.rollout_config import get_rollout_config
-                    rollout_config = get_rollout_config()
-                    use_new_extractor = rollout_config.should_use_new_extractor(careers_url)
-                    if use_new_extractor:
-                        logger.info(f"Using NEW pipeline extractor for {org_name} (domain in allowlist, rollout={rollout_config.rollout_percent}%)")
-                except Exception as e:
-                    logger.warning(f"Error checking rollout config: {e}, using default extraction")
-                
-                if use_new_extractor:
-                    # Dormant rollout path (W-23). A2 does not offload its BeautifulSoup/
-                    # classifier work; when this path is live again, wrap it like _listing_jobs.
-                    try:
-                        from pipeline.integration import PipelineAdapter
-                        pipeline_adapter = PipelineAdapter(
-                            db_url=self.db_url,
-                            enable_ai=False,
-                            shadow_mode=False,
-                            enable_storage=False,
-                        )
-                        jobs = await pipeline_adapter.extract_jobs_from_html(html, careers_url)
-                        logger.info(f"New pipeline extractor found {len(jobs)} jobs for {org_name}")
-                    except Exception as e:
-                        logger.error(f"New pipeline extractor failed: {e}, falling back to default", exc_info=True)
-                        use_new_extractor = False  # Fall through to default
-                
-                if not use_new_extractor:
-                    jobs, listing_report = await self._listing_jobs(html, careers_url)
+                jobs, listing_report = await self._listing_jobs(html, careers_url)
 
                 # Listing size before job-page caps hold rows back (canary rows_read, W-35).
                 listing_row_count = len(jobs)

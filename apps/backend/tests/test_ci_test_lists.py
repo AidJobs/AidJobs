@@ -67,10 +67,6 @@ EXCUSED: dict[str, str] = {
         "Manual script named like a test; TD-03, T3-05."
     ),
     "apps/backend/scripts/test_extraction.py": "Manual script named like a test; TD-03, T3-05.",
-    "tests/test_metrics.py": (
-        "Root tests/ folder, never part of CI (6 of 8 fail). Tests the unused metrics.py "
-        "fallback; remove in TD-03 (T4-09 names metrics.py)."
-    ),
     "tests/test_link_heuristics.py": (
         "Protected file: AGENTS.md says never to stage it, and decision D-13 leaves it as it is, "
         "not decided. Not run by CI on purpose."

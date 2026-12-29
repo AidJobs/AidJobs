@@ -20,4 +20,3 @@ python-dateutil==2.9.0
 dateparser==1.2.0
 # Already installed through uvicorn[standard]; the crawler's link scoring reads YAML domain config.
 PyYAML==6.0.3
-prometheus-client==0.20.0
