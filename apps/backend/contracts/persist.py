@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from contracts.advert_language import apply_advert_language, map_advert_language
 from contracts.apply_url_heal import heal_apply_url
 from contracts.apply_url_shape import has_error as apply_url_has_shape_error
-from contracts.expiry import return_on_sight
+from contracts.expiry import past_description_retention, return_on_sight, returns_on_sight
 from contracts.identity import both_keys, write_key
 from contracts.models import CrawlRun
 from contracts.open_job import is_open
@@ -55,6 +55,7 @@ LOAD_COLUMNS = (
     "fetched_at",
     "last_seen_at",
     "updated_at",
+    "expired_at",
 )
 
 # Present only after w69_d7_first_seen.sql is applied (see d7.d7_columns_ready).
@@ -186,6 +187,7 @@ def persist_candidate(
             _keep_stored_derived(
                 payload, catalog, healed_keyset, published_language, listing_remote
             )
+        _keep_dropped_description(payload, catalog, healed_keyset, _open_on(open_on, observed_at))
         before = {row.get("id"): dict(row) for row in catalog}
         crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
         decision = upsert(
@@ -599,6 +601,32 @@ def _keep_stored_derived(
         if value is None or (isinstance(value, str) and not value.strip()):
             continue
         payload.pop(name, None)
+
+
+def _keep_dropped_description(payload: dict, catalog: list, keyset: set, today: date) -> None:
+    """An expired job whose description the 90-day drop cleared does not get it back from a
+    sighting that leaves it expired; the daily pass would only clear it again. A sighting that
+    reopens the job keeps its description."""
+    if "description" not in payload:
+        return
+    matched = [row for row in catalog if row.get("canonical_hash") in keyset]
+    if len({row.get("id") for row in matched}) != 1:
+        return
+    stored = matched[0]
+    if stored.get("status") != "expired":
+        return
+    held = stored.get("description")
+    if held is not None and not (isinstance(held, str) and not held.strip()):
+        return
+    prior = stored.get("deadline")
+    if not past_description_retention("expired", prior, stored.get("expired_at"), today):
+        return
+    after = payload["deadline"] if "deadline" in payload else prior
+    if after is not None and calendar_day(after) is None:
+        return
+    if returns_on_sight(after, prior, today):
+        return
+    payload.pop("description")
 
 
 def _listing_place_changed(payload: dict, stored: dict, listing_remote: bool) -> bool:

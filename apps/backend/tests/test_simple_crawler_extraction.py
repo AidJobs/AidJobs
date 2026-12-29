@@ -437,6 +437,8 @@ class _Conn:
 
 def test_saved_jobs_for_pages_reads_jobs_by_link_and_the_runs_turn_and_day(crawler):
     # C-1: the database answers "is the description blank", never the description itself.
+    from contracts.expiry import KEPT_WITHOUT_DESCRIPTION_WHERE
+
     conn = _Conn(
         [(11, "https://relief.example/careers/jobs/1", date(2027, 1, 31), None, False),
          (12, "https://relief.example/careers/jobs/1", None, datetime(2026, 12, 1), True),
@@ -457,7 +459,8 @@ def test_saved_jobs_for_pages_reads_jobs_by_link_and_the_runs_turn_and_day(crawl
     assert timeout == ("SET LOCAL statement_timeout = '30s'", None)
     assert jobs_sql == (
         "SELECT id, apply_url, deadline, deleted_at, "
-        "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+        "((description IS NULL OR btrim(description, %s) = '')"
+        f" AND NOT {KEPT_WITHOUT_DESCRIPTION_WHERE}) AS description_blank "
         "FROM jobs WHERE source_id = %s",
         (STRIP_WHITESPACE, "42"),
     )

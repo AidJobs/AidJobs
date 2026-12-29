@@ -2102,14 +2102,18 @@ class SimpleCrawler:
     def _saved_jobs_for_pages(self, source_id: str, run_token) -> Tuple[Dict, int, Any]:
         """For choosing job pages, read only: the source's saved jobs by normalised link, its
         crawl count (the rotation's turn), and the day the run started on as the database dates
-        it. Run in a worker thread."""
+        it. Run in a worker thread. A description the 90-day drop cleared on a job that stays
+        expired is not blank here, so that job keeps to the rotation."""
+        from contracts.expiry import KEPT_WITHOUT_DESCRIPTION_WHERE
+
         conn = self._get_db_conn()
         try:
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL statement_timeout = '30s'")
                 cur.execute(
                     "SELECT id, apply_url, deadline, deleted_at, "
-                    "(description IS NULL OR btrim(description, %s) = '') AS description_blank "
+                    "((description IS NULL OR btrim(description, %s) = '')"
+                    f" AND NOT {KEPT_WITHOUT_DESCRIPTION_WHERE}) AS description_blank "
                     "FROM jobs WHERE source_id = %s",
                     (STRIP_WHITESPACE, str(source_id)),
                 )

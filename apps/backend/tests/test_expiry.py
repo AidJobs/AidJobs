@@ -3,7 +3,7 @@ sight, the run's returned jobs, the daily pass and the read-only preview. No dat
 database tests are in test_crawl_ownership.py."""
 import asyncio
 import importlib.util
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -256,6 +256,246 @@ def test_the_observation_path_returns_a_job_expired_by_absence():
     assert outcome == "observed"
     assert [sql for sql, _p in cursor.statements][-1] == RETURN_SQL
     assert returned == ["job-1"]
+
+
+# --- A dropped description stays dropped -------------------------------------------------------
+
+TODAY = WHEN.date()
+ADVERT = "The programme officer coordinates the field team and reports on delivery."
+
+
+def _ago(days):
+    return TODAY - timedelta(days=days)
+
+
+def _closed(**overrides):
+    fields = {"status": "expired", "deadline": _ago(120), "expired_at": WHEN, "description": None}
+    fields.update(overrides)
+    return _stored(**fields)
+
+
+def _written(statements):
+    """The columns the writer's updates set."""
+    return " ".join(
+        sql for sql, _p in statements if sql.startswith("UPDATE jobs SET") and sql != RETURN_SQL
+    )
+
+
+def test_the_shared_retention_rule_matches_the_description_drop():
+    cases = [
+        ("expired", 90, 0, True),
+        ("expired", 89, 0, False),
+        ("expired", None, 90, True),
+        ("expired", None, 89, False),
+        ("expired", 10, 95, True),
+        ("expired", 95, None, True),
+        ("expired", None, None, False),
+        ("active", 90, None, True),
+        ("active", 89, None, False),
+        ("active", 2, 200, False),
+        ("active", None, 200, False),
+        ("archived", 200, 200, False),
+    ]
+    for status, deadline, expired, past in cases:
+        deadline_day = None if deadline is None else _ago(deadline)
+        expired_at = None if expired is None else WHEN - timedelta(days=expired)
+        got = expiry.past_description_retention(status, deadline_day, expired_at, TODAY)
+        assert got is past, (status, deadline, expired)
+
+
+def test_the_drop_and_the_page_plan_read_one_expired_condition():
+    assert f"({expiry.EXPIRED_PAST_RETENTION_WHERE})" in expiry.DESCRIPTION_WHERE
+    assert expiry.EXPIRED_PAST_RETENTION_WHERE in expiry.KEPT_WITHOUT_DESCRIPTION_WHERE
+
+
+def test_the_return_prediction_matches_the_return_on_sight():
+    cases = [
+        (TODAY, _ago(120), True),
+        (_ago(1), _ago(120), False),
+        (_ago(1), None, False),
+        (None, None, True),
+        (None, TODAY, True),
+        (None, _ago(1), False),
+        ("2026-11-13", _ago(120), True),
+    ]
+    for after, prior, back in cases:
+        assert expiry.returns_on_sight(after, prior, TODAY) is back, (after, prior)
+
+
+def test_both_writer_reads_load_expired_at():
+    from contracts.persist import SaveBatch
+
+    assert "expired_at" in LOAD_COLUMNS
+    cursor = Cursor()
+    SaveBatch.load(cursor, ["key"])
+    assert "expired_at" in cursor.statements[-1][0]
+    _outcome, statements, _returned = _persist(_stored())
+    assert any("expired_at" in sql for sql, _p in statements if sql.startswith("SELECT"))
+
+
+@pytest.mark.parametrize("stored, candidate", [
+    ({}, {}),
+    ({}, {"deadline": _ago(120).isoformat()}),
+    ({}, {"deadline": _ago(5).isoformat()}),
+    ({}, {"deadline": None}),
+    ({"deadline": _ago(90)}, {}),
+    ({"deadline": _ago(5), "expired_at": WHEN - timedelta(days=100)}, {}),
+    ({"deadline": None, "expired_at": WHEN - timedelta(days=100)},
+     {"deadline": _ago(1).isoformat()}),
+    ({"description": "  \n"}, {}),
+])
+def test_a_dropped_description_is_not_written_back(stored, candidate):
+    _outcome, statements, returned = _persist(_closed(**stored), description=ADVERT, **candidate)
+    assert "description = %s" not in _written(statements)
+    assert statements[-1][0] == RETURN_SQL, "the return on sight is still asked"
+    assert returned == []
+
+
+def test_a_dropped_description_alone_leaves_the_job_unchanged():
+    outcome, statements, _returned = _persist(_closed(), description=ADVERT)
+    assert outcome == "unchanged"
+    assert _written(statements) == "UPDATE jobs SET last_seen_at = %s WHERE id = %s"
+
+
+def test_the_retention_is_judged_on_the_runs_day():
+    cursor = Cursor([_closed(deadline=_ago(89))])
+    outcome = persist_candidate(
+        cursor, {"title": TITLE, "apply_url": URL, "admitted": True, "description": ADVERT},
+        observed_at=WHEN, heuristics=False, source_id="src-1",
+        open_on=TODAY + timedelta(days=1),
+    )
+    assert outcome == "unchanged"
+
+
+def test_a_dropped_description_stays_dropped_through_the_batch_read():
+    from contracts.persist import SaveBatch, batch_keys
+
+    stored = _closed()
+    candidate = {"title": TITLE, "apply_url": URL, "admitted": True, "description": ADVERT}
+    cursor = Cursor([stored])
+    batch = SaveBatch.load(cursor, batch_keys([candidate]))
+    outcome = persist_candidate(
+        cursor, candidate, observed_at=WHEN, heuristics=False, source_id="src-1", batch=batch,
+    )
+    assert outcome == "unchanged"
+    assert "description = %s" not in _written(cursor.statements)
+
+
+@pytest.mark.parametrize("stored, candidate", [
+    ({}, {"deadline": TODAY.isoformat()}),
+    ({}, {"deadline": (TODAY + timedelta(days=30)).isoformat()}),
+    ({"deadline": None, "expired_at": WHEN - timedelta(days=100)}, {}),
+    ({"deadline": TODAY, "expired_at": WHEN - timedelta(days=100)}, {}),
+    ({"deadline": TODAY, "expired_at": WHEN - timedelta(days=100)}, {"deadline": None}),
+])
+def test_a_reopened_job_gets_its_description(stored, candidate):
+    outcome, statements, returned = _persist(
+        _closed(**stored), returns=True, description=ADVERT, **candidate,
+    )
+    assert outcome == "updated"
+    assert "description = %s" in _written(statements)
+    assert returned == ["row-1"]
+
+
+@pytest.mark.parametrize("stored", [
+    {"deadline": _ago(89)},
+    {"deadline": _ago(10), "expired_at": WHEN - timedelta(days=89)},
+    {"deadline": _ago(10), "expired_at": None},
+    {"description": "An older advert still stored."},
+    {"status": "active", "expired_at": None},
+])
+def test_other_jobs_still_take_the_incoming_description(stored):
+    outcome, statements, _returned = _persist(_closed(**stored), description=ADVERT)
+    assert outcome == "updated"
+    assert "description = %s" in _written(statements)
+
+
+def _assignments(statements):
+    """The columns and values of the writer's one field update."""
+    sql, params = next(
+        (sql, params) for sql, params in statements
+        if sql.startswith("UPDATE jobs SET") and "updated_at = %s" in sql
+    )
+    names = [part.split(" = ")[0] for part in sql[len("UPDATE jobs SET "):].split(", ")]
+    return dict(zip(names, params))
+
+
+BOARD = "https://nature.wd108.myworkdayjobs.com/ExternalCareers"
+LEGACY_URL = "https://nature.wd108.myworkdayjobs.com/job/City/Role_JR1"
+HEALED_URL = "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/City/Role_JR1"
+
+
+def _persist_healed(*rows):
+    cursor = Cursor(rows)
+    outcome = persist_candidate(
+        cursor, {"title": TITLE, "apply_url": LEGACY_URL, "admitted": True,
+                 "description": ADVERT},
+        observed_at=WHEN, heuristics=False, source_id="src-1", careers_url=BOARD,
+    )
+    return outcome, cursor.statements
+
+
+def _board_row(url, **overrides):
+    return _closed(canonical_hash=algorithm_a(TITLE, url), apply_url=url, **overrides)
+
+
+def test_a_healed_legacy_hash_match_keeps_its_dropped_description():
+    outcome, statements = _persist_healed(_board_row(LEGACY_URL))
+    assert outcome == "updated"
+    written = _assignments(statements)
+    assert written["apply_url"] == HEALED_URL
+    assert "description" not in written
+
+
+def test_another_loaded_row_is_not_taken_for_the_match():
+    other = _board_row(LEGACY_URL, id="row-0")
+    match = _board_row(HEALED_URL, status="active", expired_at=None, deadline=None)
+    outcome, statements = _persist_healed(other, match)
+    assert outcome == "updated"
+    assert _assignments(statements)["description"] == ADVERT
+    update = next(params for sql, params in statements if "description = %s" in sql)
+    assert update[-1] == "row-1"
+
+    other = _board_row(LEGACY_URL, id="row-0", status="active", expired_at=None, deadline=None)
+    _outcome, statements = _persist_healed(other, _board_row(HEALED_URL))
+    assert "description = %s" not in _written(statements)
+
+
+def test_derived_fields_still_come_from_the_ignored_advert():
+    advert = (
+        "Le chargé de programme coordonne les équipes de terrain et prépare les rapports "
+        "pour la direction. Ce poste est entièrement en télétravail."
+    )
+    outcome, statements, _returned = _persist(_closed(), description=advert)
+    assert outcome == "updated"
+    written = _assignments(statements)
+    assert "description" not in written
+    assert (written["work_modality"], written["advert_language"]) == ("remote", "fr")
+
+
+@pytest.mark.parametrize("deadline", ["soon", "2026-13-01", "12/01/2026"])
+def test_an_unreadable_incoming_deadline_keeps_the_description(deadline):
+    outcome, statements, _returned = _persist(_closed(), description=ADVERT, deadline=deadline)
+    assert outcome == "updated"
+    assert _assignments(statements)["description"] == ADVERT
+
+
+def test_the_page_plan_read_leaves_out_kept_blank_descriptions():
+    from crawler_v2.simple_crawler import SimpleCrawler
+
+    class PlanCursor(PassCursor):
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return (0, TODAY)
+
+    cursor = PlanCursor(TODAY)
+    crawler = SimpleCrawler("")
+    crawler._get_db_conn = lambda: PassConn(cursor)
+    crawler._saved_jobs_for_pages("src-1", "run-1")
+    read = next(sql for sql in cursor.statements if "FROM jobs" in sql)
+    assert expiry.KEPT_WITHOUT_DESCRIPTION_WHERE in read
 
 
 # --- The run's returned jobs ------------------------------------------------------------------
