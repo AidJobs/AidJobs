@@ -106,10 +106,9 @@ def test_algorithm_mismatch_refuses():
 
 
 def test_heuristics_flag_soft_pin():
-    assert heuristics_flag_mail_line(env_value=None) is None
-    assert heuristics_flag_mail_line(env_value="true") is None
-    assert heuristics_flag_mail_line(env_value="1") is None
-    line = heuristics_flag_mail_line(env_value="false")
+    assert heuristics_flag_mail_line() is None
+    assert heuristics_flag_mail_line(current=True) is None
+    line = heuristics_flag_mail_line(current=False)
     assert line is not None
     assert "Identity heuristics flag mismatch" in line
-    assert "false" in line
+    assert "False" in line

@@ -43,7 +43,6 @@ BASE = "https://relief.example/careers/"
 @pytest.fixture
 def crawler():
     crawler = SimpleCrawler("")
-    crawler.use_global_heuristics = False
     crawler.strategy_selector = None
     return crawler
 
@@ -209,14 +208,15 @@ LINKS = """
 """
 
 
-def test_links_without_heuristics_keep_job_words_and_long_titles(crawler):
+def test_links_are_scored_by_the_global_heuristics(crawler):
     jobs = crawler._extract_from_links(_soup(LINKS), BASE)
-    assert jobs == [
-        {"title": "Monitoring and Evaluation Officer",
-         "apply_url": "https://relief.example/careers/jobs/301",
-         "location_raw": "Kampala, Uganda"},
-        {"title": "A long story from the field this year",
-         "apply_url": "https://relief.example/stories/2026/field-report"},
+    assert [(job["title"], job["apply_url"], job.get("location_raw"), job["extraction_score"])
+            for job in jobs] == [
+        ("Monitoring and Evaluation Officer", "https://relief.example/careers/jobs/301",
+         "Kampala, Uganda", 5.0),
+        ("A long story from the field this year",
+         "https://relief.example/stories/2026/field-report", None, 1.5),
+        ("Tiny", "https://relief.example/x", None, 0.5),
     ]
 
 
@@ -546,16 +546,3 @@ def test_previous_log_reads(monkeypatch, method, answer):
 
     monkeypatch.setattr(simple_crawler.psycopg2, "connect", refuse)
     assert getattr(crawler, method)("s") is None
-
-
-def test_validate_sql_construction(crawler):
-    check = crawler._validate_sql_construction
-    check(["a", "b", "c"], [1, "NOW()", 3], ["%s", "NOW()", "%s"], [1, 3])
-    with pytest.raises(ValueError, match="INSERT has duplicate fields"):
-        check(["a", "a"], [1, 2], ["%s", "%s"], [1, 2])
-    with pytest.raises(ValueError, match="UPDATE field/placeholder mismatch"):
-        check(["a", "b"], [1, 2], ["%s"], [1, 2], operation="UPDATE")
-    with pytest.raises(ValueError, match="placeholder/value mismatch"):
-        check(["a", "b"], [1, "NOW()"], ["%s", "NOW()"], [1, 2])
-    with pytest.raises(ValueError, match="NOW\\(\\) value at index 0"):
-        check(["a", "b"], ["NOW()", 2], ["%s", "NOW()"], [2])

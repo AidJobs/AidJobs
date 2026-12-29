@@ -1,8 +1,10 @@
 """Dispatch to the two existing identity algorithms. Do not version the key."""
 import hashlib
-import os
 
 from core.extraction_heuristics import get_canonical_hash, normalize_url
+
+# Always on (X-8). New keys default to algorithm B; both algorithms stay for matching.
+EXTRACTION_GLOBAL_HEURISTICS = True
 
 
 def algorithm_a(title: str, apply_url: str) -> str:
@@ -17,12 +19,6 @@ def algorithm_b(title: str, apply_url: str, reference: str | None = None) -> str
     return get_canonical_hash(title, normalized_url, reference)
 
 
-def heuristics_enabled(flag: str | None = None) -> bool:
-    if flag is None:
-        flag = os.getenv("EXTRACTION_GLOBAL_HEURISTICS", "true")
-    return flag.lower() == "true"
-
-
 def write_key(
     title: str,
     apply_url: str,
@@ -32,7 +28,7 @@ def write_key(
 ) -> str:
     """Store the key today's write branch already stores."""
     if heuristics is None:
-        heuristics = heuristics_enabled()
+        heuristics = EXTRACTION_GLOBAL_HEURISTICS
     if heuristics:
         return algorithm_b(title, apply_url, reference)
     return algorithm_a(title, apply_url)

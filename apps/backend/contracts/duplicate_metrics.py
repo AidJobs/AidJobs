@@ -6,7 +6,6 @@ sources (T2-06 owns empty/drop/pause).
 """
 from __future__ import annotations
 
-import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from contracts.count_dedupe import (
@@ -16,12 +15,13 @@ from contracts.count_dedupe import (
     place_key,
     require_count_dedupe_algorithm,
 )
+from contracts.identity import EXTRACTION_GLOBAL_HEURISTICS
 from contracts.open_job import open_jobs_sql
 
 DUPLICATE_ALERT_THRESHOLD = 0.03
 
-# Soft pin (mail line only): production default is true. Do not rewrite hashes.
-EXPECTED_EXTRACTION_GLOBAL_HEURISTICS = "true"
+# Soft pin (mail line only): identity heuristics are always on. Do not rewrite hashes.
+EXPECTED_EXTRACTION_GLOBAL_HEURISTICS = True
 
 OPEN_JOBS_FOR_DUPLICATE_RATE_SQL = f"""
 SELECT
@@ -138,26 +138,14 @@ def load_open_jobs_for_duplicate_rate(cur) -> List[Dict[str, Any]]:
 
 def heuristics_flag_mail_line(
     *,
-    env_value: Optional[str] = None,
-    expected: str = EXPECTED_EXTRACTION_GLOBAL_HEURISTICS,
+    current: bool = EXTRACTION_GLOBAL_HEURISTICS,
+    expected: bool = EXPECTED_EXTRACTION_GLOBAL_HEURISTICS,
 ) -> Optional[str]:
-    """Soft pin: one mail line when EXTRACTION_GLOBAL_HEURISTICS ≠ expected default.
+    """Soft pin: one mail line when identity's EXTRACTION_GLOBAL_HEURISTICS ≠ expected.
 
-    Does not rewrite identity hashes. Missing env is treated as the default (true).
+    Does not rewrite identity hashes.
     """
-    raw = env_value
-    if raw is None:
-        raw = os.getenv("EXTRACTION_GLOBAL_HEURISTICS")
-    if raw is None or not str(raw).strip():
-        # Default matches crawler / identity (true when unset).
-        current = "true"
-    else:
-        current = str(raw).strip().lower()
-        if current in ("1", "yes", "on"):
-            current = "true"
-        elif current in ("0", "no", "off"):
-            current = "false"
-    if current == expected.strip().lower():
+    if current is expected:
         return None
     return (
         f"Identity heuristics flag mismatch: EXTRACTION_GLOBAL_HEURISTICS="

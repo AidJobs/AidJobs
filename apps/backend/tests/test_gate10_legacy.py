@@ -47,9 +47,11 @@ def test_orchestrator_imports_the_three_production_crawlers():
 
 
 def test_shadow_catalogue_cannot_be_written():
-    source = (ROOT / "pipeline" / "db_insert.py").read_text(encoding="utf-8")
-    assert "jobs_side" not in source
-    assert "CREATE TABLE" not in source
+    """jobs_side has no writer: pipeline/db_insert.py is gone (X-8) and no crawler names it."""
+    assert not (ROOT / "pipeline" / "db_insert.py").exists()
+    for module in [ROOT / "contracts" / "persist.py", ROOT / "orchestrator.py",
+                   *sorted((ROOT / "crawler_v2").rglob("*.py"))]:
+        assert "jobs_side" not in module.read_text(encoding="utf-8"), module.name
     mounted = (ROOT / "main.py").read_text(encoding="utf-8")
     assert "/api/admin/crawl-v2" not in mounted
 
