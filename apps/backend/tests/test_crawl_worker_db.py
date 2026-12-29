@@ -439,5 +439,6 @@ def test_c6_the_scheduler_drains_a_backlog_and_waits_on_a_locked_source(
     orch.run_source_with_lock = run
     orch.run_due_sources_once = round_once
     waits = _scheduler_waits(orch, monkeypatch, 2)
-    assert waits == [0, 300]
+    assert waits[0] == 0
+    assert 290 < waits[1] <= 300
     assert crawled == [ids[f"backlog{n:02d}"] for n in range(22)]

@@ -6,6 +6,9 @@ opens a connection. The paused-source retry is PR #614's and is not pinned here.
 
 S-2 adds the scheduler lease (the last section): a fake scheduler_lease table answers the lease
 SQL as PostgreSQL would; tests/test_crawl_ownership.py runs the same SQL on PostgreSQL in CI.
+
+C-6 removed the time-of-day reorder and added the wait between rounds (the final section);
+tests/test_crawl_worker_db.py runs its SQL on PostgreSQL in CI.
 """
 from __future__ import annotations
 
@@ -38,11 +41,9 @@ NOW_UTC = NOW.replace(tzinfo=timezone.utc)
 class _Clock(datetime):
     """The module's datetime with utcnow/now pinned; arithmetic stays the real class's."""
 
-    hour_override = None
-
     @classmethod
     def utcnow(cls):
-        return NOW if cls.hour_override is None else NOW.replace(hour=cls.hour_override)
+        return NOW
 
     @classmethod
     def now(cls, tz=None):
@@ -52,10 +53,8 @@ class _Clock(datetime):
 
 @pytest.fixture
 def clock(monkeypatch):
-    _Clock.hour_override = None
     monkeypatch.setattr(orchestrator, "datetime", _Clock)
-    yield _Clock
-    _Clock.hour_override = None
+    return _Clock
 
 
 @pytest.fixture
@@ -213,31 +212,6 @@ def test_next_run_is_naive_utc(orch, clock, jitter):
     assert run_at == NOW + timedelta(days=1)
 
 
-# --- _optimize_time_of_day -------------------------------------------------------------------
-
-
-def _ranked(*priorities):
-    return [{"id": f"s{index}", "priority": priority} for index, priority in
-            enumerate(priorities)]
-
-
-@pytest.mark.parametrize("hour", [0, 8, 17, 23])
-def test_off_peak_keeps_the_priority_order(orch, clock, hour):
-    clock.hour_override = hour
-    sources = _ranked(2, 9, 5)
-    assert orch._optimize_time_of_day(sources) is sources
-
-
-@pytest.mark.parametrize("hour", [9, 12, 16])
-def test_peak_hours_put_high_then_medium_then_low_priority(orch, clock, hour):
-    clock.hour_override = hour
-    sources = _ranked(2, 9, 5, 7, 4, 3, 6, 1)
-    ordered = orch._optimize_time_of_day(sources)
-    assert [s["priority"] for s in ordered] == [9, 7, 5, 4, 6, 2, 3, 1]
-    # Within a band the incoming order is kept.
-    assert [s["id"] for s in ordered] == ["s1", "s3", "s2", "s4", "s6", "s0", "s5", "s7"]
-
-
 # --- small helpers and settings --------------------------------------------------------------
 
 
@@ -275,6 +249,7 @@ def test_overdue_hours_uses_the_aware_utc_clock(clock):
 def test_scheduler_cadence_constants():
     assert SCHEDULER_INTERVAL_SECONDS == 300
     assert MAX_SOURCES_PER_RUN == 20
+    assert orchestrator.PERIODIC_TASKS_INTERVAL_SECONDS == 300
     assert orchestrator.REFUSAL_WAIT == timedelta(hours=24)
     assert orchestrator.EMPTY_FAILURE_STREAK == 3
 
@@ -1371,13 +1346,19 @@ def test_c6_periodic_tasks_are_not_repeated_during_a_backlog(loop_orch, monkeypa
     assert len(loop_orch.periodic) == 4
 
 
-def test_c6_a_long_crawl_round_lets_the_periodic_tasks_run_on_the_next(loop_orch, monkeypatch):
+def test_c6_a_long_crawl_round_does_not_bring_enrich_round_sooner(loop_orch, monkeypatch):
     loop_orch.schedule.add("a", -1)
     loop_orch.schedule.add("b", 400)
-    loop_orch.crawl_seconds = 350
-    _rounds(loop_orch, monkeypatch, 2)
-    passes = [at for name, at in loop_orch.periodic if name == "daily_pass"]
-    assert len(passes) == 2 and passes[1] >= 350
+    loop_orch.crawl_seconds = 250
+
+    def quick_from_now(n):
+        loop_orch.crawl_seconds = 0
+
+    _rounds(loop_orch, monkeypatch, 4, on_wait=quick_from_now)
+    for name in ("daily_pass", "paused_retry", "crawl_health", "enrich"):
+        times = [at for task, at in loop_orch.periodic if task == name]
+        assert len(times) >= 2
+        assert all(b - a >= 300 for a, b in zip(times, times[1:]))
 
 
 def test_c6_the_round_keeps_its_return_shape(loop_orch):

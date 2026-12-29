@@ -1,11 +1,13 @@
 """T-1 safety net: which sources the scheduler picks, how it connects, and where a crawl goes.
 
 Covers CrawlerOrchestrator._due_sources / get_due_sources (a fake connection records the SQL and
-returns rows; a fake health scorer supplies scores), _get_db_conn (psycopg2.connect, the name
+returns rows; a fake health scorer shows none is built), _get_db_conn (psycopg2.connect, the name
 lookup and the sleeps are monkeypatched), and crawl_source's dispatch by source type. No real
 database, no network. The process split (S-2..S-5) must keep these answers or change these tests
 on purpose. S-1 changed _get_db_conn on purpose: the URL is no longer rebuilt around the IPv4
 address (which encoded a "%" in the password twice); the address goes to libpq as hostaddr.
+C-6 changed _due_sources on purpose: one SQL query orders and limits the due sources, with no
+health scoring and no time-of-day reorder.
 """
 from __future__ import annotations
 
@@ -126,17 +128,20 @@ def test_the_due_query_reads_active_sources_whose_time_has_come(scheduler):
     conn = _Conn()
     assert _due(scheduler, conn) == []
     [(sql, params)] = conn.statements
-    assert params is None
+    assert params == (MAX_SOURCES_PER_RUN,)
     assert sql.startswith(
         "SELECT id, org_name, careers_url, source_type, org_type, parser_hint, "
         "crawl_frequency_days, consecutive_failures, consecutive_nochange, last_crawled_at, "
         "next_run_at, status, last_crawl_status FROM sources"
     )
-    assert "WHERE status = 'active' AND (next_run_at IS NULL OR next_run_at <= NOW())" in sql
-    # Paused, pending and deleted sources are left out by status alone. There is no LIMIT, no
-    # ORDER BY and no lock condition in SQL: ordering and the limit are applied in Python, and
-    # a source whose crawl is still locked is refused later, by the run's begin.
-    for absent in ("LIMIT", "ORDER BY", "crawl_locks", "deleted_at"):
+    # Paused, pending and deleted sources are left out by status alone. C-6 orders and limits
+    # in SQL. There is no lock condition: a source whose crawl is still locked is refused
+    # later, by the run's begin.
+    assert sql.endswith(
+        "WHERE status = 'active' AND (next_run_at IS NULL OR next_run_at <= NOW()) "
+        "ORDER BY next_run_at NULLS FIRST, id LIMIT %s"
+    )
+    for absent in ("crawl_locks", "deleted_at"):
         assert absent not in sql
     assert conn.factories == [RealDictCursor]
     assert conn.closed == 1
@@ -147,59 +152,16 @@ def test_no_due_source_builds_no_health_scorer(scheduler):
     assert _Scorer.made == []
 
 
-def test_priority_adds_overdue_days_capped_at_fifty_and_a_hundred_for_never_scheduled(scheduler):
-    rows = [
-        _row("a", next_run_at=NOW_UTC - timedelta(hours=48)),
-        _row("b", next_run_at=None),
-        _row("c", next_run_at=NOW_UTC - timedelta(days=400)),
-        _row("d", next_run_at=NOW_UTC),
-    ]
-    _Scorer.scores = {"a": (5, 10.0), "b": (5, 0.0), "c": (8, 0.0), "d": (3, 50.0)}
-    due = _due(scheduler, _Conn(rows))
-    assert [(s["id"], s["priority_score"]) for s in due] == [
-        ("c", pytest.approx(850.0)),  # 800 + overdue boost capped at 50
-        ("b", pytest.approx(600.0)),  # 500 + 100 for a source never scheduled
-        ("a", pytest.approx(503.0)),  # 500 + 2 days overdue + activity 10 * 0.1
-        ("d", pytest.approx(305.0)),  # 300 + 0 + activity 50 * 0.1
-    ]
-    assert _Scorer.made == [scheduler.db_url]
-    # Each source is scored once, by its id as text, from the row just read.
-    assert [(sid, data["id"]) for sid, data in _Scorer.calls] == [
-        ("a", "a"), ("b", "b"), ("c", "c"), ("d", "d")]
-    assert all(isinstance(data, dict) for _, data in _Scorer.calls)
-
-
-def test_each_due_source_keeps_its_row_and_gains_its_scores(scheduler):
+def test_each_due_source_is_its_row_as_read(scheduler):
     row = _row("a", next_run_at=NOW_UTC - timedelta(hours=1), org_type="un")
-    _Scorer.scores = {"a": (6, 0.0)}
     [source] = _due(scheduler, _Conn([row]))
-    assert {k: source[k] for k in row} == row
-    assert source["health_score"] == 70.0
-    assert source["priority"] == 6
-    assert set(source) == set(row) | {"health_score", "priority", "priority_score"}
+    assert source == row
 
 
-def _mixed_rows():
-    # A low-priority source never scheduled outranks a medium one by score (410 > 400).
-    _Scorer.scores = {"low": (3, 100.0), "mid": (4, 0.0), "top": (9, 0.0)}
-    return [_row("low"), _row("mid", next_run_at=NOW_UTC), _row("top", next_run_at=NOW_UTC)]
-
-
-def test_off_peak_order_is_the_priority_score(scheduler):
-    due = _due(scheduler, _Conn(_mixed_rows()))
-    assert [s["id"] for s in due] == ["top", "low", "mid"]
-
-
-def test_peak_hours_move_low_priority_sources_behind_medium_ones(scheduler):
+def test_the_database_order_is_kept_as_read(scheduler):
     _Clock.hour_now = 10
-    due = _due(scheduler, _Conn(_mixed_rows()))
-    assert [s["id"] for s in due] == ["top", "mid", "low"]
-
-
-def test_the_limit_is_applied_after_ordering(scheduler):
-    _Clock.hour_now = 10
-    assert [s["id"] for s in _due(scheduler, _Conn(_mixed_rows()), limit=2)] == ["top", "mid"]
-    assert _due(scheduler, _Conn(_mixed_rows()), limit=0) == []
+    rows = [_row("c"), _row("a", next_run_at=NOW_UTC), _row("b", next_run_at=NOW_UTC)]
+    assert [s["id"] for s in _due(scheduler, _Conn(rows))] == ["c", "a", "b"]
 
 
 def test_the_connection_is_closed_when_the_query_fails(scheduler):

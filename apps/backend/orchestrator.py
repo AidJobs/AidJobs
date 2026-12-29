@@ -132,8 +132,12 @@ def daily_pass_changed_catalogue(outcome: dict) -> bool:
 
 
 GLOBAL_MAX_CONCURRENCY = crawl_concurrency()
-SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes
+SCHEDULER_INTERVAL_SECONDS = 300  # 5 minutes: the longest wait between rounds
 MAX_SOURCES_PER_RUN = 20
+# C-6: a wait for a due source ends this long after its time, and is never shorter.
+SCHEDULER_MIN_SLEEP_SECONDS = 1
+# C-6: the daily pass, paused retry, crawl-health mail and enrich autopilot run at most this often.
+PERIODIC_TASKS_INTERVAL_SECONDS = 300
 # After a refusal or a challenge, the next scheduled crawl waits at least this long (W-34).
 REFUSAL_WAIT = timedelta(hours=24)
 # T2-06: empty listing streak that counts as one source failure (per third empty).
@@ -235,6 +239,30 @@ def overdue_hours(next_run_at, *, now=None):
     if now is None:
         now = datetime.now(timezone.utc)
     return (now - next_run_at).total_seconds() / 3600
+
+
+# C-6: what the scheduler waits for after a round. The interval is the database's, so a skew
+# between this process's clock and the database's does not move it.
+_NEXT_DUE_SQL = """
+    SELECT
+        EXISTS (
+            SELECT 1 FROM (
+                SELECT id FROM sources
+                WHERE status = 'active'
+                  AND (next_run_at IS NULL OR next_run_at <= NOW())
+                ORDER BY next_run_at NULLS FIRST, id
+                LIMIT %(limit)s
+            ) next_round
+            WHERE next_round.id <> ALL(%(attempted)s::uuid[])
+        ),
+        (
+            SELECT EXTRACT(EPOCH FROM (MIN(next_run_at) - NOW()))
+            FROM sources
+            WHERE status = 'active'
+              AND next_run_at > NOW()
+              AND id <> ALL(%(attempted)s::uuid[])
+        )
+"""
 
 
 # S-2: one scheduler per database. The holder renews its scheduler_lease row every
@@ -447,6 +475,8 @@ class CrawlerOrchestrator:
         self.semaphore = asyncio.Semaphore(GLOBAL_MAX_CONCURRENCY)
         self.time_limit, self.lock_lifetime = crawl_time_settings()
         self._queued: set = set()
+        # C-6: (ids the last waited round selected, crawls it started); None until one ends.
+        self._last_round: Optional[tuple] = None
         self._tasks: set = set()
         self._closing: set = set()
         self._scheduler_task: Optional[asyncio.Task] = None
@@ -672,22 +702,15 @@ class CrawlerOrchestrator:
         return datetime.utcnow() + timedelta(days=freq_days)
     
     async def get_due_sources(self, limit: int = MAX_SOURCES_PER_RUN) -> List[Dict]:
-        """Due sources, prioritised; read off the event loop."""
+        """Due sources, oldest first; read off the event loop."""
         return await asyncio.to_thread(self._due_sources, limit)
 
     def _due_sources(self, limit: int) -> List[Dict]:
-        """
-        Get sources that are due for crawling, prioritized by health score.
-        
-        Priority order:
-        1. Sources with highest priority (health score)
-        2. Sources that are most overdue
-        3. Sources with highest activity
-        """
+        """Active sources that are due (C-6): never scheduled first, then the longest due,
+        then by id. One query; health is read only when a run's next time is computed."""
         conn = self._get_db_conn()
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                # Get all due sources
                 cur.execute("""
                     SELECT id, org_name, careers_url, source_type, org_type,
                            parser_hint, crawl_frequency_days, consecutive_failures,
@@ -696,73 +719,32 @@ class CrawlerOrchestrator:
                     FROM sources
                     WHERE status = 'active'
                     AND (next_run_at IS NULL OR next_run_at <= NOW())
-                """)
-                
-                all_due = cur.fetchall()
-                
-                if not all_due:
-                    return []
-                
-                # Calculate health scores and priorities
-                from app.source_health import SourceHealthScorer
-                scorer = SourceHealthScorer(self.db_url)
-                
-                sources_with_priority = []
-                for source in all_due:
-                    health = scorer.calculate_health_score(str(source['id']), dict(source))
-                    
-                    # Calculate priority score for sorting
-                    # Higher = should be crawled first
-                    priority_score = health['priority'] * 100
-                    
-                    # Boost priority for overdue sources
-                    if source.get('next_run_at'):
-                        priority_score += min(50, overdue_hours(source['next_run_at']) / 24)  # Max 50 point boost
-                    else:
-                        priority_score += 100  # Never crawled = highest priority
-                    
-                    # Boost priority for high activity
-                    priority_score += health['components']['activity'] * 0.1
-                    
-                    sources_with_priority.append({
-                        **dict(source),
-                        'health_score': health['score'],
-                        'priority': health['priority'],
-                        'priority_score': priority_score
-                    })
-                
-                # Sort by priority score (highest first)
-                sources_with_priority.sort(key=lambda x: x['priority_score'], reverse=True)
-                
-                # Apply time-of-day optimization (avoid peak hours if possible)
-                optimized_sources = self._optimize_time_of_day(sources_with_priority)
-                
-                return optimized_sources[:limit]
+                    ORDER BY next_run_at NULLS FIRST, id
+                    LIMIT %s
+                """, (limit,))
+                return [dict(source) for source in cur.fetchall()]
         finally:
             conn.close()
-    
-    def _optimize_time_of_day(self, sources: List[Dict]) -> List[Dict]:
+
+    def _next_due(self, attempted) -> tuple:
+        """(backlog, seconds until the next future due time or None), on the database's clock.
+
+        backlog: the next round would select a due source this round did not attempt.
+        Attempted sources are left out of both, so one still due cannot shorten the wait.
         """
-        Optimize crawl order to avoid peak hours.
-        
-        Peak hours: 9 AM - 5 PM UTC (typical business hours)
-        Prefer crawling during off-peak hours for non-critical sources.
-        """
-        current_hour = datetime.utcnow().hour
-        is_peak_hours = 9 <= current_hour < 17
-        
-        if not is_peak_hours:
-            # Off-peak: crawl in priority order
-            return sources
-        
-        # Peak hours: prioritize high-priority sources, defer low-priority
-        high_priority = [s for s in sources if s['priority'] >= 7]
-        medium_priority = [s for s in sources if 4 <= s['priority'] < 7]
-        low_priority = [s for s in sources if s['priority'] < 4]
-        
-        # During peak hours, prioritize high-priority sources
-        # Low-priority sources can wait until off-peak
-        return high_priority + medium_priority + low_priority
+        conn = self._get_db_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                cur.execute(_NEXT_DUE_SQL, {
+                    "attempted": sorted(str(source_id) for source_id in attempted),
+                    "limit": MAX_SOURCES_PER_RUN,
+                })
+                backlog, next_in = cur.fetchone()
+            conn.rollback()
+        finally:
+            conn.close()
+        return bool(backlog), None if next_in is None else float(next_in)
 
     # ------------------------------------------------------------------
     # Crawl runs. Rows are always locked in one order: run rows (crawl_logs), then the lock
@@ -2213,8 +2195,12 @@ class CrawlerOrchestrator:
         """
         sources = await self.get_due_sources()
         fresh = [s for s in sources if s["id"] not in self._queued]
+        # Every selected source counts as attempted, including one already queued here.
+        attempted = {str(s["id"]) for s in sources}
         if not fresh:
             logger.info("[orchestrator] No due sources found")
+            if wait:
+                self._last_round = (attempted, 0)
             return {'queued': 0}
 
         logger.info(f"[orchestrator] Running {len(fresh)} due sources")
@@ -2226,7 +2212,9 @@ class CrawlerOrchestrator:
             task.add_done_callback(lambda _t, sid=source_id: self._queued.discard(sid))
             tasks.append(task)
         if wait:
-            await asyncio.gather(*tasks, return_exceptions=True)
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            started = sum(1 for r in results if isinstance(r, dict) and r.get("started") is True)
+            self._last_round = (attempted, started)
         return {'queued': len(fresh)}
 
     def _recover_once(self) -> Dict:
@@ -2776,32 +2764,68 @@ class CrawlerOrchestrator:
                 "[orchestrator] Scheduler lease released by %s", self._lease_holder.holder_id
             )
 
+    async def _wait_after_round(self, last_round, periodic_at: Optional[float]) -> float:
+        """Seconds to sleep after a round that ended without error (C-6).
+
+        0 when the round started a crawl and the next round would take a due source this one
+        did not attempt. Otherwise until the next due time of a source not attempted, at most
+        SCHEDULER_INTERVAL_SECONDS, and no later than periodic_at (a monotonic time) when given.
+        """
+        cap = SCHEDULER_INTERVAL_SECONDS
+        if last_round is None or not self.running:
+            return cap
+        attempted, started = last_round
+        attempted = set(attempted) | {str(source_id) for source_id in self._queued}
+        try:
+            backlog, next_in = await asyncio.to_thread(self._next_due, attempted)
+        except Exception as e:
+            logger.warning(
+                "[orchestrator] Could not read the next due time (%s); waiting %g s",
+                redact_exception(e), cap,
+            )
+            return cap
+        if backlog and started > 0:
+            return 0
+        floor = min(SCHEDULER_MIN_SLEEP_SECONDS, cap)
+        wait = cap if next_in is None else next_in + floor
+        if periodic_at is not None:
+            wait = min(wait, periodic_at - time.monotonic())
+        return min(cap, max(floor, wait))
+
     async def scheduler_loop(self):
         """Background scheduler loop with resilient error handling"""
         logger.info("[orchestrator] Scheduler started")
 
         consecutive_errors = 0
         max_consecutive_errors = 5
+        periodic_ran_at: Optional[float] = None
 
         while self.running:
             # S-2: a round starts only while this process may run the scheduler (lease_loop).
             await self._wait_for_lease()
             if not self.running:
                 break
-            # Its own error must not stop the crawls, nor theirs the pass.
-            try:
-                await self.daily_pass_once()
-            except Exception as e:
-                logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
-            try:
-                await self.paused_retry_once()
-            except Exception as e:
-                logger.error(f"[orchestrator] Paused-retry error: {redact_exception(e)}")
-            try:
-                await self.crawl_health_once()
-            except Exception as e:
-                # Mail must never stop crawls (W-39 D1).
-                logger.error(f"[orchestrator] Crawl-health error: {redact_exception(e)}")
+            # C-6: the periodic tasks run on the first round, then at most once an interval.
+            now = time.monotonic()
+            periodic = (periodic_ran_at is None
+                        or now - periodic_ran_at >= PERIODIC_TASKS_INTERVAL_SECONDS)
+            if periodic:
+                # Its own error must not stop the crawls, nor theirs the pass.
+                try:
+                    await self.daily_pass_once()
+                except Exception as e:
+                    logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+                try:
+                    await self.paused_retry_once()
+                except Exception as e:
+                    logger.error(f"[orchestrator] Paused-retry error: {redact_exception(e)}")
+                try:
+                    await self.crawl_health_once()
+                except Exception as e:
+                    # Mail must never stop crawls (W-39 D1).
+                    logger.error(f"[orchestrator] Crawl-health error: {redact_exception(e)}")
+                periodic_ran_at = time.monotonic()
+            self._last_round = None
             try:
                 await self.run_due_sources_once()
                 consecutive_errors = 0
@@ -2823,16 +2847,25 @@ class CrawlerOrchestrator:
                     await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS * 2)
                     continue
 
-            try:
-                await self.enrich_blank_due_once()
-            except Exception as e:
-                logger.error(
-                    "[orchestrator] Blank-desc enrich autopilot error: %s",
-                    redact_exception(e),
-                    exc_info=True,
-                )
+            if periodic:
+                try:
+                    await self.enrich_blank_due_once()
+                except Exception as e:
+                    logger.error(
+                        "[orchestrator] Blank-desc enrich autopilot error: %s",
+                        redact_exception(e),
+                        exc_info=True,
+                    )
+                # Counted from the end of the group, so none of the four comes round sooner.
+                periodic_ran_at = time.monotonic()
 
-            await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS)
+            wait = SCHEDULER_INTERVAL_SECONDS
+            if consecutive_errors == 0:
+                # A round that skipped the periodic tasks wakes in time for them.
+                periodic_at = None if periodic else (
+                    periodic_ran_at + PERIODIC_TASKS_INTERVAL_SECONDS)
+                wait = await self._wait_after_round(self._last_round, periodic_at)
+            await asyncio.sleep(wait)
 
         logger.info("[orchestrator] Scheduler stopped")
 
