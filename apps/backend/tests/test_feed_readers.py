@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -58,7 +59,7 @@ def test_rss_reader_matches_recorded_fixture():
     from contracts.deadline_text import fill_deadline
 
     for job in result.jobs:
-        fill_deadline(job)
+        fill_deadline(job, today=date(2026, 11, 11))
     assert result.jobs == record["jobs"]
     for job in result.jobs:
         assert set(job) <= (CANDIDATE_FIELDS | UNSAVED_FIELDS | {"record_class"})
