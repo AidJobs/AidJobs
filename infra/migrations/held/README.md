@@ -6,7 +6,7 @@ Files in this directory are **not** applied by `migrate.py apply` or by Lightsai
 |---|---|
 | `c1_jobs_source_id_index_rollback.sql` | Rollback companion for C-1; forward file is under `infra/migrations/` and `[active]`. `DROP INDEX CONCURRENTLY` (psql only, no `BEGIN`/`COMMIT`). Never listed in the manifest |
 | `c3_jobs_tsv_trigger_columns_rollback.sql` | Rollback companion for C-3; forward file is under `infra/migrations/` and `[active]`. Restores `jobs_tsv_trigger` to `BEFORE INSERT OR UPDATE` on every column (`CREATE OR REPLACE TRIGGER` in place, one transaction). Never listed in the manifest |
-| `r3_jobs_content_digest_rollback.sql` | Rollback companion for R-3; forward file is under `infra/migrations/` and `[active]`. Drops `r3_jobs_content_digest_trigger`, `jobs_content_digest_update()` and `jobs.content_digest` in one transaction (5 s lock timeout); a running backend's next catalogue pass finds no trigger and runs the full pass, as before R-3. Rolling back also needs a PR that moves the forward file back to `held/` and `[held]`, and the tracking-row delete before any re-promote. Never listed in the manifest |
+| `r3_jobs_content_digest_rollback.sql` | Rollback companion for R-3; forward file is under `infra/migrations/` and `[active]`. Drops `r3_jobs_content_digest_trigger`, `jobs_content_digest_update()` and `jobs.content_digest` in one transaction (5 s lock timeout); a running backend's next catalogue pass finds no trigger and runs the full pass, as before R-3. Roll back in the order given under "R-3 rollback" below: revert first and wait for that deploy to finish, then run this file, and delete the tracking row before any re-promote. Never listed in the manifest |
 | `s2_safety_tables_rollback.sql` | Rollback companion for S-2; forward file is under `infra/migrations/` and `[active]`. `DROP TABLE IF EXISTS` for `crawl_requests`, `catalogue_signals` and `scheduler_lease` in one transaction (5 s lock timeout); a running process then finds no lease table at its next renewal and runs the scheduler without a lease, as before S-2. Rolling back also needs a PR that moves the forward file back to `held/` and `[held]` and removes the three tables from `02_grants.sql`, and the tracking-row delete before any re-promote. Never listed in the manifest |
 | `t204_us_state_rollback.sql` | Rollback companion for T2-04; forward file is under `infra/migrations/` and `[active]` (PR2). Never listed in the manifest |
 | `t206_consecutive_empty_rollback.sql` | Rollback companion for T2-06; forward file is under `infra/migrations/` and `[active]`. Never listed in the manifest |
@@ -83,7 +83,7 @@ After the apply, run check 2 again (expected `0`), and the `pg_trigger` query (n
 
 ## R-3: checks before the production apply
 
-**Run read-only on production on 29 December 2026 (00:39 UTC) for the R-3 promote PR, all passing.** The output is in the promote PR's body. Run them again right before merging it; the merge's deploy applies the file.
+**Run read-only on production on 29 December 2026 (00:39 and 02:06 UTC) for the R-3 promote PR, all passing.** The output is in the promote PR's body. Run them again right before merging it; the merge's deploy applies the file.
 
 1. **Only the C-3 trigger is on `jobs`.** The R-3 trigger fires only on updates that name a covered column, so another BEFORE row trigger could change one unseen. The migration refuses any other BEFORE row trigger, and the catalogue pass stays on full passes if one appears or `jobs_tsv_update()` differs from the C-3 body (C-3 check 3 above).
 
@@ -92,7 +92,12 @@ After the apply, run check 2 again (expected `0`), and the `pg_trigger` query (n
     WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal;
    ```
 
-   Expected: one row, `jobs_tsv_trigger` on `BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags`. Anything else is a stop. Also run C-3 check 3 (expected `t`).
+   Expected: one row, `jobs_tsv_trigger` on `BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags`. Anything else is a stop. Also run C-3 check 3 (expected `t`), and confirm the trigger is enabled (expected one row, `jobs_tsv_trigger | O`):
+
+   ```sql
+   SELECT tgname, tgenabled FROM pg_trigger
+    WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal;
+   ```
 
 2. **The names are free** (expected `0` and NULL):
 
@@ -102,13 +107,37 @@ After the apply, run check 2 again (expected `0`), and the `pg_trigger` query (n
    SELECT to_regprocedure('public.jobs_content_digest_update()');
    ```
 
-3. **No long transaction is open** (C-3 check 4 above). `ADD COLUMN` takes a brief ACCESS EXCLUSIVE lock on `jobs` and waits at most 5 s.
+3. **No transaction is in the way.** `ADD COLUMN` takes a brief ACCESS EXCLUSIVE lock on `jobs` and waits at most 5 s. Right before merging, no session may be idle in transaction and no transaction may be older than about 3 s (expected: no rows). Run it as the master database user, so other sessions' states are visible. If rows come back, wait and run it again until it is clear.
+
+   ```sql
+   SELECT pid, usename, state, now()-xact_start AS age, left(query,80) FROM pg_stat_activity
+    WHERE datname = current_database() AND pid <> pg_backend_pid()
+      AND (state LIKE 'idle in transaction%' OR xact_start < now() - interval '3 seconds');
+   ```
 
 4. **R-3 has not been applied yet** (expected `0`):
 
    ```sql
    SELECT count(*) FROM public.aidjobs_schema_migrations
     WHERE filename = 'r3_jobs_content_digest.sql';
+   ```
+
+5. **All 15 covered columns exist** (expected `none`; a missing one makes the apply refuse):
+
+   ```sql
+   SELECT coalesce(string_agg(c, ', '), 'none') AS missing_columns
+     FROM unnest(ARRAY['title', 'org_name', 'location_raw', 'country_iso', 'us_state', 'is_remote', 'deadline', 'apply_url', 'source_id', 'organisation_id', 'description', 'contract_type', 'advert_language', 'status', 'deleted_at']) AS c
+    WHERE NOT EXISTS (
+          SELECT 1 FROM pg_attribute a
+           WHERE a.attrelid = 'public.jobs'::regclass AND a.attname = c AND NOT a.attisdropped);
+   ```
+
+6. **`aidjobs_app` has table-level grants on `jobs`**, which cover the new column (expected `t | t | t`):
+
+   ```sql
+   SELECT has_table_privilege('aidjobs_app', 'public.jobs', 'SELECT') AS can_select,
+          has_table_privilege('aidjobs_app', 'public.jobs', 'INSERT') AS can_insert,
+          has_table_privilege('aidjobs_app', 'public.jobs', 'UPDATE') AS can_update;
    ```
 
 If the apply fails anyway (lock timeout or guard), its transaction rolls back: no column, function or trigger is left, no tracking row is written, and the deploy stops before the restart, so the old process keeps serving. After a lock timeout, re-run the Deploy Lightsail workflow at a quieter time.
@@ -125,3 +154,25 @@ UPDATE public.jobs SET content_digest = ''
 ```
 
 Repeat until `UPDATE 0`. The trigger replaces `''` with the real digest; no other column changes.
+
+## R-3 rollback
+
+Each step needs owner approval.
+
+1. **Revert the promote first.** Open and merge a PR that moves `r3_jobs_content_digest.sql` back to `held/` and `[held]` (a revert of the promote PR), and **wait for its deploy to finish**. The restart does not remove the trigger: the backend still finds the column, so between this step and step 2 it keeps using the change-only pass. `check` ignores tracking rows whose file is not under `infra/migrations/`.
+2. **Run the rollback file** on the server through the runner's psql helper. It reads `AIDJOBS_MIGRATE_DB_URL` from `apps/backend/.env` and never prints it:
+
+   ```text
+   cd ~/AidJobs/apps/backend && .venv/bin/python -c "import importlib.util as u; s=u.spec_from_file_location('m','scripts/migrate.py'); m=u.module_from_spec(s); s.loader.exec_module(m); assert m.migrate_url(), 'migrate URL unset'; m._run_psql_file(m.migrate_url(), m.HELD_DIR / 'r3_jobs_content_digest_rollback.sql')"
+   ```
+
+   The running backend's next catalogue pass is a full one. Check 1 above should again show only `jobs_tsv_trigger`.
+3. **Before any re-promote, delete the tracking row** (a data write with its own named approval):
+
+   ```sql
+   DELETE FROM public.aidjobs_schema_migrations WHERE filename = 'r3_jobs_content_digest.sql';
+   ```
+
+   If the row stays and the same file is re-promoted, `apply` silently skips it and `check` stays clean. If an edited file is re-promoted, `apply` and `check` refuse the checksum mismatch and every later deploy stops. Without a re-promote the row is harmless.
+
+**Emergency:** if the trigger breaks job writes, run step 2 first (with owner approval) and keep the tracking row, which stops a deploy from applying R-3 again. Do the revert in step 1 afterwards, and step 3 only once that deploy has finished and a re-promote is planned.
