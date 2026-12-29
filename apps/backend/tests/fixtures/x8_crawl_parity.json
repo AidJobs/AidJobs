@@ -1,0 +1,567 @@
+{
+  "own_site": {
+    "result": {
+      "status": "warn",
+      "message": "Found 3 jobs; listing partial: 1 page, expected 7, stopped: showing 1 to 3 of 7, pager not followed",
+      "listing": {
+        "pages": 1,
+        "expected": 7,
+        "complete": false,
+        "stop": "showing 1 to 3 of 7, pager not followed"
+      },
+      "listing_ids_hash": "c106602f73e167b95855f955c37e23720ffb8829e94e30ac98ef85fc50607cdf",
+      "listing_id_count": 3,
+      "valid": 3,
+      "validation_info": {
+        "total_extracted": 3,
+        "validated": 3,
+        "skipped": 0,
+        "inserted": 3,
+        "updated": 0
+      },
+      "counts": {
+        "found": 3,
+        "inserted": 3,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unrecorded": 0,
+        "observed": 0
+      }
+    },
+    "saved": [
+      {
+        "candidate": {
+          "title": "Programme Manager, Education",
+          "apply_url": "https://relief.example/careers/vacancies/1041-programme-manager-education",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Kampala, Uganda",
+          "deadline": "2099-01-31",
+          "country": "Uganda",
+          "country_iso": "UG",
+          "city": "Kampala",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Kampala, Uganda"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "2da3a5aeaa8544335a7b6c1ca42191d5",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      },
+      {
+        "candidate": {
+          "title": "Finance Officer",
+          "apply_url": "https://relief.example/careers/vacancies/1042-finance-officer",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Amman, Jordan",
+          "deadline": "2099-02-14",
+          "country": "Jordan",
+          "country_iso": "JO",
+          "city": "Amman",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Amman, Jordan"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "1ce3028905675ecca5e552f33c2f08ac",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      },
+      {
+        "candidate": {
+          "title": "Logistics Coordinator",
+          "apply_url": "https://relief.example/careers/vacancies/1043-logistics-coordinator",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Cox's Bazar, Bangladesh",
+          "deadline": "2099-02-28",
+          "country": "Bangladesh",
+          "country_iso": "BD",
+          "city": "Cox's Bazar",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Cox's Bazar, Bangladesh"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "fd8a9b5aa554514f16d75d1c9a159da8",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      }
+    ],
+    "logged": {
+      "status": "OK",
+      "reason": null,
+      "job_count": 3,
+      "fields": {
+        "job_count": 3,
+        "inserted": 3,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "sample_title": "Programme Manager, Education",
+        "has_location": true,
+        "has_deadline": true,
+        "listing_pages": 1,
+        "listing_expected": 7,
+        "listing_complete": false,
+        "listing_stop": "showing 1 to 3 of 7, pager not followed",
+        "reader": "general",
+        "strategy": "selector-links"
+      }
+    }
+  },
+  "json_ld": {
+    "result": {
+      "status": "ok",
+      "message": "Found 2 jobs; listing not counted: no stated total",
+      "listing": {
+        "pages": 1,
+        "expected": 2,
+        "complete": false,
+        "stop": "no stated total"
+      },
+      "listing_ids_hash": "1d4d61a5841c522e989fd7082398fb3ebb9b31afa21bad32db60a788502c320a",
+      "listing_id_count": 2,
+      "valid": 2,
+      "validation_info": {
+        "total_extracted": 2,
+        "validated": 2,
+        "skipped": 0,
+        "inserted": 2,
+        "updated": 0
+      },
+      "counts": {
+        "found": 2,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unrecorded": 0,
+        "observed": 0
+      }
+    },
+    "saved": [
+      {
+        "candidate": {
+          "title": "Health Adviser",
+          "apply_url": "https://relief.example/careers/vacancies/2001-health-adviser?utm_source=feed",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Nairobi, KE",
+          "deadline": "2099-03-01",
+          "country": "Kenya",
+          "country_iso": "KE",
+          "city": "Nairobi",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Nairobi, KE"
+          ],
+          "contract_type": "FULL_TIME",
+          "admitted": true
+        },
+        "canonical_hash": "9081b131f4e551364718257a111e9cd0",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      },
+      {
+        "candidate": {
+          "title": "Grants Manager",
+          "apply_url": "https://relief.example/careers/vacancies/2002-grants-manager/",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Dakar, Senegal",
+          "country": "Senegal",
+          "country_iso": "SN",
+          "city": "Dakar",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Dakar, Senegal"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "3a25d9608b6db0bfe982c220af40e038",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      }
+    ],
+    "logged": {
+      "status": "OK",
+      "reason": null,
+      "job_count": 2,
+      "fields": {
+        "job_count": 2,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "sample_title": "Health Adviser",
+        "has_location": true,
+        "has_deadline": true,
+        "listing_pages": 1,
+        "listing_expected": 2,
+        "listing_complete": false,
+        "listing_stop": "no stated total",
+        "reader": "general",
+        "strategy": "structured-first"
+      }
+    }
+  },
+  "table": {
+    "result": {
+      "status": "ok",
+      "message": "Found 2 jobs; listing not counted: no stated total",
+      "listing": {
+        "pages": 1,
+        "expected": 2,
+        "complete": false,
+        "stop": "no stated total"
+      },
+      "listing_ids_hash": "3b2f5a1cf54badb7643f371fcfb8e732476e19bebad9b193f09b9f0989aedc67",
+      "listing_id_count": 2,
+      "valid": 2,
+      "validation_info": {
+        "total_extracted": 2,
+        "validated": 2,
+        "skipped": 0,
+        "inserted": 2,
+        "updated": 0
+      },
+      "counts": {
+        "found": 2,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unrecorded": 0,
+        "observed": 0
+      }
+    },
+    "saved": [
+      {
+        "candidate": {
+          "title": "Senior Finance Manager",
+          "apply_url": "https://relief.example/careers/vacancies/3001-finance-manager",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Juba, South Sudan",
+          "deadline": "2099-04-01",
+          "country": "South Sudan",
+          "country_iso": "SS",
+          "city": "Juba",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Juba, South Sudan"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "5a0bba9dae7187c24011c68c12d66b5e",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      },
+      {
+        "candidate": {
+          "title": "WASH Engineer",
+          "apply_url": "https://relief.example/careers/vacancies/3002-wash-engineer",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Amman, Jordan",
+          "deadline": "2099-05-01",
+          "country": "Jordan",
+          "country_iso": "JO",
+          "city": "Amman",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Amman, Jordan"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "67843fd1dd2b54e550db4e7c04091b30",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      }
+    ],
+    "logged": {
+      "status": "OK",
+      "reason": null,
+      "job_count": 2,
+      "fields": {
+        "job_count": 2,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "sample_title": "Senior Finance Manager",
+        "has_location": true,
+        "has_deadline": true,
+        "listing_pages": 1,
+        "listing_expected": 2,
+        "listing_complete": false,
+        "listing_stop": "no stated total",
+        "reader": "general",
+        "strategy": "selector-tables"
+      }
+    }
+  },
+  "pageup": {
+    "result": {
+      "status": "ok",
+      "message": "Found 3 jobs; listing complete: 1 page, expected 3",
+      "listing": {
+        "pages": 1,
+        "expected": 3,
+        "complete": true,
+        "stop": "no More Jobs link"
+      },
+      "listing_ids_hash": "cf1a09050dab9867e9637d2aaa2c9f29f3330f23a6915ae301713237dca44184",
+      "listing_id_count": 3,
+      "valid": 2,
+      "validation_info": {
+        "total_extracted": 3,
+        "validated": 2,
+        "skipped": 0,
+        "inserted": 2,
+        "updated": 0
+      },
+      "counts": {
+        "found": 3,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unrecorded": 0,
+        "observed": 0
+      }
+    },
+    "saved": [
+      {
+        "candidate": {
+          "title": "Programme Officer 1",
+          "apply_url": "https://relief.example/careers/vacancies/4001-programme-officer",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Nairobi, Kenya",
+          "country": "Kenya",
+          "country_iso": "KE",
+          "city": "Nairobi",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Nairobi, Kenya"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "4cd75598de88fd26aad538232a02d761",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      },
+      {
+        "candidate": {
+          "title": "Programme Officer 2",
+          "apply_url": "https://relief.example/careers/vacancies/4002-programme-officer",
+          "source_id": "src-x8",
+          "org_name": "Example Relief",
+          "location_raw": "Nairobi, Kenya",
+          "country": "Kenya",
+          "country_iso": "KE",
+          "city": "Nairobi",
+          "description": "The officer leads the programme with partners in the field.",
+          "locations": [
+            "Nairobi, Kenya"
+          ],
+          "admitted": true
+        },
+        "canonical_hash": "e7a10bfe1e83f41aa46cc47f0d883a47",
+        "outcome": "created",
+        "careers_url": "https://relief.example/careers/vacancies"
+      }
+    ],
+    "logged": {
+      "status": "OK",
+      "reason": null,
+      "job_count": 3,
+      "fields": {
+        "job_count": 3,
+        "inserted": 2,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "sample_title": "Programme Officer 1",
+        "has_location": true,
+        "has_deadline": false,
+        "listing_pages": 1,
+        "listing_expected": 3,
+        "listing_complete": true,
+        "listing_stop": "no More Jobs link",
+        "reader": "pageup"
+      }
+    }
+  },
+  "empty": {
+    "result": {
+      "status": "warn",
+      "message": "No jobs found",
+      "listing": {
+        "pages": 1,
+        "expected": null,
+        "complete": false,
+        "stop": "no stated total"
+      },
+      "listing_ids_hash": null,
+      "listing_id_count": 0,
+      "valid": 0,
+      "validation_info": null,
+      "counts": {
+        "found": 0,
+        "inserted": 0,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unrecorded": 0,
+        "observed": 0
+      }
+    },
+    "saved": [],
+    "logged": {
+      "status": "EMPTY",
+      "reason": "No jobs found",
+      "job_count": 0,
+      "fields": {
+        "job_count": 0,
+        "inserted": 0,
+        "updated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "listing_pages": 1,
+        "listing_expected": null,
+        "listing_complete": false,
+        "listing_stop": "no stated total",
+        "reader": "general",
+        "strategy": "selector-generic"
+      }
+    }
+  },
+  "links": [
+    {
+      "title": "Programme Manager, Education",
+      "apply_url": "https://relief.example/careers/vacancies/1041-programme-manager-education",
+      "extraction_score": 6.0,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc",
+          "text_has_manager",
+          "text_length_ok",
+          "text_length_good",
+          "job_section_context"
+        ],
+        "text": "Programme Manager, Education",
+        "href": "/careers/vacancies/1041-programme-manager-education"
+      },
+      "location_raw": "Kampala, Uganda",
+      "deadline": "2099-01-31"
+    },
+    {
+      "title": "Finance Officer",
+      "apply_url": "https://relief.example/careers/vacancies/1042-finance-officer",
+      "extraction_score": 6.0,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc",
+          "text_has_officer",
+          "text_length_ok",
+          "text_length_good",
+          "job_section_context"
+        ],
+        "text": "Finance Officer",
+        "href": "/careers/vacancies/1042-finance-officer"
+      },
+      "location_raw": "Amman, Jordan",
+      "deadline": "2099-02-14"
+    },
+    {
+      "title": "Logistics Coordinator",
+      "apply_url": "https://relief.example/careers/vacancies/1043-logistics-coordinator",
+      "extraction_score": 6.0,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc",
+          "text_has_coordinator",
+          "text_length_ok",
+          "text_length_good",
+          "job_section_context"
+        ],
+        "text": "Logistics Coordinator",
+        "href": "/careers/vacancies/1043-logistics-coordinator"
+      },
+      "location_raw": "Cox's Bazar, Bangladesh",
+      "deadline": "2099-02-28"
+    },
+    {
+      "title": "Next page",
+      "apply_url": "https://relief.example/careers/vacancies?page=2",
+      "extraction_score": 2.5,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc",
+          "text_length_ok"
+        ],
+        "text": "Next page",
+        "href": "/careers/vacancies?page=2"
+      }
+    },
+    {
+      "title": "2",
+      "apply_url": "https://relief.example/careers/vacancies?page=2",
+      "extraction_score": 2.0,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc"
+        ],
+        "text": "2",
+        "href": "/careers/vacancies?page=2"
+      }
+    },
+    {
+      "title": "3",
+      "apply_url": "https://relief.example/careers/vacancies?page=3",
+      "extraction_score": 2.0,
+      "extraction_metadata": {
+        "reasons": [
+          "url_has_vacanc"
+        ],
+        "text": "3",
+        "href": "/careers/vacancies?page=3"
+      }
+    },
+    {
+      "title": "Contact",
+      "apply_url": "https://relief.example/contact",
+      "extraction_score": 0.5,
+      "extraction_metadata": {
+        "reasons": [
+          "text_length_ok"
+        ],
+        "text": "Contact",
+        "href": "/contact"
+      }
+    }
+  ],
+  "direct": {
+    "inserted": 1,
+    "updated": 0,
+    "skipped": 1,
+    "failed": 0,
+    "validated": 1,
+    "attempted": 1,
+    "unrecorded": 1,
+    "observed": 0,
+    "seen_active": [],
+    "not_open_ids": [],
+    "updated_ids": [],
+    "returned_ids": []
+  }
+}
