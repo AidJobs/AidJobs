@@ -153,6 +153,85 @@ def test_the_undo_drop_in_runs_the_same_website_as_role_all():
     assert undo_env == {**web_env, "AIDJOBS_PROCESS_ROLE": db_connect.ROLE_ALL}
 
 
+# --- the CI unit check ------------------------------------------------------------------------
+
+_VERIFY_STEP = "Verify systemd units"
+
+_FAKE_SYSTEMD_ANALYZE = r"""#!/usr/bin/env bash
+[ "$1" = --version ] && { echo "systemd 255"; exit 0; }
+[ "$1" = verify ] || exit 9
+echo "units=${SYSTEMD_UNIT_PATH-}" >> "$FAKE/log"
+for arg in "$@"; do
+  case "$arg" in
+    *.service)
+      echo "verify $arg" >> "$FAKE/log"
+      cat "$arg" >> "$FAKE/seen"
+      for drop in "$arg.d"/*.conf; do
+        [ -f "$drop" ] && { echo "dropin $drop" >> "$FAKE/log"; cat "$drop" >> "$FAKE/seen"; }
+      done
+      workdir="$(sed -n 's/^WorkingDirectory=//p' "$arg")"
+      [ -d "$workdir" ] || { echo "$arg: no $workdir" >&2; exit 1; }
+      envfile="$(sed -n 's/^EnvironmentFile=\([^-].*\)$/\1/p' "$arg")"
+      [ -f "$envfile" ] || { echo "$arg: no $envfile" >&2; exit 1; }
+      ;;
+  esac
+done
+if [ -f "$FAKE/says" ]; then cat "$FAKE/says" >&2; fi
+[ -f "$FAKE/exit" ] && exit "$(cat "$FAKE/exit")"
+exit 0
+"""
+
+
+def _ci_steps():
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"))
+    return workflow["jobs"]["backend"]["steps"]
+
+
+def _verify_step():
+    steps = [s for s in _ci_steps() if s.get("name") == _VERIFY_STEP]
+    assert len(steps) == 1, f"ci.yml needs one step named {_VERIFY_STEP!r}"
+    return steps[0]
+
+
+def test_the_ci_unit_check_runs_from_the_root_before_the_test_lists():
+    step = _verify_step()
+    names = [s.get("name") for s in _ci_steps()]
+    assert step["working-directory"] == "."
+    assert names.index("Dependency files changed") < names.index(_VERIFY_STEP)
+    assert names.index(_VERIFY_STEP) < names.index("Lint executed suite")
+    text = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "crawler-undo.conf is a drop-in" in text
+
+
+@pytest.fixture
+def ci_verify(tmp_path):
+    fake = tmp_path / "fake"
+    _write_exec(fake / "bin" / "systemd-analyze", _FAKE_SYSTEMD_ANALYZE)
+    (fake / "log").write_text("", encoding="utf-8")
+    (fake / "seen").write_text("", encoding="utf-8")
+    script = tmp_path / "step.sh"
+    script.write_bytes(_verify_step()["run"].encode("utf-8"))
+
+    def run(absent=False):
+        env = {**os.environ, "FAKE": _posix(fake), "RUNNER_TEMP": _posix(tmp_path)}
+        wrapper = 'export PATH="$FAKE/bin:$PATH"; '
+        if absent:
+            wrapper += ('command() { if [ "$1" = -v ] && [ "$2" = systemd-analyze ]; then '
+                        'return 1; fi; builtin command "$@"; }; ')
+        wrapper += 'set -e; . "$1"'
+        return subprocess.run([BASH, "-c", wrapper, "ci", _posix(script)], cwd=REPO, env=env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+    return SimpleNamespace(
+        run=run, fake=fake,
+        log=lambda: (fake / "log").read_text(encoding="utf-8").splitlines(),
+        seen=lambda: (fake / "seen").read_text(encoding="utf-8"),
+    )
+
+
 def test_load_dotenv_never_overrides_the_process_environment():
     calls = 0
     for path in (BACKEND_DIR / "main.py", BACKEND_DIR / "crawl_worker.py"):
@@ -387,6 +466,48 @@ def host(tmp_path):
         active=lambda unit: (fake / "state" / unit).exists(),
         undo=systemd / "aidjobs-backend.service.d" / UNDO_NAME,
     )
+
+
+@needs_bash
+def test_the_ci_unit_check_verifies_both_units_and_the_drop_in_on_copies(ci_verify):
+    done = ci_verify.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    verified = [Path(line.split(" ", 1)[1]).name for line in ci_verify.log()
+                if line.startswith("verify ")]
+    assert verified == ["aidjobs-backend.service", "aidjobs-crawler.service",
+                        "aidjobs-backend.service"]
+    dropins = [Path(line.split(" ", 1)[1]).name for line in ci_verify.log()
+               if line.startswith("dropin ")]
+    assert dropins == [UNDO_NAME]
+    seen = ci_verify.seen()
+    assert "/home/ubuntu/AidJobs" not in seen, "server paths are replaced in the copies"
+    assert "AIDJOBS_PROCESS_ROLE=crawler" in seen and "AIDJOBS_PROCESS_ROLE=all" in seen
+    for name in ("aidjobs-backend.service", "aidjobs-crawler.service", "crawler-undo.conf"):
+        assert f"Verified infra/lightsail/{name}" in done.stdout
+    assert "drop-in" in done.stdout
+
+
+@needs_bash
+def test_the_ci_unit_check_fails_on_unit_errors_and_warnings(ci_verify):
+    says, code = ci_verify.fake / "says", ci_verify.fake / "exit"
+    says.write_text("aidjobs-crawler.service:12: Unknown key 'Memry' in section [Service]\n",
+                    encoding="utf-8")
+    assert ci_verify.run().returncode != 0
+    says.write_text("/tmp/x/aidjobs-backend.service.d/zz-crawler-undo.conf:6: Failed to parse\n",
+                    encoding="utf-8")
+    assert ci_verify.run().returncode != 0
+    says.write_text("/lib/systemd/system/other.service:3: Unknown key\n", encoding="utf-8")
+    assert ci_verify.run().returncode == 0, "notes about the runner's own units are ignored"
+    code.write_text("1", encoding="utf-8")
+    assert ci_verify.run().returncode != 0
+
+
+@needs_bash
+def test_the_ci_unit_check_skips_with_a_message_without_systemd_analyze(ci_verify):
+    done = ci_verify.run(absent=True)
+    assert done.returncode == 0, done.stderr
+    assert "systemd-analyze is not installed" in done.stdout
+    assert ci_verify.log() == []
 
 
 @needs_bash
