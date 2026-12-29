@@ -372,6 +372,14 @@ def test_soft_404_marker_counts_only_in_first_8000_characters(
 
 
 @pytest.mark.parametrize("probe", sorted(PROBES))
+def test_page_at_the_normal_response_limit_is_classified(probe, monkeypatch):
+    page = b"x" * MAX_RESPONSE_BYTES
+    label, classified = _probe_through_fetch_url(probe, _response(404, page), monkeypatch)
+    assert label == "hard_404"
+    assert classified == ["x" * 8000]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
 def test_page_over_the_normal_response_limit_stays_inconclusive(probe, monkeypatch):
     page = b"x" * (MAX_RESPONSE_BYTES + 1)
     label, classified = _probe_through_fetch_url(probe, _response(404, page), monkeypatch)
