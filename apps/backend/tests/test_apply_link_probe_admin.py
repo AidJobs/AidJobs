@@ -1,16 +1,23 @@
 """Admin Apply-link probe: caps, lock, classifier path; persist labels; no network."""
 import asyncio
+import functools
+import gzip
 from pathlib import Path
 
+import httpcore
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import orchestrator
 from app import crawler_admin
 from app.apply_link_health import UPDATE_JOB_LINK_HEALTH_SQL, persist_job_link_health
 from app.errors import InternalError, internal_error_handler
-from contracts.outbound import FetchResult
+from contracts import d7_probe, outbound
+from contracts.apply_url_probe import classify_probe
+from contracts.outbound import MAX_RESPONSE_BYTES, FetchResult
 from core import apply_link_probe
+from tests.test_outbound_fetch import _redirect, _response, _world
 
 CLI_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_apply_links.py"
 
@@ -270,3 +277,263 @@ def test_cli_probe_stays_read_only():
     assert "last_checked_at" not in text
     assert "link_status" not in text
     assert "Never writes the" in text
+
+
+# --- both probes through the real fetch_url, with only the network layer faked ---------------
+
+PROBES = {"d7": d7_probe, "admin": apply_link_probe}
+MARKER = "This job has been filled."
+
+
+def _page(marker_at: int | None = None, size: int = 20_000) -> bytes:
+    """An ASCII page of `size` bytes, with the soft-404 marker starting at `marker_at`."""
+    text = "<p>Programme Officer vacancy</p>" * (size // 32 + 1)
+    text = text[:size]
+    if marker_at is not None:
+        text = text[:marker_at] + MARKER + text[marker_at + len(MARKER):]
+    return text.encode("ascii")
+
+
+def _probe_through_fetch_url(probe: str, response: bytes, monkeypatch):
+    """Run one probe on the real outbound fetch_url. Return its label and the bodies classified."""
+    module = PROBES[probe]
+    assert module.fetch_url is outbound.fetch_url
+    events, resolver, backend_factory, pool_factory = _world([response])
+    monkeypatch.setattr(
+        module,
+        "fetch_url",
+        functools.partial(
+            outbound.fetch_url,
+            resolver=resolver,
+            backend_factory=backend_factory,
+            pool_factory=pool_factory,
+        ),
+    )
+    classified: list[str] = []
+
+    def spy(status, final_url, body):
+        classified.append(body)
+        return classify_probe(status, final_url, body)
+
+    monkeypatch.setattr(module, "classify_probe", spy)
+    row = _row(1)
+    if probe == "d7":
+        label = d7_probe.probe_apply_url(row["apply_url"])
+    else:
+        async def no_sleep(_delay):
+            return None
+
+        report = asyncio.run(apply_link_probe.run_apply_link_probe([row], sleep=no_sleep))
+        assert report["probed"] == 1
+        label = next(name for name, count in report["counts"].items() if count)
+    assert ("connect", "8.8.8.8") in events
+    return label, classified
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize(("status", "expected"), [(200, "ok"), (404, "hard_404")])
+def test_large_page_is_classified_through_real_fetch(probe, status, expected, monkeypatch):
+    page = _page()
+    assert len(page) > 8000
+    label, classified = _probe_through_fetch_url(probe, _response(status, page), monkeypatch)
+    assert label == expected
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_large_gzip_page_is_classified_through_real_fetch(probe, monkeypatch):
+    page = _page()
+    packed = gzip.compress(page)
+    assert len(packed) < 8000 < len(page)
+    response = _response(404, packed, {"Content-Encoding": "gzip"}, reason="Not Found")
+    label, classified = _probe_through_fetch_url(probe, response, monkeypatch)
+    assert label == "hard_404"
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize(
+    ("marker_at", "expected"),
+    [
+        (100, "soft_404"),
+        (8000 - len(MARKER), "soft_404"),
+        (8000 - 5, "ok"),
+        (8000, "ok"),
+        (15_000, "ok"),
+    ],
+    ids=["early", "ends-at-8000", "straddles-8000", "starts-at-8000", "late"],
+)
+def test_soft_404_marker_counts_only_in_first_8000_characters(
+    probe, marker_at, expected, monkeypatch
+):
+    page = _page(marker_at)
+    assert page.find(MARKER.encode("ascii")) == marker_at
+    label, classified = _probe_through_fetch_url(probe, _response(200, page), monkeypatch)
+    assert label == expected
+    assert classified == [page[:8000].decode("ascii")]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_page_at_the_normal_response_limit_is_classified(probe, monkeypatch):
+    page = b"x" * MAX_RESPONSE_BYTES
+    label, classified = _probe_through_fetch_url(probe, _response(404, page), monkeypatch)
+    assert label == "hard_404"
+    assert classified == ["x" * 8000]
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_page_over_the_normal_response_limit_stays_inconclusive(probe, monkeypatch):
+    page = b"x" * (MAX_RESPONSE_BYTES + 1)
+    label, classified = _probe_through_fetch_url(probe, _response(404, page), monkeypatch)
+    assert label == "inconclusive"
+    assert classified == []
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_employer_410_is_hard_404_through_real_fetch(probe, monkeypatch):
+    response = _response(410, _page(), reason="Gone")
+    label, _classified = _probe_through_fetch_url(probe, response, monkeypatch)
+    assert label == "hard_404"
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_redirect_to_vacancy_not_found_is_hard_404_through_real_fetch(probe, monkeypatch):
+    module = PROBES[probe]
+    events, resolver, backend_factory, pool_factory = _world(
+        [_redirect("/vacancies/vacancy-not-found.aspx"), _response(200, _page())]
+    )
+    monkeypatch.setattr(
+        module,
+        "fetch_url",
+        functools.partial(
+            outbound.fetch_url,
+            resolver=resolver,
+            backend_factory=backend_factory,
+            pool_factory=pool_factory,
+        ),
+    )
+    assert _probe_label(probe, _row(1)["apply_url"]) == "hard_404"
+    assert events.count(("connect", "8.8.8.8")) == 2
+
+
+# --- network, protocol and timeout errors from httpcore --------------------------------------
+
+HTTPCORE_FAILURES = [
+    httpcore.NetworkError,
+    httpcore.ConnectError,
+    httpcore.ReadError,
+    httpcore.WriteError,
+    httpcore.ProtocolError,
+    httpcore.RemoteProtocolError,
+    httpcore.LocalProtocolError,
+    httpcore.TimeoutException,
+    httpcore.ConnectTimeout,
+    httpcore.ReadTimeout,
+    httpcore.WriteTimeout,
+    httpcore.PoolTimeout,
+]
+
+
+def _probe_label(probe: str, url: str) -> str:
+    if probe == "d7":
+        return d7_probe.probe_apply_url(url)
+    label, _status, _final = asyncio.run(
+        apply_link_probe._probe_one(url, apply_link_probe.fetch_url)
+    )
+    return label
+
+
+def _failing_fetch(error: BaseException, failing: str = "/1"):
+    """Raise `error` for one job; job 2 is gone and every other job is still there."""
+    seen: list[str] = []
+
+    async def fake_fetch(url, **kwargs):
+        seen.append(url)
+        if url.endswith(failing):
+            raise error
+        if url.endswith("/2"):
+            return FetchResult(404, {}, b"", url, 0)
+        return FetchResult(200, {}, b"Apply today", url, 0)
+
+    return fake_fetch, seen
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize("failure", HTTPCORE_FAILURES, ids=lambda failure: failure.__name__)
+def test_httpcore_failure_is_inconclusive(probe, failure, monkeypatch):
+    fake_fetch, _seen = _failing_fetch(failure("broken"))
+    monkeypatch.setattr(PROBES[probe], "fetch_url", fake_fetch)
+    assert _probe_label(probe, _row(1)["apply_url"]) == "inconclusive"
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+def test_cut_off_body_is_inconclusive_through_real_fetch(probe, monkeypatch):
+    response = _response(200, _page(size=9_000), {"Content-Length": "20000"})
+    label, classified = _probe_through_fetch_url(probe, response, monkeypatch)
+    assert label == "inconclusive"
+    assert classified == []
+
+
+@pytest.mark.parametrize("probe", sorted(PROBES))
+@pytest.mark.parametrize(
+    "failure",
+    [asyncio.CancelledError, KeyError, httpcore.UnsupportedProtocol],
+    ids=lambda failure: failure.__name__,
+)
+def test_cancellation_and_unexpected_errors_still_propagate(probe, failure, monkeypatch):
+    fake_fetch, _seen = _failing_fetch(failure("stop"))
+    monkeypatch.setattr(PROBES[probe], "fetch_url", fake_fetch)
+    with pytest.raises(failure):
+        _probe_label(probe, _row(1)["apply_url"])
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpcore.ReadError, httpcore.RemoteProtocolError, httpcore.ReadTimeout],
+    ids=lambda failure: failure.__name__,
+)
+def test_one_failing_job_does_not_stop_the_d7_run(failure, monkeypatch):
+    rows = [_row(1), _row(2), _row(3)]
+    fake_fetch, seen = _failing_fetch(failure("broken"))
+    monkeypatch.setattr(d7_probe, "fetch_url", fake_fetch)
+    assert orchestrator.probe_apply_url is d7_probe.probe_apply_url
+    orch = orchestrator.CrawlerOrchestrator("postgresql://example")
+    monkeypatch.setattr(orch, "_get_db_conn", lambda: FakeConnection([]))
+    monkeypatch.setattr(orchestrator, "list_shelf_due", lambda cur, **kwargs: list(rows))
+    monkeypatch.setattr(orchestrator, "expire_shelf_gone", lambda cur, ids: list(ids))
+    monkeypatch.setattr(orchestrator, "extend_shelf_kept", lambda cur, ids: list(ids))
+
+    shelf = orch._daily_pass_apply_shelf(d7_ready=True)
+
+    assert seen == [row["apply_url"] for row in rows]
+    assert shelf["shelf_inconclusive"] == 1
+    assert shelf["shelf_expired_ids"] == ["id-2"]
+    assert shelf["shelf_extended_ids"] == ["id-3"]
+    assert shelf["shelf_left"] is False
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpcore.ReadError, httpcore.RemoteProtocolError, httpcore.ReadTimeout],
+    ids=lambda failure: failure.__name__,
+)
+def test_one_failing_job_does_not_stop_the_admin_probe_run(failure, monkeypatch, no_delay):
+    rows = [_row(1), _row(2), _row(3)]
+    fake_fetch, seen = _failing_fetch(failure("broken"))
+    client = _app(rows, monkeypatch, fetch=fake_fetch)
+    response = client.post(
+        "/api/admin/data-quality/apply-link-probe",
+        json={"limit": 10, "per_host": 5, "delay_s": 0.75},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert seen == [row["apply_url"] for row in rows]
+    assert body["probed"] == 3
+    assert body["stopped"] == "complete"
+    assert body["counts"] == {"ok": 1, "hard_404": 1, "soft_404": 0, "inconclusive": 1}
+    written = {
+        params[1]: params[0]
+        for sql, params in client.fake_conn.statements
+        if sql.lstrip().upper().startswith("UPDATE")
+    }
+    assert written == {"id-1": "inconclusive", "id-2": "hard_404", "id-3": "ok"}
