@@ -3,11 +3,11 @@ import { jobPath } from '@/lib/site/jobPath';
 import { loadLandingsCatalog } from '@/lib/site/landings';
 import { backendOrigin } from '@/lib/site/loadJobs';
 import {
-  jobsForSitemapId,
-  loadSitemapJobs,
+  loadSitemapJobCount,
+  loadSitemapJobsRange,
   SITEMAP_FEED_TIMEOUT_MS,
   sitemapIdList,
-  type SitemapJob,
+  type LoadSitemapOptions,
 } from '@/lib/site/loadSitemapJobs';
 import { alertSitemapZeroJobs } from '@/lib/site/sitemapAlert';
 import { HOME_PATH, SITE_URL } from '@/lib/site/siteUrl';
@@ -30,9 +30,13 @@ function isReadyZero(error: unknown): boolean {
   return message.includes('ready with zero');
 }
 
-async function loadJobsOrThrow(origin: string): Promise<SitemapJob[]> {
+async function fromFeedOrThrow<T>(
+  origin: string,
+  load: (options: LoadSitemapOptions) => Promise<T>,
+  fallback: T,
+): Promise<T> {
   try {
-    return await loadSitemapJobs({ origin, timeoutMs: timeoutMsForEnv() });
+    return await load({ origin, timeoutMs: timeoutMsForEnv() });
   } catch (error) {
     if (isReadyZero(error)) {
       await alertSitemapZeroJobs({ origin, reason: 'ready_zero' });
@@ -43,7 +47,7 @@ async function loadJobsOrThrow(origin: string): Promise<SitemapJob[]> {
           error instanceof Error ? error.message : String(error)
         }`,
       );
-      return [];
+      return fallback;
     }
     // Production: throw so Next keeps the last good cached sitemap (index + children).
     throw error;
@@ -52,15 +56,15 @@ async function loadJobsOrThrow(origin: string): Promise<SitemapJob[]> {
 
 export async function generateSitemaps(): Promise<Array<{ id: number }>> {
   const origin = backendOrigin();
-  const jobs = await loadJobsOrThrow(origin);
-  if (jobs.length === 0 && softFailMode()) {
+  const count = await fromFeedOrThrow(origin, loadSitemapJobCount, 0);
+  if (count === 0 && softFailMode()) {
     return [{ id: 0 }];
   }
-  if (jobs.length === 0) {
+  if (count === 0) {
     // Defensive: production empty without throw should not publish a job-less index.
     throw new Error('sitemap feed ready with zero open jobs');
   }
-  return sitemapIdList(jobs.length);
+  return sitemapIdList(count);
 }
 
 export default async function sitemap(props: {
@@ -68,7 +72,7 @@ export default async function sitemap(props: {
 }): Promise<MetadataRoute.Sitemap> {
   const idRaw = await props.id;
   const id = Number(idRaw);
-  if (!Number.isFinite(id) || id < 0) {
+  if (!Number.isSafeInteger(id) || id < 0) {
     throw new Error(`invalid sitemap id: ${idRaw}`);
   }
 
@@ -109,13 +113,9 @@ export default async function sitemap(props: {
     return entries;
   }
 
-  const jobs = await loadJobsOrThrow(origin);
-  if (jobs.length === 0) {
-    if (softFailMode()) return [];
-    throw new Error('sitemap feed ready with zero open jobs');
-  }
-
-  const chunk = jobsForSitemapId(jobs, id);
+  // Fixed ranges: a child that emptied since the list was made is empty (a ready-zero feed
+  // has already thrown), and jobs past this child's end belong to the next child.
+  const chunk = await fromFeedOrThrow(origin, (options) => loadSitemapJobsRange(id, options), []);
   return chunk.map((job) => {
     const lastMod = job.last_seen_at ? new Date(job.last_seen_at) : undefined;
     return {

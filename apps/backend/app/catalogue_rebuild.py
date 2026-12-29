@@ -20,6 +20,10 @@ the landings and index since, the pass keeps them: no swap. The revalidate hook 
 when the fingerprint differs from the one the website last answered 2xx for (saved across
 restarts), so neither an unchanged pass nor an unchanged startup pass calls it.
 
+The one addition (R-4): a catalogue that left the notified fingerprint and came back sends the
+targets still pending, and a failed pass that owed this check hands it to its retry. A failed
+hook arms no retry.
+
 Change-only passes (R-3). Once jobs.content_digest exists, a pass reads and re-derives only
 the changed and removed jobs (app.catalogue_incremental); while that migration is held, the
 pass is the full one described above.
@@ -72,6 +76,8 @@ MAX_RETRY_FACTOR = 12  # 12 x 5 minutes = one hour
 # Requests since the last pass began, logged with the pass so the first day's
 # numbers show what asked for it (W-57 counters).
 _requests = {"changed": 0, "idle": 0}
+# The revalidate check a failed pass handed to its retry: None, "changed" or "startup".
+_retry_check: Optional[str] = None
 _crawler_refusal_logged = False
 
 # An unchanged catalogue is still swapped once its last swap is this old, so the last_seen_at
@@ -94,6 +100,10 @@ _pass_fingerprint: Optional[str] = None
 # The fingerprint the website last answered 2xx for; read from the saved file once.
 _notified_fingerprint: Optional[str] = None
 _notified_loaded = False
+# Swaps to a catalogue other than the notified one, counted so a 2xx settles only those
+# made before its hook was called.
+_departures = 0
+_settled_departures = 0
 
 SIGNAL_ORIGINS = ("crawl", "enrich", "daily_pass")
 SIGNAL_POLL_S = 30.0
@@ -283,6 +293,7 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         change.swapped(generation)
     _set_pass_fingerprint(fingerprint)
     catalogue_targets.observe_memory(after_pass_swap=True)
+    _note_departure(fingerprint)
     logger.info(
         "[catalogue_rebuild] pass done: %s open jobs loaded in %.1fs (ok=%s, fingerprint %s)",
         len(jobs),
@@ -291,6 +302,26 @@ def _rebuild_pass_keep_previous_on_error() -> Optional[bool]:
         catalogue_fingerprint.short(fingerprint),
     )
     return ok
+
+
+def _note_departure(fingerprint: Optional[str]) -> None:
+    """Count a swap that put another catalogue than the notified one in memory."""
+    global _departures
+    if fingerprint is None or fingerprint != _notified():
+        with _fp_lock:
+            _departures += 1
+
+
+def _departures_seen() -> tuple[int, bool]:
+    """(departures so far, whether any is unsettled). Read before the pass releases the worker."""
+    with _fp_lock:
+        return _departures, _departures != _settled_departures
+
+
+def _settle_departures(seen: int) -> None:
+    global _settled_departures
+    with _fp_lock:
+        _settled_departures = max(_settled_departures, seen)
 
 
 def _fingerprint_or_none(jobs: list) -> Optional[str]:
@@ -388,25 +419,42 @@ def _notified() -> Optional[str]:
         return _notified_fingerprint
 
 
-def _notify_frontend_if_changed(fingerprint: Optional[str], *, startup: bool) -> None:
+def _notify_frontend_if_changed(
+    fingerprint: Optional[str],
+    *,
+    startup: bool,
+    departures: Optional[tuple[int, bool]] = None,
+) -> None:
     """Call the revalidate hook unless the website already has this catalogue.
 
     ``fingerprint`` is None when the pass could not compute one: the hook is called.
     The hook names the landings, home and sitemaps changed since the website last answered
     (app.catalogue_targets), or asks for a full refresh.
+
+    Outside startup, the notified fingerprint still calls the hook when the catalogue left it
+    since the last 2xx and targets are pending: the website may have cached the other state.
     """
     global _notified_fingerprint
     from app import catalogue_targets
 
+    seen, departed = departures if departures is not None else _departures_seen()
     if fingerprint is not None and fingerprint == _notified():
-        if startup:
-            catalogue_targets.adopt_memory()
-        logger.info(
-            "[catalogue_rebuild] revalidate hook skipped%s: the website already has catalogue %s",
-            " on the startup pass" if startup else "",
-            catalogue_fingerprint.short(fingerprint),
-        )
-        return
+        if not startup and departed and catalogue_targets.has_pending():
+            logger.info(
+                "[catalogue_rebuild] catalogue is back at the notified %s with targets pending",
+                catalogue_fingerprint.short(fingerprint),
+            )
+        else:
+            if startup:
+                catalogue_targets.adopt_memory()
+            _settle_departures(seen)
+            logger.info(
+                "[catalogue_rebuild] revalidate hook skipped%s: the website already has"
+                " catalogue %s",
+                " on the startup pass" if startup else "",
+                catalogue_fingerprint.short(fingerprint),
+            )
+            return
     try:
         from app.catalogue_revalidate import notify_frontend_catalogue_revalidate
 
@@ -417,6 +465,7 @@ def _notify_frontend_if_changed(fingerprint: Optional[str], *, startup: bool) ->
         return
     if answered is True:
         catalogue_targets.acknowledge(targets)
+        _settle_departures(seen)
     if answered is True and fingerprint is not None:
         with _fp_lock:
             _notified_fingerprint = fingerprint
@@ -430,7 +479,7 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
     request arrived during the pass (its delay honours the gap).
     """
     global _timer_armed, _pass_running, _pending, _gen, _due_at
-    global _pending_due, _last_start
+    global _pending_due, _last_start, _retry_check
     with _lock:
         if gen != _gen:
             return None
@@ -443,6 +492,7 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         requested = dict(_requests)
         _requests["changed"] = 0
         _requests["idle"] = 0
+        carried, _retry_check = _retry_check, None
         started_at = _last_start
     logger.info(
         "[catalogue_rebuild] pass starting after %s change and %s no-change requests",
@@ -457,12 +507,18 @@ def _after_sleep(gen: int) -> Optional[tuple[float, int]]:
         failed = True
         logger.exception("[catalogue_rebuild] scheduled pass failed")
     fingerprint = _take_pass_fingerprint()
-    with _lock:
-        follow = _finish_pass_locked(failed, started_at)
+    departures = _departures_seen()
     # Observe-only / idle passes skip the website hook: last_seen_at no longer
     # belongs in cached HTML, and a 5–60 min stampede would spend ISR writes.
-    if not failed and requested["changed"] > 0:
-        _notify_frontend_if_changed(fingerprint, startup=False)
+    check = carried or ("changed" if requested["changed"] > 0 else None)
+    with _lock:
+        if failed:
+            _retry_check = check  # the retry has no requests of its own
+        follow = _finish_pass_locked(failed, started_at)
+    if not failed and check is not None:
+        # A failed startup that already swapped in another catalogue is checked as a change.
+        startup = check == "startup" and not departures[1]
+        _notify_frontend_if_changed(fingerprint, startup=startup, departures=departures)
     return follow
 
 
@@ -506,7 +562,7 @@ def run_startup_pass() -> Optional[bool]:
     pass result.
     """
     global _pass_running, _last_start, _timer_armed, _pending, _pending_due
-    global _gen, _due_at
+    global _gen, _due_at, _retry_check
     if _refused_in_crawler_role("startup pass"):
         return None
     with _lock:
@@ -543,14 +599,17 @@ def run_startup_pass() -> Optional[bool]:
         logger.exception("[catalogue_rebuild] startup pass failed")
     finally:
         fingerprint = _take_pass_fingerprint()
+        departures = _departures_seen()
         with _lock:
+            if failed:
+                _retry_check = "startup"
             follow = _finish_pass_locked(failed, started_at)
         if landings_slot and landings._finish_rebuild_locked_state():
             landings._spawn_rebuild_task()
         if index_slot and public_search_index._finish_rebuild_locked_state():
             public_search_index._spawn_rebuild_task()
     if not failed:
-        _notify_frontend_if_changed(fingerprint, startup=True)
+        _notify_frontend_if_changed(fingerprint, startup=True, departures=departures)
     if follow is not None:
         _spawn(*follow)
     return result
@@ -882,8 +941,9 @@ def start_catalogue_signal_loop() -> asyncio.Task:
 
 def reset_for_tests() -> None:
     global _timer_armed, _pass_running, _pending, _gen, _due_at
-    global _pending_due, _last_start, _failures, _crawler_refusal_logged
+    global _pending_due, _last_start, _failures, _crawler_refusal_logged, _retry_check
     with _lock:
+        _retry_check = None
         _crawler_refusal_logged = False
         _failures = 0
         _timer_armed = False
@@ -896,7 +956,9 @@ def reset_for_tests() -> None:
         _requests["changed"] = 0
         _requests["idle"] = 0
     global _swapped, _pass_fingerprint, _notified_fingerprint, _notified_loaded
+    global _departures, _settled_departures
     with _fp_lock:
+        _departures = _settled_departures = 0
         _swapped = None
         _pass_fingerprint = None
         _notified_fingerprint = None
