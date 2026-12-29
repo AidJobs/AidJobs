@@ -327,7 +327,8 @@ def test_the_scripts_hold_only_the_known_copies_of_the_open_rule():
 # the code compares a deadline with the day, per file (running service only). It catches a new
 # copy whatever its status test looks like (status IN (...), LOWER(status), a parameter).
 DEADLINE_COMPARISONS = {
-    "contracts/expiry.py": 3,  # passed-deadline half, description drop, return on sight
+    # passed-deadline half, description drop, return on sight, kept without a description
+    "contracts/expiry.py": 4,
     "contracts/open_job.py": 1,
 }
 
