@@ -10,6 +10,8 @@ so the next run reads only the latest finished day of its own mode.
 """
 from __future__ import annotations
 
+from collections import Counter
+
 from contracts import job_check
 from contracts import job_check_rules as rules
 
@@ -24,6 +26,7 @@ class Hosts:
                     if k in entry}
             self.today[host] = kept
         self.probed: set[str] = set()
+        self.probe_errors: Counter = Counter()
         self.listing_today: dict[str, tuple[str, int]] = {}
         self.held_today: dict[str, tuple[str, dict]] = {}
         self.reset: set[str] = set()
@@ -46,7 +49,10 @@ class Hosts:
                job_check.NETWORK: "network"}.get(outcome)
         if key:
             e[key] = e.get(key, 0) + 1
-        self.probed.add(host)
+        if outcome == job_check.ERROR:
+            self.probe_errors[host] += 1  # concerns one job: the next one probes
+        else:
+            self.probed.add(host)
 
     def prior_streak(self, host) -> int:
         return int((self.prior.get(host) or {}).get("streak") or 0)
@@ -76,7 +82,9 @@ class Hosts:
         return int((self.today.get(host) or {}).get("fetched") or 0)
 
     def probe_failed(self, host) -> bool:
-        return host in self.probed and not (self.today.get(host) or {}).get("ok")
+        if (self.today.get(host) or {}).get("ok"):
+            return False
+        return host in self.probed or self.probe_errors[host] >= rules.PROBE_ERRORS
 
     def hold_back(self, item) -> int:
         host, job = item.plan.host, item.job

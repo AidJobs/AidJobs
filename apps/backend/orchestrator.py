@@ -1998,12 +1998,12 @@ class CrawlerOrchestrator:
         except Exception as e:
             logger.error("[orchestrator] Per-job check (%s) error: %s", mode,
                          redact_exception(e))
-            result = {"left": True, "error": True}
+            result = {"left": not gone, "error": not gone}
         merged = dict(shelf)
         left = bool(result.get("left"))
         if mode == JOB_CHECK_REPORT:
-            # Only a stop or a lost lease leaves a report run open.
-            left = left and not result.get("error") and not self._daily_may_probe()
+            # Only an interruption (stop, lost lease, takeover) leaves a report run open.
+            left = left and not result.get("error")
         else:
             merged["job_check_removed_ids"] = (list(result.get("expired_ids") or [])
                                                + list(result.get("hidden_ids") or []))

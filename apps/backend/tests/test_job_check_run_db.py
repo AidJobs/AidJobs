@@ -7,7 +7,10 @@ import asyncio
 import importlib
 import json
 import re
+import time
+import types
 import uuid
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,7 +20,7 @@ import psycopg2.extensions
 import pytest
 
 import orchestrator
-from contracts import expiry, job_check
+from contracts import expiry, job_check, outbound
 from tests import job_check_fakes as fakes
 
 # `db` and `schema` are its fixtures; pytest finds them by these names.
@@ -35,6 +38,9 @@ RUNBOOK = REPO / "docs" / "runbooks" / "per-job-check.md"
 UTC = timezone.utc
 START = datetime(2027, 1, 5, 0, 1, tzinfo=UTC)
 MARKER = "D-7 unread source"
+REAL = {n: getattr(job_check, n) for n in (
+    "system_for", "plan_check", "no_fetch_result", "superseded_result", "employer_job_id",
+    "find_superseded")}
 
 
 def mod(name):
@@ -62,8 +68,34 @@ def migrated(schema):  # noqa: F811
     admin.autocommit = True
     yield admin
     admin.close()
+    while _IDLE:
+        _IDLE.pop().close()
     if not before:
         migrate(ROLLBACK)
+
+
+# Opening a connection is slow on Windows, so the run's connections are reused.
+_IDLE: list = []
+
+
+class _Pooled:
+    def __init__(self):
+        self.raw = _IDLE.pop() if _IDLE else psycopg2.connect(
+            TEST_URL, options="-c synchronous_commit=off")
+        self.closed = 0
+
+    def __getattr__(self, name):
+        return getattr(self.raw, name)
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = 1
+        if self.raw.closed:
+            return
+        self.raw.rollback()
+        self.raw.set_session(readonly=False, autocommit=False)
+        _IDLE.append(self.raw)
 
 
 class World:
@@ -90,7 +122,7 @@ class World:
             return cur.fetchall() if cur.description else None
 
     def connect(self):
-        conn = psycopg2.connect(TEST_URL, options="-c synchronous_commit=off")
+        conn = _Pooled()
         self.conns.append(conn)
         return conn
 
@@ -1129,6 +1161,8 @@ def test_projection(w):
     assert p["switch_on"]["day"] == "2027-01-13"
     assert (p["switch_on"]["removed"], p["switch_on"]["hidden"]) == (2, 1)
     assert p["switch_on"]["per_source"][sid] == {"removed": 2, "hidden": 1}
+    assert [d["day"] for d in p["following"]] == ["2027-01-14", "2027-01-15", "2027-01-16"]
+    assert p["switch_on"]["unknown"] == 0  # the healthy sources' fresh jobs
 
 
 def test_old_rows_are_pruned(w):
@@ -1240,6 +1274,10 @@ def test_runbook_queries_judge_the_report_week(w):
     assert got["known_closed"][0]["tested"] == 1
     assert got["refusals"][0]["pass"] is True
     assert got["switch_on"][0]["hidden"] == 1
+    assert got["switch_on"][0]["system"] == "workable"
+    assert [r["total"] for r in got["following"]] == [1, 0, 1, 0]  # day 30 on 15 January
+    assert got["following"][0]["allowance"] == 2
+    assert got["following_sources"][0]["hidden"] == 1
     text = RUNBOOK.read_text(encoding="utf-8")
     for alert in mod("rules").ALERTS:
         assert f"`{alert}`" in text
@@ -1281,6 +1319,187 @@ def test_runbook_undo(w):
     assert w.state(moved) == w.state(late) == "hidden"
     (gone_ids, back_ids), = w.q(
         "SELECT expired_ids::text[], updated_ids::text[] FROM catalogue_signals")
-    assert gone_ids == [back] and set(back_ids) == {hide, gone}
+    assert gone_ids == [back] and back_ids == [hide]  # `gone` is hidden again
     assert w.q(_undo("undo", START.date())) == []
     assert w.q("SELECT count(*) FROM catalogue_signals")[0][0] == 1
+
+
+# --- review fixes ---------------------------------------------------------------------------
+
+
+def _ticking(w):
+    w.on_sleep = lambda: w.clock.advance(seconds=w.sleeps[-1])
+
+
+def test_workday_waits_for_its_budget_through_the_real_classifier(w, monkeypatch):
+    for name, fn in REAL.items():
+        monkeypatch.setattr(job_check, name, fn)
+    w.q("DELETE FROM jobs")
+    w.controls.clear()
+    tick = [1000.0]
+
+    def advance(seconds):
+        tick[0] += seconds
+        w.clock.advance(seconds=seconds)
+
+    async def nap(seconds):
+        advance(seconds)
+
+    sent = []
+
+    async def fetch(url, **kw):
+        budget = outbound.current_budget()
+        await outbound._take_group_slot(outbound.current_host_group(), budget)
+        async with outbound._host_slot(url.split("/")[2], None, budget):
+            sent.append(url)
+            advance(0.5)
+        return outbound.FetchResult(200, {}, b"<html><body>nothing</body></html>", url, 0)
+
+    monkeypatch.setattr(outbound, "time", types.SimpleNamespace(
+        monotonic=lambda: tick[0], time=time.time))
+    monkeypatch.setattr(outbound, "_sleep", nap)
+    monkeypatch.setattr(outbound, "_group_hits", {})
+    monkeypatch.setattr(outbound, "_last_answer", OrderedDict())
+    monkeypatch.setattr(outbound, "fetch_url", fetch)
+    sid = w.source()
+    base = "https://acme.wd5.myworkdayjobs.com/en-US/External"
+    w.q("UPDATE sources SET careers_url = %s WHERE id = %s", (base, sid))
+    for i in range(12):
+        w.job(sid, 8, apply_url=f"{base}/job/Geneva/Officer_R123{i:02d}")
+    out = w.run(checker=None, sleep=advance)
+    assert out["state"] == "applied"
+    assert len(sent) == 10 and w.counts()["checked"] == 10
+    assert len(w.day()["hosts"]["acme.wd5.myworkdayjobs.com"]["held_back"]) == 2
+
+
+def test_a_budget_wait_moves_behind_other_checks(w, monkeypatch):
+    monkeypatch.setitem(fakes.GROUPS, "workday", "workday")
+    _ticking(w)
+    wd, other = w.source(system="workday"), w.source()
+    a, b = w.job(wd), w.job(wd)
+    c, d = w.job(other), w.job(other)
+    w.checker.answers = {a: "group_budget"}
+    w.checker.hook = lambda t: w.sleeps and w.checker.answers.clear()
+    w.run()
+    assert w.checked() == [a, c, d, a, b]
+    assert w.counts()["checked"] == 4 and w.counts()["waiting"] == 0
+
+
+def test_budget_retries_are_bounded(w):
+    _ticking(w)
+    sid = w.source(system="workday")
+    w.job(sid)
+    w.job(sid)
+    w.checker.default = "group_budget"
+    w.run()
+    assert len(w.checked()) == mod("run").BUDGET_RETRIES + 1
+    assert w.counts()["waiting"] == 2 and w.day()["checks_used"] == 0
+
+
+def test_budget_waits_stay_inside_the_time_limit(w):
+    _ticking(w)
+    w.job(w.source(system="workday"))
+    w.checker.default = "group_budget"
+    w.run(mail_deadline=START + timedelta(minutes=5, seconds=10))
+    assert w.sleeps == [] and w.counts()["alerts"] == ["time_limit"]
+    assert w.counts()["waiting"] == 1
+
+
+def test_a_stop_ends_a_budget_wait(w):
+    w.job(w.source(system="workday"))
+    w.checker.default = "group_budget"
+    w.on_sleep = lambda: setattr(w, "going", False)
+    assert w.run()["left"] and len(w.sleeps) == 1
+
+
+def _streak(w, host="r.test"):
+    w.q("INSERT INTO job_check_days (day, mode, state, hosts) VALUES (%s, 'live', 'applied',"
+        " %s)", (START.date() - timedelta(days=60),
+                 json.dumps({host: {"system": "workable", "streak": 2}})))
+    sid = w.source(host=host)
+    return [w.job(sid, 8) for _ in range(5)]
+
+
+def test_an_error_moves_the_probe_to_the_next_job(w):
+    ids = _streak(w)
+    w.checker.answers = {ids[0]: "error"}
+    w.run()
+    assert w.checked() == ids and w.counts()["cant_tell_no_fetch"] == 0
+
+
+def test_probe_errors_are_bounded(w):
+    _streak(w)
+    w.checker.default = "error"
+    w.run()
+    assert len(w.checked()) == 3 and w.counts()["cant_tell_no_fetch"] == 2
+
+
+def test_a_network_failure_ends_probing_even_after_a_long_gap(w):
+    _streak(w)
+    w.checker.default = "network"
+    w.run()
+    assert len(w.checked()) == 1 and w.counts()["cant_tell_no_fetch"] == 4
+    assert w.day()["hosts"]["r.test"]["streak"] == 2
+
+
+@pytest.mark.parametrize("mode", ["live", "report"])
+def test_a_job_that_cannot_be_planned_waits(w, monkeypatch, mode):
+    sid = w.source(system="lever")
+    bad, good = w.job(sid, 20), w.job(sid, 20)
+    broken = {bad, sorted(w.controls)[0]}
+
+    def plan(target):
+        if target.job_id in broken:
+            raise ValueError("odd address")
+        return fakes.plan_check(target)
+
+    monkeypatch.setattr(job_check, "plan_check", plan)
+    assert w.run(mode)["state"] == "applied"
+    c = w.counts()
+    assert (c["due"], c["waiting"], c["hidden"], c["controls_fetched"]) == (2, 1, 1, 3)
+    assert w.checked() == [good]
+    conn = w.connect()
+    assert mod("select").preview(conn.cursor(), START)["unplanned"] == 1
+
+
+@pytest.mark.parametrize("how", ["lock", "running"])
+def test_jobs_of_a_source_being_crawled_wait(w, how):
+    sid = w.source()
+    hide, gone, back = w.job(sid, 20), w.job(sid, 8), w.job(sid, 20, hidden=5)
+    free = w.job(w.source(), 20)
+    w.checker.answers = {gone: "closed", back: "open"}
+
+    def start(target):
+        if target.job_id != back:
+            return
+        if how == "lock":
+            w.q("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, now())", (sid,))
+        else:
+            w.crawl(sid, hours=0, status="running", message="queued", seen=0)
+
+    w.checker.hook = start
+    out = w.run()
+    assert [w.state(i) for i in (hide, gone, back, free)] == [
+        "visible", "visible", "hidden", "hidden"]
+    assert not out["restored_ids"] and w.row(back)["last_checked_at"] is None
+    assert w.counts()["waiting"] == 3 and w.counts()["removals_proposed"] == 1
+
+
+def test_controls_stop_starting_near_the_mail_deadline(w):
+    jid = w.job(w.source(), 20)
+    w.checker.hook = lambda t: w.clock.advance(minutes=19 if t.job_id == jid else 0)
+    assert w.run(mail_deadline=START + timedelta(minutes=20))["state"] == "braked"
+    c = w.counts()
+    assert c["controls_fetched"] == 0 and c["alerts"] == ["controls", "time_limit"]
+
+
+def test_controls_after_the_mail_have_a_limit_too(w):
+    sid = w.source()
+    w.job(sid, 20)
+    w.job(sid, 20)
+    _interrupt_after(w, 1)
+    w.run()
+    w.going = True
+    w.checker.hook = lambda t: w.clock.advance(minutes=6)
+    w.run(refresh=False, mail_gone=True, mail_deadline=None)
+    assert w.counts()["controls_fetched"] == 1 and "controls" in w.counts()["alerts"]

@@ -10,6 +10,7 @@ from contracts import job_check
 
 FIXED = {"sites": 3, "workday": 10}
 UNVALIDATED = {"other", "icims", "un"}
+GROUPS = {}  # system -> shared budget group; empty unless a test sets it
 
 
 def url(host, system, key):
@@ -31,7 +32,7 @@ def plan_check(target):
     host, system, _key = _parts(target.apply_url)
     return job_check.CheckPlan(
         system=system, validated=system not in UNVALIDATED, fetch=system != "un",
-        url=target.apply_url, host=host, group=None, fixed_limit=FIXED.get(system),
+        url=target.apply_url, host=host, group=GROUPS.get(system), fixed_limit=FIXED.get(system),
         needs_lock=system == "sites",
     )
 
@@ -82,6 +83,7 @@ def result(kind):
         "network_unfetched": R("unknown", "network", "robots_unreachable", "inconclusive",
                                False),
         "own_limit": R("unknown", "own_limit", "host_busy", "inconclusive", False),
+        "group_budget": R("unknown", "own_limit", "group_budget", "inconclusive", False),
         "error": R("unknown", "error", "robots_forbids", "inconclusive", False),
     }[kind]
 

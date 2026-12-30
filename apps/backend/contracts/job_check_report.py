@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from contracts import job_check, job_check_select
 from contracts import job_check_rules as rules
+from contracts.job_check_mode import CHECK_AFTER_DAYS
 from contracts.job_check_trial_ids import TRIAL_JOB_IDS
 from contracts.open_job import open_jobs_sql
 
@@ -104,42 +105,110 @@ def remember(state: dict, job: rules.Job, verdict: str, action, at, *, advance: 
 # --- projection -----------------------------------------------------------------------------
 
 
-def _project_day(jobs, verdicts: dict, day: date) -> dict:
-    at = datetime(day.year, day.month, day.day, 0, 1, tzinfo=rules.UTC)
-    alive = [j for j in jobs if j.deadline is None or j.deadline >= day]
-    copies = job_check_select.copies_by_source(alive, at)
-    out = {"day": day.isoformat(), "removed": 0, "hidden": 0, "unknown": 0, "per_source": {}}
-    for job in alive:
-        if not rules.is_due(job, day):
-            continue
-        item = rules.plan_for(job)
-        if rules.superseded_by(item, copies.get(job.source_id), at):
-            verdict = job_check.CLOSED
-        elif not item.plan.fetch:
-            verdict = job_check.UNKNOWN
-        else:
-            verdict = verdicts.get(job.id)
-        if verdict is None:
-            out["unknown"] += 1
-            continue
-        action = rules.decide(job, verdict, day).action
-        if action in rules.REMOVALS:
-            key = rules.ACTION_COUNT[action]
-            out[key] += 1
-            out["per_source"].setdefault(job.source_id, {"removed": 0, "hidden": 0})[key] += 1
-    return out
+def _at(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day, 0, 1, tzinfo=rules.UTC)
 
 
-def projection(real_jobs, state: dict, today: date) -> dict:
-    """What switch-on would remove and hide on each day, starting from the stored jobs and
-    taking each job's latest verdict. Before caps, guard and brake. `unknown` counts due
-    jobs with no verdict yet."""
-    verdicts = {j.id: state[j.id]["verdict"] for j in real_jobs
-                if _current(j, state.get(j.id)) and state[j.id].get("verdict")}
+def _carry_forward(job: rules.Job, action, at: datetime):
+    """The job after a projected outcome; None once expired."""
+    if action == rules.EXPIRE:
+        return None
+    if action == rules.HIDE:
+        return replace(job, hidden_at=at, checked_at=at)
+    if action in (rules.CONFIRM, rules.RESTORE):
+        return replace(job, hidden_at=None, confirmed_at=at, checked_at=at)
+    return replace(job, checked_at=at)
+
+
+class _Projection:
+    def __init__(self, real_jobs, state: dict, today: date, now, sources):
+        self.today = today
+        self.now = rules.utc(now) if now is not None else _at(today)
+        self.sources = sources or {}
+        self.by_id = {j.id: j for j in real_jobs}
+        self.copies = job_check_select.copies_by_source(real_jobs, self.now)
+        self.jobs, self.known, self.systems = [], {}, {}
+        for job in real_jobs:
+            if not self._candidate(job):
+                continue
+            self.jobs.append(job)
+            item, copy = rules.try_plan_copy(job, self.copies, self.now)
+            if item is None:
+                self.known[job.id] = (None, None)
+                continue
+            self.systems.setdefault(job.source_id, item.plan.system)
+            entry = state.get(job.id)
+            if not item.plan.fetch:
+                verdict = job_check.UNKNOWN
+            else:
+                verdict = entry.get("verdict") if _current(job, entry) else None
+            self.known[job.id] = (verdict, copy)
+
+    def _candidate(self, job) -> bool:
+        # A job its source keeps seeing is not expected to fall due. Hidden jobs between
+        # weekly checks count as due.
+        if rules.age_days(job.effective, self.today) >= CHECK_AFTER_DAYS:
+            return True
+        src = self.sources.get(job.source_id)
+        return src is not None and (src.read_at is None
+                                    or self.now - src.read_at >= rules.UNREAD)
+
+    def _alive(self, job, day) -> bool:
+        return job.deadline is None or job.deadline >= day
+
+    def day(self, jobs, day: date):
+        """(entry, the jobs as that day leaves them)."""
+        at = _at(day)
+        out = {"day": day.isoformat(), "removed": 0, "hidden": 0, "unknown": 0,
+               "per_source": {}}
+        after = []
+        for job in jobs:
+            if not self._alive(job, day):
+                continue
+            if not rules.is_due(job, day):
+                after.append(job)
+                continue
+            verdict, copy = self.known[job.id]
+            if copy and (copy not in self.by_id or self._alive(self.by_id[copy], day)):
+                verdict = job_check.CLOSED
+            if verdict is None:
+                out["unknown"] += 1
+                after.append(job)
+                continue
+            action = rules.decide(job, verdict, day).action
+            if action in rules.REMOVALS:
+                key = rules.ACTION_COUNT[action]
+                out[key] += 1
+                out["per_source"].setdefault(
+                    job.source_id, {"removed": 0, "hidden": 0})[key] += 1
+            left = _carry_forward(job, action, at)
+            if left is not None:
+                after.append(left)
+        return out, after
+
+
+def projection(real_jobs, state: dict, today: date, *, now: datetime | None = None,
+               sources: dict | None = None) -> dict:
+    """Projected removals and hides, starting from the stored jobs and taking each job's
+    latest verdict. Before caps, guard and brake. `unknown` counts due jobs with no verdict.
+
+    Only jobs already 7 days unconfirmed today, and jobs of sources with no successful read
+    for 78 hours, are projected. Superseded copies are judged at `now`.
+    `days` and `switch_on`: what a first live run on that day would do.
+    `following`: the three days after a switch-on on SWITCH_ON_DAY, carrying forward.
+    `systems`: the hiring system of each projected source.
+    """
+    p = _Projection(real_jobs, state, today, now, sources)
+    switch_on, left = p.day(p.jobs, SWITCH_ON_DAY)
+    following = []
+    for n in (1, 2, 3):
+        entry, left = p.day(left, SWITCH_ON_DAY + timedelta(days=n))
+        following.append(entry)
     return {
-        "days": [_project_day(real_jobs, verdicts, today + timedelta(days=n))
-                 for n in (1, 2, 3)],
-        "switch_on": _project_day(real_jobs, verdicts, SWITCH_ON_DAY),
+        "days": [p.day(p.jobs, today + timedelta(days=n))[0] for n in (1, 2, 3)],
+        "switch_on": switch_on,
+        "following": following,
+        "systems": p.systems,
     }
 
 
@@ -256,7 +325,9 @@ def _eligible(job, sources, now, closed: bool):
     src = sources.get(job.source_id)
     if src is None or src.status != "active" or src.refused or not job.apply_url:
         return None
-    item = rules.plan_for(job, src.read_within(now, rules.READ_RECENTLY))
+    item = rules.try_plan(job, src.read_within(now, rules.READ_RECENTLY))
+    if item is None:
+        return None
     plan = item.plan
     if (not plan.fetch or plan.fixed_limit or plan.needs_lock or plan.system == "icims"
             or plan.system in job_check.FIXED_HOST_LIMITS):

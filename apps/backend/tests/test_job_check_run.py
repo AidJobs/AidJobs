@@ -212,6 +212,13 @@ def test_allowance_scope_and_dates():
     assert _judge(90, allowance=a, other=41).braked  # other sources keep the ordinary brake
 
 
+def test_the_allowance_ceiling_covers_the_days_total():
+    a = mod("rules").Allowance(DAY, DAY, 1000, sources=("a",))
+    assert not _judge(560, open_jobs=2400, allowance=a, other=40).braked
+    over = _judge(600, open_jobs=2400, allowance=a, other=40)
+    assert over.braked and over.alerts == ["brake_day"]
+
+
 # --- outage ---------------------------------------------------------------------------------
 
 
@@ -593,3 +600,108 @@ def test_copied_constants_match_the_crawler():
     assert rules.AUTO_PAUSE_FAILURES == orchestrator.PAUSED_RETRY_FAILURES + 1
     assert (f"{rules.AUTO_PAUSE_MARK} {rules.AUTO_PAUSE_FAILURES} failures)"
             in inspect.getsource(CrawlerOrchestrator._update_source))
+
+
+def test_an_interrupted_report_run_stays_open(world):
+    world.mode("report")
+    world.result = {"state": "running", "left": True, "progress": 1}
+    state = _state(time.monotonic() + 3600)
+    asyncio.run(world.orch._daily_batch(state))
+    assert not state["drained"] and state["failures"] == 0
+
+
+def test_a_live_run_that_cannot_start_gives_up_after_the_deadline():
+    def down():
+        raise RuntimeError("down")
+
+    clock = fakes.Clock(NOW)
+    run = mod("run").run_day
+    assert run(down, mode="live", clock=clock,
+               mail_deadline=NOW + timedelta(hours=1))["left"] is True
+    for kw in ({"mail_gone": True}, {"mail_deadline": NOW - timedelta(minutes=1)}):
+        out = run(down, mode="live", clock=clock, **kw)
+        assert not out["left"] and not out["error"]
+
+
+def test_an_escaping_live_error_gives_up_after_the_deadline(world):
+    world.mode("live")
+    world.run_error = RuntimeError("boom")
+    state = _state(time.monotonic() - 1)
+    asyncio.run(world.orch._daily_batch(state))
+    assert state["drained"]
+
+
+# --- planning and projection ----------------------------------------------------------------
+
+
+def _source(sid="s1", read_hours=3):
+    read = None if read_hours is None else NOW - timedelta(hours=read_hours)
+    return mod("select").Source(sid, "active", "", 0, "", None, None, None, None, None, read)
+
+
+def _project(jobs, verdicts, sources=None, today=None):
+    rep, r = mod("report"), mod("rules")
+    state = {j.id: {"seen": r.iso(j.seen_at), "url": j.apply_url, "verdict": v}
+             for j, v in zip(jobs, verdicts) if v}
+    today = today or DAY
+    now = NOW + (today - DAY)
+    return rep.projection(jobs, state, today, now=now,
+                          sources=sources if sources is not None else {"s1": _source()})
+
+
+def _totals(entries):
+    return [(e["removed"], e["hidden"]) for e in entries]
+
+
+@pytest.fixture
+def fake_plans(monkeypatch):
+    fakes.install(monkeypatch)
+    monkeypatch.setattr(mod("report"), "SWITCH_ON_DAY", DAY + timedelta(days=3))
+
+
+def test_following_days_carry_forward(fake_plans):
+    jobs = [job(8), job(25, hidden_at=ago(10)), job(35), job(10), job(9)]
+    # closed; hidden, day 30 two days after switch-on; hidden then expired; day 14 one day
+    # after switch-on; open
+    p = _project(jobs, ["closed", "unknown", "unknown", "unknown", "open"])
+    assert [e["day"] for e in p["following"]] == [
+        (DAY + timedelta(days=n)).isoformat() for n in (4, 5, 6)]
+    assert set(p["following"][0]) == set(p["switch_on"])
+    assert _totals([p["switch_on"], *p["following"]]) == [(1, 1), (1, 1), (1, 0), (0, 0)]
+    assert p["following"][1]["per_source"] == {"s1": {"removed": 1, "hidden": 0}}
+    assert p["systems"] == {"s1": "lever"}
+
+
+def test_only_due_jobs_and_unread_sources_are_projected(fake_plans):
+    fresh = job(5)
+    assert _project([fresh], [None])["switch_on"]["unknown"] == 0
+    assert _project([fresh], [None], {"s1": _source(read_hours=77)})["switch_on"][
+        "unknown"] == 0
+    for hours in (78, None):
+        p = _project([fresh], [None], {"s1": _source(read_hours=hours)})
+        assert p["switch_on"]["unknown"] == 1
+    resting = job(28, hidden_at=ago(14), checked_at=ago(1))  # between weekly checks
+    assert _project([resting], ["unknown"])["switch_on"]["removed"] == 1
+
+
+def test_projected_copies_are_judged_at_the_runs_time(fake_plans, monkeypatch):
+    monkeypatch.setattr(mod("report"), "SWITCH_ON_DAY", DAY + timedelta(days=12))
+    p = _project([job(9), job(1)], [None, None])
+    assert p["switch_on"]["removed"] == 1 and p["switch_on"]["unknown"] == 0
+
+
+@pytest.mark.parametrize("name", ["plan_check", "find_superseded"])
+def test_a_planning_error_concerns_one_job(fake_plans, monkeypatch, name):
+    bad, good, copy = job(20), job(20, source_id="s2"), job(1)
+
+    def boom(*a, **k):
+        raise ValueError("odd address")
+
+    real = getattr(job_check, name)
+    if name == "plan_check":
+        monkeypatch.setattr(job_check, name, lambda t: boom() if t.job_id == bad.id
+                            else real(t))
+    else:
+        monkeypatch.setattr(job_check, name, boom)
+    p = _project([bad, good, copy], ["unknown", "unknown", None])
+    assert p["switch_on"]["unknown"] == 1 and p["switch_on"]["hidden"] == 1

@@ -13,6 +13,8 @@ The run starts with the daily task at about 00:01 UTC, after deadline expiry. It
 
 Age is the run's UTC day minus the UTC date of the later of `last_seen_at` and `last_confirmed_at`. A job hidden by D-7 and not checked since is due on the first run. Hidden jobs are checked weekly after that, and on the first run after hiding that falls on or after day 30. A job hidden when already past 30 days is therefore checked again the next day.
 
+A job waits for the next day, unchanged, when its source has a crawl running or holds a crawl lock at the time of writing, when its address cannot be planned, or when a shared host budget stays used up. A check held up by such a budget (Workday allows 4 requests in 2 minutes) moves behind the other checks and is tried again after 30 seconds, up to three times in a row and 15 minutes of waiting a day.
+
 ## Modes
 
 The mode is the constant `MODE` in `apps/backend/contracts/job_check_mode.py`. Only an approved pull request changes it.
@@ -82,12 +84,12 @@ Each day's alerts are in `job_check_days.counts -> 'alerts'`. In `report` mode t
 | `brake_week` | braked | Removals over seven days including today (`week_removals`) would pass the limit (`brake_week`: 80 or 3%). | As for `brake_day`. |
 | `outage` | skipped | Our crawler looks unhealthy. `outage_reasons` names the condition and `gate` holds the numbers. | Check crawling. The gate reopens by itself. |
 | `network` | braked | More than half of the fetched checks failed to connect, across three or more hiring systems. | Check the server's network. |
-| `controls` | braked | Fewer than two of three recently seen control jobs came back open. `counts -> 'controls'` lists them. | Look at those jobs. Repeated failures point to a classifier or network fault. |
-| `guarded` | any | Some can't-tell jobs were not hidden or expired because their source has no listing crawl attempt more than 10 minutes after the job's last sighting and within 4 days (10 for paused sources). | See `guarded_sources`. A source paused by hand stays guarded. |
+| `controls` | braked | Fewer than two of three recently seen control jobs came back open. `counts -> 'controls'` lists them. | Look at those jobs. Repeated failures point to a classifier or network fault. With `time_limit` beside it, there was too little time left to fetch them. |
+| `guarded` | any | Some can't-tell jobs were not hidden or expired because their source has no listing crawl attempt more than 10 minutes after the job's last sighting and within 4 days (10 for paused sources). | See `guarded_sources`. The weekly retry also reactivates sources paused by hand, so their jobs are guarded only until that retry has run. |
 | `late` | skipped | The run first started after that day's mail or its deadline, usually after a deploy. | None. The next day runs normally. |
-| `time_limit` | any | Fetching stopped at 45 minutes, five minutes before the mail deadline, or because one check hung for four minutes. Unchecked jobs wait. | Act only if it repeats. |
+| `time_limit` | any | Fetching stopped at 45 minutes, five minutes before the mail deadline, or because one check hung for four minutes. Unchecked jobs wait. Control fetches stop starting two minutes before the mail deadline or after five minutes. | Act only if it repeats. |
 | `cap` | any | The daily cap (200 or 5% of open jobs) or the per-source cap (50 or a quarter of the cap) was reached. Unchecked jobs wait. | Act only if it repeats. |
-| `error` | skipped | The run failed. A live run is retried up to five times inside its 45 minutes; a report run is not retried. | Read the log: `journalctl -u aidjobs-crawler --since today \| grep -E 'job_check\|Per-job check'`. |
+| `error` | skipped | The run failed. A live run is retried up to five times inside its 45 minutes; a report run is not retried. If a live run cannot even start, it retries until the mail deadline and leaves no row. | Read the log: `journalctl -u aidjobs-crawler --since today \| grep -E 'job_check\|Per-job check'`. |
 
 Outage reasons:
 
@@ -206,20 +208,22 @@ The brake is released only by an allowance: a dated entry in `ALLOWANCES` in `ap
    )
    ```
 
-   For switch-on, the plan sets three days at the projected estimate plus 10%. The `projection` query gives that number.
+   For switch-on, the plan sets three days at the projected estimate plus 10%. **The allowance must cover the busiest day** in its range. Use the `allowance` column of the `following` query, which takes the busiest of switch-on day and the three days after it. The `projection` query shows only first days, so sizing from it alone can miss later expiries, such as the iCIMS jobs that pass 30 days on 15–16 January 2027.
+
+   The switch-on pull request must also update the tests that pin `MODE` and `ALLOWANCES`, and the mail's brake wording, so that a day braked under an allowance reports the allowance's limit.
 3. Merge before the first day's run (00:01 UTC). A day already recorded as `braked` is not run again.
 4. After the run, `under_allowance` in `days` shows the removals made under it.
 
 Rules enforced in code:
 
 - An allowance covers 1 to 7 days. A longer one fails when the module loads, and the unit tests catch it.
-- The daily limit is the smaller of `maximum` and 25% of open jobs.
+- The daily limit is the smaller of `maximum` and 25% of open jobs. The 25% ceiling applies to all of the day's removals, including those outside the named sources.
 - Removals covered by the allowance answer only to that limit. Going over it brakes the whole day with `brake_day`.
 - Removals outside the named sources keep the ordinary brakes.
 - **Removals made under an allowance are excluded from later seven-day totals.**
 - An allowance never overrides the outage gate, `network`, `controls` or the per-job guard.
 - If the allowance would brake a day that the ordinary brakes allow, the ordinary brakes apply and those removals count as ordinary.
-- When entries overlap, the first one listed applies. Put the switch-on days and any extra days for one source into one entry, or into entries that do not overlap.
+- When entries overlap, the first one listed applies. Put the switch-on days and any extra days for one source into one entry, or into entries that do not overlap. A three-day allowance from 13 January ends on 15 January, so covering 16 January takes a fourth day.
 
 An expired entry does nothing and can be removed in a later pull request. The test `test_the_constant_is_report_and_no_allowance_is_set` changes with the first entry.
 
@@ -345,6 +349,23 @@ SELECT d.day, e ->> 'system' AS system, e ->> 'expected' AS expected,
  ORDER BY 3 DESC, 2, 1;
 ```
 
+Two classifier answers to keep in mind:
+
+- A 404 from Oracle's detail API is can't tell (reason `oracle_gone`) until Oracle is validated.
+- `http_gone` on Cornerstone deserves a look during the report week, because Cornerstone normally reports a closed job through its status (`csod_closed`).
+
+```sql
+-- name: watch_reasons
+SELECT d.day, e ->> 'system' AS system, e ->> 'reason' AS reason, e ->> 'verdict' AS verdict,
+       s.org_name, e ->> 'id' AS job_id, e ->> 'url' AS url
+  FROM job_check_days d
+ CROSS JOIN jsonb_array_elements(d.pending) e
+  LEFT JOIN sources s ON s.id = (e ->> 'source_id')::uuid
+ WHERE (e ->> 'system' = 'cornerstone' AND e ->> 'reason' = 'http_gone')
+    OR e ->> 'reason' = 'oracle_gone'
+ ORDER BY 1 DESC, 2, 5;
+```
+
 ### Refusals
 
 Counts refusals on due checks, control fetches and validation fetches. A refused listing crawl is not caused by checks and is left out.
@@ -367,7 +388,9 @@ SELECT count(DISTINCT host) AS refusing_hosts,
 
 ### Switch-on totals for the owner
 
-The latest projection. Each entry is what one first live run on that day would remove and hide, starting from the jobs as stored and using each job's latest verdict. It assumes no further sightings and ignores caps, the guard and the brake. `unknown` counts due jobs that have no verdict yet. A job hidden when past 30 days expires the day after, which adds to the second day's removals.
+The latest projection. It starts from the jobs as stored and uses each job's latest verdict. Only jobs already 7 days unconfirmed on the day of the run, and jobs of sources with no successful read for 78 hours, are included. Superseded copies are judged at the time of the run. Caps, the guard and the brake are ignored. `unknown` counts due jobs that have no verdict yet.
+
+Each entry of `projection` is what one first live run on that day would remove and hide. For the days after switch-on, use `following`.
 
 ```sql
 -- name: projection
@@ -391,7 +414,7 @@ t AS (
 )
 SELECT projected_on, kind, switch_on_day, removed, hidden, total, unknown,
        greatest(40, open_jobs * 15 / 1000) AS brake_day,
-       ceil(total * 1.1)::int AS allowance,
+       ceil(total * 1.1)::int AS first_day_allowance,
        open_jobs * 25 / 100 AS allowance_ceiling
   FROM t
  ORDER BY kind, switch_on_day;
@@ -407,15 +430,71 @@ WITH p AS (
    WHERE mode = 'report' AND simulation ? 'projection'
    ORDER BY day DESC LIMIT 1
 ),
-t AS (SELECT proj -> 'switch_on' AS x, per_source FROM p)
+t AS (SELECT proj, proj -> 'switch_on' AS x, per_source FROM p)
 SELECT (x ->> 'day')::date AS switch_on_day, v.key AS source_id, s.org_name, s.status,
-       per_source -> v.key ->> 'system' AS system,
+       coalesce(proj -> 'systems' ->> v.key, per_source -> v.key ->> 'system') AS system,
        (v.value ->> 'removed')::int AS removed,
        (v.value ->> 'hidden')::int AS hidden
   FROM t
  CROSS JOIN jsonb_each(x -> 'per_source') v
   LEFT JOIN sources s ON s.id = v.key::uuid
  ORDER BY (v.value ->> 'removed')::int + (v.value ->> 'hidden')::int DESC, 3;
+```
+
+### The days after switch-on
+
+Switch-on day and the three days after it, assuming the rule goes live on the planned day. Each later day carries forward what the earlier ones removed and hid. A job hidden when already past 30 days expires the next day. `allowance` is the busiest day's total plus 10%, the figure for an allowance covering these days. If it exceeds `allowance_ceiling`, the busiest day cannot pass in one run.
+
+```sql
+-- name: following
+WITH p AS (
+  SELECT day, simulation -> 'projection' AS proj, (counts ->> 'open_jobs')::int AS open_jobs
+    FROM job_check_days
+   WHERE mode = 'report' AND simulation -> 'projection' ? 'following'
+   ORDER BY day DESC LIMIT 1
+),
+e AS (
+  SELECT day, open_jobs, proj -> 'switch_on' AS x FROM p
+  UNION ALL
+  SELECT day, open_jobs, x FROM p, jsonb_array_elements(proj -> 'following') x
+),
+t AS (
+  SELECT day AS projected_on, (x ->> 'day')::date AS run_day,
+         (x ->> 'removed')::int AS removed, (x ->> 'hidden')::int AS hidden,
+         (x ->> 'removed')::int + (x ->> 'hidden')::int AS total,
+         coalesce((x ->> 'unknown')::int, 0) AS unknown, open_jobs
+    FROM e
+)
+SELECT projected_on, run_day, removed, hidden, total, unknown,
+       greatest(40, open_jobs * 15 / 1000) AS brake_day,
+       max(total) OVER () AS busiest,
+       ceil(max(total) OVER () * 1.1)::int AS allowance,
+       open_jobs * 25 / 100 AS allowance_ceiling
+  FROM t
+ ORDER BY run_day;
+```
+
+```sql
+-- name: following_sources
+WITH p AS (
+  SELECT simulation -> 'projection' AS proj
+    FROM job_check_days
+   WHERE mode = 'report' AND simulation -> 'projection' ? 'following'
+   ORDER BY day DESC LIMIT 1
+),
+e AS (
+  SELECT proj, proj -> 'switch_on' AS x FROM p
+  UNION ALL
+  SELECT proj, x FROM p, jsonb_array_elements(proj -> 'following') x
+)
+SELECT (x ->> 'day')::date AS run_day, v.key AS source_id, s.org_name, s.status,
+       proj -> 'systems' ->> v.key AS system,
+       (v.value ->> 'removed')::int AS removed,
+       (v.value ->> 'hidden')::int AS hidden
+  FROM e
+ CROSS JOIN jsonb_each(x -> 'per_source') v
+  LEFT JOIN sources s ON s.id = v.key::uuid
+ ORDER BY 1, (v.value ->> 'removed')::int + (v.value ->> 'hidden')::int DESC, 3;
 ```
 
 ### Systems to consider for graduation
@@ -445,6 +524,8 @@ SELECT e ->> 'system' AS system, count(DISTINCT e ->> 'id') AS cant_tell_jobs,
 Replace `'YYYY-MM-DD'` with the UTC day. Left unchanged, the statement fails. To reverse several days, start with the latest. Records are kept for 90 days.
 
 Each job in that day's `applied` list returns to its prior state only if it is still exactly as the run left it, its deadline has not passed and its source is active or paused. A job seen, checked, edited by an admin or expired since then is skipped.
+
+A later check that only recorded a can't-tell verdict updates `last_checked_at` and `link_status` and is absent from that day's `applied` list. Undoing latest-first therefore skips such a job. To reverse it, compare `undo_preview` with the day's `applied` list and write a separate, approved statement for those ids.
 
 First list what would change:
 
@@ -505,19 +586,20 @@ UPDATE jobs j
      AND j.last_confirmed_at IS NOT DISTINCT FROM (a.e -> 'after' ->> 'last_confirmed_at')::timestamptz
      AND j.last_checked_at IS NOT DISTINCT FROM (a.e -> 'after' ->> 'last_checked_at')::timestamptz
      AND j.link_status IS NOT DISTINCT FROM (a.e -> 'after' ->> 'link_status')
-RETURNING j.id, a.e ->> 'action' AS action
+RETURNING j.id, a.e ->> 'action' AS action, j.deleted_at IS NULL AS visible
 ),
 signal AS (
 INSERT INTO catalogue_signals (origin, changed, expired_ids, updated_ids)
 SELECT 'daily_pass', true,
        coalesce(array_agg(id) FILTER (WHERE action = 'restore'), '{}'),
-       coalesce(array_agg(id) FILTER (WHERE action IN ('expire', 'hide')), '{}')
+       coalesce(array_agg(id) FILTER (WHERE action IN ('expire', 'hide') AND visible), '{}')
   FROM undone
-HAVING count(*) FILTER (WHERE action <> 'confirm') > 0
+HAVING count(*) FILTER (WHERE action = 'restore'
+                           OR (action IN ('expire', 'hide') AND visible)) > 0
 )
 SELECT id, action FROM undone ORDER BY action, id;
 ```
 
-The statement also queues one `daily_pass` catalogue signal, so the website refreshes search and notifies search engines. In the split setup this happens within a minute. If the crawler cutover has been undone, restart the website with `lightsail_units.sh apply` to pick it up.
+The statement also queues one `daily_pass` catalogue signal, so the website refreshes search and notifies search engines. Only jobs that end up visible are announced as updated. An expired job that returns to hidden stays out of search. In the split setup this happens within a minute. If the crawler cutover has been undone, restart the website with `lightsail_units.sh apply` to pick it up.
 
 The day's row in `job_check_days` stays as it was, so its ordinary removals still count toward the seven-day brake for six days.

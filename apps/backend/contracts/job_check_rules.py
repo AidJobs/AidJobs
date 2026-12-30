@@ -5,6 +5,7 @@ docs/architecture/per-job-check-trial-2026-12-30.md section 8.
 """
 from __future__ import annotations
 
+import logging
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -18,13 +19,20 @@ from contracts.job_check_mode import (
     HIDE_AFTER_DAYS,
 )
 
+logger = logging.getLogger(__name__)
+
 UTC = timezone.utc
 
 RUN_LIMIT = timedelta(minutes=45)
 MAIL_MARGIN = timedelta(minutes=5)
+# Control fetches stop starting this long before the mail deadline, or after this long.
+CONTROLS_MARGIN = timedelta(minutes=2)
+CONTROLS_LIMIT = timedelta(minutes=5)
 RETENTION_DAYS = 90
 # From this refusal day, or this held-back day, a job is can't tell without a fetch.
 LIMITED_FROM_DAY = 3
+# An error on a probe moves the probe to the next job; the third error ends probing.
+PROBE_ERRORS = 3
 CONTROLS = 3
 CONTROLS_NEEDED = 2
 NETWORK_SYSTEMS = 3
@@ -32,6 +40,7 @@ GUARD_MARGIN = timedelta(minutes=10)
 GUARD_WINDOW = timedelta(days=4)
 GUARD_WINDOW_PAUSED = timedelta(days=10)
 READ_RECENTLY = timedelta(days=4)
+UNREAD = timedelta(hours=78)  # as the mail's "sources not read"
 GATE_READ_WINDOW = timedelta(hours=96)
 GATE_PAUSED_WINDOW = timedelta(days=14)
 GATE_OVERDUE = timedelta(hours=6)
@@ -196,7 +205,11 @@ class Allowance:
         return not self.sources or str(source_id) in self.sources
 
     def limit(self, open_jobs: int) -> int:
-        return min(self.maximum, open_jobs * ALLOWANCE_MAX_PERCENT // 100)
+        return min(self.maximum, allowance_ceiling(open_jobs))
+
+
+def allowance_ceiling(open_jobs: int) -> int:
+    return open_jobs * ALLOWANCE_MAX_PERCENT // 100
 
 
 # Set only by an approved pull request, for example:
@@ -220,13 +233,15 @@ class Brake(NamedTuple):
 
 def judge_brake(removals, prior_week: int, limits: Limits, allowance=None) -> Brake:
     """`removals` holds one source id per proposed removal; `prior_week` the ordinary
-    removals of the six days before. Covered removals answer to the allowance alone."""
+    removals of the six days before. Covered removals answer to the allowance alone, and
+    with any of them the day's total stays within the ceiling."""
     covered = [s for s in removals if allowance is not None and allowance.covers(s)]
     ordinary = len(removals) - len(covered)
     week = prior_week + ordinary
     alerts = []
-    if (covered and len(covered) > allowance.limit(limits.open_jobs)) or (
-            ordinary > limits.brake_day):
+    over = bool(covered) and (len(covered) > allowance.limit(limits.open_jobs)
+                              or len(removals) > allowance_ceiling(limits.open_jobs))
+    if over or ordinary > limits.brake_day:
         alerts.append("brake_day")
     if ordinary and week > limits.brake_week:
         alerts.append("brake_week")
@@ -317,6 +332,28 @@ def superseded_by(item: Item, others, now) -> str | None:
     target = job_check.CopyRow(job_id=item.job.id, apply_url=item.job.apply_url or "",
                                last_seen_at=item.job.seen_at)
     return job_check.find_superseded(system, target, others, now=now)
+
+
+def try_plan(job: Job, read_recently: bool = False) -> Item | None:
+    """plan_for, or None when this one job cannot be planned."""
+    try:
+        return plan_for(job, read_recently)
+    except Exception as exc:
+        logger.warning("[job_check] no plan for job %s (%s)", job.id, type(exc).__name__)
+        return None
+
+
+def try_plan_copy(job: Job, copies: dict, now, read_recently: bool = False):
+    """(item, newer copy's id or None), or (None, None) when either test fails."""
+    item = try_plan(job, read_recently)
+    if item is None:
+        return None, None
+    try:
+        return item, superseded_by(item, copies.get(job.source_id), now)
+    except Exception as exc:
+        logger.warning("[job_check] no copy test for job %s (%s)", job.id,
+                       type(exc).__name__)
+        return None, None
 
 
 def _priority(item: Item):

@@ -120,4 +120,5 @@ def autopilot_waits(cursor, source_id, now: datetime) -> bool:
         from contracts import job_check_report
 
         jobs = job_check_report.overlay(jobs, job_check_report.load_state(cursor, day))
-    return any(rules.is_due(j, day) and rules.plan_for(j).plan.needs_lock for j in jobs)
+    plans = (rules.try_plan(j) for j in jobs if rules.is_due(j, day))
+    return any(item is not None and item.plan.needs_lock for item in plans)

@@ -167,6 +167,23 @@ _CRAWLS_SQL = f"""
 """
 
 
+_BUSY_SQL = """
+    SELECT l.source_id::text AS id FROM crawl_locks l WHERE l.source_id = ANY(%(ids)s::uuid[])
+    UNION
+    SELECT c.source_id::text FROM crawl_logs c
+    WHERE c.source_id = ANY(%(ids)s::uuid[]) AND c.status = 'running'
+"""
+
+
+def busy_sources(cursor, ids) -> set[str]:
+    """Those of `ids` with a running crawl or a held crawl lock."""
+    ids = sorted(set(ids))
+    if not ids:
+        return set()
+    cursor.execute(_BUSY_SQL, {"ids": ids})
+    return {r[0] for r in rows(cursor)}
+
+
 def outage_gate(cursor, now: datetime, *, jobs=None, sources=None) -> dict:
     """{"passed", "reasons", "numbers"}. Needs no migration."""
     now = rules.utc(now)
@@ -221,15 +238,19 @@ def preview(cursor, now: datetime, *, has_column: bool | None = None) -> dict:
     totals: Counter = Counter()
     for j in due:
         src = sources[j.source_id]
-        item = rules.plan_for(j, src.read_within(now, rules.READ_RECENTLY))
+        item, copy = rules.try_plan_copy(j, copies, now,
+                                         src.read_within(now, rules.READ_RECENTLY))
+        system = item.plan.system if item else "other"
         age = rules.age_days(j.effective, day)
-        systems[item.plan.system] += 1
+        systems[system] += 1
         row = per_source.setdefault(j.source_id, {
-            "system": item.plan.system, "status": src.status, "due": 0, "hidden": 0,
+            "system": system, "status": src.status, "due": 0, "hidden": 0,
             "at_risk": 0, "guarded": 0, "refused": src.refused})
         row["due"] += 1
         row["hidden"] += j.hidden
-        if rules.superseded_by(item, copies.get(j.source_id), now):
+        if item is None:
+            totals["unplanned"] += 1
+        elif copy:
             totals["superseded"] += 1
         elif not item.plan.fetch:
             totals["no_fetch"] += 1
@@ -252,6 +273,7 @@ def preview(cursor, now: datetime, *, has_column: bool | None = None) -> dict:
         "to_fetch": totals["to_fetch"],
         "no_fetch": totals["no_fetch"],
         "superseded": totals["superseded"],
+        "unplanned": totals["unplanned"],
         # Due jobs old enough to be hidden or expired on a can't-tell verdict.
         "at_risk": totals["at_risk"],
         "guarded": totals["guarded"],

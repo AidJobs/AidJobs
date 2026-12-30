@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import uuid
+from collections import Counter, deque
 from datetime import datetime, timedelta
 
 from contracts import job_check, job_check_lock, job_check_report, job_check_select
@@ -35,6 +36,12 @@ LOCK_RETRY_SECONDS = 2.0
 MAX_FAILURES = 5
 MAX_CHECKER_ERRORS = 5
 LINK_STATUSES = ("ok", "hard_404", "soft_404", "inconclusive")
+# A check refused by a shared host-group budget waits for the window and is tried again.
+BUDGET_REASON = "group_budget"
+BUDGET_WAIT_SECONDS = 30
+BUDGET_RETRIES = 3  # in a row for one group
+BUDGET_WAIT_TOTAL_SECONDS = 900
+_DEFER = "defer"
 
 _TIMEOUTS = ("SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '5s';"
              " SET LOCAL idle_in_transaction_session_timeout = '60s'")
@@ -80,6 +87,10 @@ def call_checker(checker, target, session, plan, may_continue):
 
 def _j(value) -> str:
     return json.dumps(value, separators=(",", ":"))
+
+
+def _group(item) -> str:
+    return item.plan.group or item.plan.host
 
 
 def _outcome(state, **kw) -> dict:
@@ -175,6 +186,11 @@ class _Run:
         self.simulation: dict = {}
         self.sim_state: dict = {}
         self.session = None
+        self.unplanned: list = []
+        self.busy: set[str] = set()
+        self.budget_misses: Counter = Counter()
+        self.budget_spent: set[str] = set()
+        self.waited = 0.0
 
     def now(self):
         return rules.utc(self.clock())
@@ -430,11 +446,15 @@ class _Run:
             if not rules.is_due(job, self.day):
                 continue
             src = self.sources[job.source_id]
-            item = rules.plan_for(job, src.read_within(now, rules.READ_RECENTLY))
+            item, copy = rules.try_plan_copy(job, copies, now,
+                                             src.read_within(now, rules.READ_RECENTLY))
+            if item is None:
+                self.unplanned.append(job)
+                continue
             self.due[job.id] = item
             if job.id in done:
                 continue
-            if rules.superseded_by(item, copies.get(job.source_id), now):
+            if copy:
                 self.record(item, job_check.superseded_result(), store=False)
             elif not item.plan.fetch:
                 self.record(item, job_check.no_fetch_result(item.plan), store=False)
@@ -459,15 +479,50 @@ class _Run:
                 grouped.extend(i for i in order if i.plan.needs_lock
                                and i.job.source_id == item.job.source_id)
         try:
-            for item in grouped:
-                if self.locks and item.job.source_id not in self.locks:
-                    self._release_locks()
-                self._still_going()
-                self.check_one(item)
+            self._work(grouped)
         except BaseException:
             self._release_locks(finished=False)
             raise
         self._release_locks()
+
+    def _work(self, items):
+        """Check in order. A group out of budget moves behind the others and waits."""
+        queue = deque(items)
+        deferred: dict[str, list] = {}
+        ready: dict[str, datetime] = {}
+        while True:
+            while queue:
+                item = queue.popleft()
+                if self.locks and item.job.source_id not in self.locks:
+                    self._release_locks()
+                self._still_going()
+                group = _group(item)
+                if group in deferred:
+                    deferred[group].append(item)
+                elif self.check_one(item) == _DEFER:
+                    deferred[group] = [item]
+                    ready[group] = self.now() + timedelta(seconds=BUDGET_WAIT_SECONDS)
+            if not deferred:
+                return
+            self._release_locks()
+            group = min(deferred, key=lambda g: ready[g])
+            wait = max(0.0, (ready[group] - self.now()).total_seconds())
+            if self.waited + wait > BUDGET_WAIT_TOTAL_SECONDS:
+                self.budget_spent.add(group)
+            elif self.now() + timedelta(seconds=wait) >= self.fetch_until():
+                self.alerts.add("time_limit")
+                return
+            else:
+                self._pause(wait)
+            queue.extend(deferred.pop(group))
+
+    def _pause(self, seconds):
+        self.waited += seconds
+        while seconds > 0:
+            self._still_going()
+            step = min(1.0, seconds)
+            self.sleep(step)
+            seconds -= step
 
     def check_one(self, item):
         host, sid, plan = item.plan.host, item.job.source_id, item.plan
@@ -492,6 +547,9 @@ class _Run:
         if plan.fixed_limit and self.hosts.used(host) >= plan.fixed_limit:
             self._limited(item, self.hosts.hold_back(item), "held_back")
             return
+        group = _group(item)
+        if group in self.budget_spent:
+            return
         if plan.needs_lock and not self._take_lock(item):
             self._limited(item, self.hosts.hold_back(item), "held_back")
             return
@@ -501,13 +559,21 @@ class _Run:
                 self.alerts.add("time_limit")
             return
         if result.outcome == job_check.OWN_LIMIT:
-            return
+            if result.reason != BUDGET_REASON or plan.needs_lock:
+                return
+            self.budget_misses[group] += 1
+            if self.budget_misses[group] > BUDGET_RETRIES:
+                self.budget_spent.add(group)
+                return
+            return _DEFER
+        self.budget_misses[group] = 0
         self.record(item, result)
 
     # -- deciding
     def _judge(self, job, entry):
         """(action, guarded) for a stored verdict on the job as it is now."""
-        if (job is None or job.source_id != entry["source_id"]
+        if (job is None or job.source_id in self.busy
+                or job.source_id != entry["source_id"]
                 or job.apply_url != entry["url"] or job.hidden != entry["was_hidden"]
                 or entry.get("seen", rules.iso(job.seen_at)) != rules.iso(job.seen_at)
                 or not rules.is_due(job, self.day)):
@@ -524,6 +590,9 @@ class _Run:
         stored = self.counts.setdefault("controls", [])
         tried = {c["host"] for c in stored}
         now = self.now()
+        until = now + rules.CONTROLS_LIMIT
+        if self.mail_deadline is not None and not self.mail_gone:
+            until = min(until, self.mail_deadline - rules.CONTROLS_MARGIN)
         pool = []
         for job in self.real:
             if job.hidden or now - job.seen_at > timedelta(days=1):
@@ -531,7 +600,9 @@ class _Run:
             src = self.sources[job.source_id]
             if src.status != "active" or src.refused:
                 continue
-            item = rules.plan_for(job, True)
+            item = rules.try_plan(job, True)
+            if item is None:
+                continue
             plan = item.plan
             if (not plan.validated or not plan.fetch or plan.fixed_limit or plan.needs_lock
                     or plan.system in job_check.FIXED_HOST_LIMITS
@@ -550,6 +621,11 @@ class _Run:
                 host = item.plan.host
                 if host in tried or (distinct and item.plan.system in systems):
                     continue
+                if self.now() >= until:
+                    if sum(c["verdict"] == job_check.OPEN for c in stored) < (
+                            rules.CONTROLS_NEEDED):
+                        self.alerts.add("time_limit")
+                    return
                 tried.add(host)
                 result = self.fetch(item)
                 if result is None or result.outcome == job_check.OWN_LIMIT:
@@ -643,6 +719,9 @@ class _Run:
             if self.mode == LIVE and self.pending:
                 current = self._lock_rows(cur, [e["id"] for e in self.pending])
                 self.sources = job_check_select.load_sources(cur, self.now())
+            # A crawl may be about to record a sighting: leave its jobs for tomorrow.
+            self.busy = job_check_select.busy_sources(
+                cur, [e["source_id"] for e in self.pending])
             judged = [(e, current.get(e["id"]), *self._judge(current.get(e["id"]), e))
                       for e in self.pending]
             removals = [e["source_id"] for e, _j_, ok, action, _g in judged
@@ -665,7 +744,8 @@ class _Run:
             if self.mode == REPORT:
                 self.simulation["jobs"] = self.sim_state
                 self.simulation["projection"] = job_check_report.projection(
-                    self.real, self.sim_state, self.day)
+                    self.real, self.sim_state, self.day, now=self.now(),
+                    sources=self.sources)
             self._save(cur, "state = %(st)s, finished_at = %(at)s, checks_used = %(u)s,"
                        " counts = %(c)s, per_source = %(p)s, hosts = %(h)s,"
                        " pending = %(pe)s, applied = %(a)s, simulation = %(s)s",
@@ -693,6 +773,11 @@ class _Run:
             bump(item.job.source_id, item.plan.system, "due")
         at = self.now()
         seen = set()
+        stored = {e["id"] for e, *_ in judged}
+        for job in self.unplanned:
+            if job.id not in stored:
+                bump(job.source_id, "other", "due")
+                bump(job.source_id, "other", "waiting")
         for e, job, ok, action, guarded in judged:
             sid, system = e["source_id"], e.get("system") or "other"
             seen.add(e["id"])
@@ -755,7 +840,7 @@ class _Run:
         give_up = (self.mode == REPORT or failures >= MAX_FAILURES or self.mail_gone
                    or self.now() >= self.fetch_until())
         if not self.owned:
-            if self.mode == REPORT:
+            if give_up:
                 return _outcome("skipped")
             return _outcome("running", left=True, error=True)
         self.counts["failures"] = failures
