@@ -33,14 +33,23 @@ CANT_TELL_SOURCES_SHOWN = 20
 REPORT_UNREAD_SHOWN = 20
 DAY_SOURCES_SHOWN = 5
 SWITCH_ON_SOURCES_SHOWN = 25
+FOLLOWING_SOURCES_SHOWN = 3
 SYSTEMS_SHOWN = 8
 PROJECTION_DAYS = 3
-# Pass marks of the report-only week (plan section 8.13).
+# Pass marks of the report-only week (plan section 8.13). The counting follows the queries
+# in docs/runbooks/per-job-check.md.
+REPORT_WEEK = 7
+COMPLETE_DAYS_NEEDED = 6
 OPEN_SAMPLE_NEEDED = 80
 CLOSED_SAMPLE_NEEDED = 60
 CLOSED_SHARE_NEEDED = 90
+PROJECTION_CAVEAT = ("Estimate based on jobs already due or on unread sources, ignoring caps,"
+                     " guard and brake.")
 
 _SAVEPOINT = "job_check_mail"
+# Shorter than aidjobs_app's 60 s and no longer than aidjobs_readonly's 15 s.
+_TIMEOUTS = "SET LOCAL statement_timeout = '15s'; SET LOCAL lock_timeout = '5s'"
+_RAN_STATES = ("applied", "braked")
 _CODE_RE = re.compile(r"[^a-z0-9_]+")
 
 DAY_SQL = """
@@ -52,7 +61,7 @@ DAY_SQL = """
 """
 
 REPORT_HISTORY_SQL = """
-    SELECT day, state, simulation -> 'validation' AS validation
+    SELECT day, state, hosts, simulation -> 'validation' AS validation
     FROM job_check_days
     WHERE mode = 'report' AND day <= %s
     ORDER BY day
@@ -119,6 +128,10 @@ _ALERT_LABELS = {
     "cap": "check cap",
     "guarded": "jobs guarded",
 }
+# Every cause the run records for a braked day.
+_BRAKED_CAUSES = {"brake_day", "brake_week", "network", "controls"}
+# Routine: shown in the body, never in the subject.
+_BODY_ONLY = {"time_limit", "cap", "guarded"}
 _OUTAGE_REASONS = {
     "read_share": "too few sources read successfully in 96 hours",
     "crawl_volume": "too few crawls in 24 hours",
@@ -146,7 +159,7 @@ class MailInputs:
     still_hidden: int = 0
     history: list = field(default_factory=list)
     earlier_projection: Optional[tuple] = None
-
+    day: Optional[date] = None
 
 @dataclass
 class MailSection:
@@ -207,11 +220,16 @@ def _utc(value: Any) -> Optional[datetime]:
     return value.astimezone(timezone.utc)
 
 
-def _day_text(value: Any) -> str:
+def _date(value: Any) -> Optional[date]:
     try:
-        return date.fromisoformat(str(value)[:10]).isoformat()
+        return date.fromisoformat(str(value)[:10])
     except ValueError:
-        return "unknown day"
+        return None
+
+
+def _day_text(value: Any) -> str:
+    day = _date(value)
+    return day.isoformat() if day else "unknown day"
 
 
 def _label(names: Mapping, source_id: Any) -> str:
@@ -227,7 +245,7 @@ def _plural(n: int, word: str) -> str:
 
 def load_inputs(cur, mode: str, day: date) -> MailInputs:
     """Everything the section shows. ``cur`` is a RealDictCursor."""
-    inputs = MailInputs()
+    inputs = MailInputs(day=day)
     cur.execute(SOURCE_READS_SQL)
     inputs.reads = [dict(r) for r in cur.fetchall()]
     inputs.still_hidden = sum(_int(r.get("hidden_jobs")) for r in inputs.reads)
@@ -264,7 +282,7 @@ def alert_codes(row: Mapping) -> list[str]:
         if code and code not in codes:
             codes.append(code)
     state = row.get("state")
-    if state == "braked" and not {"brake_day", "brake_week"} & set(codes):
+    if state == "braked" and not _BRAKED_CAUSES & set(codes):
         codes.append("brake")
     if state == "skipped":
         reason = _code(counts.get("skip_reason")) or "skipped"
@@ -278,17 +296,29 @@ def _alert_label(code: str) -> str:
     return _ALERT_LABELS.get(code, code.replace("_", " "))
 
 
-def _alert_text(code: str, counts: Mapping) -> str:
+def _guarded_sources(row: Mapping, names: Mapping) -> str:
+    found = []
+    for source_id, raw in _obj(row.get("per_source")).items():
+        n = _int(_obj(raw).get("guarded"))
+        if n:
+            found.append((-n, _label(names, source_id), str(source_id)))
+    return ", ".join(f"{name} {-n}" for n, name, _ in sorted(found))
+
+
+def _alert_text(code: str, counts: Mapping, guarded: str = "") -> str:
     proposed = _int(counts.get("removals_proposed"))
     discarded = _int(counts.get("removals_discarded"))
     held = f" ({discarded} discarded)" if discarded else ""
+    # Under an allowance these texts pair all proposed removals with the ordinary limit;
+    # reword them with the first entry in job_check_rules.ALLOWANCES.
     if code == "brake_day":
         return (f"Daily brake: {proposed} jobs to remove or hide, limit"
                 f" {_int(counts.get('brake_day'))}. None removed or hidden today.")
     if code == "brake_week":
         return (f"Seven-day brake: {proposed} jobs to remove or hide today,"
-                f" {_int(counts.get('week_removals'))} counted over seven days, limit"
-                f" {_int(counts.get('brake_week'))}. None removed or hidden today.")
+                f" {_int(counts.get('week_removals'))} counted over seven days including"
+                f" today's, limit {_int(counts.get('brake_week'))}."
+                " None removed or hidden today.")
     if code == "brake":
         return f"Brake: {proposed} jobs to remove or hide. None removed or hidden today."
     if code == "outage":
@@ -317,8 +347,9 @@ def _alert_text(code: str, counts: Mapping) -> str:
                 f" {_int(counts.get('source_cap'))}):"
                 f" {_plural(_int(counts.get('waiting')), 'job')} waiting, unchanged.")
     if code == "guarded":
+        who = f" ({guarded})" if guarded else ""
         return (f"{_plural(_int(counts.get('guarded')), 'job')} spared: their source had no"
-                " recent crawl attempt.")
+                f" recent crawl attempt{who}.")
     return f"Per-job check alert: {_alert_label(code)}."
 
 
@@ -326,7 +357,9 @@ def _finished(row: Optional[Mapping], mode: str) -> bool:
     return bool(row) and row.get("mode") == mode and row.get("state") != "running"
 
 
-def _alerts(row: Optional[Mapping], mode: str) -> list[tuple[str, str]]:
+def _alerts(row: Optional[Mapping], mode: str,
+            names: Mapping) -> list[tuple[Optional[str], str]]:
+    """(subject label or None for a body-only alert, text)."""
     if not row:
         return [("no run today", "No per-job check run was recorded today.")]
     if row.get("mode") != mode:
@@ -341,15 +374,18 @@ def _alerts(row: Optional[Mapping], mode: str) -> list[tuple[str, str]]:
         out.append(("run unfinished",
                     f"Today's per-job check had not finished{since};"
                     f" {_plural(_int(row.get('checks_used')), 'check')} used so far."))
-    out.extend((_alert_label(c), _alert_text(c, counts)) for c in alert_codes(row))
+    guarded = _guarded_sources(row, names)
+    out.extend((None if c in _BODY_ONLY else _alert_label(c), _alert_text(c, counts, guarded))
+               for c in alert_codes(row))
     return out
 
 
-def _subject_alert(alerts: list[tuple[str, str]]) -> Optional[str]:
-    if not alerts:
+def _subject_alert(alerts: list[tuple[Optional[str], str]]) -> Optional[str]:
+    labels = [label for label, _ in alerts if label]
+    if not labels:
         return None
-    more = f" +{len(alerts) - 1} more" if len(alerts) > 1 else ""
-    return f"per-job check {alerts[0][0]}{more}"
+    more = f" +{len(labels) - 1} more" if len(labels) > 1 else ""
+    return f"per-job check {labels[0]}{more}"
 
 
 # --- sections ---------------------------------------------------------------------------------
@@ -407,9 +443,10 @@ def _unread_block(inputs: MailInputs, now: datetime, limit: Optional[int] = None
     return [title, *(_capped(lines, limit) or ["  (none)"])]
 
 
-def _totals_lines(counts: Mapping, still_hidden: int) -> list[str]:
+def _totals_lines(counts: Mapping, still_hidden: Optional[int]) -> list[str]:
     parts = [f"{label} {_int(counts.get(key))}" for key, label in _TOTALS]
-    parts.append(f"still hidden {still_hidden}")
+    if still_hidden is not None:
+        parts.append(f"still hidden {still_hidden}")
     lines = [f"  - {', '.join(parts)}"]
     extra = []
     if _int(counts.get("due")):
@@ -454,69 +491,116 @@ def _closing_lines(expired_today: Optional[int]) -> list[str]:
             f"  - Expired (all reasons, expired_at today): {expired_today}"]
 
 
-def _validation_lines(history: list[Mapping]) -> list[str]:
-    done = sum(1 for h in history if h.get("state") in ("applied", "braked"))
-    opened = wrong = closed = found = other_closed = other_found = refused = 0
-    systems: dict[str, list[int]] = {}
+def _complete_lines(history: list[Mapping], today: date) -> list[str]:
+    """The seven calendar days from the first day that ran; missing days are incomplete."""
+    mark = f"pass: {COMPLETE_DAYS_NEEDED} of {REPORT_WEEK}"
+    ran = {d for h in history if h.get("state") in _RAN_STATES and (d := _date(h.get("day")))}
+    if not ran:
+        return [f"  - Complete days: 0 of {REPORT_WEEK} (the week starts with the first day"
+                f" that runs; {mark})"]
+    first = min(ran)
+    last = first + timedelta(days=REPORT_WEEK - 1)
+    done = sum(d <= last for d in ran)
+    ahead = f", {_plural((last - today).days, 'day')} to come" if today < last else ""
+    lines = [f"  - Complete days: {done} of {REPORT_WEEK}"
+             f" ({first.isoformat()} to {last.isoformat()}{ahead}; {mark})"]
+    if today > last:
+        recent = sum(today - timedelta(days=3) < d <= today for d in ran)
+        lines.append(f"  - Complete days in the last three: {recent} of 3")
+    return lines
+
+
+def _refusal_lines(history: list[Mapping]) -> list[str]:
+    """Distinct hosts without a fixed limit that refused any check."""
+    hosts: dict[str, str] = {}
+    for h in history:
+        for host, raw in _obj(h.get("hosts")).items():
+            entry = _obj(raw)
+            if entry.get("fixed") in (True, "true"):
+                continue
+            if _int(entry.get("refused")) + _int(entry.get("extra_refused")):
+                hosts[str(host)] = _code(entry.get("system")) or hosts.get(str(host), "")
+    names = [" ".join(host.split())[:100] + (f" ({system})" if system else "")
+             for host, system in sorted(hosts.items())]
+    lines = [f"  - Hosts without a fixed limit that refused checks: {len(names)} (pass: 0)"]
+    lines.extend(f"    - {name}" for name in names[:SYSTEMS_SHOWN])
+    if len(names) > SYSTEMS_SHOWN:
+        lines.append(f"    - and {len(names) - SYSTEMS_SHOWN} more hosts")
+    return lines
+
+
+def _said_closed(sample: Mapping) -> bool:
+    return sample.get("verdict") == "closed"
+
+
+def _validation_lines(history: list[Mapping], today: date) -> list[str]:
+    history = sorted(history, key=lambda h: _date(h.get("day")) or date.min)
+    # Each job counts once: a known-open job fails on any closed verdict, a known-closed job
+    # is judged by its latest check.
+    opens: dict[str, Mapping] = {}
+    closeds: dict[str, Mapping] = {}
+    others: dict[str, Mapping] = {}
     for h in history:
         for raw in _list(h.get("validation")):
             v = _obj(raw)
-            expected, verdict = v.get("expected"), v.get("verdict")
-            system = systems.setdefault(_code(v.get("system")) or "unknown", [0, 0, 0, 0])
-            if v.get("outcome") == "refused":
-                refused += 1
-                system[3] += 1
+            key, expected = str(v.get("id")), v.get("expected")
             if expected == "open":
-                opened += 1
-                if verdict == "closed":
-                    wrong += 1
-                    system[0] += 1
+                if key not in opens or not _said_closed(opens[key]):
+                    opens[key] = v
             elif expected == "closed":
-                if v.get("validated") is True:
-                    closed += 1
-                    system[1] += 1
-                    if verdict == "closed":
-                        found += 1
-                        system[2] += 1
-                else:
-                    other_closed += 1
-                    other_found += verdict == "closed"
+                (closeds if v.get("validated") is True else others)[key] = v
+    systems: dict[str, list[int]] = {}
+
+    def tally(v: Mapping) -> list[int]:
+        return systems.setdefault(_code(v.get("system")) or "unknown", [0, 0, 0])
+
+    wrong = [v for v in opens.values() if _said_closed(v)]
+    for v in wrong:
+        tally(v)[0] += 1
+    for v in closeds.values():
+        system = tally(v)
+        system[1] += 1
+        system[2] += _said_closed(v)
+    rest = [v for key, v in others.items() if key not in closeds]
+    closed = len(closeds)
+    found = sum(map(_said_closed, closeds.values()))
     share = f" ({found * 100 // closed}%)" if closed else ""
     lines = [
         "Validation so far:",
-        f"  - Complete days: {done} of {len(history)} recorded (pass: 6 of 7)",
-        f"  - Known-open jobs called closed: {wrong} of {opened}"
+        *_complete_lines(history, today),
+        f"  - Known-open jobs called closed: {len(wrong)} of {len(opens)}"
         f" (pass: 0 in at least {OPEN_SAMPLE_NEEDED})",
         f"  - Known-closed jobs called closed on validated systems: {found} of {closed}{share}"
         f" (pass: {CLOSED_SHARE_NEEDED}% of at least {CLOSED_SAMPLE_NEEDED})",
     ]
-    if other_closed:
+    if rest:
         lines.append("  - Known-closed jobs called closed on other systems:"
-                     f" {other_found} of {other_closed}")
-    lines.append(f"  - Validation checks refused: {refused}")
+                     f" {sum(map(_said_closed, rest))} of {len(rest)}")
+    lines.extend(_refusal_lines(history))
     misses = []
-    for name, (bad, n, ok, no) in systems.items():
+    for name, (bad, n, ok) in systems.items():
         bits = []
         if bad:
             bits.append(f"{bad} known-open called closed")
         if n > ok:
             bits.append(f"{n - ok} of {n} known-closed missed")
-        if no:
-            bits.append(f"{no} refused")
         if bits:
-            misses.append(((-bad, -(n - ok), -no, name), f"{name}: {', '.join(bits)}"))
+            misses.append(((-bad, -(n - ok), name), f"{name}: {', '.join(bits)}"))
     misses.sort()
     if misses:
-        lines.append("  Systems with misses or refusals:")
+        lines.append("  Systems with misses:")
         lines.extend(f"    - {text}" for _, text in misses[:SYSTEMS_SHOWN])
         if len(misses) > SYSTEMS_SHOWN:
             lines.append(f"    - and {len(misses) - SYSTEMS_SHOWN} more systems")
     return lines
 
 
-def _projection_entry(entry: Mapping, names: Mapping, limit: int, prefix: str = "") -> list[str]:
-    lines = [f"  - {prefix}{_day_text(entry.get('day'))}: removed {_int(entry.get('removed'))},"
-             f" hidden {_int(entry.get('hidden'))}"]
+def _projected(entry: Mapping) -> str:
+    return (f"{_day_text(entry.get('day'))}: removed {_int(entry.get('removed'))},"
+            f" hidden {_int(entry.get('hidden'))}")
+
+
+def _projected_sources(entry: Mapping, names: Mapping) -> list[tuple]:
     rows = []
     for source_id, raw in _obj(entry.get("per_source")).items():
         src = _obj(raw)
@@ -524,7 +608,12 @@ def _projection_entry(entry: Mapping, names: Mapping, limit: int, prefix: str = 
         if removed or hidden:
             rows.append((-(removed + hidden), _label(names, source_id), str(source_id),
                          removed, hidden))
-    rows.sort()
+    return sorted(rows)
+
+
+def _projection_entry(entry: Mapping, names: Mapping, limit: int, prefix: str = "") -> list[str]:
+    lines = [f"  - {prefix}{_projected(entry)}"]
+    rows = _projected_sources(entry, names)
     lines.extend(f"      {name}: removed {r}, hidden {h}" for _, name, _, r, h in rows[:limit])
     rest = rows[limit:]
     if rest:
@@ -533,37 +622,54 @@ def _projection_entry(entry: Mapping, names: Mapping, limit: int, prefix: str = 
     return lines
 
 
+def _following_lines(projection: Mapping, switch_on: Mapping, names: Mapping) -> list[str]:
+    """One line for each day after switch-on, when the run projected them."""
+    entries = [e for e in map(_obj, _list(projection.get("following"))) if e]
+    if not entries:
+        return []
+    when = _date(switch_on.get("day"))
+    assumed = when.isoformat() if when else "the planned day"
+    lines = [f"  - Days after switch-on, assuming switch-on on {assumed}:"]
+    for entry in entries[:PROJECTION_DAYS]:
+        rows = _projected_sources(entry, names)
+        top = [f"{name}: {r} removed, {h} hidden"
+               for _, name, _, r, h in rows[:FOLLOWING_SOURCES_SHOWN]]
+        if len(rows) > FOLLOWING_SOURCES_SHOWN:
+            top.append(f"and {_plural(len(rows) - FOLLOWING_SOURCES_SHOWN, 'more source')}")
+        lines.append(f"      {_projected(entry)}" + (f" ({'; '.join(top)})" if top else ""))
+    return lines
+
+
 def _projection_lines(projection: Mapping, names: Mapping, made_on: Any = None) -> list[str]:
+    """Totals and sources only; an entry's `unknown` count is left out."""
     title = "Projected removals if switched on that day"
     title += f" (from the run of {_day_text(made_on)}):" if made_on else ":"
-    lines = [title]
+    lines: list[str] = []
     for entry in _list(projection.get("days"))[:PROJECTION_DAYS]:
         lines.extend(_projection_entry(_obj(entry), names, DAY_SOURCES_SHOWN))
     switch_on = _obj(projection.get("switch_on"))
     if switch_on:
         lines.extend(_projection_entry(switch_on, names, SWITCH_ON_SOURCES_SHOWN,
                                        "Planned switch-on "))
-    return lines if len(lines) > 1 else [title, "  (none recorded)"]
+    lines.extend(_following_lines(projection, switch_on, names))
+    if not lines:
+        return [title, "  (none recorded)"]
+    return [title, f"  ({PROJECTION_CAVEAT})", *lines]
 
 
 # --- the three layouts ------------------------------------------------------------------------
 
 
-def _still_hidden(counts: Mapping, fallback: int) -> int:
-    value = counts.get("still_hidden")
-    return fallback if value is None else _int(value)
-
-
 def _live(inputs: MailInputs, now: datetime) -> MailSection:
     row = inputs.row
-    alerts = _alerts(row, job_check_mode.LIVE)
+    alerts = _alerts(row, job_check_mode.LIVE, inputs.names)
     lead: list[str] = []
     if alerts:
         lead += ["ALERTS:", *(f"  - {text}" for _, text in alerts), ""]
     lead += [*_unread_block(inputs, now), "", "Per-job checks today:"]
     if _finished(row, job_check_mode.LIVE):
-        counts = _obj(row.get("counts"))
-        lead += _totals_lines(counts, _still_hidden(counts, inputs.still_hidden))
+        # Counted now: a skipped run stores 0, and crawls restore jobs after the run.
+        lead += _totals_lines(_obj(row.get("counts")), inputs.still_hidden)
         lead += _source_lines(row, inputs.names)
     else:
         lead.append(f"  - No results yet; still hidden {inputs.still_hidden}")
@@ -584,18 +690,20 @@ def _report(inputs: MailInputs, now: datetime) -> MailSection:
     number = _int(ours.get("report_day"))
     which = f", day {number}" if number else ""
     tail = [f"Per-job check, REPORT ONLY{which} (no job was changed):"]
-    alerts = _alerts(row, job_check_mode.REPORT)
+    alerts = _alerts(row, job_check_mode.REPORT, inputs.names)
     if alerts:
         tail += ["Alerts:",
                  *(f"  - {text}" for _, text in alerts), ""]
     tail += [*_unread_block(inputs, now, REPORT_UNREAD_SHOWN), "", "What would have happened:"]
     if _finished(row, job_check_mode.REPORT):
         counts = _obj(row.get("counts"))
-        tail += _totals_lines(counts, _still_hidden(counts, 0))
+        # The simulated figure exists only for a day that ran.
+        ran = row.get("state") in _RAN_STATES
+        tail += _totals_lines(counts, _int(counts.get("still_hidden")) if ran else None)
         tail += _source_lines(row, inputs.names, CANT_TELL_SOURCES_SHOWN)
     else:
         tail.append("  (no results yet)")
-    tail += ["", *_validation_lines(inputs.history), ""]
+    tail += ["", *_validation_lines(inputs.history, inputs.day or now.date()), ""]
     projection = _obj(ours.get("projection"))
     if not projection and inputs.earlier_projection:
         made_on, projection = inputs.earlier_projection
@@ -626,20 +734,19 @@ def _fallback(mode: str, d7_counts: Optional[Mapping]) -> MailSection:
 
 
 def _read(cur, mode: str, day: date, now: datetime) -> MailSection:
+    """Reads only. Rolling back to the savepoint also ends the shorter timeouts."""
     autocommit = getattr(getattr(cur, "connection", None), "autocommit", False) is True
     if not autocommit:
         cur.execute(f"SAVEPOINT {_SAVEPOINT}")
     try:
+        if not autocommit:
+            cur.execute(_TIMEOUTS)
         job_check_mode.effective_mode(cur)
-        section = build_section(mode, load_inputs(cur, mode, day), now)
-    except Exception:
+        return build_section(mode, load_inputs(cur, mode, day), now)
+    finally:
         if not autocommit:
             cur.execute(f"ROLLBACK TO SAVEPOINT {_SAVEPOINT}")
             cur.execute(f"RELEASE SAVEPOINT {_SAVEPOINT}")
-        raise
-    if not autocommit:
-        cur.execute(f"RELEASE SAVEPOINT {_SAVEPOINT}")
-    return section
 
 
 def load_section(cur, *, day: date, now: Optional[datetime] = None,

@@ -12,6 +12,7 @@ on:
     paths:
       - 'apps/backend/**'
       - 'apps/frontend/lib/site/countries.ts'
+      - 'apps/frontend/lib/__tests__/fixtures/public/public-job.json'
       - 'infra/**'
       - 'tools/survey/**'
       - 'docs/architecture/source-survey/**'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'apps/backend/**'
       - 'apps/frontend/lib/site/countries.ts'
+      - 'apps/frontend/lib/__tests__/fixtures/public/public-job.json'
       - 'infra/**'
       - 'tools/survey/**'
       - 'docs/architecture/source-survey/**'
