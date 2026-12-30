@@ -11,7 +11,7 @@
 ## 1. What the measurement proved
 
 - **Memory and server:**
-  - Two backend programs fit on the current 2 GB server, with about 1 GB to spare today and about 500 MB to spare at 25,000 jobs (estimate; the synthetic test P-1 confirms it).
+  - Two backend programs fit on the current 2 GB server, with about 1 GB to spare today and about 500 MB to spare at 25,000 jobs (estimate; the synthetic test P-1 confirms it, and on 31 December 2026 projected about 700 MB to spare).
   - Keep the current server: Lightsail Small 2 GB, USD 12 a month. Fallback, only if P-1 says so: Medium 4 GB, USD 24 a month.
 - **Catalogue revalidate hook (#598):** found and working, 361 of 362 calls answered 200. Record it as found.
 - **T6-05 12h/48h leftover:** closed. It is replaced by the 26 December Amplify cache check: pages are prerendered with `s-maxage=21600`, served from Amplify's stored copy, and CloudFront shows no edge Hit.
@@ -44,7 +44,7 @@
 7. Keep all ten empty personal-data tables and `takedowns`. Any drop is a separate database write with its own approval.
 8. Workday budget change: parked until a US Workday board over 400 jobs is onboarded. Its 600-job test fixture is still written (T-1).
 9. **New:** landing pages refresh only when their own jobs change (R-2).
-10. **New:** public search answers may be cached at the edge for about 1 minute (W-1).
+10. **New:** public search answers may be cached at the edge for about 1 minute (W1).
 11. **Not now:** more than one crawl at a time, conditional ("has this changed?") requests to job sites, trimming in-memory copies. Each is revisited only if P-1 or live measurement shows the need.
 
 ## 3. Rules for every change
@@ -172,8 +172,8 @@
 
   **After S-5** (these files move to the crawl program):
 - **C-6, scheduler.** Pick due sources and their order in SQL; wake at the next due time; skip the sleep when a backlog exists.
-- **C-7, daily pass and mail as their own timed tasks.** The daily pass runs at about 00:00 UTC; shelf probes are not repeated every loop.
-- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates. **Owner decision, 30 December 2026:** this replaces the adaptive rules of decision 13 (W-39). The rate comes from inserted jobs over the last 14 days of ok and warn listing crawls, without the source's first crawl; the interval is the time expected for one new job, at least 6 hours and at most 3 days with open jobs (so D-7's 7-day unread rule cannot hide them) or 14 days with none. The org-type default applies under 3 days of history, and a custom `crawl_frequency_days` stays the interval.
+- **C-7, daily pass and mail as their own timed tasks.** The daily pass runs at about 00:00 UTC; shelf probes are not repeated every loop. Done in #660 `72ca124c` (30 December 2026): the pass runs at 00:01 UTC and on startup.
+- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates. **Owner decision, 30 December 2026:** this replaces the adaptive rules of decision 13 (W-39). The rate comes from inserted jobs over the last 14 days of ok and warn listing crawls, without the source's first crawl; the interval is the time expected for one new job, at least 6 hours and at most 3 days with open jobs (so D-7's 7-day unread rule cannot hide them) or 14 days with none. The org-type default applies under 3 days of history, and a custom `crawl_frequency_days` stays the interval. **Amended by the owner on the evening of 30 December 2026** (`job-freshness-decisions-2026-12-30.md`, decision 1): every source with jobs is crawled at least every 3 days; a custom `crawl_frequency_days` is capped at 3 days while the source has jobs; jobs hidden by D-7 count as jobs for scheduling. The 29 active sources with a custom 7 days, all added on 6–7 December with no recorded reason, move to Auto; the write itself needs its own approval. Built in #659; the write is prepared and not run (appendix of that file).
 
 ### Wave 3: search refreshes only what changed (lane R; after S-3, because it shares `catalogue_rebuild.py`)
 
@@ -192,7 +192,7 @@
 
 ### Wave 3, in parallel: website (lane W; frontend only)
 
-- **W-1, edge caching (owner decision 10).** First confirm that the Amplify CloudFront cache key includes the query string and excludes cookies. Then:
+- **W1, edge caching (owner decision 10).** First confirm that the Amplify CloudFront cache key includes the query string and excludes cookies. Then:
   - the public search proxy sends `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` for requests without free text;
   - the home page skips its soft refresh when the server seed is under about 10 minutes old.
 
@@ -211,7 +211,7 @@
   - Keep `/api/db/status` (an outside uptime monitor calls it).
 
   Because of the router trap, router objects go only in this PR.
-- **X-8 (after C-3/C-4):** the dead hooks in `simple_crawler.py`; `metrics.py` together with `prometheus-client`; `EXTRACTION_GLOBAL_HEURISTICS` made a constant.
+- **X-8 (after C-3/C-4):** the dead hooks in `simple_crawler.py`; `metrics.py` together with `prometheus-client`; `EXTRACTION_GLOBAL_HEURISTICS` made a constant. Done in #650: the constant `True` in `contracts/identity.py`.
 - **Host setting removals** (`EXTRACTION_USE_STORAGE`, `EXTRACTION_SMOKE_LIMIT`, `INTERNAL_API_KEY`): a later host step with its own approval.
 
 ### Wave 4: prove it holds (before the employer wave)
@@ -224,6 +224,10 @@
   - restart warm-up.
 
   Pass mark: website program under about 800 MB at 25,000 jobs, and pass time under a few seconds. If it fails, trim in-memory copies or take the 4 GB fallback, with owner approval.
+
+  **30 December 2026:** the owner set the pass mark as under 800 MB and a change-only pass under 5 seconds, and allowed a throwaway local PostgreSQL database.
+
+  Result (30–31 December 2026; harness in #663, not merged): **fail at 25,000 jobs on pass time; memory passes.** Projected memory about 630–670 MB; change-only pass for 37 changed jobs 8.4 s conservative / 5.6 s central. Neither trimming nor the 4 GB server fixes pass time. Proposed, awaiting the owner: keep the 2 GB server and make the remaining whole-catalogue steps of the pass incremental before about 10,000 jobs. Details: `job-freshness-decisions-2026-12-30.md`.
 - **P-2, live check after waves 1–3.** Same method as Step 1. Compare against the 26 December baseline:
   - crawls per day;
   - false updates;
@@ -260,6 +264,26 @@
 
 ## 6. Suggested merge queue (one at a time)
 
+### Order of 30 December 2026
+
+This order replaces the earlier queue below. The job freshness decisions it carries out are in `job-freshness-decisions-2026-12-30.md`. The approval rules in section 3 still apply. C-7 merged that evening (#660 `72ca124c`).
+
+1. C-8 (#659) and the Auto switch (decision 1; the write to Auto is prepared, not run, and needs its own approval)
+2. The end-date removal (#662; decision 4)
+3. P-1 (#663, the harness; its proposed follow-up for pass time is in `debt-register.md`)
+4. The per-job rule (decision 2): the contract section 6 amendment (own approval), build, one week report-only, then switch-on. Target: live before 27 January 2027. Draft amendment and plan: `per-job-check-trial-2026-12-30.md`
+5. The iCIMS fix (decision 5). The investigation found that no employer has moved and recommends keeping the three sources until iCIMS returns
+6. The search order (decision 3), the lasting pause, the city flip and the R-3 backfill
+7. Lane F splits, with P-2 once C-8 has settled
+8. DOC-4
+9. Organisation and EIN creation, and T2-18 (country gap), before the employer wave
+10. The employer wave
+11. T2-19 (pay) and T8-06 (privacy), before beta
+
+### Earlier queue (26 December 2026, kept as history)
+
+By the morning of 30 December 2026 every item above DOC-3 except C-7 and C-8 had merged. C-7 merged that evening. The actual merge order is in the ledger and `ledger-archive/closeout-2026-12-27-29.md`.
+
 1. DOC-1
 2. Q-2
 3. Q-1
@@ -275,7 +299,7 @@
 13. X-2
 14. C-3 (production approval)
 15. S-3
-16. W-1
+16. W1
 17. C-4
 18. S-4
 19. X-3
@@ -301,4 +325,4 @@
 39. DOC-4
 40. The employer wave
 
-The weekly backup confirmation (Sunday 27 December after 10:15 IST, read-only) is checked alongside, and recorded in the next docs PR.
+The weekly backup confirmation (Sunday 27 December after 10:15 IST, read-only) is checked alongside, and recorded in the next docs PR. (Confirmed 27 December 2026.)

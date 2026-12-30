@@ -122,7 +122,7 @@ The demo (UX-00) was built in twelve rounds on the branch `demo/ux-design` and a
 
 **Order and urgency**
 
-- Recommended, the default: soonest deadline first, never more than two jobs in a row from one organisation while another has jobs left, and jobs not seen on the employer's site for more than 30 days last. The alternative is "Soonest deadline". The choice is remembered. This is a ranking choice; whether it counts as a recommendation system under §2 is decided at UX-08.
+- Recommended, the default: soonest deadline first, never more than two jobs in a row from one organisation while another has jobs left, and jobs not seen on the employer's site for more than 30 days last. The alternative is "Soonest deadline". The choice is remembered. This is a ranking choice; whether it counts as a recommendation system under §2 is decided at UX-08. **Owner decision, 30 December 2026 (evening):** in Recommended, jobs without a deadline are sorted newest first and roster-like titles go below real vacancies; mixing dated and undated jobs is a separate later proposal (`job-freshness-decisions-2026-12-30.md`, decision 3).
 - The closing window is 10 days. Days-left chips are orange within 10 days and red within 3.
 
 **Job list**
@@ -131,8 +131,8 @@ The demo (UX-00) was built in twelve rounds on the branch `demo/ux-design` and a
 
 **Job sheet and pane**
 
-- Title, organisation, place, deadline with days left.
-- A freshness line: if the job has not been seen on the employer's site for more than 7 days, a quiet note; for more than 30 days, an orange warning that it may have closed.
+- Title, organisation, place, deadline with days left. **Owner decision, 30 December 2026 (evening):** jobs without a deadline no longer show an "Open until" date; posting and first-seen dates stay (`job-freshness-decisions-2026-12-30.md`, decision 4).
+- A freshness line: if the job has not been seen on the employer's site for more than 7 days, a quiet note; for more than 30 days, an orange warning that it may have closed. **Owner decision, 30 December 2026 (evening):** a per-job rule will check a job's own page 7 days after it was last confirmed, hide it at 14 days if the check cannot tell, and expire it at 30 (`job-freshness-decisions-2026-12-30.md`, decision 2).
 - Fact chips with explanations: contract, UN grade with its typical minimum experience (UN Secretariat P-1 none, P-2 2 years, P-3 5, P-4 7, P-5 10, D-1 15, D-2 more than 15; National Officer NO-1 1, NO-2 2, NO-3 5, NO-4 8, NO-5 10; General Service G-1 none, G-2 1, G-3 2, G-4 3, G-5 5, G-6 7, G-7 10), duration, open to, remote, advert language, and sector with its SDG.
 - "Apply on {organisation}"; save; add the deadline to a calendar (`.ics`, reminder two days before); share (the phone's share sheet, or copy link); email the job to myself.
 - Similar jobs: up to four, at most two per organisation, each saying why it is similar. More from the same organisation and country.
@@ -170,7 +170,7 @@ No one can promise first place. ReliefWeb, UNjobs, Impactpool, Devex, and Ideali
 
 **Growth, after launch:** (changed 30 October 2026: job pages and the landing pages per organisation, per country, and for the hubs come before the switch; the rest after launch, `growth-and-seo-plan.md`, section 7)
 
-- Job pages with JobPosting structured data, for Google's job search panel. Google requires a description and a posting date; the crawler stores neither today.
+- Job pages with JobPosting structured data, for Google's job search panel. Google requires a description and a posting date; the crawler stores neither today. (30 December 2026: jobs without a deadline send no `validThrough`; `job-freshness-decisions-2026-12-30.md`, decision 4.)
 - Landing pages from real data, by organisation, country, function, and contract type, only where enough jobs exist.
 - Keywords in four layers: sector (NGO, humanitarian, development, INGO, UN, charity, aid jobs); function (WASH, M&E or MEAL, protection, logistics, finance); place (country and city); contract and grade (consultancy, internship, P-3, NO-B).
 - AI search: server-rendered facts, structured data, a short factual summary per page, an `llms.txt`, and a decision on which AI crawlers to allow.

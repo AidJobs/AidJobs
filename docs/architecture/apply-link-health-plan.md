@@ -1,6 +1,6 @@
 # Apply-link health plan
 
-**Status:** PR 1 Done (PR #347 `daa81b6`). **PR 2 (admin Layer B probe) Done**, 5 December 2026 (PR #354 `237244d`; live-check Verified: 1524 open / 12 probed / all inconclusive / `time_budget`). Stream parked; schedule and §6 later.  
+**Status:** PR 1 Done (PR #347 `daa81b6`). **PR 2 (admin Layer B probe) Done**, 5 December 2026 (PR #354 `237244d`; live-check Verified: 1524 open / 12 probed / all inconclusive / `time_budget`). Stream parked; schedule and §6 later. **Owner decision, 30 December 2026 (evening):** the per-job rule takes up the parked schedule and soft-404 expiry items for unconfirmed jobs only, after a separately approved contract section 6 amendment (`job-freshness-decisions-2026-12-30.md`, decision 2).  
 
 **Goal:** catch broken Apply URLs early — both **construction mistakes** (central shape rules + CI) and **live dead pages** (read-only probes) — without inventing expiry (§6) in this step.
 
@@ -48,7 +48,7 @@ Script `apps/backend/scripts/check_apply_links.py`:
 
 | Item | Why later |
 | --- | --- |
-| Soft-404 / closed-banner → expiry (§6) | Parked; contract decision |
+| Soft-404 / closed-banner → expiry (§6) | Parked; contract decision. 30 December 2026: taken up for unconfirmed jobs only (`job-freshness-decisions-2026-12-30.md`) |
 | Merging all readers into one Apply-URL builder | Unnecessary; shapes cover the known failure class |
 | Changing `link_validator` VALID_STATUS_CODES / soft-404 body parse in production cache | Separate; avoid false expires from WAF |
 | Probing every open job every crawl | Too heavy / rate-limits (Nature 429) |
