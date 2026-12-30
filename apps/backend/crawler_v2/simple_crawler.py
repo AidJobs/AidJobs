@@ -2118,13 +2118,21 @@ class SimpleCrawler:
                     (STRIP_WHITESPACE, str(source_id)),
                 )
                 saved: Dict[str, List[SavedJob]] = {}
-                for job_id, apply_url, deadline, deleted_at, blank in cur.fetchall():
+                rows = cur.fetchall()
+                rule_hidden = set()
+                if any(row[3] is not None and row[2] is not None for row in rows):
+                    from contracts import job_check_mode, job_check_restore
+
+                    if job_check_mode.rule_switched_on():
+                        rule_hidden = job_check_restore.marked_ids(cur, source_id)
+                for job_id, apply_url, deadline, deleted_at, blank in rows:
                     saved.setdefault(link_key(apply_url), []).append(
                         saved_job(
                             job_id,
                             deadline,
                             hidden=deleted_at is not None,
                             description_blank=bool(blank),
+                            rule_hidden=str(job_id) in rule_hidden,
                         )
                     )
                 # Listing crawls only: enrich rows must not advance choose_pages rotation.

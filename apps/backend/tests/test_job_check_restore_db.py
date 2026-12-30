@@ -513,7 +513,7 @@ def test_off_and_report_restore_the_whole_source_as_today(off):
     assert sorted(result["unsuppressed_ids"]) == sorted([seen, unseen, passed])
     assert all(_state(job) == VISIBLE for job in (seen, unseen, passed))
     assert _state(admin) == ("active", True, "admin", "Duplicate")
-    assert "not_open_ids" not in result
+    assert "restore_ids" not in result
 
 
 def test_off_and_report_do_not_observe_hidden_jobs(off):
@@ -599,3 +599,142 @@ def test_without_the_migration_a_changed_apply_url_is_saved_as_today():
         assert _sql("SELECT apply_url FROM jobs WHERE id = %s", (job,))[0][0] == CLEAN
     finally:
         migrate._run_psql_file(ADMIN_URL, _migration())
+
+
+# --- Content of a hidden job ------------------------------------------------------------------
+
+
+def _day(offset):
+    return (_sql("SELECT CURRENT_DATE")[0][0] + timedelta(days=offset)).isoformat()
+
+
+def _content(job_id):
+    return tuple(_sql("SELECT deadline::text, city, description FROM jobs WHERE id = %s",
+                      (job_id,))[0])
+
+
+def _saving(rows, *, status="ok"):
+    async def crawl(src, run):
+        counts = await run.save(_crawler().save_jobs, [dict(r) for r in rows], src["id"],
+                                src["org_name"])
+        return {"status": status, "message": "Found jobs",
+                "listing": COMPLETE if status == "ok" else PARTIAL,
+                "counts": {"found": len(rows), **counts}, "valid": len(rows)}
+    return crawl
+
+
+@pytest.mark.parametrize("status", ["active", "expired"])
+def test_a_hidden_job_whose_passed_deadline_is_extended_comes_back(on, status):
+    source = _add_source()
+    job = _store(source, 1, status=status, deadline=_day(-10))
+    later = _day(30)
+    between = []
+    run_id, result = _run(source, _then(_saving([{**_job(1), "deadline": later}]),
+                                        lambda: between.append(_state(job))))
+    assert between == [HIDDEN], "active again, and the marker stays until the finish"
+    assert _state(job) == VISIBLE and _content(job)[0] == later
+    assert result["unsuppressed_ids"] == [job]
+    assert (result["updated_ids"], result["returned_ids"]) == ([], [])
+    assert _lifecycle(run_id)["matched_active"] == 0
+
+
+def test_a_hidden_jobs_changed_content_is_stored_with_the_marker_kept(on):
+    source = _add_source()
+    job = _store(source, 1)
+    before = _sql("SELECT deleted_at, canonical_hash FROM jobs WHERE id = %s", (job,))
+    run_id, _started = _orch()._begin(source["id"], False)
+    row = {**_job(1), "city": "Mombasa", "description": "A newer description of the role."}
+    counts = _crawler().save_jobs([dict(row)], source["id"], "Example", run_token=run_id)
+    assert (counts["updated"], counts["skipped"], counts["unrecorded"]) == (1, 0, 0)
+    assert (counts["seen_active"], counts["not_open_ids"]) == ([], [job])
+    assert counts["updated_ids"] == []
+    assert _content(job)[1:] == ("Mombasa", "A newer description of the role.")
+    assert _state(job) == HIDDEN and _seen(job)
+    assert _sql("SELECT deleted_at, canonical_hash FROM jobs WHERE id = %s", (job,)) == before
+
+    again = _crawler().save_jobs([dict(row)], source["id"], "Example", run_token=run_id)
+    assert (again["updated"], again["skipped"], again["failed"]) == (0, 0, 0)
+    assert (again["seen_active"], again["not_open_ids"]) == ([], [job])
+    assert _state(job) == HIDDEN
+
+
+def test_a_job_left_hidden_by_the_finish_is_not_announced(live):
+    source = _add_source()
+    job = _store(source, 1, status="expired", deadline=_day(-10))
+    rows = [{**_job(1), "deadline": _day(30)}]
+    _run_id, result = _run(source, _saving(rows, status="fail"))
+    assert _state(job) == HIDDEN
+    assert (result["updated_ids"], result["returned_ids"], result["unsuppressed_ids"]) == (
+        [], [], [])
+    _run_id, result = _run(source, _saving(rows))
+    assert _state(job) == VISIBLE and result["unsuppressed_ids"] == [job]
+
+
+@pytest.mark.parametrize("by, reason", [("admin", "Duplicate"), ("system", "Source deleted")])
+def test_other_suppression_takes_no_content(live, by, reason):
+    source = _add_source()
+    job = _store(source, 1, status="expired", deadline=PAST, by=by, reason=reason)
+    _run(source, _saving([{**_job(1), "deadline": _day(30), "city": "Mombasa"}]))
+    assert _content(job) == (PAST, None, "Stored description")
+    assert _state(job) == ("expired", True, by, reason)
+
+
+def _direct(source, **fields):
+    candidate = {"title": "Programme Officer 1", "apply_url": CLEAN, "admitted": True, **fields}
+    not_open = []
+    outcome = _in_tx(lambda cur: persist.persist_candidate(
+        cur, candidate, observed_at=datetime.now(timezone.utc), heuristics=False,
+        source_id=source["id"], seen=[], not_open=not_open))
+    return outcome, not_open
+
+
+def test_the_writer_stores_no_content_under_a_deleted_source(live):
+    source = _add_source(status="deleted")
+    job = _store(source, 1)
+    assert _direct(source, city="Mombasa") == ("seen_again", [job])
+    assert _content(job)[1] is None and _state(job) == HIDDEN
+
+
+def test_suppression_between_the_read_and_the_write_takes_no_content(live, monkeypatch):
+    source = _add_source()
+    job = _store(source, 1)
+    real = persist._update
+
+    def raced(*args, **kwargs):
+        _sql("UPDATE jobs SET deleted_by = 'admin', deletion_reason = 'Duplicate'")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(persist, "_update", raced)
+    assert _direct(source, city="Mombasa") == ("seen_again", [job])
+    assert _content(job)[1] is None
+    assert _state(job) == ("active", True, "admin", "Duplicate")
+
+
+def test_off_and_report_store_no_content_on_a_hidden_job(off):
+    source = _add_source()
+    job = _store(source, 1)
+    assert _direct(source, city="Mombasa") == ("seen_again", [job])
+    assert _content(job)[1] is None
+
+
+def test_an_html_crawl_reads_an_extension_shown_only_on_the_job_page(live, monkeypatch):
+    source = _add_source()
+    job = _store(source, 1, status="expired", deadline=_day(-2))
+    admin = _store(source, 2, deadline=_day(-2), by="admin", reason="Duplicate")
+    later = _day(30)
+    _run_id, opened = _html_crawl(source, [_thin(1), _thin(2)], monkeypatch,
+                                  page_fields={"location_raw": "Nairobi, Kenya",
+                                               "deadline": later})
+    assert opened == [CLEAN]
+    assert _state(job) == VISIBLE and _content(job)[0] == later
+    assert _state(admin) == ("active", True, "admin", "Duplicate")
+
+
+def test_a_job_hidden_after_the_save_read_it_is_restored(on):
+    source = _add_source()
+    job = _store(source, 1, hidden=False)
+    run_id, result = _run(source, _then(_listing_crawl([1], PARTIAL), lambda: _sql(
+        "UPDATE jobs SET deleted_at = NOW(), deleted_by = 'system', deletion_reason = %s",
+        (REASON,))))
+    assert _lifecycle(run_id)["matched_active"] == 1
+    assert _state(job) == VISIBLE and result["unsuppressed_ids"] == [job]

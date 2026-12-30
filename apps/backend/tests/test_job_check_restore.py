@@ -10,7 +10,7 @@ import pytest
 
 import orchestrator
 from contracts import d7, job_check_mode, organisations, persist
-from contracts.expiry import EXPIRE_BY_ABSENCE_SQL
+from contracts.expiry import EXPIRE_BY_ABSENCE_SQL, RETURN_ON_SIGHT_SQL
 from contracts.identity import algorithm_a, algorithm_b
 from contracts.reader import Response
 from crawler_v2 import job_pages
@@ -79,7 +79,8 @@ def off(request, monkeypatch):
 class Cursor:
     """Answers reads from stored rows the way the database filters them."""
 
-    def __init__(self, rows=(), restored=(), expired=(), fail_on=None):
+    def __init__(self, rows=(), restored=(), expired=(), fail_on=None, guard_holds=True):
+        self.guard_holds = guard_holds
         self.rows = [dict(row) for row in rows]
         self.restored = list(restored)
         self.expired = list(expired)
@@ -122,12 +123,16 @@ class Cursor:
 
     def fetchone(self):
         sql = self._last
+        if sql.endswith("RETURNING jobs.id"):
+            return ("hidden-1",) if self.guard_holds else None
         if "FROM sources" in sql:
             return ("active",)
         if "ran_at::date FROM crawl_logs" in sql:
             return (TODAY,)
         if "RETURNING id, active_at_start" in sql:
             return ("run-1", 0)
+        if sql.startswith("UPDATE jobs SET status"):
+            return ("hidden-1",)
         return None
 
     def sqls(self):
@@ -288,11 +293,91 @@ def _persist(stored, **candidate):
     return outcome, cursor.statements, seen, not_open
 
 
+def _save_hidden(stored, *, batch=False, guard_holds=True, **candidate):
+    cursor = Cursor([stored], guard_holds=guard_holds)
+    lists = {"seen": [], "not_open": [], "recorded": [], "returned": []}
+    row = {"title": TITLE, "apply_url": URL, "admitted": True, **candidate}
+    careers = row.pop("careers_url", None)
+    loaded = persist.SaveBatch.load(cursor, persist.batch_keys([row])) if batch else None
+    outcome = persist.persist_candidate(
+        cursor, row, observed_at=WHEN, heuristics=False, source_id="src-1", open_on=TODAY,
+        careers_url=careers, batch=loaded, **lists,
+    )
+    writes = [(sql, params) for sql, params in cursor.statements if sql.startswith("UPDATE")]
+    return outcome, writes, lists
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("candidate, expected", [({}, "unchanged"),
+                                                 ({"city": "Mombasa"}, "updated")])
+def test_a_hidden_job_is_saved_as_case_a_or_b_under_its_marker(on, batch, candidate, expected):
+    guard = _flat(_restore().STILL_HIDDEN_SQL)
+    outcome, writes, lists = _save_hidden(_hidden(), batch=batch, **candidate)
+    assert outcome == expected
+    [(sql, params)] = writes
+    assert sql.endswith("WHERE id = %s " + guard)
+    assert "deleted_at" not in sql.split("WHERE")[0]
+    assert list(params)[-2:] == ["hidden-1", "src-1"]
+    assert ("city = %s" in sql) is bool(candidate)
+    assert lists == {"seen": [], "not_open": ["hidden-1"], "recorded": [], "returned": []}
+
+
+def test_the_guard_holds_the_write_to_the_marker_and_a_live_source():
+    guard = _flat(_restore().STILL_HIDDEN_SQL)
+    assert _flat(job_check_mode.hidden_marker_sql("jobs")) in guard
+    assert "jobs.source_id = %s" in guard
+    assert "s.status IS DISTINCT FROM 'deleted'" in guard
+
+
+def test_an_extended_deadline_on_a_hidden_job_is_stored_and_not_announced(on):
+    stored = _hidden(status="expired", deadline=TODAY - timedelta(days=5))
+    later = (TODAY + timedelta(days=20)).isoformat()
+    outcome, writes, lists = _save_hidden(stored, deadline=later)
+    assert outcome == "updated"
+    assert "deadline = %s" in writes[0][0] and later in writes[0][1]
+    assert writes[1][0] == _flat(RETURN_ON_SIGHT_SQL)
+    assert lists == {"seen": [], "not_open": ["hidden-1"], "recorded": [], "returned": []}
+
+
+def test_a_healed_apply_url_on_a_hidden_job_is_guarded_too(on):
+    legacy = "https://nature.wd108.myworkdayjobs.com/job/City/Role_JR1"
+    outcome, writes, lists = _save_hidden(
+        _hidden(url=legacy), apply_url=legacy,
+        careers_url="https://nature.wd108.myworkdayjobs.com/ExternalCareers")
+    assert outcome == "updated"
+    assert "apply_url = %s" in writes[0][0]
+    assert writes[0][0].endswith(_flat(_restore().STILL_HIDDEN_SQL))
+    assert (lists["not_open"], lists["recorded"]) == (["hidden-1"], [])
+
+
 @pytest.mark.parametrize("candidate", [{}, {"city": "Mombasa"}])
-def test_a_hidden_job_matched_on_save_reaches_not_open_and_keeps_its_marker(on, candidate):
-    _outcome, statements, seen, not_open = _persist(_hidden(), **candidate)
-    assert (seen, not_open) == ([], ["hidden-1"])
-    assert not any("deleted_at" in sql for sql, _p in statements if sql.startswith("UPDATE"))
+def test_a_marker_lost_before_the_write_leaves_only_the_sighting(on, candidate):
+    outcome, writes, lists = _save_hidden(_hidden(status="expired"), guard_holds=False,
+                                          **candidate)
+    assert outcome == "seen_again"
+    assert len(writes) == 2
+    assert writes[1] == ("UPDATE jobs SET last_seen_at = %s WHERE id = %s", (WHEN, "hidden-1"))
+    assert lists == {"seen": [], "not_open": ["hidden-1"], "recorded": [], "returned": []}
+
+
+@pytest.mark.parametrize("fields", OTHER_SUPPRESSION)
+def test_other_suppression_is_still_case_c(on, fields):
+    outcome, writes, lists = _save_hidden(_hidden(**fields), city="Mombasa")
+    assert outcome == "seen_again"
+    assert writes == [("UPDATE jobs SET last_seen_at = %s WHERE id = %s", (WHEN, "hidden-1"))]
+    assert lists["not_open"] == ["hidden-1"]
+
+
+def test_another_sources_hidden_job_is_still_case_c(on):
+    outcome, writes, lists = _save_hidden(_hidden(source_id="src-2"), city="Mombasa")
+    assert outcome == "seen_again" and len(writes) == 1
+    assert (lists["seen"], lists["not_open"]) == ([], [])
+
+
+def test_off_and_report_keep_case_c_for_a_hidden_job(off):
+    outcome, writes, _lists = _save_hidden(_hidden(), city="Mombasa")
+    assert outcome == "seen_again"
+    assert writes == [("UPDATE jobs SET last_seen_at = %s WHERE id = %s", (WHEN, "hidden-1"))]
 
 
 # --- last_confirmed_at ------------------------------------------------------------------------
@@ -462,9 +547,10 @@ def test_off_and_report_restore_the_whole_source_as_today(off, kwargs):
     ]
 
 
-def _close(orch, not_open=("a",), result=None):
+def _close(orch, not_open=("a",), result=None, seen_active=()):
     run = RunHandle("run-1", "src-1")
     run.not_open.update(not_open)
+    run.seen_active.update(seen_active)
     result = result if result is not None else {
         "status": "ok", "message": "Found 1 jobs", "valid": 1, "counts": {"found": 1}}
 
@@ -484,6 +570,13 @@ def test_closing_a_run_restores_its_not_open_ids_into_unsuppressed_ids(on):
     assert orchestrator.crawl_changed_catalogue(result) is True
 
 
+def test_closing_a_run_also_offers_the_ids_it_saw_open(on):
+    cursor = Cursor(restored=["v"])
+    result = _close(_orch(cursor), not_open=("a",), seen_active=("v",))
+    assert dict(cursor.statements)[_flat(_restore().RESTORE_SEEN_SQL)]["ids"] == ["a", "v"]
+    assert (result["unsuppressed_ids"], result["matched_active"]) == (["v"], 1)
+
+
 def test_closing_a_failed_run_restores_nothing(on):
     cursor = Cursor(restored=["a"])
     result = _close(_orch(cursor), result={"status": "fail", "valid": 1, "counts": {}})
@@ -498,7 +591,7 @@ def test_off_and_report_close_a_run_exactly_as_today(off):
         return [], []
 
     orch._record_expiry = record
-    result = _close(orch)
+    result = _close(orch, seen_active=("v",))
     assert calls == [(False, True, 0)]
     assert set(result) == {"status", "message", "valid", "counts", "matched_active", "returned",
                            "created_ids", "updated_ids", "returned_ids", "expired_ids",
@@ -543,6 +636,41 @@ def test_the_html_page_plan_treats_a_hidden_job_as_saved(on):
     plan = job_pages.choose_pages([{"title": TITLE, "apply_url": URL}], {0: "thin_vacancy"},
                                   saved, today=TODAY, run_number=0)
     assert (plan.open, plan.saved, plan.listing_only, plan.unconfirmed) == (set(), {0}, {0}, set())
+
+
+def _plan(*jobs, known_cap=None, extra=None):
+    saved = {job_pages.link_key(URL): list(jobs)}
+    rows = [{"title": TITLE, "apply_url": URL}]
+    for url, job in (extra or {}).items():
+        saved[job_pages.link_key(url)] = [job]
+        rows.append({"title": TITLE, "apply_url": url})
+    return job_pages.choose_pages(rows, dict.fromkeys(range(len(rows)), "admitted"), saved,
+                                  today=TODAY, run_number=0, known_cap=known_cap)
+
+
+def _marked(days, **fields):
+    return job_pages.saved_job("h", TODAY + timedelta(days=days), hidden=True,
+                               rule_hidden=True, **fields)
+
+
+@pytest.mark.parametrize("days, opened", [(-3, True), (0, True), (3, True), (-4, False),
+                                          (4, False)])
+def test_the_html_page_plan_reopens_a_rule_hidden_job_near_its_deadline(days, opened):
+    plan = _plan(_marked(days))
+    assert (plan.open == {0}, plan.saved) == (opened, {0})
+
+
+def test_the_html_page_plan_reopens_rule_hidden_jobs_for_nothing_else(monkeypatch):
+    monkeypatch.setattr(job_pages, "rotation_bucket", lambda job_id: 0)
+    assert _plan(_marked(30, description_blank=True)).open == set()
+    assert _plan(job_pages.saved_job("a", TODAY, hidden=True)).open == set()
+    monkeypatch.setattr(job_pages, "rotation_bucket", lambda job_id: -1)
+    assert _plan(_marked(0), job_pages.saved_job("v", None, hidden=False)).open == set()
+
+
+def test_visible_jobs_come_before_rule_hidden_ones_under_the_cap():
+    visible = job_pages.saved_job("v", TODAY, hidden=False)
+    assert _plan(_marked(0), known_cap=1, extra={URL + "0": visible}).open == {1}
 
 
 class _ReaderCursor(Cursor):

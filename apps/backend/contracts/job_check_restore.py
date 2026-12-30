@@ -58,6 +58,25 @@ RESTORABLE_IDS_SQL = f"""
       AND {job_check_mode.hidden_job_sql("j")}
 """
 
+# Every job carrying the marker, passed deadlines included: the save path may store an
+# extended deadline on such a job.
+MARKED_IDS_SQL = f"""
+    SELECT j.id::text
+    FROM jobs j
+    JOIN sources s ON s.id = j.source_id
+    WHERE j.source_id = %s
+      AND s.status IS DISTINCT FROM 'deleted'
+      AND {job_check_mode.hidden_marker_sql("j")}
+"""
+
+# Appended to the writer's UPDATE ... WHERE id = %s of a job hidden by the rule.
+STILL_HIDDEN_SQL = (
+    f" AND jobs.source_id = %s AND {job_check_mode.hidden_marker_sql('jobs')}"
+    " AND EXISTS (SELECT 1 FROM sources s WHERE s.id = jobs.source_id"
+    " AND s.status IS DISTINCT FROM 'deleted')"
+    " RETURNING jobs.id"
+)
+
 # A confirmation belongs to the address that was checked.
 CLEAR_CONFIRMED_SQL = (
     "last_confirmed_at = CASE WHEN apply_url IS DISTINCT FROM %s"
@@ -94,13 +113,34 @@ def restorable_ids(cursor, source_id) -> set[str]:
     return {str(_first(row)) for row in cursor.fetchall()}
 
 
-def is_restorable(job, *, today) -> bool:
-    """``job_check_mode.hidden_job_sql`` for a loaded row, judged on ``today``."""
+def marked_ids(cursor, source_id) -> set[str]:
+    """Ids of the source's jobs carrying the rule's marker, whatever their deadline."""
+    cursor.execute(MARKED_IDS_SQL, (str(source_id),))
+    return {str(_first(row)) for row in cursor.fetchall()}
+
+
+def has_marker(job) -> bool:
+    """``job_check_mode.hidden_marker_sql`` for a loaded row."""
     return (
         job.get("deleted_at") is not None
         and job.get("deleted_by") == "system"
         and job.get("deletion_reason") == job_check_mode.HIDDEN_REASON
-        and is_open({**job, "deleted_at": None}, today=today)
+    )
+
+
+def is_restorable(job, *, today) -> bool:
+    """``job_check_mode.hidden_job_sql`` for a loaded row, judged on ``today``."""
+    return has_marker(job) and is_open({**job, "deleted_at": None}, today=today)
+
+
+def saves_content(job, source_id) -> bool:
+    """Whether the writer decides this loaded row as Case A or B although it is hidden.
+    STILL_HIDDEN_SQL then holds the write to the marker and to a source that is not deleted."""
+    return (
+        source_id is not None
+        and has_marker(job)
+        and str(job.get("source_id")) == str(source_id)
+        and job_check_mode.rule_switched_on()
     )
 
 

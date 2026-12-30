@@ -1287,7 +1287,8 @@ class CrawlerOrchestrator:
         D-7 unread suppress clears on a successful read (ok/warn with jobs seen), not only on
         a counting crawl — otherwise never-counting boards stay hidden forever.
         While the per-job confirmation rule is on, only the hidden jobs in not_open (the ids
-        this run saw) are restored.
+        this run saw) are restored. _finish passes the ids seen open too, for a job hidden
+        between the save's read and its write.
 
         Returns (expired_ids, unsuppressed_ids). Unsuppress ids go on the crawl result so
         finish_run can notify URL_UPDATED without racing another run on self.
@@ -1415,7 +1416,7 @@ class CrawlerOrchestrator:
                     )
                     seen_hidden = {}
                     if rule_switched_on():
-                        seen_hidden["not_open"] = result.get("not_open_ids") or ()
+                        seen_hidden["not_open"] = result.get("restore_ids") or ()
                     expired_ids, unsuppressed_ids = self._record_expiry(
                         cur,
                         source_id,
@@ -1557,7 +1558,7 @@ class CrawlerOrchestrator:
         )
         result["returned_ids"] = list(run.returned)
         if rule_switched_on():
-            result["not_open_ids"] = sorted(run.not_open)
+            result["restore_ids"] = sorted(run.not_open | run.seen_active)
         try:
             await self.finish_run(source, run.token, result, mode=mode)
         except Exception:
