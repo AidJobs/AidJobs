@@ -397,6 +397,7 @@ Re-scope of the confirmation fetch. `crawl_source` already fetches every detail 
 - **Known jobs' pages,** within each crawl's budget: reopened when the job's deadline is within 3 days or has just passed, so an extension is caught, plus a slow rotation through all other known jobs.
 - The UNICEF skip and the UNDP behaviour stay until platform readers replace them (ledger W-19).
 - Built on 11 November 2026 (ledger W-36): the cap is 40 new pages and 10 saved jobs' pages a crawl, deadlines first; "near or just passed" is within 3 days of the run's day either side; each saved job's rotation turn comes once in seven crawls, and when more qualify than the cap the order's start moves on each crawl (each turn, for the rotation). "Too thin" covers a vacancy link without location, deadline or contract type and a structured posting from the listing without them: both a page can cure, and both may be observed. Rows with any other rejection are not opened, since no page can change it.
+- Amended on 31 December 2026: the per-job confirmation check in contract §6 is a further allowed fetch, outside `admit_batch`, that reads a verdict only. Its expiry is the policy recorded in contract §6. The Known jobs observation path also matches jobs hidden only by that rule.
 
 #### C5. Exit on the six sites
 
@@ -539,6 +540,6 @@ Discovery Fabric remains later: Scout, Mapper, Frontier, Source Profiles, and Dr
 - Raising admission thresholds to make a fixture pass.
 - An identity, canonical-key, or expiry redesign.
 - A new normalisation stage.
-- Playwright or broader AI extraction. Detail-page fetching stays limited to the behaviour already in `crawl_source` until C4 is separately approved. C4 is the only added detail fetch, and it stays inside the one `admit_batch`. Amended on 30 October 2026: detail fetching follows the C3 and C4 amendment under "C4 status" when its implementation is approved; the expiry policy is the one recorded in contract §6 on that date, not a redesign.
+- Playwright or broader AI extraction. Detail-page fetching stays limited to the behaviour already in `crawl_source` until C4 is separately approved. C4 is the only added detail fetch, and it stays inside the one `admit_batch`. Amended on 30 October 2026: detail fetching follows the C3 and C4 amendment under "C4 status" when its implementation is approved; the expiry policy is the one recorded in contract §6 on that date, not a redesign. Amended on 31 December 2026: the per-job confirmation check in contract §6 is a further allowed fetch, outside `admit_batch`, that reads a verdict only. Its expiry is the policy recorded in contract §6. The Known jobs observation path also matches jobs hidden only by that rule.
 - Issue #4 test-suite cleanup, except where a crawler gate needs a test it directly owns.
 - The two unrelated local files recorded under B1: `apps/backend/scripts/diagnose_enrichment_bias.py` and `tests/test_link_heuristics.py`. Leave their Pyright-ignore diffs untouched and out of every crawler commit.

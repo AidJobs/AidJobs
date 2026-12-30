@@ -1,6 +1,6 @@
-# Per-job check trial and draft plan (30 December 2026)
+# Per-job check trial and plan (30 December 2026)
 
-**Status: proposal, awaiting the owner.** This file records the findings of the trial for decisions 2 and 3 in `job-freshness-decisions-2026-12-30.md`, a draft contract amendment and a draft build plan. Nothing in sections 7 to 10 is approved. `aidjobs-migration-contract.md` is unchanged; its amendment follows in a separate pull request with its own approval. Today's D-7 rules stay in force until switch-on.
+**Status: approved by the owner on 31 December 2026, with changes.** This file records the findings of the trial for decisions 2 and 3 in `job-freshness-decisions-2026-12-30.md`, the contract amendment and the build plan. Sections 7 and 8 are approved with the changes listed at the top of each, and all six decisions in section 10 are accepted. Of section 9, only the contract text is approved; the rest is a proposed design. The amendment is applied in `aidjobs-migration-contract.md`, effective when that record merges. Today's D-7 rules stay in force until switch-on. Sections 1 to 6, 11 and 12 are the trial record of 30 December, unchanged apart from two dated notes in sections 2 and 5; the 22 January date in section 1 is replaced by the schedule in section 8.
 
 Investigation for the owner's decisions 2 and 3 of 30 December 2026 (evening). No code changes and no database writes. Code read from `main` at `72ca124c` (C-7). Database snapshot 15:16 UTC; fetches 15:24–15:40 UTC.
 
@@ -40,6 +40,7 @@ The claim is **true in the code and affects no rows today**.
 - Now: 60 counted, 60 still active, 0 expired. The first affected row will be SOS Children's Villages' "FACE -TO - FACE FUNDRAISING OFFICER" (deadline 2 January 2027), counted wrongly from the 3 January pass. It is the only hidden job with a deadline before February.
 - `UNSUPPRESS_SOURCE_SQL` also has no status filter, so a later successful read would clear the marker on such expired rows and report them as updated.
 - Recommendation: add `AND status = 'active'` to that count in its own small PR on 4 January.
+- 31 December 2026: this fix is folded into build PR 4 (section 8, "Approved changes").
 
 ## 3. Sources by hiring system and sampling
 
@@ -199,6 +200,8 @@ Can't-tell answers:
 
 ### Exploratory endpoints (each would need approval)
 
+Owner decision, 31 December 2026: neither endpoint is used.
+
 - **BambooHR** `/{id}/detail`: 5 of 5 correct. Not needed, because the apply page already works.
 - **UN Careers** `/api/public/opening/jo/{id}/en`: returned the job, its status and end date, with the message "Updated the view count successfully." The trial stopped after one request because each call changes the UN's counter. `careers.un.org/robots.txt` serves the application shell, so there are no robots rules. Recommendation: do not use it.
 
@@ -231,7 +234,15 @@ The undecided Common Future job, "Chief Financial and Operating Officer", is ano
 
 Applied to today's snapshot, the trial's rules would remove 25 jobs and hide 3. The narrower duplicate rule in 8.3 removes 24.
 
-## 7. Draft contract section 6 amendment (not approved)
+## 7. Contract section 6 amendment (approved 31 December 2026)
+
+**Approved changes and notes (31 December 2026).** The owner's approval of that day is the separate written decision contract section 6 requires.
+
+- The recommendations in 7.1 are accepted. 7, 14 and 30 days stay.
+- 7.2, 7.3 and 7.4 are applied to `aidjobs-migration-contract.md` word for word, changing only the decision date to 31 December 2026. The quoted text below is kept as drafted, with 30 December 2026; the applied text carries 31 December 2026.
+- The two search-order edits quoted in section 9 are applied in the same amendment, with the same date change, so the later search-order build needs no contract edit.
+- The same amendment corrects the Workday example in contract §9: the words " and Church World Service's" were removed from "(`/recruiting/{tenant}/{site}`; for example WFP's and Church World Service's)".
+- The related edits in 7.5 are made in the same pull request. The date in the 7.5 text is changed to 31 December 2026.
 
 ### 7.1 Beyond decision 2
 
@@ -300,11 +311,48 @@ Immediately after the bullet "- **Unchanged:** existing absence (≥2 counting r
 ### 7.5 Interactions
 
 - **D-9 (keep 404):** unchanged. An employer's 410 is evidence for us only. A hidden job answers 404 at once, as under D-7. A job expired by this rule, hidden before or not, gets the usual 30-day closed page and then 404.
-- **Crawler completion plan:** principle 4 and "Failed or partial crawls cannot expire or delete jobs." still hold. Append to the bullet ending "the expiry policy is the one recorded in contract §6 on that date, not a redesign." and, as a new bullet, after "Rows with any other rejection are not opened, since no page can change it.": "Amended on 30 December 2026: the per-job confirmation check in contract §6 is a further allowed fetch, outside `admit_batch`, that reads a verdict only. Its expiry is the policy recorded in contract §6. The Known jobs observation path also matches jobs hidden only by that rule."
+- **Crawler completion plan:** principle 4 and "Failed or partial crawls cannot expire or delete jobs." still hold. Append to the bullet ending "the expiry policy is the one recorded in contract §6 on that date, not a redesign." and, as a new bullet, after "Rows with any other rejection are not opened, since no page can change it.": "Amended on 31 December 2026: the per-job confirmation check in contract §6 is a further allowed fetch, outside `admit_batch`, that reads a verdict only. Its expiry is the policy recorded in contract §6. The Known jobs observation path also matches jobs hidden only by that rule."
 - **Growth plan:** add the same exception to 4.1 item 4 ("Job pages opened only for new jobs") and to 4.3 "Observation rule". Under "Hidden jobs", note that the stated reason no longer holds for these jobs and that they stay outside absence expiry and the half-match test because this rule handles them. For 4.5, the brake of 40 fits Google's quota of 200 notices a day at today's size; at 25,000 jobs the brake is 375, so notices above the quota must be queued or dropped.
 - **Other records:** mark the parked apply-link schedule and soft-404 expiry rows as taken up for unconfirmed jobs only. Update `job-freshness-decisions-2026-12-30.md`, D-7 and D-3 in `decisions.md` and the tech-debt plan, and the debt register rows on unseen jobs and D-7 probe limits.
 
-## 8. Draft build plan (not approved)
+## 8. Build plan (approved 31 December 2026)
+
+### Approved changes (31 December 2026)
+
+The owner gave the separate approval of this build plan on 31 December 2026. Building starts only after the amendment has merged. The approval covers no merge: each merge needs its own approval. Where the list below differs from 8.1–8.17, which are kept as drafted, this list applies.
+
+**Schedule and order** (replaces the table in 8.14, the order in 8.3 and the dates in 8.7 and section 9)
+
+- Build now. The five build PRs, the migration and the start of the report-only week are targeted by 4 January 2027. Switch-on is about 13 January 2027, with its own approval.
+- The 15 January checkpoint and keeping D-7 if switch-on slips (8.15) stay.
+- The search order, lasting pause and city flip may be built during the report-only week, after the build PRs have merged.
+- iCIMS no longer blocks later work. The three sources stay unchanged and the automatic retries run; the standing daily recovery approval is declined. From 6 January each execution run checks their DNS read-only, and the control room proposes recovery if iCIMS is back and a source is still paused. Validating an iCIMS check follows its return.
+- The day-one estimate in 8.7 was made for 22 January. The iCIMS jobs pass 30 days on 15–16 January (8.3), after the new switch-on target; the report-only week projects the removals. If iCIMS is still down, the switch-on approval should consider an allowance covering 15–16 January.
+
+**Stacked pull requests.** Draft PRs 3 to 7 of 8.14 are built as a stack: each branch starts from the one below and its PR targets that branch, so CI and review cover only its own changes. Interfaces are fixed first so independent pieces can be built in parallel. Tests first, an independent review of each PR, and a re-review when fixes change logic. New test files go in both CI lists.
+
+| Build PR | Draft PR (8.14) | Content |
+|---|---|---|
+| 1 | 3 | Classifier and fetch plans (8.3), with no callers |
+| 2 | 4 | Held migration, daily run and modes (8.1, 8.2, 8.4–8.7, 8.13) |
+| 3 | 5 | Crawl restore and observation (8.8) |
+| 4 | 6 | Catalogue, mail and D-3 script (8.9–8.11), plus the still-hidden count fix from section 2 (draft PR 2) |
+| 5 | 7 | Promote the migration, with the grants and test updates in 8.1; marked as needing production approval (after a backup) |
+
+Draft PR 1 is the amendment pull request of 31 December 2026. Fixes from the week (draft PR 8), switch-on (draft PR 9) and the later docs catch-up and D-7 code removal (draft PR 11) are outside this build approval.
+
+**Changes and clarifications**
+
+- **Mode (8.7, 8.14):** the code constant is `report`, so the rule stays off until the migration is applied and the report-only week starts with the promote. No allowance is set. (Any allowance for switch-on stays with that approval.)
+- **Fetching (8.5, 8.12):** one check at a time. Parallel hosts are left for later growth.
+- **Endpoints (8.3):** the UN Careers and BambooHR exploratory endpoints are not used.
+- **Mail already sent (8.2):** decide whether today's mail has already gone from the stored `crawl_health_mail` claim, because `_daily_probe_until` is set again after a restart. A run first started after that day's mail waits for the next day.
+- **Report-only (8.13):** validation fetches stop after the first seven report-only days. The ids of the trial's sampled jobs are stored so they are excluded. Switch-on removals are projected for three days ahead, per source.
+- **Public end date (build PR 4):** in every mode, in the two public job responses, each response keeps the keys it has today (`/api/jobs/{id}` has only `working_end_at`), but `valid_through` comes only from the employer's deadline and `working_end_at` is null. The stored column and its writer are unchanged. The contract goldens are updated.
+- **Runbook:** add `docs/runbooks/per-job-check.md`: the override setting and how to set it on both units, what each alert means, how to release the brake, the read-only queries that judge the report-only week, and the undo statement of 8.17 tested locally. The pre-apply checks and rollback steps go in `infra/migrations/held/README.md`.
+- **Fixtures (8.16):** the trial's saved pages are copied from `%TEMP%\aj34\trial` to the git-ignored `raw-html/per-job-trial-2026-12-30/` in the main folder. Only small excerpts without tokens or personal data are committed. The new classifier is replayed over all saved trial pages and the result reported per system. Only if those pages are missing, up to 60 GETs may be made from the server through the fetch policy, one at a time, skipping Sites, WRI, UN Careers, iCIMS and Oxfam GB and stopping on a host after a refusal.
+- **Before handover:** run the selection query and the outage gate read-only against production and report how many jobs would be due and whether the gate would pass.
+- **Limits:** if the build needs anything the amended contract does not allow, stop that point and report it.
 
 ### 8.1 Storage
 
@@ -438,6 +486,8 @@ For comparison, 173 jobs fall due for D-7's re-check on 27 January, handled in b
 
 ### 8.14 Pull requests and schedule
 
+The table and the paragraph after it are the draft of 30 December, kept as history. "Approved changes" above replaces them. The paragraph on modes applies.
+
 | PR | Content | Target merge |
 |---|---|---|
 | 1 | Docs: amendment and related records | Mon 4 Jan |
@@ -481,7 +531,9 @@ Not recommended: a pause of D-7's shelf re-check. It would need this extra claus
 2. To reverse a bad day, an approved one-off statement returns each id in `applied` to its prior state if it is still as the run left it and its deadline has not passed.
 3. Returning to D-7, including by reverting code, needs its own approved PR. The column and table can stay; a held rollback file drops them later.
 
-## 9. Draft search order (decision 3, not approved)
+## 9. Search order (decision 3; contract text approved 31 December 2026, design proposed)
+
+**Status, 31 December 2026.** The owner approved the two contract edits quoted below, and they are applied in `aidjobs-migration-contract.md` with the date 31 December 2026 (the quote keeps 30 December as drafted). `public-ux-direction.md` is updated. The search order may be built during the report-only week, after the per-job build PRs have merged; the timing in the next paragraph and in 8.14 no longer applies. The rest of this section is the proposed design for that later build. It is not one of the six decisions in section 10, and the build needs its own approval.
 
 Built after switch-on and the iCIMS fix. Today `sort_by_deadline` puts undated jobs after all 915 dated ones, alphabetically.
 
@@ -517,7 +569,9 @@ Built after switch-on and the iCIMS fix. Today `sort_by_deadline` puts undated j
 - **Missed:** "General Interest" (2), "Spontaneous application" (2), "Application Générale" (2), "Bolsa de Talento CIMMYT - Postulación General", "Initiativbewerbungen", "International Consultant Pool…", "Pitch a Role / General Opportunities", "Interested in working at…?", and four dated UN "Global Language Register" posts.
 - **Recommendation:** narrow expression-of-interest matching to general or speculative wording, and add the missed patterns (15 more open jobs, 11 undated). Keep the Python and SQL patterns in step. These changes also move the 3,000 count. Leave on-call and substitute roles alone.
 
-## 10. Decisions for the owner
+## 10. Decisions for the owner (all six accepted 31 December 2026)
+
+The owner accepted all six recommendations on 31 December 2026. For item 3 the schedule is the revised one in "Approved changes" (section 8).
 
 1. Approve the amendment in section 7 with the recommendations in the "Beyond decision 2" table (7.1). Recommended: yes.
 2. Jobs on refusing or tightly capped hosts count as can't tell from the third such day (8.4). Recommended: yes. The alternative leaves them visible until a crawl sees them.

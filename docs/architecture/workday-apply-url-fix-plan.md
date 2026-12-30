@@ -68,8 +68,8 @@ Do **not** backfill before Live: the next crawl would rewrite Apply URLs back to
 
 | Item | Why later |
 | --- | --- |
-| Closed-banner / soft-404 expiry (Greenhouse “filled”, employer closed copy) | Needs contract §6 plan (already parked) |
-| Periodic Apply-link health job | Useful after Workday is fixed; separate design (rate limits, WAF false positives) |
+| Closed-banner / soft-404 expiry (Greenhouse “filled”, employer closed copy) | Needs contract §6 plan (already parked). Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
+| Periodic Apply-link health job | Useful after Workday is fixed; separate design (rate limits, WAF false positives). Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
 | iCIMS 405 / Clinton 403 on script GET | Not visitor-facing construction bugs |
 | Centralising all readers’ Apply URL builders | Unnecessary for this defect; high scope |
 | Generic JSON `id→url` invent / `save_jobs` listing fallback | Medium risk in code review map; **no live open-job evidence** in this census — own investigate if it appears |

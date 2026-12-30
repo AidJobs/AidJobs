@@ -173,7 +173,7 @@
   **After S-5** (these files move to the crawl program):
 - **C-6, scheduler.** Pick due sources and their order in SQL; wake at the next due time; skip the sleep when a backlog exists.
 - **C-7, daily pass and mail as their own timed tasks.** The daily pass runs at about 00:00 UTC; shelf probes are not repeated every loop. Done in #660 `72ca124c` (30 December 2026): the pass runs at 00:01 UTC and on startup.
-- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates. **Owner decision, 30 December 2026:** this replaces the adaptive rules of decision 13 (W-39). The rate comes from inserted jobs over the last 14 days of ok and warn listing crawls, without the source's first crawl; the interval is the time expected for one new job, at least 6 hours and at most 3 days with open jobs (so D-7's 7-day unread rule cannot hide them) or 14 days with none. The org-type default applies under 3 days of history, and a custom `crawl_frequency_days` stays the interval. **Amended by the owner on the evening of 30 December 2026** (`job-freshness-decisions-2026-12-30.md`, decision 1): every source with jobs is crawled at least every 3 days; a custom `crawl_frequency_days` is capped at 3 days while the source has jobs; jobs hidden by D-7 count as jobs for scheduling. The 29 active sources with a custom 7 days, all added on 6–7 December with no recorded reason, move to Auto; the write itself needs its own approval. Built in #659; the write is prepared and not run (appendix of that file).
+- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates. **Owner decision, 30 December 2026:** this replaces the adaptive rules of decision 13 (W-39). The rate comes from inserted jobs over the last 14 days of ok and warn listing crawls, without the source's first crawl; the interval is the time expected for one new job, at least 6 hours and at most 3 days with open jobs (so D-7's 7-day unread rule cannot hide them) or 14 days with none. The org-type default applies under 3 days of history, and a custom `crawl_frequency_days` stays the interval. **Amended by the owner on the evening of 30 December 2026** (`job-freshness-decisions-2026-12-30.md`, decision 1): every source with jobs is crawled at least every 3 days; a custom `crawl_frequency_days` is capped at 3 days while the source has jobs; jobs hidden by D-7 count as jobs for scheduling. The 29 active sources with a custom 7 days, all added on 6–7 December with no recorded reason, move to Auto; the write itself needed its own approval. Done in #659 `cabbd4f1` (31 December 2026); the write was approved and run that night (appendix of that file).
 
 ### Wave 3: search refreshes only what changed (lane R; after S-3, because it shares `catalogue_rebuild.py`)
 
@@ -227,7 +227,9 @@
 
   **30 December 2026:** the owner set the pass mark as under 800 MB and a change-only pass under 5 seconds, and allowed a throwaway local PostgreSQL database.
 
-  Result (30–31 December 2026; harness in #663, not merged): **fail at 25,000 jobs on pass time; memory passes.** Projected memory about 630–670 MB; change-only pass for 37 changed jobs 8.4 s conservative / 5.6 s central. Neither trimming nor the 4 GB server fixes pass time. Proposed, awaiting the owner: keep the 2 GB server and make the remaining whole-catalogue steps of the pass incremental before about 10,000 jobs. Details: `job-freshness-decisions-2026-12-30.md`.
+  Result (30–31 December 2026; harness in #663, merged 31 December 2026): **fail at 25,000 jobs on pass time; memory passes.** Projected memory about 630–670 MB; change-only pass for 37 changed jobs 8.4 s conservative / 5.6 s central. Neither trimming nor the 4 GB server fixes pass time. Details: `job-freshness-decisions-2026-12-30.md`.
+
+  **Owner decision, 31 December 2026:** keep the 2 GB server. Before the catalogue reaches 10,000 jobs, make the remaining whole-catalogue steps of the pass incremental and confirm with the harness. The R-3 backfill moves to that same step. Neither is built now.
 - **P-2, live check after waves 1–3.** Same method as Step 1. Compare against the 26 December baseline:
   - crawls per day;
   - false updates;
@@ -264,9 +266,40 @@
 
 ## 6. Suggested merge queue (one at a time)
 
-### Order of 30 December 2026
+### Order of 31 December 2026
 
-This order replaces the earlier queue below. The job freshness decisions it carries out are in `job-freshness-decisions-2026-12-30.md`. The approval rules in section 3 still apply. C-7 merged that evening (#660 `72ca124c`).
+This order replaces the order of 30 December below. The approval rules in section 3 still apply. Details: `job-freshness-decisions-2026-12-30.md` and `per-job-check-trial-2026-12-30.md`.
+
+**Owner decisions, 31 December 2026**
+
+1. **P-1:** keep the 2 GB server. Before the catalogue reaches 10,000 jobs, make the remaining whole-catalogue steps of the pass incremental and confirm with the harness. The R-3 backfill moves to that same step. Neither is built now.
+2. **Per-job rule:** the recommendations in section 7.1 and all six in section 10 of `per-job-check-trial-2026-12-30.md` are accepted, including that jobs on refusing or tightly capped hosts count as can't tell from the third such day. 7, 14 and 30 days stay. The UN Careers and BambooHR exploratory endpoints are not used.
+3. **Schedule:** build now. Target the migration and the start of the report-only week by 4 January 2027 and switch-on about 13 January 2027. The 15 January checkpoint and keeping D-7 if switch-on slips stay.
+4. **iCIMS:** keep the three sources unchanged and let the automatic retries run. The standing daily recovery approval is declined. From 6 January 2027 each execution run checks their DNS read-only; if iCIMS is back and a source is still paused, the control room proposes recovery. Validating an iCIMS check follows its return. This no longer blocks later work.
+5. **Order:** the search order, lasting pause and city flip may be built during the report-only week, after the per-job build PRs have merged. Lane F onward is unchanged.
+
+**Order**
+
+1. Done on 31 December 2026: C-8 (#659 `cabbd4f1`), the Auto switch, the end-date removal (#662) and P-1 (#663)
+2. The contract amendment for the per-job rule and the search order (docs only, 31 December 2026)
+3. The five stacked per-job build PRs, by 4 January 2027. Each merge needs its own approval; the promote of the migration needs production approval after a backup
+4. The report-only week, from the promote. During that week, after the build PRs have merged, the search order, the lasting pause and the city flip may be built; any not built then keep their place before lane F
+5. Switch-on of the per-job rule, about 13 January 2027, with its own approval
+6. Checkpoint on 15 January 2027. D-7 stays in force if switch-on slips
+7. Lane F splits, with P-2 once C-8 has settled
+8. DOC-4
+9. Organisation and EIN creation, and T2-18 (country gap), before the employer wave
+10. The employer wave
+11. T2-19 (pay) and T8-06 (privacy), before beta
+
+Outside the fixed order:
+
+- **iCIMS** follows its return and blocks nothing. Read-only DNS check in each execution run from 6 January 2027.
+- **Incremental pass and R-3 backfill:** one step triggered by catalogue size, before 10,000 jobs. The backfill keeps its own approval.
+
+### Order of 30 December 2026 (kept as history)
+
+This order replaced the earlier queue below. The job freshness decisions it carries out are in `job-freshness-decisions-2026-12-30.md`. The approval rules in section 3 still apply. C-7 merged that evening (#660 `72ca124c`).
 
 1. C-8 (#659) and the Auto switch (decision 1; the write to Auto is prepared, not run, and needs its own approval)
 2. The end-date removal (#662; decision 4)
@@ -282,7 +315,7 @@ This order replaces the earlier queue below. The job freshness decisions it carr
 
 ### Earlier queue (26 December 2026, kept as history)
 
-By the morning of 30 December 2026 every item above DOC-3 except C-7 and C-8 had merged. C-7 merged that evening. The actual merge order is in the ledger and `ledger-archive/closeout-2026-12-27-29.md`.
+By the morning of 30 December 2026 every item above DOC-3 except C-7 and C-8 had merged. C-7 merged that evening and C-8 on 31 December. The actual merge order is in the ledger, `ledger-archive/closeout-2026-12-27-29.md` and `ledger-archive/closeout-2026-12-30.md`.
 
 1. DOC-1
 2. Q-2

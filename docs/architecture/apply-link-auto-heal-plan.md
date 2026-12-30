@@ -1,6 +1,6 @@
 # Apply-link auto-heal plan
 
-**Status:** PR 1 Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). **PR 2 (stock backfill) skipped**, 5 December 2026 — read-only census: 1,533 open Apply URLs, **0** shape errors / healable **0**. **PR 3a (admin Layer B probe) Done** (health plan PR 2 / PR #354 `237244d`; live-check all inconclusive → stream parked). Optional schedule + §6 expiry remain later, each with its own approve.  
+**Status:** PR 1 Done, 5 December 2026 (PR #349 `ca182bc`; Render Live confirmed). **PR 2 (stock backfill) skipped**, 5 December 2026 — read-only census: 1,533 open Apply URLs, **0** shape errors / healable **0**. **PR 3a (admin Layer B probe) Done** (health plan PR 2 / PR #354 `237244d`; live-check all inconclusive → stream parked). Optional schedule + §6 expiry remain later, each with its own approve. Both are taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only (`per-job-check-trial-2026-12-30.md`).  
 
 **Goal:** before a job is stored for the public site, centrally **check** the Apply URL’s construction; when the correct URL is **deterministic**, **rewrite** it (and `canonical_hash`) automatically; when it is wrong and **not** healable, **do not publish** that candidate. Live “page is dead” handling stays a later §6 step (expire, do not invent a link).
 
@@ -59,7 +59,7 @@ In `contracts/persist.py` `persist_candidate`, **before** `both_keys` / upsert (
 | Item | Why |
 | --- | --- |
 | HTTP probe on every job every crawl | Nature/WAF 429; false “fixes” |
-| Auto-rewrite from a soft-404 body | No correct Apply URL; needs **expiry (§6)**, separate approve |
+| Auto-rewrite from a soft-404 body | No correct Apply URL; needs **expiry (§6)**, separate approve. Expiry: taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
 | Merging all reader URL builders into one | Persist heal is the net; readers stay owners of construction |
 | Changing `link_validator` production cache semantics | Separate; WAF false positives |
 
@@ -77,7 +77,7 @@ In `contracts/persist.py` `persist_candidate`, **before** `both_keys` / upsert (
 | 8 | BambooHR `/careers/list` as apply | `reject` |
 | 9 | Personio `/xml` as apply | `reject` |
 | 10 | UNICEF / own-site absolute job URL | `ok` (no ATS heal rule) |
-| 11 | Soft-404 / closed banner on a good-shaped URL | Unchanged this plan; §6 later |
+| 11 | Soft-404 / closed banner on a good-shaped URL | Unchanged this plan; §6 later. Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
 | 12 | Probe 202/429/WAF | Never heal or expire from that alone |
 | 13 | Admin data-quality report | Still flags shape errors; heal reduces live incidence |
 | 14 | One-time stock still healable after merge | Dry-run/apply backfill script (Workday-class only), own approve before `--apply` |
@@ -106,8 +106,8 @@ In `contracts/persist.py` `persist_candidate`, **before** `both_keys` / upsert (
 ### PR 3 — Layer B admin / schedule / §6
 
 - **3a Done** (5 December 2026): admin gated Layer B probe on Data Quality (health plan PR 2 / PR #354); live-check Verified (all inconclusive); stream parked.  
-- **Later:** optional low-frequency schedule (own approve).  
-- Soft-404 / closed-banner → expiry under §6 (contract decision; not while samples stay inconclusive).
+- **Later:** optional low-frequency schedule (own approve). Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only.  
+- Soft-404 / closed-banner → expiry under §6 (contract decision; not while samples stay inconclusive). Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only.
 
 
 ## Acceptance (PR 1)
