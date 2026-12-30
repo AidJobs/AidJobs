@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import itertools
 import json
 from datetime import date, datetime, timedelta, timezone
 
@@ -27,8 +28,11 @@ TODAY = {
 COUNTS = {"due": 40, "checked": 30, "kept": 12, "removed": 4, "hidden": 3, "restored": 2,
           "cant_tell": 9, "cant_tell_no_fetch": 6, "waiting": 7, "still_hidden": 21,
           "alerts": [], "skip_reason": None, "outage_reasons": []}
-TOTALS = ("checked 30, kept 12, removed 4, hidden 3, restored 2, can't tell 9,"
-          " can't tell without fetch 6, waiting 7, still hidden 21")
+COUNTED = ("checked 30, kept 12, removed 4, hidden 3, restored 2, can't tell 9,"
+           " can't tell without fetch 6, waiting 7")
+TOTALS = COUNTED + ", still hidden 21"  # report: the simulated figure
+LIVE_TOTALS = COUNTED + ", still hidden 2"  # live: counted when the mail is built
+CAVEAT = "based on jobs already due or on unread sources, ignoring caps, guard and brake"
 NAMES = {"s1": "Hope Trust", "s2": "Relief Fund", "s3": "Small Org"}
 PER_SOURCE = {
     "s1": {"system": "lever", "waiting": 5, "cant_tell": 5},
@@ -189,7 +193,7 @@ def test_live_leads_with_alerts_sources_and_totals(layout):
                            " limit 40.")
     _in_order(body, "ALERTS:", "Check cap reached", "Sources not read for 3 days (1;",
               "Stale Org — 4 days unread, 8 at risk, 2 hidden, next crawl 2027-01-21",
-              "Per-job checks today:", TOTALS,
+              "Per-job checks today:", LIVE_TOTALS,
               "Waiting by source: Hope Trust 5, Relief Fund 2",
               "Sources with 5 or more can't-tell jobs:",
               "Relief Fund (un) — 7 can't tell (6 without fetch)",
@@ -198,7 +202,7 @@ def test_live_leads_with_alerts_sources_and_totals(layout):
     assert "Small Org" not in body
     for gone in ("D-7", "Shelf-life", "Unread-source"):
         assert gone not in body
-    assert section.subject(BASE) == f"[ALERT: per-job check daily brake +1 more] {BASE}"
+    assert section.subject(BASE) == f"[ALERT: per-job check daily brake] {BASE}"
 
 
 def test_a_quiet_live_day_has_no_alert():
@@ -210,15 +214,59 @@ def test_a_quiet_live_day_has_no_alert():
     assert "Waiting by source" not in body and "can't-tell jobs" not in body
 
 
-@pytest.mark.parametrize("code, label", [
-    ("brake_day", "daily brake"), ("brake_week", "seven-day brake"), ("outage", "outage"),
-    ("network", "network failures"), ("controls", "control checks failed"),
-    ("guarded", "jobs guarded"), ("late", "run too late"), ("time_limit", "time limit"),
-    ("cap", "check cap"), ("error", "run error"), ("New Thing\n", "new thing")])
-def test_every_alert_reaches_the_body_and_the_subject(code, label):
-    section = _section(row=_row(counts={**COUNTS, "alerts": [code, code]}))
+@pytest.mark.parametrize("state, code, label", [
+    ("braked", "brake_day", "daily brake"), ("braked", "brake_week", "seven-day brake"),
+    ("skipped", "outage", "outage"), ("braked", "network", "network failures"),
+    ("braked", "controls", "control checks failed"), ("skipped", "late", "run too late"),
+    ("skipped", "error", "run error"), ("applied", "New Thing\n", "new thing")])
+def test_serious_alerts_reach_the_body_and_the_subject(state, code, label):
+    counts = {**COUNTS, "alerts": [code, code]}
+    if state == "skipped":
+        counts["skip_reason"] = code
+    section = _section(row=_row(state=state, counts=counts))
     assert section.lead[0] == "ALERTS:" and section.lead[2] == ""
     assert section.subject(BASE) == f"[ALERT: per-job check {label}] {BASE}"
+
+
+@pytest.mark.parametrize("code, text", [
+    ("guarded", "jobs spared"), ("time_limit", "Time limit reached"),
+    ("cap", "Check cap reached")])
+def test_routine_alerts_stay_in_the_body(code, text):
+    section = _section(row=_row(counts={**COUNTS, "alerts": [code]}))
+    assert section.lead[0] == "ALERTS:" and text in section.lead[1]
+    assert section.subject(BASE) == BASE
+
+
+def test_the_subject_counts_only_serious_alerts():
+    counts = {**COUNTS, "alerts": ["brake_day", "brake_week", "guarded", "cap"]}
+    section = _section(row=_row(state="braked", counts=counts))
+    assert section.lead[5] == ""
+    assert section.subject(BASE) == f"[ALERT: per-job check daily brake +1 more] {BASE}"
+
+
+def test_the_guard_alert_names_its_sources():
+    row = _row(counts={**COUNTS, "alerts": ["guarded"], "guarded": 4},
+               per_source={"s1": {"guarded": 1}, "s2": {"guarded": 3}, "s3": {"guarded": 0}})
+    assert _section(row=row).lead[1] == (
+        "  - 4 jobs spared: their source had no recent crawl attempt"
+        " (Relief Fund 3, Hope Trust 1).")
+
+
+def test_the_seven_day_brake_includes_today():
+    counts = {"alerts": ["brake_week"], "removals_proposed": 10, "week_removals": 85,
+              "brake_week": 80}
+    assert _section(row=_row(state="braked", counts=counts)).lead[1] == (
+        "  - Seven-day brake: 10 jobs to remove or hide today, 85 counted over seven days"
+        " including today's, limit 80. None removed or hidden today.")
+
+
+@pytest.mark.parametrize("reason", ["error", "late", "outage"])
+def test_a_skipped_day_shows_no_stored_still_hidden(reason):
+    counts = {"alerts": [reason], "skip_reason": reason, "still_hidden": 0}
+    live = "\n".join(_section(row=_row(state="skipped", counts=counts)).lead)
+    assert "waiting 0, still hidden 2" in live
+    report = "\n".join(_section("report", row=_row("report", "skipped", counts=counts)).tail)
+    assert "waiting 0" in report and "still hidden" not in report
 
 
 def test_braked_and_skipped_days_always_alert():
@@ -280,8 +328,12 @@ def test_odd_stored_values_do_not_break_the_mail():
     row = _row(counts=json.dumps({"checked": "x", "kept": None, "alerts": "cap"}),
                per_source={"s1": None, "s2": {"waiting": [1]}})
     assert "checked 0, kept 0" in "\n".join(_section(row=row).lead)
-    row = _row("report", counts=[], per_source="nope", projection={"days": [None]})
-    assert _section("report", row=row, history=[{"validation": [None, 3]}]).tail
+    row = _row("report", counts=[], per_source="nope",
+               projection={"days": [None], "following": [None, {"per_source": 3}]})
+    history = [{"validation": [None, 3], "hosts": {"h": None, "i": {"refused": "x"}}},
+               {"day": "soon", "state": "applied", "hosts": [],
+                "validation": [{"id": [1], "expected": "open"}]}]
+    assert _section("report", row=row, history=history).tail
 
 
 def test_no_job_is_listed():
@@ -322,8 +374,12 @@ PROJECTION = {"days": [_entry("2027-01-21", 8), _entry("2027-01-22"), _entry("20
 P_NAMES = {f"p{i:02d}": f"Proj {i:02d}" for i in range(30)}
 
 
-def _v(expected, verdict, validated=True, outcome="fetched", system="lever"):
-    return {"id": "j", "source_id": "s1", "system": system, "validated": validated,
+_ids = itertools.count()
+
+
+def _v(expected, verdict, validated=True, outcome="fetched", system="lever", job=None):
+    return {"id": job or f"j{next(_ids)}", "source_id": "s1", "system": system,
+            "validated": validated,
             "expected": expected, "verdict": verdict, "outcome": outcome, "reason": "r"}
 
 
@@ -333,6 +389,7 @@ HISTORY = [
                     _v("closed", "closed"), _v("closed", "closed")]},
     {"day": DAY - timedelta(days=1), "state": "skipped", "validation": None},
     {"day": DAY, "state": "braked",
+     "hosts": {"jobs.example.org": {"system": "lever", "fixed": False, "extra_refused": 1}},
      "validation": [_v("closed", "unknown", outcome="refused"),
                     _v("closed", "closed", validated=False, system="taleo")]},
 ]
@@ -353,16 +410,104 @@ def test_report_keeps_todays_mail_and_adds_a_block(layout):
     assert section.subject(BASE) == BASE
     _in_order(body, "Stale Org", "What would have happened:", TOTALS,
               "Waiting by source: Hope Trust 5", "Validation so far:",
-              "Complete days: 2 of 3 recorded", "Known-open jobs called closed: 1 of 2",
+              "Complete days: 2 of 7 (2027-01-18 to 2027-01-24, 4 days to come;"
+              " pass: 6 of 7)", "Known-open jobs called closed: 1 of 2",
               "on validated systems: 2 of 3 (66%)", "on other systems: 1 of 1",
-              "Validation checks refused: 1", "ashby: 1 known-open called closed",
-              "lever: 1 of 3 known-closed missed, 1 refused",
-              "Projected removals if switched on that day:",
+              "Hosts without a fixed limit that refused checks: 1 (pass: 0)",
+              "jobs.example.org (lever)", "ashby: 1 known-open called closed",
+              "lever: 1 of 3 known-closed missed",
+              "Projected removals if switched on that day:", CAVEAT,
               "2027-01-21: removed 10, hidden 20", "Proj 07: removed 1, hidden 7",
               "and 3 more sources: removed 3, hidden 3",
               "2027-01-22:", "2027-01-23:",
               "Planned switch-on 2027-01-25: removed 10, hidden 20",
               "Proj 29: removed 1, hidden 29", "and 5 more sources: removed 5, hidden 10")
+    assert "last three" not in body and "after switch-on" not in body
+
+
+def _validation(*history):
+    return "\n".join(_report(history=list(history)).tail)
+
+
+def _h(ago, state="applied", *validation, hosts=None):
+    return {"day": DAY - timedelta(days=ago), "state": state,
+            "validation": list(validation), "hosts": hosts or {}}
+
+
+def test_complete_days_start_with_the_first_day_that_ran():
+    body = _validation(_h(1, "skipped"), _h(0))
+    assert "Complete days: 1 of 7 (2027-01-20 to 2027-01-26, 6 days to come;" in body
+    assert "Complete days: 0 of 7 (the week starts" in _validation(_h(0, "skipped"))
+
+
+def test_complete_days_use_the_runbooks_week():
+    # Ten days: two skipped and one missing inside the week, three complete after it.
+    history = [_h(10, "skipped"), _h(9), _h(8, "skipped"), _h(7, "braked"),
+               _h(6, "skipped"), _h(4), _h(3), _h(2), _h(1), _h(0)]
+    body = _validation(*history)
+    _in_order(body, "Complete days: 4 of 7 (2027-01-11 to 2027-01-17; pass: 6 of 7)",
+              "Complete days in the last three: 3 of 3")
+    # Today has no row and counts as incomplete.
+    assert "Complete days in the last three: 2 of 3" in _validation(*history[:-1])
+
+
+def test_each_validated_job_counts_once():
+    body = _validation(
+        _h(2, "applied", _v("open", "closed", job="a", system="ashby"),
+           _v("open", "open", job="b"), _v("closed", "unknown", job="c"),
+           _v("closed", "closed", job="d"),
+           _v("closed", "closed", validated=False, job="e")),
+        _h(1, "applied", _v("open", "open", job="a"), _v("open", "open", job="b"),
+           _v("closed", "closed", job="c"), _v("closed", "open", job="d"),
+           _v("closed", "unknown", validated=False, job="e")),
+        # Only validated samples judge a known-closed job.
+        _h(0, "applied", _v("closed", "unknown", validated=False, job="c")))
+    assert "Known-open jobs called closed: 1 of 2" in body
+    assert "on validated systems: 1 of 2 (50%)" in body
+    assert "on other systems: 0 of 1" in body
+    assert "ashby: 1 known-open called closed" in body
+    assert "lever: 1 of 2 known-closed missed" in body
+
+
+def test_refusals_count_hosts_without_a_fixed_limit():
+    body = _validation(
+        _h(2, hosts={"a.test": {"system": "lever", "fixed": False, "refused": 1},
+                     "w.test": {"system": "workday", "fixed": True, "refused": 1},
+                     "ok.test": {"system": "lever", "fixed": False, "fetched": 3,
+                                 "streak": 2, "listing": {"s1": {"streak": 1}}}}),
+        _h(1, "skipped", hosts={"a.test": {"system": "lever", "refused": 1},
+                                "b.test": {"extra_refused": 2}}))
+    _in_order(body, "refused checks: 2 (pass: 0)", "a.test (lever)", "b.test")
+    assert body.count("a.test") == 1 and "w.test" not in body and "ok.test" not in body
+    # A validation outcome alone is not the measure.
+    body = _validation(_h(0, "applied", _v("open", "unknown", outcome="refused")))
+    assert "refused checks: 0 (pass: 0)" in body
+    many = _validation(_h(0, hosts={f"h{n}.test": {"refused": 1} for n in range(11)}))
+    assert "refused checks: 11" in many and "and 3 more hosts" in many
+
+
+def test_the_projection_leaves_out_unknown_jobs():
+    entry = {**_entry("2027-01-25"), "unknown": 1560}
+    body = "\n".join(_report(row=_row("report", projection={"days": [entry],
+                                                            "switch_on": entry})).tail)
+    assert CAVEAT in body and "1560" not in body
+
+
+def test_the_days_after_switch_on_are_compact():
+    following = [_entry("2027-01-26", 5), _entry("2027-01-27", 0), _entry("2027-01-28", 1),
+                 _entry("2027-01-29")]
+    row = _row("report", projection={**PROJECTION, "following": following})
+    tail = _report(row=row).tail
+    assert tail[-4:] == [
+        "  - Days after switch-on, assuming switch-on on 2027-01-25:",
+        "      2027-01-26: removed 10, hidden 20 (Proj 04: 1 removed, 4 hidden;"
+        " Proj 03: 1 removed, 3 hidden; Proj 02: 1 removed, 2 hidden; and 2 more sources)",
+        "      2027-01-27: removed 10, hidden 20",
+        "      2027-01-28: removed 10, hidden 20 (Proj 00: 1 removed, 0 hidden)",
+    ]
+    alone = "\n".join(_report(row=_row("report", projection={"following": following})).tail)
+    assert "Days after switch-on, assuming switch-on on the planned day:" in alone
+    assert CAVEAT in alone
 
 
 def test_report_alerts_stay_in_the_block():
@@ -379,10 +524,11 @@ def test_report_without_a_finished_run(row, text):
     body = "\n".join(_report(row=row, earlier_projection=(DAY - timedelta(days=1),
                                                           PROJECTION)).tail)
     assert text in body and "(no results yet)" in body
-    assert "Complete days: 2 of 3" in body
+    assert "Complete days: 2 of 7" in body
     assert "(from the run of 2027-01-19):" in body and "Planned switch-on" in body
     empty = "\n".join(_report(row=row, history=[]).tail)
-    assert "(none recorded)" in empty and "0 of 0" in empty
+    assert "(none recorded)" in empty and "Complete days: 0 of 7" in empty
+    assert CAVEAT not in empty
 
 
 # --- sending ----------------------------------------------------------------------------------
@@ -404,8 +550,10 @@ def test_the_daily_run_loads_and_sends_the_section(monkeypatch, send, layout, mo
     cur = _Cur()
     sent = send(cur, layout)
     assert asked == [(mode, DAY)]
-    assert "SAVEPOINT job_check_mail" in cur.log
-    assert "RELEASE SAVEPOINT job_check_mail" in cur.log
+    start = cur.log.index("SAVEPOINT job_check_mail")
+    assert cur.log[start + 1:start + 4] == [
+        "SET LOCAL statement_timeout = '15s'; SET LOCAL lock_timeout = '5s'",
+        "ROLLBACK TO SAVEPOINT job_check_mail", "RELEASE SAVEPOINT job_check_mail"]
     assert ("New issues" in sent["text"]) == (layout == "split")
     if mode == "report":
         assert sent["subject"] == BASE and sent["text"].startswith(_todays(layout))
