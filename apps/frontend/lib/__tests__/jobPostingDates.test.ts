@@ -3,8 +3,12 @@
  */
 import { isD7MarkupReady, resolveJobPostingDates } from '../site/jobPostingDates';
 import type { JobPostingDateFields } from '../site/jobPostingDates';
+import type { PublicJob } from '../site/loadPublicJob';
 
-function fields(over: Partial<JobPostingDateFields> = {}): JobPostingDateFields {
+/** The backend still sends its own end date; the rules must ignore it. */
+type Fields = JobPostingDateFields & Pick<PublicJob, 'valid_through' | 'working_end_at'>;
+
+function fields(over: Partial<Fields> = {}): Fields {
   return {
     posted_on: null,
     first_seen_at: null,
@@ -40,10 +44,9 @@ describe('resolveJobPostingDates', () => {
     expect(d.visiblePosting).toEqual({ kind: 'posted', iso: '2026-11-01' });
     expect(d.datePosted).toBe('2026-11-01');
     expect(d.validThroughDate).toBe('2026-12-31');
-    expect(d.validThroughFromWorkingEnd).toBe(false);
   });
 
-  it('with posted_on and no deadline, uses valid_through only when D7 ready', () => {
+  it('with posted_on and no deadline, gives no validThrough even when D7 is ready', () => {
     const withoutD7 = resolveJobPostingDates(
       fields({
         posted_on: '2026-11-01',
@@ -55,7 +58,6 @@ describe('resolveJobPostingDates', () => {
     );
     expect(withoutD7.datePosted).toBe('2026-11-01');
     expect(withoutD7.validThroughDate).toBeNull();
-    expect(withoutD7.validThroughFromWorkingEnd).toBe(false);
 
     const withD7 = resolveJobPostingDates(
       fields({
@@ -66,11 +68,12 @@ describe('resolveJobPostingDates', () => {
         first_seen_at: '2026-11-02T00:00:00+00:00',
       }),
     );
-    expect(withD7.validThroughDate).toBe('2027-01-01');
-    expect(withD7.validThroughFromWorkingEnd).toBe(true);
+    expect(withD7.visiblePosting).toEqual({ kind: 'posted', iso: '2026-11-01' });
+    expect(withD7.datePosted).toBe('2026-11-01');
+    expect(withD7.validThroughDate).toBeNull();
   });
 
-  it('without posted_on and D7 ready: First seen from date_posted', () => {
+  it('without posted_on and D7 ready: First seen from date_posted, no validThrough', () => {
     const d = resolveJobPostingDates(
       fields({
         first_seen_at: '2026-11-02T12:00:00+00:00',
@@ -81,8 +84,7 @@ describe('resolveJobPostingDates', () => {
     );
     expect(d.visiblePosting).toEqual({ kind: 'first_seen', iso: '2026-11-02' });
     expect(d.datePosted).toBe('2026-11-02');
-    expect(d.validThroughDate).toBe('2027-01-01');
-    expect(d.validThroughFromWorkingEnd).toBe(true);
+    expect(d.validThroughDate).toBeNull();
   });
 
   it('without posted_on and D7 not ready: no first-seen line and no datePosted fallback', () => {
@@ -111,21 +113,44 @@ describe('resolveJobPostingDates', () => {
     );
     expect(d.visiblePosting).toBeNull();
     expect(d.datePosted).toBeNull();
-    expect(d.validThroughDate).toBe('2027-01-01');
-    expect(d.validThroughFromWorkingEnd).toBe(true);
+    expect(d.validThroughDate).toBeNull();
   });
 
-  it('deadline wins over working end for validThrough', () => {
+  it('never takes validThrough from valid_through or working_end_at alone', () => {
+    const base = { first_seen_at: '2026-11-02', date_posted: '2026-11-02' };
+    for (const deadline of [null, '', '  ', 'not-a-date']) {
+      for (const ends of [
+        { valid_through: '2027-01-01', working_end_at: null },
+        { valid_through: null, working_end_at: '2027-01-01' },
+      ]) {
+        expect(resolveJobPostingDates(fields({ ...base, ...ends, deadline })).validThroughDate).toBeNull();
+      }
+    }
+  });
+
+  it('takes validThrough from the deadline whatever the other end dates say', () => {
     const d = resolveJobPostingDates(
       fields({
         posted_on: '2026-11-01',
         first_seen_at: '2026-11-02',
         deadline: '2026-12-15',
-        valid_through: '2026-12-15',
+        valid_through: '2027-01-01',
         working_end_at: '2027-01-01',
       }),
     );
     expect(d.validThroughDate).toBe('2026-12-15');
-    expect(d.validThroughFromWorkingEnd).toBe(false);
+  });
+
+  it('keeps the deadline as validThrough beside a first-seen date', () => {
+    const d = resolveJobPostingDates(
+      fields({
+        first_seen_at: '2026-11-02',
+        date_posted: '2026-11-02',
+        deadline: '2026-12-15',
+      }),
+    );
+    expect(d.visiblePosting).toEqual({ kind: 'first_seen', iso: '2026-11-02' });
+    expect(d.datePosted).toBe('2026-11-02');
+    expect(d.validThroughDate).toBe('2026-12-15');
   });
 });

@@ -21,10 +21,11 @@ export type PublicJob = {
   created_at: string | null;
   /** Present once D-7 columns are live; gate for first-seen markup (T2-20). */
   first_seen_at: string | null;
+  /** Backend working end. Not shown or sent: end dates come from `deadline` only. */
   working_end_at: string | null;
   /** Backend datePosted candidate (posted_on else first_seen / created_at). */
   date_posted: string | null;
-  /** Backend validThrough candidate (deadline else working end). */
+  /** Backend candidate (deadline else working end). Not shown or sent: use `deadline`. */
   valid_through: string | null;
   description: string | null;
   contract_type: string | null;

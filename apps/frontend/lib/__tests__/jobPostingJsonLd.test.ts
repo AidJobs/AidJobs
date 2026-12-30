@@ -83,7 +83,44 @@ describe('buildJobPostingJsonLd', () => {
       }),
     ) as Record<string, unknown>;
     expect(ld.datePosted).toBe('2026-11-02');
-    expect(ld.validThrough).toBe('2027-01-01T23:59:59');
+    expect(ld).not.toHaveProperty('validThrough');
+  });
+
+  it('sends no validThrough for a job without an employer deadline', () => {
+    const undated = {
+      first_seen_at: '2026-11-02T00:00:00+00:00',
+      deadline: null,
+      valid_through: '2027-01-01',
+      working_end_at: '2027-01-01',
+    };
+    const rolling = { ...EMPTY_FACTS, rolling: true };
+    for (const j of [
+      job(undated),
+      job({ ...undated, facts: rolling }),
+      job({ ...undated, working_end_at: null }),
+      job({ ...undated, valid_through: null }),
+      remoteUs(undated),
+    ]) {
+      const ld = buildJobPostingJsonLd(j) as Record<string, unknown>;
+      expect(ld['@type']).toBe('JobPosting');
+      expect(ld.datePosted).toBe('2026-11-01');
+      expect(ld).not.toHaveProperty('validThrough');
+    }
+  });
+
+  it('sends the employer deadline as validThrough when D7 is ready', () => {
+    const ld = buildJobPostingJsonLd(
+      job({
+        posted_on: null,
+        first_seen_at: '2026-11-02T00:00:00+00:00',
+        date_posted: '2026-11-02',
+        deadline: '2026-12-15',
+        valid_through: '2027-01-01',
+        working_end_at: '2027-01-01',
+      }),
+    ) as Record<string, unknown>;
+    expect(ld.datePosted).toBe('2026-11-02');
+    expect(ld.validThrough).toBe('2026-12-15T23:59:59');
   });
 
   it('keeps visible/JsonLd datePosted ISO parity for employer posted_on', () => {

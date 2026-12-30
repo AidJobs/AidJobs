@@ -155,6 +155,7 @@ export function isConfirmedFullyRemote(
  * JobPosting JSON-LD when required fields exist.
  * datePosted / validThrough follow resolveJobPostingDates (T2-20): employer posted_on,
  * or first-seen via date_posted only when first_seen_at is present (fail closed).
+ * validThrough is the employer's deadline only; without one it is omitted.
  */
 export function buildJobPostingJsonLd(job: PublicJob): object | null {
   // `is_remote` and `facts.remote` are the site's one "remote, hybrid or home-based" bucket and
