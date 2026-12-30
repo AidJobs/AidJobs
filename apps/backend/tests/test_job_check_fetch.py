@@ -130,6 +130,37 @@ def test_unusable_address(fetch, url):
     assert fetch.calls == []
 
 
+def test_odd_input_is_an_error(fetch):
+    result = check(target("other", apply=5))
+    assert (result.outcome, result.reason, result.fetched) == ("error", "bad_url", False)
+    for t, kw in ((None, {"plan": job_check.plan_check(target())}),
+                  (target(), {"plan": object()})):
+        result = check(t, **kw)
+        assert (result.verdict, result.outcome, result.reason, result.fetched) == (
+            "unknown", "error", "fetch_error", False)
+    assert fetch.calls == []
+
+
+def test_call_from_a_running_loop_is_an_error(fetch):
+    async def inner():
+        return check(target())
+
+    result = asyncio.run(inner())
+    assert (result.outcome, result.reason, result.fetched) == ("error", "fetch_error", False)
+    assert fetch.calls == []
+
+
+def test_unexpected_failure_while_checking_is_an_error(fetch, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("private detail")
+
+    monkeypatch.setattr(job_check, "_classify", broken)
+    result = check(target())
+    assert (result.verdict, result.outcome, result.reason, result.fetched) == (
+        "unknown", "error", "fetch_error", True)
+    assert "private" not in repr(result)
+
+
 def test_runs_in_a_worker_thread(fetch):
     out = []
     worker = threading.Thread(target=lambda: out.append(check(target())))
@@ -332,12 +363,26 @@ def test_greenhouse_board_own_limit_is_retried(fetch):
     assert check(target("greenhouse"), session).verdict == "closed"
 
 
-def test_recent_read_of_another_board_does_not_count(fetch):
-    fetch.on(GH_JOB, (404, GH_GONE))
-    fetch.on(GH_API, (404, GH_GONE))
+def test_source_off_greenhouse_never_uses_the_api(fetch):
     t = target("greenhouse", careers="https://example.org/careers", recent=True)
-    assert check(t).verdict == "unknown"
-    assert fetch.urls == [GH_JOB, GH_API]
+    assert check(t).verdict == "open"
+    assert fetch.urls == [t.apply_url]
+    fetch.calls.clear()
+    fetch.default = (404, GH_GONE)
+    t = target("greenhouse", careers="https://example.org/careers", apply=GH_JOB)
+    assert check(t).reason == "http_gone"
+    assert fetch.urls == [GH_JOB]
+
+
+@pytest.mark.parametrize("apply", [
+    GH_API, "https://boards-api.greenhouse.io/v1/boards/acme", f"{GH_API[:-5]}/departments",
+])
+@pytest.mark.parametrize("status", [200, 404])
+def test_greenhouse_api_address_without_a_job_is_a_page(fetch, apply, status):
+    fetch.default = (status, GH_GONE)
+    result = check(target("greenhouse", apply=apply))
+    assert result.reason == ("http_gone" if status == 404 else "unexpected_body")
+    assert fetch.urls == [apply]
 
 
 # --- Cornerstone ---------------------------------------------------------------------------

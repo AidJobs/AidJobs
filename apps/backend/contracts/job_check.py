@@ -110,6 +110,7 @@ REASONS = frozenset({code for _, code in _ERRORS.values()} | {
     "refused", "server_error", "odd_status", "network", "fetch_error", "unreadable",
     "forbidden_endpoint", "no_fetch_system",
     "redirect_login", "redirect_other", "redirected_api", "unexpected_body",
+    "redirect_fault", "error_keeps_job", "listing_with_posting",
     "unvalidated_closed", "closed_with_apply", "many_postings", "empty_shell", "no_evidence",
     "lever_noindex", "id_mismatch", "csod_status", "token_failed",
     "board_unknown", "board_missing", "board_unreadable", "board_lists_job",
@@ -231,23 +232,23 @@ def _plan(system: str, validated: bool, url: str, group: str | None) -> CheckPla
     )
 
 
-def _greenhouse_target(target: CheckTarget) -> tuple[str, str, bool] | None:
-    """(board token, job id, whether the token is the source's own board)."""
+def _greenhouse_target(target: CheckTarget) -> tuple[str, str] | None:
+    """(board token, job id) when the source's reader serves Greenhouse and the job is on
+    that board."""
     careers, apply = urls.parse(target.careers_url), urls.parse(target.apply_url)
-    if apply is None:
+    if careers is None or apply is None or urls.greenhouse_board(careers) is None:
         return None
-    source = urls.greenhouse_board(careers) if careers else None
+    from crawler_v2.ats_feeds import greenhouse_token
+    token = greenhouse_token(target.careers_url)
+    if not token:
+        return None
     board = urls.greenhouse_board(apply)
     if board:
-        token, job = board
-        if not job:
-            return None
-        if source is None:
-            return token, job, False
-        return (source[0], job, True) if source[0].lower() == token.lower() else None
-    if source is None or urls.job_key("greenhouse", target.apply_url) is None:
+        other, job = board
+        return (token, job) if job and other.lower() == token.lower() else None
+    if urls.job_key("greenhouse", target.apply_url) is None:
         return None
-    return source[0], urls.greenhouse_embedded_id(apply), True
+    return token, urls.greenhouse_embedded_id(apply)
 
 
 def _cornerstone_target(target: CheckTarget) -> tuple[str, str, str] | None:
@@ -277,8 +278,15 @@ def _oracle_target(target: CheckTarget) -> tuple[str, str, str] | None:
 
 
 def plan_check(target: CheckTarget) -> CheckPlan:
+    try:
+        return _plan_check(target)
+    except Exception:  # noqa: BLE001  odd input becomes a plan that `check_job` refuses
+        return CheckPlan("other", False, True, "", "", None, None, False)
+
+
+def _plan_check(target: CheckTarget) -> CheckPlan:
     system = system_for(target.careers_url, target.apply_url)
-    apply_url = (target.apply_url or "").strip()
+    apply_url = target.apply_url.strip() if isinstance(target.apply_url, str) else ""
     if system in NO_FETCH_SYSTEMS:
         return CheckPlan(system, False, False, apply_url, urls.host_of(apply_url), None,
                          None, False)
@@ -313,12 +321,16 @@ def plan_check(target: CheckTarget) -> CheckPlan:
     return _plan(system, validated, apply_url, fallback.group)
 
 
-def _kind(plan: CheckPlan) -> str:
+def _kind(plan: CheckPlan, target: CheckTarget) -> str:
     address = urls.parse(plan.url)
     if address is None:
         return _PAGE
     if plan.system == "greenhouse" and address.host == urls.GREENHOUSE_API_HOST:
-        return _GREENHOUSE
+        board = urls.greenhouse_board(address)
+        found = _greenhouse_target(target) if board and board[1] else None
+        if found and (found[0].lower(), found[1]) == (board[0].lower(), board[1]):
+            return _GREENHOUSE
+        return _PAGE
     if plan.system == "cornerstone" and _CSOD_DETAIL.fullmatch(address.path):
         return _CORNERSTONE
     if plan.system == "oracle" and address.path == _ORACLE_DETAIL:
@@ -441,8 +453,7 @@ def _lowered(headers: Mapping[str, str] | None) -> dict[str, str]:
 
 
 def _board_known(target: CheckTarget) -> bool:
-    found = _greenhouse_target(target)
-    return bool(target.source_read_recently and found and found[2])
+    return bool(target.source_read_recently and _greenhouse_target(target))
 
 
 def classify_response(plan: CheckPlan, target: CheckTarget, *, status: int, final_url: str,
@@ -456,7 +467,10 @@ def classify_response(plan: CheckPlan, target: CheckTarget, *, status: int, fina
     early = _status_result(status, headers, body)
     if early is not None:
         return early
-    kind = _kind(plan)
+    try:
+        kind = _kind(plan, target)
+    except Exception:  # noqa: BLE001
+        return _result(UNKNOWN, "unreadable", status, ERROR)
     if status in (404, 410):
         if kind == _GREENHOUSE:
             exists = _board_known(target) if board_exists is None else board_exists
@@ -623,7 +637,7 @@ async def _check_cornerstone(plan: CheckPlan, target: CheckTarget,
 
 
 async def _check(plan: CheckPlan, target: CheckTarget, session: CheckSession) -> CheckResult:
-    kind = _kind(plan)
+    kind = _kind(plan, target)
     if kind == _GREENHOUSE:
         return await _check_greenhouse(plan, target, session)
     if kind == _CORNERSTONE:
@@ -648,16 +662,27 @@ async def _bounded(plan: CheckPlan, target: CheckTarget, session: CheckSession) 
 def check_job(target: CheckTarget, session: CheckSession, *,
               plan: CheckPlan | None = None) -> CheckResult:
     """Check one job. Synchronous, for a worker thread without a running event loop."""
-    plan = plan or plan_check(target)
-    if not plan.fetch or plan.system in NO_FETCH_SYSTEMS:
-        return no_fetch_result(plan)
-    if system_for(target.careers_url, target.apply_url) in NO_FETCH_SYSTEMS:
-        return no_fetch_result(plan)
-    address = urls.parse(plan.url)
-    if address is None:
-        return CheckResult(UNKNOWN, ERROR, "bad_url", "inconclusive", False)
-    if address.host == urls.UN_HOST:
-        return no_fetch_result(plan)
-    if urls.is_forbidden_endpoint(address):
-        return CheckResult(UNKNOWN, ERROR, "forbidden_endpoint", "inconclusive", False)
-    return asyncio.run(_bounded(plan, target, session))
+    started = False
+    try:
+        plan = plan or plan_check(target)
+        if not plan.fetch or plan.system in NO_FETCH_SYSTEMS:
+            return no_fetch_result(plan)
+        if system_for(target.careers_url, target.apply_url) in NO_FETCH_SYSTEMS:
+            return no_fetch_result(plan)
+        address = urls.parse(plan.url)
+        if address is None:
+            return CheckResult(UNKNOWN, ERROR, "bad_url", "inconclusive", False)
+        if address.host == urls.UN_HOST:
+            return no_fetch_result(plan)
+        if urls.is_forbidden_endpoint(address):
+            return CheckResult(UNKNOWN, ERROR, "forbidden_endpoint", "inconclusive", False)
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            return CheckResult(UNKNOWN, ERROR, "fetch_error", "inconclusive", False)
+        started = True
+        return asyncio.run(_bounded(plan, target, session))
+    except Exception:  # noqa: BLE001  every failure becomes a result
+        return CheckResult(UNKNOWN, ERROR, "fetch_error", "inconclusive", started)

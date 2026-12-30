@@ -22,6 +22,11 @@ _MAX_CANDIDATE = 600
 _MAX_H1 = 10
 _SHELL_CHARS = 400
 _MAX_CONTROLS = 5000
+_MAX_HREF = 2000
+_MAX_POSTINGS = 20
+# Ignored conditional phrases examined per pattern before giving up on that pattern.
+_MAX_IGNORED = 200
+_MAX_SORRY = 2000
 
 
 def norm(value) -> str:
@@ -67,7 +72,7 @@ _CLOSED = [re.compile(p) for p in (
     r" (?:is|has|was|has been|was already|is already) (?:now |already |been )?"
     r"(?:closed|filled|expired|removed|archived"
     r"|no longer (?:available|open|active|accepting|listed|advertised)"
-    r"|not (?:available|found|active|open))",
+    r"|not (?:found|active|(?:available|open)(?! (?:to|for)\b)))",
     rf"\b(?:this|the) (?:job )?{_NOUN}(?: posting)? (?:has )?(?:expired|closed)\b",
     rf"\b(?:this|the) (?:job )?{_NOUN}(?: posting)?(?: that)? you (?:are|were|re) looking for "
     r"(?:does not|doesn t|no longer|cannot|can t|could not|couldn t|is not|isn t|may have)",
@@ -90,7 +95,14 @@ _CLOSED = [re.compile(p) for p in (
 _SORRY_START = re.compile(r"\b(?:sorry|unfortunately|oops)\b")
 _SORRY = re.compile(
     r"(?:sorry|unfortunately|oops)\b.{0,80}\b(?:job|position|posting|vacancy)\b.{0,60}"
-    r"\b(?:filled|closed|expired|no longer|not available|removed)")
+    r"\b(filled|closed|expired|no longer|not available(?! (?:to|for)\b)|removed)")
+# "until the position is filled" describes an open job.
+_WHEN = (r"(?:^| )(?:until|till|til|once|when|whenever|before|after|if|unless|as soon as"
+         r"|until such time as)(?: (?:this|the|a|an|our|that))?(?: job)?")
+_CONDITION = re.compile(rf"{_WHEN} $")
+# The same condition seen from the closing word of a _SORRY match.
+_SORRY_CONDITION = re.compile(
+    rf"{_WHEN} {_NOUN}(?: [a-z]+)? (?:is|has|was|gets|will be)(?: [a-z]+){{0,2}} $")
 _HEAD_CLOSED = re.compile(
     r"\b(?:page not found|404|not found|job expired|expired job|vacancy closed|job closed"
     r"|position filled|position closed)\b")
@@ -119,7 +131,10 @@ _NOT_APPLY = re.compile(
     r"\b(?:how|later|process|faq|faqs|general|spontaneous|speculative|filter|filters|search"
     r"|tips|guide|guidance|comment|como|wie)\b")
 _SF_APPLY = re.compile(r"/talentcommunity/apply/[0-9]+")
-_JOB_APPLY = re.compile(r"/(?:[^/]*[0-9][^/]*)/(?:apply|applications/new)/?$")
+_JOB_APPLY = re.compile(r"/([^/]+)/(?:apply|applications/new)/?$")
+_DIGIT = re.compile(r"[0-9]")
+# The Sites engine loads its Apply control later, into this block.
+_SITES_APPLY = "data-call-to-action--form-kind-value"
 
 
 def _attr(tag, name: str) -> str:
@@ -166,11 +181,19 @@ def _is_apply(tag) -> bool:
         return False
     if any(_APPLY_CLASS.search(c) for c in classes):
         return True
-    href = _attr(tag, "href").split("?", 1)[0].split("#", 1)[0]
-    return bool(_SF_APPLY.search(href) or _JOB_APPLY.search(href))
+    href = _attr(tag, "href")
+    if len(href) > _MAX_HREF:
+        return False
+    href = href.split("?", 1)[0].split("#", 1)[0]
+    if _SF_APPLY.search(href):
+        return True
+    match = _JOB_APPLY.search(href)
+    return bool(match and _DIGIT.search(match.group(1)))
 
 
 def _has_apply(soup) -> bool:
+    if any(not _disabled(tag) for tag in soup.find_all(attrs={_SITES_APPLY: "apply_url"})):
+        return True
     controls = soup.find_all(["a", "button", "input"], limit=_MAX_CONTROLS)
     controls += soup.find_all(attrs={"role": "button"}, limit=_MAX_CONTROLS)
     if len(controls) >= _MAX_CONTROLS:
@@ -209,6 +232,10 @@ def _walk_ld(node, out: list[str], depth: int = 0) -> None:
                 _walk_ld(node[key], out, depth + 1)
 
 
+_LD_TITLE_KEY = re.compile(r'"title"\s*+:\s*+"')
+_LD_TITLE = re.compile(r'((?:[^"\\]++|\\.)*+)"')
+
+
 def _postings(soup) -> list[str]:
     out: list[str] = []
     for script in soup.find_all("script", type=re.compile(r"ld\+json", re.I)):
@@ -217,7 +244,9 @@ def _postings(soup) -> list[str]:
             _walk_ld(json.loads(raw, strict=False), out)
         except (ValueError, RecursionError):
             if "JobPosting" in raw:
-                match = re.search(r'"title"\s*:\s*"((?:[^"\\]|\\.)*)"', raw)
+                # Only the first title is tried, so broken data cannot make this quadratic.
+                start = _LD_TITLE_KEY.search(raw)
+                match = _LD_TITLE.match(raw, start.end()) if start else None
                 if match:
                     try:
                         out.append(json.loads(f'"{match.group(1)}"'))
@@ -226,11 +255,28 @@ def _postings(soup) -> list[str]:
     return out
 
 
+def _conditional(condition: re.Pattern, text: str, start: int) -> bool:
+    return bool(condition.search(text, max(0, start - 120), start))
+
+
 def _closed_phrase(page: Page) -> bool:
     text = norm(" ".join([page.text, page.title, page.og_title, *page.h1]))
-    if any(pattern.search(text) for pattern in _CLOSED):
-        return True
-    return any(_SORRY.match(text, m.start()) for m in _SORRY_START.finditer(text))
+    for pattern in _CLOSED:
+        for count, match in enumerate(pattern.finditer(text)):
+            if not _conditional(_CONDITION, text, match.start()):
+                return True
+            if count >= _MAX_IGNORED:
+                break
+    for count, start in enumerate(_SORRY_START.finditer(text)):
+        if count >= _MAX_SORRY:
+            break
+        match = _SORRY.match(text, start.start())
+        if match is None:
+            continue
+        lead = text[start.start():match.start(1)]
+        if not _conditional(_SORRY_CONDITION, lead, len(lead)):
+            return True
+    return False
 
 
 def _head_closed(page: Page, title: str) -> bool:
@@ -293,6 +339,12 @@ _ERROR_KEYS = frozenset({"error", "notfound", "jobnotfound", "expired", "jobexpi
                          "jobclosed", "pagenotfound"})
 _OFF = frozenset({"", "false", "0", "no"})
 _ID_KEYS = frozenset({"gh_jid", "rid", "id", "jobid", "jid", "req"})
+# Generic error pages, which a server also shows for a passing fault.
+_GENERIC_ERROR = frozenset({"error", "errors", "errorpage", "error-page"})
+_FAULT = re.compile(
+    r"exception|aspxerrorpath|(?<![0-9a-z])5[0-9]{2}(?![0-9a-z])"
+    r"|internal[-_ ]?(?:server[-_ ]?)?error|server[-_ ]?error|time[-_ ]?out|timed[-_ ]?out"
+    r"|(?:service|temporarily)[-_ ]?unavailable|maintenance|overload|bad[-_ ]?gateway")
 
 
 def _segments(path: str) -> list[str]:
@@ -308,20 +360,57 @@ def _query(query: str) -> dict[str, str]:
 
 
 def _keeps_id(job_id: str, segments: list[str], query: dict[str, str]) -> bool:
+    """Whether the id survives in the path or, from five characters, in any query value."""
     job_id = job_id.lower()
     if job_id in (v.lower() for k, v in query.items() if k in _ID_KEYS):
         return True
-    for segment in segments:
-        if segment == job_id:
+    if job_id in segments:
+        return True
+    if len(job_id) < 5:
+        return False
+    inside = re.compile(rf"(?<![a-z0-9]){re.escape(job_id)}(?![a-z0-9])")
+    return any(inside.search(part) for part in (*segments, *(v.lower() for v in query.values())))
+
+
+def _keeps_job(system: str, start: str, sa: list[str], sb: list[str],
+               qa: dict[str, str], qb: dict[str, str]) -> bool:
+    key = urls.job_key(system, start)
+    ids_a = {k: v for k, v in qa.items() if k in _ID_KEYS}
+    if ids_a and all(qb.get(k) == v for k, v in ids_a.items()):
+        return True
+    if key and system != "sites":
+        return _keeps_id(key[1], sb, qb)
+    if key:
+        # A Sites slug is kept whole in any segment; `slug-2` is another job.
+        slug = unquote(key[1]).lower()
+        if slug in sb or (len(slug) >= 5 and slug in (v.lower() for v in qb.values())):
             return True
-        if len(job_id) >= 5 and re.search(
-                rf"(?<![a-z0-9]){re.escape(job_id)}(?![a-z0-9])", segment):
-            return True
-    return False
+    tokens = [t for s in sa for t in re.findall(r"[a-z0-9]{6,}|\d{3,}", s)
+              if re.search(r"\d", t)]
+    if any(_keeps_id(t, sb, qb) for t in tokens):
+        return True
+    return bool(not tokens and not ids_a and sa and sb and sa[-1] == sb[-1])
+
+
+def _error_kind(new: list[str], qa: dict[str, str], qb: dict[str, str]) -> str | None:
+    markers = {s for s in new if s in _ERROR}
+    flags = {k: v.lower() for k, v in qb.items()
+             if re.sub(r"[-_]", "", k) in _ERROR_KEYS and v.lower() not in _OFF
+             and qa.get(k) != v}
+    if not markers and not flags:
+        return None
+    if markers - _GENERIC_ERROR or any(re.sub(r"[-_]", "", k) != "error" for k in flags):
+        return "error"
+    if markers:
+        faulty = any(_FAULT.search(f"{k}={v.lower()}") for k, v in qb.items())
+    else:
+        faulty = any(_FAULT.search(v) for v in flags.values())
+    return "fault" if faulty else "error"
 
 
 def redirect_kind(system: str, start: str, final: str) -> str | None:
-    """None for the same job page; else 'error', 'login', 'listing' or 'other'."""
+    """None for the same job page; else 'error', 'fault', 'kept_error', 'login', 'listing'
+    or 'other'."""
     if not final or final == start:
         return None
     try:
@@ -335,28 +424,19 @@ def redirect_kind(system: str, start: str, final: str) -> str | None:
         return None
 
     new = [_marker(s) for s in sb if s not in sa]
-    if any(s in _ERROR for s in new) or any(
-            re.sub(r"[-_]", "", k) in _ERROR_KEYS and v.lower() not in _OFF and qa.get(k) != v
-            for k, v in qb.items()):
-        return "error"
+    error = _error_kind(new, qa, qb)
+    if error == "error":
+        # The contract closes only on a redirect that drops the job.
+        return "kept_error" if _keeps_job(system, start, sa, sb, qa, qb) else "error"
+    if error:
+        return error
     if any(s in _LOGIN for s in new) or (
             host_b != (a.hostname or "").lower() and host_b.split(".")[0] in _LOGIN_HOSTS):
         return "login"
 
-    key = urls.job_key(system, start)
-    ids_a = {k: v for k, v in qa.items() if k in _ID_KEYS}
-    if ids_a and all(qb.get(k) == v for k, v in ids_a.items()):
+    if _keeps_job(system, start, sa, sb, qa, qb):
         return None
-    if key and system != "sites":
-        if _keeps_id(key[1], sb, qb):
-            return None
-    else:
-        tokens = [t for s in sa for t in re.findall(r"[a-z0-9]{6,}|\d{3,}", s)
-                  if re.search(r"\d", t)]
-        if any(_keeps_id(t, sb, qb) for t in tokens):
-            return None
-        if not tokens and not ids_a and sa and sb and sa[-1] == sb[-1]:
-            return None
+    ids_a = any(k in _ID_KEYS for k in qa)
     if (not sb or _marker(sb[-1]) in _LISTING
             or (len(sb) < len(sa) and sa[:len(sb)] == sb)
             or (ids_a and not qb)):
@@ -389,6 +469,10 @@ def judge(system: str, validated: bool, title: str, start: str, final: str,
     kind = redirect_kind(system, start, final)
     if kind == "error":
         return closed("redirect_error")
+    if kind == "fault":
+        return "unknown", "redirect_fault"
+    if kind == "kept_error":
+        return "unknown", "error_keeps_job"
     if kind == "login":
         return "unknown", "redirect_login"
     if _is_json(body):
@@ -400,13 +484,17 @@ def judge(system: str, validated: bool, title: str, start: str, final: str,
         if flag and flag.group(1) == "false":
             return closed("workday_unavailable")
     if kind == "listing":
+        if len(page.postings) == 1 and title_matches(title, page.postings[0]):
+            return "unknown", "listing_with_posting"
         return closed("redirect_listing")
     if notice:
         if validated and page.has_apply:
             return "unknown", "closed_with_apply"
         return closed(notice)
 
-    posted = any(title_matches(title, p) for p in page.postings)
+    if kind is None and len(page.postings) > _MAX_POSTINGS:
+        return "unknown", "many_postings"
+    posted = any(title_matches(title, p) for p in page.postings[:_MAX_POSTINGS])
     if kind == "other":
         if not (posted and len(page.postings) == 1):
             return "unknown", "redirect_other"

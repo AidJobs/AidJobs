@@ -2,6 +2,7 @@
 import dataclasses
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -239,6 +240,10 @@ def test_greenhouse_plan_uses_the_single_job_api():
 
 @pytest.mark.parametrize("careers,apply", [
     ("https://example.org/careers", "https://example.org/careers?gh_jid=5064150007"),
+    ("https://example.org/careers", "https://job-boards.greenhouse.io/acme/jobs/5064150007"),
+    ("", "https://job-boards.greenhouse.io/acme/jobs/5064150007"),
+    ("https://job-boards.eu.greenhouse.io/acme",
+     "https://job-boards.greenhouse.io/acme/jobs/5064150007"),
     ("https://job-boards.greenhouse.io/acme", "https://example.org/careers/officer"),
     ("https://job-boards.greenhouse.io/acme",
      "https://example.org/careers?gh_jid=5064150007&gh_jid=5064150008"),
@@ -250,6 +255,33 @@ def test_greenhouse_fallback_is_an_unvalidated_page(careers, apply):
     assert (plan.system, plan.url, plan.validated, plan.fetch) == (
         "greenhouse", apply, False, True)
     assert plan.host == apply.split("/")[2]
+
+
+def test_greenhouse_api_follows_the_reader(monkeypatch):
+    from crawler_v2 import ats_feeds
+
+    monkeypatch.setattr(ats_feeds, "greenhouse_token", lambda url: None)
+    plan = job_check.plan_check(target("greenhouse"))
+    assert (plan.url, plan.validated) == (ADDRESSES["greenhouse"][1], False)
+
+
+@pytest.mark.parametrize("odd", [5, b"https://example.org/", ["x"], object()])
+def test_plan_with_odd_addresses(odd):
+    plan = job_check.plan_check(target("other", apply=odd, careers=odd))
+    assert (plan.system, plan.url, plan.validated, plan.fetch) == ("other", "", False, True)
+    plan = job_check.plan_check(target("greenhouse", apply=odd))
+    assert (plan.system, plan.url, plan.validated) == ("greenhouse", "", False)
+
+
+def test_plan_never_raises(monkeypatch):
+    def broken(target):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(job_check, "_greenhouse_target", broken)
+    for t in (target("greenhouse"), None):
+        plan = job_check.plan_check(t)
+        assert (plan.system, plan.url, plan.validated, plan.fetch) == (
+            "other", "", False, True)
 
 
 def test_oracle_plan():
@@ -441,6 +473,39 @@ def test_closed_phrases(phrase):
         "closed", "closed_phrase", "soft_404")
 
 
+@pytest.mark.parametrize("phrase", [
+    *(f"Applications are reviewed {word} the position is filled."
+      for word in ("until", "till", "'til", "once", "when", "before", "after", "if")),
+    "Once the position has been filled, we will notify candidates.",
+    "We keep your details until this job posting has expired.",
+    "If the application has closed, contact us.",
+    "If applications are closed, contact us.",
+    "This position is not open to external candidates.",
+    "This position is not open for job share.",
+    "This role is not available for remote work.",
+    "This role is not available to candidates abroad.",
+    "Unfortunately, this position is not available to candidates requiring sponsorship.",
+    "Sorry, we review applications for this position until the position is filled.",
+])
+def test_conditional_wording_is_not_a_closed_notice(phrase):
+    body = page(title=TITLE, body=f"<p>{phrase}</p>")
+    assert classify(target("jobvite"), body).verdict == "open"
+    later = page(title=TITLE, body=f"<p>{phrase}</p><p>This job is closed.</p>")
+    assert classify(target("jobvite"), later).reason == "closed_phrase"
+
+
+@pytest.mark.parametrize("phrase", [
+    "This job is not available.",
+    "This position is not open.",
+    "This position is not available anymore.",
+    "This job is no longer open for applications.",
+    "Unfortunately the vacancy you selected is not available.",
+])
+def test_plain_unavailability_still_closes(phrase):
+    body = page(title=TITLE, body=f"<p>{phrase}</p>")
+    assert classify(target("jobvite"), body).reason == "closed_phrase"
+
+
 def test_closed_phrase_beyond_8000_characters():
     body = page(title=TITLE, body=FILLER * 60 + "<p>This position has been filled.</p>")
     assert body.index("has been filled") > 30000
@@ -467,6 +532,7 @@ def test_not_found_heading():
     "<button>Postuler à ce poste</button>",
     '<a href="/x">Postúlate</a>',
     '<div role="button">Apply online</div>',
+    '<a href="/jobs/123-officer/applications/new?x=1">Go</a>',
 ])
 def test_closed_phrase_beside_apply_is_unknown(control):
     body = page(title=TITLE, body=f"<p>This position is closed.</p>{control}")
@@ -483,10 +549,65 @@ def test_closed_phrase_beside_apply_is_unknown(control):
     "<button disabled>Apply</button>",
     '<button aria-disabled="true">Apply now</button>',
     "<p>Apply now</p>",
+    '<a href="/jobs/officer/apply">Go</a>',
+    '<div data-call-to-action--form-kind-value="form"></div>',
 ])
 def test_controls_that_are_not_a_live_apply(control):
     body = page(title=TITLE, body=f"<p>This position is closed.</p>{control}")
     assert classify(target("successfactors"), body).verdict == "closed"
+
+
+def test_sites_apply_block_counts_as_a_live_apply():
+    c = CASES["sites_open"]
+    t = target("sites", title=c["title"], apply=c["apply"], careers=c["careers"])
+    body = fixture(c["file"]).replace("</body>", "<p>This position is closed.</p></body>")
+    result = classify(t, body)
+    assert (result.verdict, result.reason) == ("unknown", "closed_with_apply")
+    assert classify(t, body.replace("apply_url", "form")).verdict == "closed"
+
+
+def test_overlong_href_is_skipped():
+    link = '<a href="/{}/123/apply">Go</a>'
+    notice = "<p>This position is closed.</p>"
+    short = page(title=TITLE, body=notice + link.format("a" * 100))
+    assert classify(target(), short).reason == "closed_with_apply"
+    long = page(title=TITLE, body=notice + link.format("a" * 2000))
+    assert classify(target(), long).reason == "closed_phrase"
+    crafted = page(body=notice + f'<a href="/{"a1" * 200000}">x</a>')
+    started = time.monotonic()
+    assert classify(target(), crafted).verdict == "closed"
+    assert time.monotonic() - started < 10
+
+
+def test_postings_compared_are_capped(monkeypatch):
+    from contracts import job_check_page
+
+    seen = []
+    real = job_check_page.title_matches
+
+    def counting(title, candidate):
+        seen.append(candidate)
+        return real(title, candidate)
+
+    monkeypatch.setattr(job_check_page, "title_matches", counting)
+    items = [{"@type": "JobPosting", "title": f"Driver {n}"} for n in range(500)]
+    body = page(head=f'<script type="application/ld+json">{json.dumps(items)}</script>',
+                title=TITLE)
+    result = classify(target(), body)
+    assert (result.verdict, result.reason) == ("unknown", "many_postings")
+    assert len(seen) <= 20
+    seen.clear()
+    result = classify(target(), body, final="https://example.org/moved/x")
+    assert (result.verdict, result.reason) == ("unknown", "redirect_other")
+    assert len(seen) <= 20
+
+
+def test_broken_posting_data_is_bounded():
+    raw = "JobPosting " + '"title":"\\' * 20000
+    body = page(head=f'<script type="application/ld+json">{raw}</script>', title=TITLE)
+    started = time.monotonic()
+    assert classify(target(), body).verdict == "open"
+    assert time.monotonic() - started < 10
 
 
 # --- redirects -----------------------------------------------------------------------------
@@ -497,7 +618,18 @@ SF = "https://jobs.example.org"
 @pytest.mark.parametrize("final,verdict,reason", [
     (f"{SF}/job/Paris-Officer/1381923455/", "open", "title"),
     (f"{SF}/job/Paris-New-Title/1381923455", "open", "title"),
-    (f"{SF}/errorpage/?errortype=Exception", "closed", "redirect_error"),
+    (f"{SF}/errorpage/?errortype=Exception", "unknown", "redirect_fault"),
+    (f"{SF}/errorpage/?errortype=500", "unknown", "redirect_fault"),
+    (f"{SF}/error?code=503", "unknown", "redirect_fault"),
+    (f"{SF}/Error.aspx?aspxerrorpath=/job/Paris-Officer/1381923455", "unknown",
+     "redirect_fault"),
+    (f"{SF}/search/?error=500", "unknown", "redirect_fault"),
+    (f"{SF}/errorpage/?errortype=404", "closed", "redirect_error"),
+    (f"{SF}/error/404?code=500", "closed", "redirect_error"),
+    (f"{SF}/errorpage/", "closed", "redirect_error"),
+    (f"{SF}/search/?error=404", "closed", "redirect_error"),
+    (f"{SF}/brand/job/Paris-Officer/1381923455?expired=true", "unknown", "error_keeps_job"),
+    (f"{SF}/job-not-found?from=1381923455", "unknown", "error_keeps_job"),
     (f"{SF}/404", "closed", "redirect_error"),
     (f"{SF}/job-not-found", "closed", "redirect_error"),
     (f"{SF}/search/?error=true", "closed", "redirect_error"),
@@ -530,6 +662,44 @@ def test_short_bamboohr_id_kept_on_redirect():
     assert result.verdict == "open"
     result = classify(t, page(title="BambooHR"), final="https://acme.bamboohr.com/careers")
     assert (result.verdict, result.reason) == ("closed", "redirect_listing")
+
+
+UNICEF = "https://jobs.unicef.org"
+SLUG = f"{UNICEF}/jobs/finance-officer-nairobi"
+
+
+@pytest.mark.parametrize("system,apply,final", [
+    ("ashby", None, f"https://acme.org/careers?ashby_jid={UUID}"),
+    ("lever", None, f"https://acme.org/careers?lever-job={UUID.upper()}"),
+    ("jobvite", None, "https://acme.org/careers?p=job/oUbcBfwC"),
+    ("eploy", None, "https://careers.example.org.uk/vacancies/apply.aspx?VacancyID=13573"),
+    ("successfactors", None, f"{SF}/job?career_job_req_id=1381923455"),
+    ("sites", SLUG, f"{SLUG}/apply"),
+    ("sites", SLUG, f"{UNICEF}/en/jobs/finance-officer-nairobi"),
+    ("sites", None, f"{UNICEF}/jobs/123456/apply"),
+])
+def test_redirect_that_keeps_the_job(system, apply, final):
+    result = classify(target(system, apply=apply), page(title=TITLE), final=final)
+    assert (result.verdict, result.reason) == ("open", "title")
+
+
+@pytest.mark.parametrize("system,apply,final", [
+    ("eploy", None, "https://careers.example.org.uk/vacancies/apply.aspx?VacancyID=135730"),
+    ("bamboohr", None, "https://acme.org/careers?page=56"),
+    ("sites", SLUG, f"{SLUG}-2/apply"),
+    ("sites", SLUG, f"{UNICEF}/jobs/search"),
+])
+def test_redirect_that_drops_the_job(system, apply, final):
+    result = classify(target(system, apply=apply), page(title=TITLE), final=final)
+    assert (result.verdict, result.reason) == ("closed", "redirect_listing")
+
+
+def test_listing_redirect_with_one_matching_posting_is_unknown():
+    t, final = target("successfactors"), f"{SF}/careers"
+    result = classify(t, page(head=ld(TITLE)), final=final)
+    assert (result.verdict, result.reason) == ("unknown", "listing_with_posting")
+    for head in (ld("Finance Director"), ld(TITLE) + ld("Finance Director")):
+        assert classify(t, page(head=head), final=final).reason == "redirect_listing"
 
 
 def test_listing_redirect_ignores_other_jobs_apply_controls():
