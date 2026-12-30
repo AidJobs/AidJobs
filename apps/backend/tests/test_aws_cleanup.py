@@ -115,12 +115,6 @@ def failing_database(monkeypatch):
     return connections
 
 
-def test_country_lookup_closes_the_connection_when_the_query_fails(failing_database):
-    service = search_module.SearchService()
-    assert service._lookup_country_from_db("Kenya") is None
-    assert len(failing_database) == 1 and failing_database[0].closed
-
-
 def test_job_lookups_close_the_connection_when_the_query_fails(failing_database):
     from app.errors import JobLookupUnavailable
 

@@ -21,11 +21,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 PUBLIC_ROUTES = {
     ("GET", "/api/healthz"),
-    ("GET", "/api/capabilities"),
     ("GET", "/api/db/status"),
-    ("GET", "/api/search/status"),
     ("GET", "/api/search/query"),
-    ("GET", "/api/search/facets"),
     ("GET", "/api/jobs/{job_id}"),
     ("GET", "/api/jobs/{job_id}/public"),
     ("GET", "/api/public/landings"),
@@ -38,11 +35,9 @@ PUBLIC_ROUTES = {
 }
 REFUSAL_DETAIL = {
     "admin": "Authentication required",
-    "internal": "Invalid or missing internal API key",
 }
-GUARD_PRIORITY = ("admin", "internal")
+GUARD_PRIORITY = ("admin",)
 COOKIE_SECRET = "test-secret-for-route-checks"
-INTERNAL_KEY = "internal-key-for-route-checks"
 UNREACHABLE_DB = "postgresql://probe@127.0.0.1:1/postgres"
 DOC_PATHS = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
 
@@ -51,14 +46,7 @@ def _guard_calls():
     """The guard functions themselves, matched by identity rather than by name."""
     from security.admin_auth import admin_required
 
-    calls = [(admin_required, "admin")]
-    try:
-        from app.pipeline_api import verify_internal_api_key
-    except ImportError:
-        pass
-    else:
-        calls.append((verify_internal_api_key, "internal"))
-    return calls
+    return [(admin_required, "admin")]
 
 
 def _dependency_calls(dependant):
@@ -142,7 +130,6 @@ PROBE_PREAMBLE = "\n".join(
         "from main import app",
         f"GUARD_PRIORITY = {GUARD_PRIORITY!r}",
         f"COOKIE_SECRET = {COOKIE_SECRET!r}",
-        f"INTERNAL_KEY = {INTERNAL_KEY!r}",
         f"DOC_PATHS = {DOC_PATHS!r}",
         "import re",
     ]
@@ -166,11 +153,6 @@ print(json.dumps({
 
 REFUSALS_PROBE = """
 from security import admin_auth
-try:
-    import app.pipeline_api as pipeline_api
-    pipeline_api.INTERNAL_API_KEY = INTERNAL_KEY
-except ImportError:
-    pass
 wrong_secret = admin_auth.create_session_token("admin", "not-the-server-secret")
 hours = admin_auth.SESSION_DURATION_HOURS
 admin_auth.SESSION_DURATION_HOURS = -1
@@ -183,7 +165,6 @@ attempts = {
         "session signed with another secret": {"X-Aidjobs-Admin-Session": wrong_secret},
         "expired session": {"X-Aidjobs-Admin-Session": expired},
     },
-    "internal": {"no key": {}, "wrong key": {"X-Internal-Api-Key": "wrong-key"}},
 }
 client = TestClient(app, raise_server_exceptions=False)
 results = []
@@ -255,7 +236,7 @@ def test_checked_routes_are_exactly_what_fastapi_registers():
         f"checked but not registered: {sorted(walked - registered)}"
     )
     assert ("GET", "/api/admin/sources") in walked
-    assert ("GET", "/_internal/jobs") in walked
+    assert ("GET", "/api/admin/jobs/search") in walked
 
 
 def test_every_route_is_a_kind_the_guard_check_understands():
@@ -284,13 +265,6 @@ def test_every_protected_route_refuses_callers_without_valid_credentials():
         if status != 401 or detail != REFUSAL_DETAIL[guard]
     ]
     assert not failures, failures
-
-
-def test_internal_routes_are_checked_when_mounted():
-    internal = [r for r in _probe(REFUSALS_PROBE, "production")["results"] if r[2] == "internal"]
-    if not internal:
-        pytest.skip("no internal-key routes are mounted")
-    assert {attempt for _, _, _, attempt, _, _ in internal} == {"no key", "wrong key"}
 
 
 @pytest.mark.parametrize("env_value", ["production", "", None])

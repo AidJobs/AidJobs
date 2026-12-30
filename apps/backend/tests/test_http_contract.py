@@ -1,21 +1,17 @@
 """The HTTP contract the frontend relies on, as FastAPI 0.141 enforces it (security stage 3A).
 
-JSON bodies must say they are JSON; the internal API accepts only its key in the
-`X-Internal-Api-Key` header; the removed route list stays removed.
+JSON bodies must say they are JSON; the removed route list stays removed.
 """
 import pytest
-from fastapi import HTTPException
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 import app.admin_auth_routes as admin_auth_routes
-import app.pipeline_api as pipeline_api
 import security.admin_auth as admin_auth
 from app.rate_limit import limiter
 from main import app
 
 PASSWORD = "http-contract-test-password"
-INTERNAL_KEY = "http-contract-test-internal-key"
 LOGIN_BODY = b'{"password": "http-contract-test-password"}'
 
 
@@ -79,45 +75,6 @@ def test_login_body_labelled_json_reaches_sign_in(client, password_checks, conte
     assert right.headers[admin_auth.SESSION_HEADER]
     assert password_checks == [1, 1]
     assert client.get("/api/admin/session").json() == {"authenticated": True}
-
-
-@pytest.fixture
-def internal(monkeypatch):
-    def stub_database():
-        raise HTTPException(status_code=418, detail="stub database")
-
-    monkeypatch.setattr(pipeline_api, "INTERNAL_API_KEY", INTERNAL_KEY)
-    monkeypatch.setattr(pipeline_api, "get_db_conn", stub_database)
-    paths = {ctx.path for ctx in iter_route_contexts(app.routes)}
-    assert "/_internal/jobs/{job_id}" in paths
-    return "/_internal/jobs/00000000-0000-0000-0000-000000000000"
-
-
-def test_internal_api_accepts_its_key(client, internal):
-    response = client.get(internal, headers={"X-Internal-Api-Key": INTERNAL_KEY})
-    assert (response.status_code, response.json()) == (418, {"detail": "stub database"})
-
-
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {},
-        {"X-Internal-Api-Key": "wrong-key"},
-        {"X-Internal-Api-Key": ""},
-        {"x_internal_api_key": INTERNAL_KEY},
-    ],
-    ids=["missing", "wrong", "empty", "underscore-spelling"],
-)
-def test_internal_api_refuses_other_keys(client, internal, headers):
-    response = client.get(internal, headers=headers)
-    assert response.status_code == 401
-    assert response.json() == {"detail": "Invalid or missing internal API key"}
-
-
-def test_internal_api_is_closed_when_no_key_is_configured(client, internal, monkeypatch):
-    monkeypatch.setattr(pipeline_api, "INTERNAL_API_KEY", "")
-    response = client.get(internal, headers={"X-Internal-Api-Key": INTERNAL_KEY})
-    assert response.status_code == 503
 
 
 def test_debug_route_list_is_removed(client):

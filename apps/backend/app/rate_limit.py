@@ -3,7 +3,7 @@ Visitor vs edge rate limiting for public endpoints (T6-04).
 
 Trust ``X-AidJobs-Client-Ip`` only when ``X-AidJobs-Edge-Key`` matches
 ``AIDJOBS_EDGE_RATE_SECRET``. Never trust client IP headers from unauthenticated
-callers. Do not reuse ``INTERNAL_API_KEY``.
+callers. Use a secret of its own for ``AIDJOBS_EDGE_RATE_SECRET``.
 """
 from __future__ import annotations
 

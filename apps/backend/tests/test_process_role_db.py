@@ -332,16 +332,6 @@ def test_blank_description_enrich_in_the_web_role_is_queued_as_its_own_kind(
                                                           ("enrich", "queued")]
 
 
-def test_run_due_is_refused_in_the_web_role(s2, admin_db, monkeypatch):
-    monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "web")
-    monkeypatch.setattr(crawler_admin, "get_orchestrator", _refuse_orchestrator)
-    _add_source("Due")
-    with pytest.raises(HTTPException) as refused:
-        asyncio.run(crawler_admin.run_due(admin="test-admin"))
-    assert refused.value.status_code == 409
-    assert refused.value.detail == crawler_admin.RUN_DUE_WEB
-
-
 def test_crawl_now_in_the_web_role_without_the_table_says_so(no_s2, admin_db, monkeypatch):
     monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "web")
     monkeypatch.setattr(crawler_admin, "get_orchestrator", _refuse_orchestrator)

@@ -187,31 +187,27 @@ def test_the_search_and_job_modules_import_no_meilisearch_client(module):
     assert "meilisearch" not in _imported_modules(ROOT / module)
 
 
-def test_visitor_filters_reach_only_the_database_search(monkeypatch):
+def test_visitor_filters_reach_only_the_search_index(monkeypatch):
     """T8-11: no Meilisearch filter is built from visitor input, even with the old settings set."""
+    from app import public_search_index
+
     monkeypatch.setenv("MEILISEARCH_URL", "http://127.0.0.1:1")
     monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
     hostile = "x' OR status = 'expired"
     calls = []
 
-    class Service(SearchService):
-        def __init__(self):
-            self.db_enabled = True
+    def fake_index(filters, *, page, size, view):
+        calls.append((filters.q, list(filters.orgs)))
+        return {"items": [{"id": "job-1", "title": TITLE}], "total": 1, "page": page,
+                "size": size, "source": "index"}
 
-        async def _search_database(self, q, page, size, filters, sort=None):
-            calls.append((q, dict(filters)))
-            return {"items": [{"id": "job-1", "title": TITLE}], "total": 1, "page": page,
-                    "size": size}
-
-    result = asyncio.run(
-        Service().search_query(q=hostile, org_type=hostile, mission_tags=[hostile])
-    )
+    monkeypatch.setattr(public_search_index, "query_discovery", fake_index)
+    result = asyncio.run(SearchService().search_query(q=hostile, org=[hostile]))
 
     assert result["status"] == "ok"
-    assert result["data"]["source"] == "db"
+    assert result["data"]["source"] == "index"
     assert [item["id"] for item in result["data"]["items"]] == ["job-1"]
-    assert len(calls) == 1
-    assert calls[0][0] == hostile
+    assert calls == [(hostile, [hostile])]
     assert not hasattr(SearchService, "_search_meilisearch")
 
 
@@ -219,9 +215,6 @@ def test_the_old_search_settings_do_not_start_a_search_engine(monkeypatch):
     monkeypatch.setenv("MEILISEARCH_URL", "http://127.0.0.1:1")
     monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
     service = SearchService()
-    assert service.meili_enabled is False
-    assert service.meili_client is None
-    not_configured = {"enabled": False, "error": "Meilisearch not configured"}
-    assert asyncio.run(service.get_search_status()) == not_configured
-    assert asyncio.run(service.get_search_settings()) == not_configured
+    assert set(vars(service)) == {"db_enabled"}
+    assert not [name for name in dir(service) if "meili" in name.lower()]
 

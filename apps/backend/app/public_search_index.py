@@ -4,8 +4,7 @@ UX-11 PR 2: in-memory open-job search index for PublicSite parity.
 Process-local (one uvicorn worker). Rebuilt on start-up and after each successful
 crawl finish, same single-flight pattern as landings / title_facts_cache.
 
-Legacy unfiltered ``loadOpenJobs`` paging stays on SQL unless the request opts
-into discovery (filters, recommended/closing sort, facets, etc.).
+Every ``/api/search/query`` request is answered from this index.
 """
 from __future__ import annotations
 
@@ -586,47 +585,6 @@ class DiscoveryFilters:
         self.facet_skip = skips
         self.include_facets = bool(include_facets)
         self.include_open_count = bool(include_open_count)
-
-
-def wants_discovery_path(
-    *,
-    discovery: bool = False,
-    sort: Optional[str] = None,
-    orgs: Optional[list[str]] = None,
-    countries: Optional[list[str]] = None,
-    deadlines: Optional[list[str]] = None,
-    sectors: Optional[list[str]] = None,
-    contract: Optional[list[str]] = None,
-    level: Optional[list[str]] = None,
-    open_to: Optional[list[str]] = None,
-    work: Optional[list[str]] = None,
-    language: Optional[list[str]] = None,
-    day: Optional[str] = None,
-    mentions: Optional[list[str]] = None,
-    today: Optional[str] = None,
-    facets: bool = False,
-    facet_skip: Optional[list[str]] = None,
-    include_open_count: bool = False,
-) -> bool:
-    """True when the request should use the in-memory PublicSite index."""
-    if discovery:
-        return True
-    if sort in DISCOVERY_SORTS:
-        return True
-    if facets or include_open_count or today or day:
-        return True
-    if facet_skip:
-        return True
-    if orgs or deadlines or sectors or mentions:
-        return True
-    if contract or level or open_to or work or language:
-        return True
-    if countries:
-        if len(countries) > 1:
-            return True
-        if any(str(c).startswith("__") for c in countries):
-            return True
-    return False
 
 
 def _picks_for(filters: DiscoveryFilters) -> dict[str, list[str]]:

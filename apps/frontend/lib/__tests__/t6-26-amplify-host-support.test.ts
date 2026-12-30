@@ -191,7 +191,7 @@ describe('T6-26 Amplify-preview-only fail-closed env check', () => {
     expect(adminBackendOrigin()).toBe(backendOrigin());
     const rules = await config.rewrites();
     expect(rules.filter(({ source }: { source: string }) => source.startsWith('/api/'))).toEqual(
-      ['/api/healthz', '/api/capabilities', '/api/jobs/:path*', '/api/public/:path*'].map(
+      ['/api/healthz', '/api/jobs/:path*', '/api/public/:path*'].map(
         (source) => ({ source, destination: `https://api.aidjobs.co${source}` }),
       ),
     );

@@ -209,17 +209,6 @@ def test_admin_db_status_detail_is_unchanged(monkeypatch):
     }
 
 
-def test_public_search_status_keeps_its_not_configured_answer(monkeypatch):
-    """The answer production gives today, whatever old search settings are present."""
-    monkeypatch.setenv("MEILISEARCH_URL", f"http://10.0.0.5:7700/{SECRET_DETAIL}")
-    monkeypatch.setenv("MEILISEARCH_KEY", "probe-" + "value")
-    monkeypatch.setattr(main_module, "search_service", search.SearchService())
-    response = TestClient(app).get("/api/search/status")
-    assert response.status_code == 200
-    assert response.json() == {"enabled": False, "error": "Meilisearch not configured"}
-    assert SECRET_DETAIL not in response.text
-
-
 def test_deleted_public_ai_search_routes_return_404():
     """T8-03: unused public AI helpers are gone; callers must not reach OpenRouter."""
     client = TestClient(app)

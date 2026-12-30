@@ -24,7 +24,6 @@ from app.errors import (  # noqa: E402
     internal_error_handler,
     log_failure,
 )
-from app.config import Capabilities
 from app.db_health import db_check
 from app.search import search_service
 from app.sources import router as sources_router
@@ -226,48 +225,19 @@ app.add_exception_handler(InternalError, internal_error_handler)
 
 app.include_router(admin_auth_router)
 app.include_router(sources_router)
-# Add new crawler admin routes
-try:
-    from app.crawler_admin import router as crawler_admin_router, robots_router, policies_router, quality_router, link_validation_router, meilisearch_router, observability_router
-    app.include_router(crawler_admin_router)
-    app.include_router(robots_router)
-    app.include_router(policies_router)
-    app.include_router(quality_router)
-    app.include_router(link_validation_router)
-    app.include_router(meilisearch_router)
-    
-    # Explicitly verify observability_router before including
-    if observability_router:
-        app.include_router(observability_router)
-        logger.info(f"[main] Successfully loaded observability_router with {len(observability_router.routes)} routes")
-        for route in observability_router.routes:
-            if hasattr(route, 'path'):
-                logger.info(f"[main] Observability route: {route.path} {getattr(route, 'methods', [])}")
-    else:
-        logger.error("[main] observability_router is None!")
-    
-    logger.info("[main] Successfully loaded all crawler admin routers")
-except ImportError as e:
-    logger.warning(f"[main] Some admin routers not available: {e}", exc_info=True)
-except Exception as e:
-    logger.error(f"[main] Error loading crawler admin routers: {e}", exc_info=True)
+# Imported after load_dotenv and the role check: crawler_admin imports the orchestrator, which
+# reads settings on import. A router that fails to import stops startup.
+from app.crawler_admin import (  # noqa: E402
+    observability_router,
+    quality_router,
+    router as crawler_admin_router,
+)
+from app.job_management import router as job_management_router  # noqa: E402
 
-# Add job management routes
-try:
-    from app.job_management import router as job_management_router
-    app.include_router(job_management_router)
-except ImportError:
-    logger.warning("Job management router not available")
-
-# Add pipeline API routes (read-only, internal)
-try:
-    from app.pipeline_api import router as pipeline_api_router
-    app.include_router(pipeline_api_router)
-    logger.info("[main] Pipeline API router loaded")
-except ImportError as e:
-    logger.warning(f"[main] Pipeline API router not available: {e}")
-
-
+app.include_router(crawler_admin_router)
+app.include_router(quality_router)
+app.include_router(observability_router)
+app.include_router(job_management_router)
 
 
 @app.api_route("/api/healthz", methods=["GET", "HEAD"])
@@ -295,25 +265,6 @@ async def healthz():
     return body
 
 
-@app.get("/api/capabilities")
-async def capabilities():
-    return Capabilities.get_capabilities()
-
-
-@app.get("/api/search/status")
-async def search_status():
-    """Get Meilisearch status (public endpoint, production-safe)"""
-    try:
-        result = await search_service.get_search_status()
-        return result
-    except Exception as e:
-        logger.error(f"[api/search/status] Error: {e}", exc_info=True)
-        return {
-            "enabled": False,
-            "error": "Failed to get search status"
-        }
-
-
 @app.get("/api/db/status")
 async def db_status(response: Response):
     """Whether the database answers: {"ok": true} or a fixed failure (public; stage 7)."""
@@ -335,36 +286,17 @@ async def search_query(
     q: Optional[str] = Query(None, description="Search query"),
     page: int = Query(1, description="Page number", ge=1),
     size: int = Query(20, description="Page size", ge=1, le=100),
-    sort: Optional[str] = Query(
-        None,
-        description="Sort: recommended|closing (PublicSite) or relevance|newest|closing_soon (legacy)",
-    ),
+    sort: Optional[str] = Query(None, description="Sort: recommended|closing"),
     country: Optional[list[str]] = Query(
         None,
-        description="Country filter: ISO-2 or __global|__other_places|__none (repeatable); legacy single name/ISO still accepted",
+        description="Country filter: ISO-2 or __global|__other_places|__none (repeatable)",
     ),
-    level_norm: Optional[str] = Query(None, description="Filter by job level"),
-    international_eligible: Optional[bool] = Query(None, description="Filter by international eligibility"),
-    mission_tags: Optional[list[str]] = Query(None, description="Filter by mission tags"),
-    work_modality: Optional[str] = Query(None, description="Filter by work modality"),
-    career_type: Optional[str] = Query(None, description="Filter by career type"),
-    org_type: Optional[str] = Query(None, description="Filter by organization type"),
-    crisis_type: Optional[list[str]] = Query(None, description="Filter by crisis type"),
-    response_phase: Optional[str] = Query(None, description="Filter by response phase"),
-    humanitarian_cluster: Optional[list[str]] = Query(None, description="Filter by humanitarian cluster"),
-    benefits: Optional[list[str]] = Query(None, description="Filter by benefits"),
-    policy_flags: Optional[list[str]] = Query(None, description="Filter by policy flags"),
-    donor_context: Optional[list[str]] = Query(None, description="Filter by donor context"),
-    # Trinity Search enrichment filters
-    impact_domain: Optional[list[str]] = Query(None, description="Filter by impact domain"),
-    functional_role: Optional[list[str]] = Query(None, description="Filter by functional role"),
-    experience_level: Optional[str] = Query(None, description="Filter by experience level"),
     view: Optional[str] = Query(
         None,
-        description='Response shape: "card" returns only public list fields (homepage); default is full',
+        description='Response shape ("card"); every answer carries the public list fields',
     ),
-    # UX-11 PublicSite discovery (in-memory index). Unfiltered paging stays on SQL.
-    discovery: bool = Query(False, description="Force PublicSite in-memory search path"),
+    # UX-11 PublicSite discovery. Every request uses the in-memory index.
+    discovery: bool = Query(False, description="Accepted from the website; has no effect"),
     org: Optional[list[str]] = Query(None, description="Organisation name filter (repeatable)"),
     deadline: Optional[list[str]] = Query(
         None, description="Deadline buckets: soon|month|later|rolling|none (repeatable)"
@@ -394,21 +326,6 @@ async def search_query(
         size=size,
         sort=sort,
         country=country,
-        level_norm=level_norm,
-        international_eligible=international_eligible,
-        mission_tags=mission_tags,
-        work_modality=work_modality,
-        career_type=career_type,
-        org_type=org_type,
-        crisis_type=crisis_type,
-        response_phase=response_phase,
-        humanitarian_cluster=humanitarian_cluster,
-        benefits=benefits,
-        policy_flags=policy_flags,
-        donor_context=donor_context,
-        impact_domain=impact_domain,
-        functional_role=functional_role,
-        experience_level=experience_level,
         view=view,
         discovery=discovery,
         org=org,
@@ -426,11 +343,6 @@ async def search_query(
         facet_skip=facet_skip,
         include_open_count=include_open_count,
     )
-
-
-@app.get("/api/search/facets")
-async def search_facets():
-    return await search_service.get_facets()
 
 
 # Job answers only (Q-1): 404/410/503 stay uncached, so a job that appears, or a lookup
@@ -602,18 +514,6 @@ async def admin_db_status(admin: str = Depends(admin_required)):
     return await search_service.get_db_status()
 
 
-@app.get("/api/admin/search/status")
-async def admin_search_status(admin: str = Depends(admin_required)):
-    """Search engine status for the admin dashboard."""
-    return await search_service.get_search_status()
-
-
-@app.get("/api/admin/search/settings")
-async def admin_search_settings(admin: str = Depends(admin_required)):
-    """Meilisearch index settings for the admin dashboard."""
-    return await search_service.get_search_settings()
-
-
 @app.get("/api/admin/setup/status")
 async def admin_setup_status(admin: str = Depends(admin_required)):
     """Provider status for Settings. Names and booleans only; no secret values."""
@@ -621,7 +521,6 @@ async def admin_setup_status(admin: str = Depends(admin_required)):
 
     status = {
         "database": "fail",
-        "meili": "fail",
         "ai": bool(os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")),
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }
@@ -641,35 +540,4 @@ async def admin_setup_status(admin: str = Depends(admin_required)):
             status["database"] = "warn"
     except Exception:
         status["database"] = "fail"
-    try:
-        if search_service and search_service.meili_enabled and search_service.meili_client:
-            health = search_service.meili_client.health()
-            status["meili"] = "ok" if health.get("status") == "available" else "warn"
-        elif (os.getenv("MEILISEARCH_URL") or os.getenv("MEILI_HOST")) and (
-            os.getenv("MEILISEARCH_KEY") or os.getenv("MEILI_MASTER_KEY") or os.getenv("MEILI_API_KEY")
-        ):
-            status["meili"] = "warn"
-    except Exception:
-        status["meili"] = "fail"
     return {"status": "ok", "data": status}
-
-
-@app.post("/api/admin/search/init")
-async def admin_search_init(admin: str = Depends(admin_required)):
-    """Initialize Meilisearch index (admin-only, idempotent)"""
-    try:
-        search_service._init_meilisearch()
-        return {
-            "success": True,
-            "message": "Meilisearch index initialized successfully"
-        }
-    except Exception as e:
-        log_failure(logger, "Index initialization failed", e)
-        reference = log_safety.current_request_id()[:8] or "unavailable"
-        return {"success": False, "error": f"Unexpected error (ref {reference})"}
-
-
-@app.post("/api/admin/search/reindex")
-async def admin_search_reindex(admin: str = Depends(admin_required)):
-    """Reindex jobs to search engine (admin-only POST)"""
-    return await search_service.reindex_jobs()

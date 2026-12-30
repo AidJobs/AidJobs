@@ -36,11 +36,9 @@ def call(method, path, **kwargs):
 PUBLIC_CALLS = """
 calls = [
     call("GET", "/api/healthz"),
-    call("GET", "/api/search/facets"),
     call("GET", "/api/search/query", params={"q": "officer"}),
     call("GET", "/api/jobs/%s"),
     call("GET", "/api/db/status"),
-    call("GET", "/api/capabilities"),
 ]
 """ % JOB_ID
 
@@ -56,13 +54,13 @@ calls = [
 
 DRIVER_FAILURE = """
 import psycopg2
-import main
+from app import public_search_index
 def refuse(*args, **kwargs):
     raise psycopg2.OperationalError(%r)
 psycopg2.connect = refuse
-def facets_query_fails():
+def index_query_fails(*args, **kwargs):
     raise RuntimeError(%r)
-main.search_service._get_database_facets = facets_query_fails
+public_search_index.query_discovery = index_query_fails
 """ % (DSN_ERROR, DSN_ERROR)
 
 # A database that answers every query: row[0] and row["count"] are 1, and one source is listed.
@@ -142,11 +140,9 @@ def test_a_malformed_database_url_reaches_no_response_or_log():
     _assert_no_leak(calls, logs)
     assert _statuses(calls) == {
         "/api/healthz": 200,
-        "/api/search/facets": 200,
         "/api/search/query": 200,
         f"/api/jobs/{JOB_ID}": 404,
         "/api/db/status": 200,
-        "/api/capabilities": 200,
     }
     db_status = next(c for c in calls if c["path"] == "/api/db/status")
     assert json.loads(db_status["body"]) == {"ok": False, "error": "Database unavailable"}
@@ -174,16 +170,14 @@ def test_driver_errors_reach_no_response_or_log():
     _assert_no_leak(calls, logs)
     assert _statuses(calls) == {
         "/api/healthz": 200,
-        "/api/search/facets": 200,
         "/api/search/query": 200,
         # T6-01: a driver/connect failure is 503, never a cacheable false 404.
         f"/api/jobs/{JOB_ID}": 503,
         "/api/db/status": 200,
-        "/api/capabilities": 200,
     }
     by_path = {c["path"]: c for c in calls}
-    facets = json.loads(by_path["/api/search/facets"]["body"])
-    assert facets["error"] == "Facets unavailable" and facets["enabled"] is False
+    search = json.loads(by_path["/api/search/query"]["body"])
+    assert search["status"] == "error" and search["error"] == "Search temporarily unavailable"
     assert json.loads(by_path["/api/db/status"]["body"]) == {
         "ok": False, "error": "Database unavailable",
     }

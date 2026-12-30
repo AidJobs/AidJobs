@@ -1,6 +1,5 @@
 /**
  * UX-11 PR 3: page-sized PublicSite discovery search (in-memory index path).
- * Interactive home uses this instead of full-catalog loadOpenJobs.
  */
 
 import type { RawJob } from './jobs';
@@ -44,7 +43,7 @@ export type DiscoveryFilters = {
   facets?: boolean;
   facetSkip?: string[];
   includeOpenCount?: boolean;
-  /** Force discovery path even for an otherwise legacy-shaped request. */
+  /** Unused: every search request sends discovery=true, and the backend always uses its index. */
   discovery?: boolean;
 };
 

@@ -50,7 +50,7 @@ def test_old_admin_mutations_do_not_perform_the_operation(monkeypatch):
     assert client.get("/admin/search/reindex").status_code == 404
     assert client.post("/admin/search/reindex").status_code == 404
     assert client.post("/admin/search/init").status_code == 404
-    assert client.post("/api/admin/search/reindex").status_code == 401
+    assert client.get("/api/admin/db/status").status_code == 401
     assert client.post("/admin/sources").status_code == 404
     assert client.post("/admin/normalize/reindex").status_code == 404
     assert client.post("/admin/database/migrate").status_code == 404

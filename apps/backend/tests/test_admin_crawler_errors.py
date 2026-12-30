@@ -1,10 +1,10 @@
 """Security stage 3, phase 2, PR 2: the crawler admin routes return no exception text.
 
 The route walk runs in a fresh process built as production builds it (the method of
-test_admin_sources_errors.py), signed in through a dependency override. The database driver, the
-coverage monitor, the extraction logger and the Meilisearch client fail with fake connection-string
-text. Real sockets and DNS are refused in that process (only the event loop's own loopback socket
-pair is allowed), so no route can reach a network or a database. Secrets are assembled at runtime.
+test_admin_sources_errors.py), signed in through a dependency override. The database driver and the
+extraction logger fail with fake connection-string text. Real sockets and DNS are refused in that
+process (only the event loop's own loopback socket pair is allowed), so no route can reach a
+network or a database. Secrets are assembled at runtime.
 """
 import json
 import logging
@@ -70,20 +70,13 @@ def call(method, path, **kwargs):
 
 FAILURES = """
 import psycopg2
-import meilisearch
-from core import coverage_monitor, extraction_logger
+from core import extraction_logger
 def refuse(*args, **kwargs):
     raise psycopg2.OperationalError(%r)
 def broken(*args, **kwargs):
     raise RuntimeError(%r)
 psycopg2.connect = refuse
-for name in ("get_coverage_stats", "get_source_coverage", "flag_sources_with_issues"):
-    setattr(coverage_monitor.CoverageMonitor, name, broken)
-for name in ("get_extraction_stats", "get_failed_inserts"):
-    setattr(extraction_logger.ExtractionLogger, name, broken)
-meilisearch.Client = broken
-os.environ["MEILISEARCH_URL"] = "http://127.0.0.1:1"
-os.environ["MEILISEARCH_KEY"] = "probe-" + "value"
+extraction_logger.ExtractionLogger.get_failed_inserts = broken
 """ % (DSN_ERROR, DSN_ERROR)
 
 CONVERTED = [  # (method, path, JSON body, fixed message)
@@ -94,37 +87,20 @@ CONVERTED = [  # (method, path, JSON body, fixed message)
     ("POST", "/api/admin/data-quality/apply-link-probe", {}, "Apply-link probe failed"),
     ("GET", "/api/admin/crawl/analytics/overview", None, "Failed to get analytics"),
     ("GET", f"/api/admin/crawl/analytics/source/{SID}", None, "Failed to get source analytics"),
-    ("POST", "/api/admin/link-validation/validate", {"job_ids": [SID]}, "Link validation failed"),
-    ("GET", "/api/admin/link-validation/stats", None, "Failed to get stats"),
-    ("POST", f"/api/admin/link-validation/validate-job/{SID}", None, "Link validation failed"),
-    ("POST", "/api/admin/meilisearch/sync", None, "Meilisearch sync failed"),
-    ("GET", "/api/admin/observability/coverage", None, "Failed to get coverage stats"),
-    ("GET", "/api/admin/observability/coverage/sources", None, "Failed to get source coverage"),
-    ("GET", "/api/admin/observability/coverage/issues", None, "Failed to get coverage issues"),
-    ("GET", "/api/admin/observability/extraction/stats", None, "Failed to get extraction stats"),
     ("POST", "/api/admin/crawl/backfill-quality-scores", {"dry_run": True}, "Database error"),
-    ("GET", "/api/admin/observability/failed-inserts", None, "Failed to get failed inserts"),
     ("GET", "/api/admin/observability/validation-errors", None,
      "Failed to get validation errors"),
 ]
 # Not converted: they have no exception text of their own. A failure reaches the global
-# middleware's generic 500; expired-job deletion and the migration route are disabled; the test
-# route is static.
+# middleware's generic 500; the migration route is disabled.
 OTHERS = [  # (method, path, JSON body, status)
     ("POST", "/api/admin/crawl/run", {"source_id": SID}, 500),
-    ("POST", "/api/admin/crawl/run_due", None, 500),
-    ("POST", "/api/admin/crawl/cleanup_expired", None, 200),
     ("GET", "/api/admin/crawl/logs", None, 500),
-    ("GET", "/api/admin/robots/example.org", None, 500),
-    ("GET", "/api/admin/domain_policies/example.org", None, 500),
-    ("POST", "/api/admin/domain_policies/example.org", {"max_pages": 5}, 500),
     ("POST", "/api/admin/crawl/run-migration", None, 410),
-    ("GET", "/api/admin/observability/test", None, 200),
 ]
 ONE_ITEM = {
     f"GET /api/admin/data-quality/source/{SID}": ("source", SID),
     f"GET /api/admin/crawl/analytics/source/{SID}": ("source", SID),
-    f"POST /api/admin/link-validation/validate-job/{SID}": ("job", SID),
 }
 ALL_ROUTES = [route[:3] for route in CONVERTED + OTHERS]
 

@@ -993,33 +993,6 @@ def test_a_shutdown_while_a_scheduled_run_waits_for_a_slot_writes_nothing(db):
     assert _source_row(source["id"]) == before
 
 
-def test_the_run_due_route_returns_at_once_with_data_queued(db, monkeypatch):
-    from app import crawler_admin
-
-    sources = [_add_source(f"Route {n}") for n in range(2)]
-
-    async def scenario():
-        orch = _orch()
-        gate = asyncio.Event()
-
-        async def crawl(src, run):
-            await gate.wait()
-            return _ok()
-
-        orch.crawl_source = crawl
-        monkeypatch.setattr(crawler_admin, "get_db_url", lambda: TEST_URL)
-        monkeypatch.setattr(crawler_admin, "get_orchestrator", lambda url: orch)
-        response = await asyncio.wait_for(crawler_admin.run_due(admin=None), 5)
-        gate.set()
-        await asyncio.wait_for(asyncio.gather(*list(orch._tasks)), STEP_SECONDS)
-        return response
-
-    response = asyncio.run(scenario())
-    assert response == {"status": "ok", "data": {"queued": 2}}
-    for source in sources:
-        assert [r[1] for r in _runs(source["id"])] == ["ok"]
-
-
 def _shutdown_during_a_crawl(source):
     async def scenario():
         orch = _orch()

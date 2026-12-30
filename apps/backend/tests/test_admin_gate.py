@@ -333,43 +333,7 @@ def test_the_gate_reuses_the_session_check_of_admin_required():
     assert admin_gate.get_current_admin is admin_auth.get_current_admin
 
 
-# The internal key, and the shortlist module ------------------------------------------------------
-
-def test_the_internal_key_is_compared_in_constant_time(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    from app import pipeline_api
-    from main import app
-
-    compared = []
-    real = pipeline_api.hmac.compare_digest
-
-    def recording(a, b):
-        compared.append((type(a).__name__, type(b).__name__))
-        return real(a, b)
-
-    monkeypatch.setattr(pipeline_api, "INTERNAL_API_KEY", "probe-" + "internal-key")
-    monkeypatch.setattr(pipeline_api.hmac, "compare_digest", recording)
-    monkeypatch.setattr(pipeline_api.db_config, "get_connection_params", lambda: None)
-    client = TestClient(app, raise_server_exceptions=False)
-    wrong = client.get("/_internal/jobs", headers={"X-Internal-API-Key": "probe-internal-kez"})
-    right = client.get("/_internal/jobs", headers={"X-Internal-API-Key": "probe-internal-key"})
-    assert wrong.status_code == 401 and right.status_code == 500
-    assert compared == [("bytes", "bytes"), ("bytes", "bytes")]
-
-
-def test_a_missing_or_non_ascii_key_is_refused(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    from app import pipeline_api
-    from main import app
-
-    monkeypatch.setattr(pipeline_api, "INTERNAL_API_KEY", "probe-" + "internal-key")
-    client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/_internal/jobs").status_code == 401
-    latin1 = {"X-Internal-API-Key": b"prob\xe9"}
-    assert client.get("/_internal/jobs", headers=latin1).status_code == 401
-
+# The shortlist module ---------------------------------------------------------------------------
 
 def test_the_unused_shortlist_module_is_gone():
     assert importlib.util.find_spec("app.shortlist") is None

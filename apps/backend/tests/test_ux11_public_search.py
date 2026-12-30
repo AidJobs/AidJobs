@@ -246,17 +246,6 @@ def test_search_index_paging_stable(sample_jobs):
     }
 
 
-def test_wants_discovery_path_preserves_legacy_unfiltered():
-    assert psi.wants_discovery_path() is False
-    assert psi.wants_discovery_path(sort="newest") is False
-    assert psi.wants_discovery_path(countries=["KE"]) is False
-    assert psi.wants_discovery_path(sort="recommended") is True
-    assert psi.wants_discovery_path(orgs=["UNICEF"]) is True
-    assert psi.wants_discovery_path(countries=["__global"]) is True
-    assert psi.wants_discovery_path(facets=True) is True
-    assert psi.wants_discovery_path(discovery=True) is True
-
-
 def test_open_to_facet_folds_nationals(sample_jobs):
     filters = psi.DiscoveryFilters(open_to=["International"], today=TODAY.isoformat())
     matched = [j["id"] for j in sample_jobs if psi.job_matches(j, filters)]

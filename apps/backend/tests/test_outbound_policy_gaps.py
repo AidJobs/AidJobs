@@ -254,19 +254,6 @@ def test_the_admin_source_test_names_a_refused_port(monkeypatch):
     assert _connects(events) == []
 
 
-def test_link_validation_names_a_refused_port(monkeypatch):
-    from core import link_validator
-
-    events = _patched(monkeypatch, link_validator, [_response(200)])
-    validator = link_validator.LinkValidator("postgresql://unused")
-    monkeypatch.setattr(validator, "_get_cached_validation", lambda url: None)
-    monkeypatch.setattr(validator, "_cache_validation", lambda url, result, ttl_hours=24: None)
-    result = asyncio.run(validator.validate_url("https://jobs.example:8443/apply", use_cache=False))
-    assert result["valid"] is False
-    assert result["error"] == "Validation error: destination port is not permitted"
-    assert _connects(events) == []
-
-
 # DNS time -----------------------------------------------------------------------------------
 
 def _resolving_world(resolve):
@@ -729,17 +716,10 @@ def _spy(monkeypatch, target, body=b""):
 
 def test_admin_checks_get_twenty_seconds_in_all(monkeypatch):
     from app import sources
-    from core import link_validator
 
     calls = _spy(monkeypatch, outbound)
     asyncio.run(sources._policy_head("https://jobs.example/"))
     assert sources.SOURCE_CHECK_TOTAL_SECONDS == 20.0
-    assert calls[-1]["total_timeout"] == 20.0
-
-    calls = _spy(monkeypatch, link_validator)
-    validator = link_validator.LinkValidator("postgresql://unused")
-    asyncio.run(validator._check_url("https://jobs.example/apply"))
-    assert link_validator.CHECK_TOTAL_SECONDS == 20.0
     assert calls[-1]["total_timeout"] == 20.0
 
 
