@@ -37,3 +37,4 @@ c3_jobs_tsv_trigger_columns.sql
 r3_jobs_content_digest.sql
 
 [held]
+pjc_job_check.sql

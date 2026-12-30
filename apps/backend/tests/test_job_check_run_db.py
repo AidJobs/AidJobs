@@ -25,7 +25,6 @@ from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
     TEST_URL,
     _sql,
-    db,
     schema,
 )
 
@@ -59,7 +58,7 @@ def has_schema():
 def migrated(schema):  # noqa: F811
     before = has_schema()
     migrate(forward())
-    admin = psycopg2.connect(ADMIN_URL)
+    admin = psycopg2.connect(ADMIN_URL, options="-c synchronous_commit=off")
     admin.autocommit = True
     yield admin
     admin.close()
@@ -91,7 +90,7 @@ class World:
             return cur.fetchall() if cur.description else None
 
     def connect(self):
-        conn = psycopg2.connect(TEST_URL)
+        conn = psycopg2.connect(TEST_URL, options="-c synchronous_commit=off")
         self.conns.append(conn)
         return conn
 
@@ -190,19 +189,25 @@ class World:
         return self.q("SELECT to_jsonb(j)::text FROM jobs j ORDER BY id")
 
 
+# DELETE is much quicker here than the TRUNCATE ... CASCADE of the shared `db` fixture.
+CLEAR = ("DELETE FROM catalogue_signals; DELETE FROM jobs; DELETE FROM crawl_logs;"
+         " DELETE FROM crawl_locks; DELETE FROM sources; DELETE FROM job_check_days;"
+         " DELETE FROM crawl_health_mail")
+
+
 @pytest.fixture
-def w(db, migrated, monkeypatch):  # noqa: F811
+def w(migrated, monkeypatch):
     fakes.install(monkeypatch)
     monkeypatch.delenv("AIDJOBS_PROCESS_ROLE", raising=False)
     world = World(migrated)
-    world.q("DELETE FROM job_check_days; DELETE FROM crawl_health_mail")
+    world.q(CLEAR)
     mod("mode").set_schema_ready_for_tests(None)
     world.background()
     yield world
     for conn in world.conns:
         if not conn.closed:
             conn.close()
-    world.q("DELETE FROM job_check_days; DELETE FROM crawl_health_mail")
+    world.q(CLEAR)
 
 
 def ts(text):
@@ -741,6 +746,8 @@ def test_no_controls_without_removals(w):
 
 
 def test_the_guard_spares_jobs_without_a_recent_attempt(w):
+    for _ in range(3):
+        w.job(w.source(), 3)
     stale = w.source(healthy=False)
     w.crawl(stale, hours=24 * 5)
     w.crawl(stale, status="interrupted", seen=0)
@@ -767,13 +774,13 @@ def test_the_guard_spares_jobs_without_a_recent_attempt(w):
 
 def test_refusal_streak(w):
     sid = w.source()
-    ids = [w.job(sid, 20) for _ in range(3)]
+    ids = [w.job(sid, 20) for _ in range(4)]
     w.checker.default = "refused"
     w.run()
-    assert len(w.checked()) == 1 and w.counts()["hidden"] == 1 and w.counts()["waiting"] == 2
+    assert len(w.checked()) == 1 and w.counts()["hidden"] == 1 and w.counts()["waiting"] == 3
     w.next_day()
     w.run()
-    assert len(w.checked()) == 1 and w.counts()["waiting"] == 1
+    assert len(w.checked()) == 1 and w.counts()["waiting"] == 2
     w.next_day(2)  # a day without a run neither adds nor ends
     w.run()
     assert len(w.checked()) == 1 and w.counts()["cant_tell_no_fetch"] == 1
@@ -1185,7 +1192,9 @@ def test_orchestrator_live_run_signals(w, monkeypatch):
 
 def test_orchestrator_report_run(w, monkeypatch):
     orch = _real_world(w, monkeypatch, "report")
-    jid = w.job(w.source(), 8)
+    sid = w.source()
+    w.crawl(sid)
+    jid = w.job(sid, 8)
     w.checker.answers = {jid: "closed"}
     orch._daily_pass_once()
     assert w.state(jid) == "visible"
@@ -1270,4 +1279,8 @@ def test_runbook_undo(w):
     assert len(w.q(_undo("undo", START.date()))) == 4
     assert {i: {c: w.row(i)[c] for c in cols} for i in ids} == before
     assert w.state(moved) == w.state(late) == "hidden"
+    (gone_ids, back_ids), = w.q(
+        "SELECT expired_ids::text[], updated_ids::text[] FROM catalogue_signals")
+    assert gone_ids == [back] and set(back_ids) == {hide, gone}
     assert w.q(_undo("undo", START.date())) == []
+    assert w.q("SELECT count(*) FROM catalogue_signals")[0][0] == 1

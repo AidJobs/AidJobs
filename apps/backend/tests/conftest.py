@@ -69,3 +69,14 @@ def _no_real_name_lookups(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", guarded)
     yield
     assert not looked_up, f"a test looked up real names: {sorted(set(looked_up))}"
+
+
+@pytest.fixture(autouse=True)
+def _job_check_schema_off_unless_a_test_opts_in(monkeypatch):
+    """The per-job check's migration is absent until a test pins the probe or clears it."""
+    from contracts import job_check_mode
+
+    monkeypatch.delenv(job_check_mode.OVERRIDE_ENV, raising=False)
+    job_check_mode.set_schema_ready_for_tests(False)
+    yield
+    job_check_mode.set_schema_ready_for_tests(None)

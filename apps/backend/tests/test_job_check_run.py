@@ -129,7 +129,8 @@ def test_hidden_jobs_are_due_weekly_and_on_day_thirty():
     assert not r.is_due(job(29, hidden_at=ago(15), checked_at=ago(1)), DAY)
     assert r.is_due(job(30, hidden_at=ago(16), checked_at=ago(2)), DAY)
     assert r.is_due(job(32, hidden_at=ago(18), checked_at=ago(4)), DAY)  # missed day 30
-    assert not r.is_due(job(36, hidden_at=ago(1), checked_at=ago(1)), DAY)  # hidden after 30
+    assert r.is_due(job(36, hidden_at=ago(1), checked_at=ago(1)), DAY)  # hidden after 30
+    assert not r.is_due(job(37, hidden_at=ago(2), checked_at=ago(1)), DAY)
 
 
 @pytest.mark.parametrize("age, hidden, verdict, action, guard", [
@@ -261,7 +262,8 @@ def test_refusal_and_auto_pause_recognition():
 def _item(i, source, host="h", checked=None, confirmed=None, system="lever"):
     j = job(10, id=i, source_id=source, checked_at=checked, confirmed_at=confirmed,
             apply_url=fakes.url(host, system, i))
-    target = job_check.CheckTarget(i, source, "t", j.apply_url, j.careers_url)
+    target = job_check.CheckTarget(job_id=i, source_id=source, title="t",
+                                   apply_url=j.apply_url, careers_url=j.careers_url)
     return mod("rules").Item(j, target, fakes.plan_check(target))
 
 
@@ -576,3 +578,18 @@ def test_stop_reaches_the_run(world):
     assert may()
     world.orch._daily_stop.set()
     assert not may()
+
+
+def test_copied_constants_match_the_crawler():
+    import inspect
+
+    from crawler_v2.job_pages import SITES_WAF_ENRICH_QUIET_SECONDS
+
+    lock, rules = mod("lock"), mod("rules")
+    assert lock.QUIET == timedelta(seconds=SITES_WAF_ENRICH_QUIET_SECONDS)
+    assert lock.REFUSED_WAIT == orchestrator.REFUSAL_WAIT
+    assert lock.NO_SLOT_MESSAGE == orchestrator.NO_SLOT_MESSAGE
+    assert rules.PAUSED_RETRY_MESSAGE == orchestrator.WEEKLY_PAUSED_RETRY_MESSAGE
+    assert rules.AUTO_PAUSE_FAILURES == orchestrator.PAUSED_RETRY_FAILURES + 1
+    assert (f"{rules.AUTO_PAUSE_MARK} {rules.AUTO_PAUSE_FAILURES} failures)"
+            in inspect.getsource(CrawlerOrchestrator._update_source))

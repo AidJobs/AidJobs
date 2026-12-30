@@ -20,6 +20,7 @@
 -- migrate.py apply). This dump keeps the trigger on every UPDATE until the next refresh.
 -- R-3: r3_jobs_content_digest.sql is [active] (promote; applied on Lightsail deploy by
 -- migrate.py apply). jobs.content_digest and its trigger function and trigger; not in this dump.
+-- Unapplied (held; per-job check needs its own production-apply approval): pjc_job_check.sql
 --
 
 --

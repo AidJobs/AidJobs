@@ -36,12 +36,17 @@ def plan_check(target):
     )
 
 
+def _r(verdict, outcome, reason, link_status, fetched, status=None):
+    return job_check.CheckResult(verdict=verdict, outcome=outcome, reason=reason,
+                                 link_status=link_status, fetched=fetched, status=status)
+
+
 def no_fetch_result(plan):
-    return job_check.CheckResult("unknown", "no_fetch", "no_fetch_system", "inconclusive", False)
+    return _r("unknown", "no_fetch", "no_fetch_system", "inconclusive", False)
 
 
 def superseded_result():
-    return job_check.CheckResult("closed", "no_fetch", "superseded", "soft_404", False)
+    return _r("closed", "no_fetch", "superseded", "soft_404", False)
 
 
 def employer_job_id(system, apply_url):
@@ -67,7 +72,7 @@ def install(monkeypatch):
 
 
 def result(kind):
-    R = job_check.CheckResult
+    R = _r
     return {
         "open": R("open", "fetched", "title", "ok", True, 200),
         "closed": R("closed", "fetched", "http_gone", "hard_404", True, 404),
