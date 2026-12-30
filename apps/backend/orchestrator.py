@@ -146,6 +146,8 @@ DAILY_ERROR_BACKOFF_MAX_SECONDS = 900
 DAILY_ROLLOVER_RETRY_SECONDS = 30
 # The mail goes out this long after the day's pass started even when the pass is unfinished.
 DAILY_MAIL_DEADLINE_SECONDS = 3600
+# ... and no later than this before 00:00 UTC, so a day begun late still gets its mail.
+DAILY_MAIL_BEFORE_MIDNIGHT_SECONDS = 300
 _SHELF_MAIL_KEYS = ("shelf_expired", "shelf_extended", "shelf_inconclusive")
 
 
@@ -525,6 +527,11 @@ class CrawlerOrchestrator:
         self._daily_stop = threading.Event()
         self._daily_db_day = None
         self._daily_after_day = None
+        self._daily_only_day = None
+        self._daily_probe_until: Optional[float] = None
+        self._daily_mail_day = None
+        self._daily_state: Optional[Dict] = None
+        self._daily_batch_task: Optional[asyncio.Future] = None
         self._paused_retry_failed = False
         # T2-06: soft per-process daily cap for weekly paused-source probes.
         self._paused_retry_day = None
@@ -1880,8 +1887,9 @@ class CrawlerOrchestrator:
                     cur.execute("SELECT CURRENT_DATE")
                     day = cur.fetchone()[0]
                     self._daily_db_day = day
-                    after = self._daily_after_day
-                    if day == self._daily_pass_day or (after is not None and day <= after):
+                    after, only = self._daily_after_day, self._daily_only_day
+                    if (day == self._daily_pass_day or (after is not None and day <= after)
+                            or (only is not None and day != only)):
                         conn.rollback()
                         return None
                     outcome = daily_pass(cur)
@@ -1951,7 +1959,7 @@ class CrawlerOrchestrator:
             self._shelf_skip_ids = set()
         try:
             while True:
-                if not self._daily_may_probe():
+                if not self._daily_may_probe() or self._daily_mail_due():
                     shelf_left = True
                     break
                 exclude = list(self._shelf_skip_ids)
@@ -1979,7 +1987,7 @@ class CrawlerOrchestrator:
                 keep_ids: list[str] = []
                 interrupted = False
                 for row in candidates:
-                    if not self._daily_may_probe():
+                    if not self._daily_may_probe() or self._daily_mail_due():
                         interrupted = True
                         break
                     probed_this_call.append(row["id"])
@@ -2040,6 +2048,11 @@ class CrawlerOrchestrator:
             "shelf_left": shelf_left or shelf_error,
             "shelf_error": shelf_error,
         }
+
+    def _daily_mail_due(self) -> bool:
+        """Whether a probe batch should end so the pending mail goes out on time."""
+        until = self._daily_probe_until
+        return until is not None and time.monotonic() >= until
 
     def _daily_may_probe(self) -> bool:
         """Whether a shelf probe may start: no stop, and the lease gate _wait_for_lease uses."""
@@ -2255,7 +2268,8 @@ class CrawlerOrchestrator:
         conn = self._get_db_conn()
         try:
             return run_crawl_health_once(
-                conn, d7_counts=getattr(self, "_last_d7_mail", None) or None
+                conn, d7_counts=getattr(self, "_last_d7_mail", None) or None,
+                expected_day=getattr(self, "_daily_mail_day", None),
             )
         finally:
             conn.close()
@@ -2892,12 +2906,15 @@ class CrawlerOrchestrator:
         if not state["mail_done"]:
             if not await self._daily_gate(day):
                 return
+            self._daily_mail_day = day
             try:
                 await self.crawl_health_once()
                 state["mail_done"] = True
             except Exception as e:
                 # Mail must never stop the daily task (W-39 D1).
                 logger.error(f"[orchestrator] Crawl-health error: {redact_exception(e)}")
+            finally:
+                self._daily_mail_day = None
         if not (state["paused_done"] and state["mail_done"]):
             state["report_failures"] += 1
             state["report_at"] = time.monotonic() + _daily_backoff(state["report_failures"])
@@ -2906,17 +2923,34 @@ class CrawlerOrchestrator:
         """One daily pass batch; sets when the next one is due or marks the pass drained."""
         self._daily_db_day = None
         self._daily_after_day = state["after"] if state["db_day"] is None else None
+        self._daily_only_day = state["db_day"]
+        deadline = state["deadline"]
+        pending = not state["mail_done"] and time.monotonic() < deadline
+        self._daily_probe_until = deadline if pending else None
+        state["tried"] = True
         outcome = None
         failed = False
+        # Shielded, so stop() can wait within its deadline for the batch to hand over what it
+        # committed.
+        batch = self._daily_batch_task = asyncio.ensure_future(self.daily_pass_once())
         try:
-            outcome = await self.daily_pass_once()
+            outcome = await asyncio.shield(batch)
+        except asyncio.CancelledError:
+            batch.add_done_callback(lambda done: done.cancelled() or done.exception())
+            raise
         except Exception as e:
             logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
             failed = True
         finally:
             self._daily_after_day = None
+            self._daily_only_day = None
+            self._daily_probe_until = None
         db_day = self._daily_db_day
         now = time.monotonic()
+        if state["db_day"] is not None and db_day is not None and db_day != state["db_day"]:
+            # The database moved on: leave that day to the next cycle.
+            state["drained"] = True
+            return
         if state["db_day"] is None and db_day is not None:
             if state["after"] is not None and db_day <= state["after"]:
                 state["rollover_waits"] += 1
@@ -2942,21 +2976,27 @@ class CrawlerOrchestrator:
 
     async def _daily_day(self, day, after):
         """Drain one UTC day's pass and report it. Returns the database day it worked on."""
-        started = time.monotonic()
-        deadline = started + DAILY_MAIL_DEADLINE_SECONDS
         midnight = datetime(day.year, day.month, day.day, tzinfo=timezone.utc) + timedelta(days=1)
-        state = {
-            "day": day, "after": after, "db_day": None, "drained": False,
-            "batch_at": started, "failures": 0, "stalls": 0, "rollover_waits": 0,
-            "paused_done": False, "mail_done": False, "report_at": started,
-            "report_failures": 0,
-        }
-        self._last_d7_mail = {}
-        self._d7_mail_day = None
+        state = self._daily_state
+        if state is None or state["day"] != day:
+            started = time.monotonic()
+            before_midnight = ((midnight - _utc_now()).total_seconds()
+                               - DAILY_MAIL_BEFORE_MIDNIGHT_SECONDS)
+            state = self._daily_state = {
+                "day": day, "after": after, "db_day": None, "drained": False, "tried": False,
+                "deadline": started + max(0.0, min(DAILY_MAIL_DEADLINE_SECONDS, before_midnight)),
+                "batch_at": started, "failures": 0, "stalls": 0, "rollover_waits": 0,
+                "paused_done": False, "mail_done": False, "report_at": started,
+                "report_failures": 0,
+            }
+            self._last_d7_mail = {}
+            self._d7_mail_day = None
+        deadline = state["deadline"]
         while await self._daily_gate(day):
             now = time.monotonic()
             reported = state["paused_done"] and state["mail_done"]
-            if not reported and (state["drained"] or now >= deadline) and now >= state["report_at"]:
+            due_now = state["drained"] or (state["tried"] and now >= deadline)
+            if not reported and due_now and now >= state["report_at"]:
                 await self._daily_report(state)
                 continue
             if state["drained"] and reported:
@@ -2995,8 +3035,9 @@ class CrawlerOrchestrator:
                 next_start = (datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
                               + timedelta(days=1, seconds=DAILY_TASK_OFFSET_SECONDS))
                 wait = (next_start - _utc_now()).total_seconds()
-                if wait > 0 and self.running:
+                while wait > 0 and self.running:
                     await self._daily_sleep(wait)
+                    wait = (next_start - _utc_now()).total_seconds()
         finally:
             self._daily_stop.set()
 
@@ -3128,6 +3169,14 @@ class CrawlerOrchestrator:
                 break
             _done, pending = await asyncio.wait(pending, timeout=remaining)
             pending |= set(self._closing)
+        batch = self._daily_batch_task
+        if batch is not None and not batch.done():
+            done, _pending = await asyncio.wait({batch}, timeout=max(0, deadline - loop.time()))
+            if not done:
+                logger.warning(
+                    "[orchestrator] The daily pass batch was still running at the shutdown"
+                    " deadline"
+                )
         await self._release_lease()
 
 

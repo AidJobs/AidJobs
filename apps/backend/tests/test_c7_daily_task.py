@@ -904,7 +904,7 @@ def test_stop_hands_over_committed_shelf_expiries(world, monkeypatch):
         return list(sent)
 
     assert asyncio.run(scenario()) == [[f"j{n:03d}" for n in range(25)]]
-    assert not orch._closing
+    assert orch._daily_batch_task.done()
 
 
 def test_stop_still_keeps_its_deadline_when_a_probe_hangs(world, monkeypatch):
@@ -926,7 +926,7 @@ def test_stop_still_keeps_its_deadline_when_a_probe_hangs(world, monkeypatch):
         await _until(entered.is_set)
         await asyncio.wait_for(orch.stop(), 2)
         release.set()
-        await _until(lambda: not orch._closing)
+        await _until(orch._daily_batch_task.done)
 
     asyncio.run(scenario())
 
