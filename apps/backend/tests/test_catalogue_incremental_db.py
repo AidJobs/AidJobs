@@ -1,11 +1,11 @@
-"""R-3 against real PostgreSQL: the held content-digest migration and the change-only pass.
+"""R-3 against real PostgreSQL: the [active] content-digest migration and the change-only pass.
 
 Runs where tests/test_crawl_ownership.py runs, in the same pytest process and with the same
-guards, imported from it. In CI the catalogue pass and the crawler's save connect as aidjobs_app.
+guards, imported from it. Its schema fixture applies R-3 as the deploy does. In CI the
+catalogue pass and the crawler's save connect as aidjobs_app.
 """
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 import psycopg2
 import psycopg2.extensions
@@ -23,6 +23,8 @@ from contracts import persist
 # `db` and `schema` are its fixtures; pytest finds them by these names.
 from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
+    R3_DIGEST_MIGRATION,
+    R3_DIGEST_ROLLBACK,
     TEST_URL,
     _add_source,
     _migrate_runner,
@@ -31,22 +33,20 @@ from tests.test_crawl_ownership import (  # noqa: F401
     schema,
 )
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "infra" / "migrations"
-NAME = "r3_jobs_content_digest.sql"
-ROLLBACK = MIGRATIONS / "held" / "r3_jobs_content_digest_rollback.sql"
+FORWARD = R3_DIGEST_MIGRATION
+ROLLBACK = R3_DIGEST_ROLLBACK
 WHEN = datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc)
-
-
-def _forward():
-    for path in (MIGRATIONS / NAME, MIGRATIONS / "held" / NAME):
-        if path.exists():
-            return path
-    pytest.fail(f"{NAME} is neither [active] nor held")
 
 
 def _apply(path):
     """Run a migration file in one session; the files carry their own BEGIN and COMMIT."""
     _sql(path.read_text(encoding="utf-8"))
+
+
+def _apply_forward():
+    _apply(FORWARD)
+    if ADMIN_URL != TEST_URL:
+        _sql("REVOKE EXECUTE ON FUNCTION public.jobs_content_digest_update() FROM PUBLIC")
 
 
 def _has_column():
@@ -72,17 +72,10 @@ def _forget():
     psi.clear_result_cache()
 
 
-@pytest.fixture(scope="module")
-def us_state(schema):  # noqa: F811
-    _apply(MIGRATIONS / "t204_us_state.sql")
-
-
 @pytest.fixture
-def plain(us_state, db, monkeypatch):  # noqa: F811
-    """Production's jobs columns before R-3, with the code connecting as the test login."""
-    had = _has_column()
-    if had:
-        _apply(ROLLBACK)
+def connecting(db, monkeypatch):  # noqa: F811
+    """The schema after the deploy, R-3 applied, with the code connecting as the test login."""
+    assert _has_column()
     _sql("DELETE FROM organisations")
     params = psycopg2.extensions.parse_dsn(TEST_URL)
     monkeypatch.setattr(db_config, "get_connection_params", lambda: dict(params))
@@ -96,15 +89,18 @@ def plain(us_state, db, monkeypatch):  # noqa: F811
     _apply(ROLLBACK)
     _sql("TRUNCATE jobs CASCADE")
     _sql("DELETE FROM organisations")
-    if had:
-        _apply(_forward())
+    _apply_forward()
 
 
 @pytest.fixture
-def r3(plain):
-    _apply(_forward())
-    if ADMIN_URL != TEST_URL:
-        _sql("REVOKE EXECUTE ON FUNCTION public.jobs_content_digest_update() FROM PUBLIC")
+def plain(connecting):
+    """Production's jobs columns before R-3 (or after its rollback)."""
+    _apply(ROLLBACK)
+    yield
+
+
+@pytest.fixture
+def r3(connecting):
     yield
 
 
@@ -169,7 +165,18 @@ def _assert_equals_full():
     assert fingerprint == fp.catalogue_fingerprint(jobs)
 
 
-def test_held_the_pass_is_todays(plain):
+def test_the_deploy_path_leaves_the_column_and_the_pass_uses_it(r3):
+    assert FORWARD.parent.name == "migrations" and FORWARD.is_file()
+    assert not (ROLLBACK.parent / FORWARD.name).exists()
+    source = _add_source("Promoted")
+    job = _insert(source, 1)
+    assert _digest(job) == _expected(job)
+    assert _pass() == "full"
+    assert _pass() == "incremental"
+    _assert_equals_full()
+
+
+def test_without_the_column_the_pass_is_the_full_one(plain):
     source = _add_source("Held")
     _insert(source, 1)
     assert _pass() == "held"
@@ -183,8 +190,8 @@ def test_migration_applies_reruns_rolls_back_and_writes_no_rows(plain):
     job = _insert(source, 1)
     before = _sql("SELECT row_to_json(j)::text FROM jobs j")[0][0]
     migrate = _migrate_runner()  # the deploy's psql -f path
-    migrate._run_psql_file(ADMIN_URL, _forward())
-    migrate._run_psql_file(ADMIN_URL, _forward())
+    migrate._run_psql_file(ADMIN_URL, FORWARD)
+    migrate._run_psql_file(ADMIN_URL, FORWARD)
     assert _digest(job) is None  # existing rows wait for a change or the backfill
     migrate._run_psql_file(ADMIN_URL, ROLLBACK)
     migrate._run_psql_file(ADMIN_URL, ROLLBACK)
@@ -196,7 +203,7 @@ def test_migration_applies_reruns_rolls_back_and_writes_no_rows(plain):
 def test_migration_refuses_a_column_of_another_type(plain):
     _sql("ALTER TABLE jobs ADD COLUMN content_digest integer")
     with pytest.raises(SystemExit):
-        _migrate_runner()._run_psql_file(ADMIN_URL, _forward())
+        _migrate_runner()._run_psql_file(ADMIN_URL, FORWARD)
     _sql("ALTER TABLE jobs DROP COLUMN content_digest")
 
 
@@ -308,7 +315,7 @@ def test_a_trigger_missing_a_column_or_an_unknown_trigger_turns_the_path_off(r3)
     _sql(f"CREATE OR REPLACE TRIGGER {inc.TRIGGER_NAME} BEFORE INSERT OR UPDATE OF {columns}"
          f" ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.{inc.FUNCTION_NAME}()")
     assert _pass() == "held"
-    _apply(_forward())
+    _apply(FORWARD)
     assert _pass() == "full"
     _sql("CREATE FUNCTION public.a_other() RETURNS trigger LANGUAGE plpgsql"
          " AS $$ BEGIN NEW.title := NEW.title || '!'; RETURN NEW; END $$")
@@ -359,7 +366,7 @@ def test_incremental_passes_equal_a_full_rebuild_on_postgresql(r3):
 def test_rows_without_a_digest_are_handled_and_the_backfill_fills_them(plain):
     source = _add_source("Legacy")
     ids = [_insert(source, n) for n in range(6)]
-    _apply(_forward())
+    _apply(FORWARD)
     assert _pass() == "full"
     _sql("UPDATE jobs SET last_seen_at = now()")
     assert all(_digest(i) is None for i in ids)  # a sighting is no backfill
@@ -385,7 +392,7 @@ def test_a_disabled_or_changed_trigger_turns_the_change_only_path_off(r3):
     _sql(f"ALTER TABLE jobs ENABLE TRIGGER {inc.TRIGGER_NAME}")
     assert _pass() == "full"
     assert _pass() == "incremental"
-    _apply(_forward())  # re-created: a new identity, so a new baseline
+    _apply(FORWARD)  # re-created: a new identity, so a new baseline
     assert _pass() == "full"
     _sql("CREATE OR REPLACE FUNCTION public.jobs_content_digest_update() RETURNS trigger"
          " LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$")

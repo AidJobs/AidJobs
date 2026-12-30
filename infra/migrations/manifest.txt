@@ -34,6 +34,6 @@ t208_apply_link_health.sql
 c1_jobs_source_id_index.sql
 s2_safety_tables.sql
 c3_jobs_tsv_trigger_columns.sql
+r3_jobs_content_digest.sql
 
 [held]
-r3_jobs_content_digest.sql

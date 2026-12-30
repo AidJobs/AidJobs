@@ -421,13 +421,22 @@ jobs:
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests')")" -eq 3
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' AND table_name IN ('scheduler_lease', 'catalogue_signals', 'crawl_requests') AND grantee IN ('aidjobs_app', 'aidjobs_readonly')")" -eq 15
           test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT (SELECT count(*) FROM public.scheduler_lease) + (SELECT count(*) FROM public.catalogue_signals) + (SELECT count(*) FROM public.crawl_requests)")" -eq 0
-          # C-3: the deploy path narrows jobs_tsv_trigger to the four search columns once (the only trigger on jobs).
+          # C-3: the deploy path narrows jobs_tsv_trigger to the four search columns once.
           grep -qxF "ok c3_jobs_tsv_trigger_columns.sql" migrate-apply.log
-          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal")" = "CREATE TRIGGER jobs_tsv_trigger BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags ON public.jobs FOR EACH ROW EXECUTE FUNCTION jobs_tsv_update()"
+          # R-3: the deploy path adds the empty jobs.content_digest, its function and its trigger once, after C-3.
+          grep -qxF "ok r3_jobs_content_digest.sql" migrate-apply.log
+          test "$(grep -nxF "ok c3_jobs_tsv_trigger_columns.sql" migrate-apply.log | cut -d: -f1)" -lt "$(grep -nxF "ok r3_jobs_content_digest.sql" migrate-apply.log | cut -d: -f1)"
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT prorettype::regtype FROM pg_proc WHERE oid = 'public.jobs_content_digest_update()'::regprocedure")" = trigger
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT format_type(atttypid, atttypmod) || ':' || attnotnull || ':' || atthasdef FROM pg_attribute WHERE attrelid = 'public.jobs'::regclass AND attname = 'content_digest' AND NOT attisdropped")" = "text:false:false"
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT proconfig::text FROM pg_proc WHERE oid = 'public.jobs_content_digest_update()'::regprocedure")" = '{"search_path=pg_catalog, pg_temp"}'
+          # Exactly these two triggers on jobs, in firing order (name order).
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT string_agg(pg_get_triggerdef(oid), ' | ' ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal")" = "CREATE TRIGGER jobs_tsv_trigger BEFORE INSERT OR UPDATE OF title, org_name, description_snippet, mission_tags ON public.jobs FOR EACH ROW EXECUTE FUNCTION jobs_tsv_update() | CREATE TRIGGER r3_jobs_content_digest_trigger BEFORE INSERT OR UPDATE OF title, org_name, location_raw, country_iso, us_state, is_remote, deadline, apply_url, source_id, organisation_id, description, contract_type, advert_language, status, deleted_at, content_digest ON public.jobs FOR EACH ROW EXECUTE FUNCTION jobs_content_digest_update()"
+          test "$(psql -X -A -t "$TEST_ADMIN_DATABASE_URL" -c "SELECT string_agg(tgenabled::text, '' ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'public.jobs'::regclass AND NOT tgisinternal")" = "OO"
           AIDJOBS_MIGRATE_DB_URL="$TEST_ADMIN_DATABASE_URL" python scripts/migrate.py apply | tee migrate-reapply.log
           grep -qxF "skip already applied: c1_jobs_source_id_index.sql" migrate-reapply.log
           grep -qxF "skip already applied: s2_safety_tables.sql" migrate-reapply.log
           grep -qxF "skip already applied: c3_jobs_tsv_trigger_columns.sql" migrate-reapply.log
+          grep -qxF "skip already applied: r3_jobs_content_digest.sql" migrate-reapply.log
           if grep -q '^apply ' migrate-reapply.log; then echo "second migrate apply re-ran a file"; exit 1; fi
           python -m pytest tests/test_crawl_ownership.py tests/test_source_lifecycle_db.py tests/test_open_job_parity_db.py tests/test_process_role_db.py tests/test_crawl_worker_db.py tests/test_crawler_cutover_db.py tests/test_catalogue_incremental_db.py -q -rs -p no:cacheprovider | tee ownership-tests.log
           if grep -qE "[0-9]+ skipped" ownership-tests.log; then

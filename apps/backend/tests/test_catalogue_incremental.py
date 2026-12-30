@@ -267,7 +267,7 @@ def _calls(db: FakeDb, name: str) -> list[Any]:
     return [arg for n, arg in db.calls if n == name]
 
 
-# --- while the migration is held --------------------------------------------------------------
+# --- without the column (before the apply, or after a rollback) -------------------------------
 
 
 class _Cur:
