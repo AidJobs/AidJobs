@@ -161,10 +161,12 @@ class Web:
         real = self.cr._rebuild_pass_keep_previous_on_error
 
         def timed():
+            self.stages = {}
             a, c = time.perf_counter(), time.process_time()
             ok = real()
             self.last = {"s": time.perf_counter() - a, "cpu_s": time.process_time() - c,
-                         "ok": ok, "mode": self.ci.last_mode()}
+                         "ok": ok, "mode": self.ci.last_mode(), "stages": self.stages}
+            self.stages = {}  # what follows is after the logged pass
             return ok
 
         self.cr._rebuild_pass_keep_previous_on_error = timed
@@ -244,7 +246,7 @@ class Web:
     def _finish(self, total, peak, want_mode):
         lines = self.logs.take()
         r = dict(self.last, total_s=total, facts_s=self.facts_s, before_mb=peak.start,
-                 peak_mb=peak.peak, after_mb=peak.end, stages=self.stages)
+                 peak_mb=peak.peak, after_mb=peak.end, stages_after=self.stages)
         self.facts_s, self.stages = 0.0, {}
         r["trimmed_mb"] = memory.trimmed()
         r["probe_s"] = (self.probe_before + speed.probe()) / 2
@@ -315,6 +317,8 @@ def cold(spec, target, logs):
         state["n"] += 1
         a = time.perf_counter()
         part.write(json.dumps([row["id"], row["digest"], facts], ensure_ascii=False) + "\n")
+        if state["n"] % 100 == 0:
+            state["probes"].append(speed.probe())
         state["overhead"] += time.perf_counter() - a
         spent = time.perf_counter() - state["t"] - state["overhead"]
         if budget and spent > budget and state["n"] >= 300 and state["n"] < spec["n"] * 0.8:

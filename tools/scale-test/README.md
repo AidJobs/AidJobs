@@ -27,12 +27,15 @@ python tools/scale-test/run.py \
 
 Use the Python of the backend's virtual environment. `--db` may also come from
 `SCALE_TEST_DB_URL`. The harness creates the schema itself from `infra/schema_baseline.sql`
-and the active migrations, and clears its own rows at the start of each run. Drop the
-database when you are done.
+and the active migrations, and marks it with a `scale_test_owner` table. It refuses any
+database that already has tables but no such mark, and clears its own rows at the start of
+each run. Drop the database when you are done.
 
 Expect 30 to 90 minutes for a first full run. Most of that is computing facts for 25,000
-jobs. `--facts-cache` keeps them, so later runs with the same seed and the same backend code
-are much shorter. Close other heavy work first: the timings are wall-clock.
+jobs. `--facts-cache` keeps them, so later runs on the same day (UTC) with the same seed,
+backend code and dependencies are much shorter. On a later day the deadlines move, so facts
+for the roughly 38% of jobs that have one are computed again. Close other heavy work first:
+the timings are wall-clock.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -71,6 +74,7 @@ JSON encoding are included and network time is not. Pass times cover the same sp
   runs. The harness fails unless the pass was incremental and saw exactly those changes.
   "Incl. hook targets" adds the work after the logged pass, which picks the pages to refresh.
   The report also splits a pass into its stages ("load" includes computing and saving facts).
+  Stages cover the logged pass only; the refresh-target work after it is shown separately.
 - **Full rebuild while serving:** the same path with the previous state forgotten, so the
   whole index and all landings are rebuilt while the old ones are still held.
 - **NULL and backfilled digests:** change-only passes are measured twice, once with
@@ -100,9 +104,11 @@ and, at the largest catalogue, 84 (its maximum in a week).
 relying on a later run.
 
 - **Machine speed:** a fixed piece of work (`speed.py`) is timed before and after every pass.
-  All times are restated at the speed the calibration run had, which removes much of the
-  drift caused by other programs. `results.json` keeps the raw times and each pass's CPU time. Production's size is
-  measured again at the end to show what drift is left.
+  A single reading is noisy, so the harness takes the median for each measuring process. If
+  that differs from the calibration run by more than 15%, the process's times are restated
+  at the calibration speed. This corrects only large shifts. The projection also shows the
+  judged pass time without correction. `results.json` keeps the raw times and each pass's
+  CPU time. Production's size is measured again at the end to show what drift is left.
 - **Time:** the harness runs at production's size and compares. The factor for the verdict
   is the largest ratio, over the changed, unchanged and warm passes, of production's slowest
   observed pass to the fastest local one. It multiplies the local median at each size.
@@ -110,12 +116,13 @@ relying on a later run.
   cold-restart ratio and the rest by the mean of the unchanged and warm ratios, median
   against median. The report shows how well it reproduces production's typical pass.
 - **Memory:** production's measured peak includes the whole web process. It is matched to
-  the local peak of what production did (a warm restart and ordinary passes). The projection
+  the local peak of what production did (a warm restart and 3-job passes). The projection
   adds the growth from there to the worst case measured locally at the larger size. If
   production uses more than the local run at the same size, the growth is scaled up by that
   ratio. Two lower readings are shown beside it.
 - **Verdict:** at 25,000 jobs, projected memory under 800 MB and a change-only pass under
-  5 seconds, with NULL digests and a batch of 37 jobs.
+  5 seconds, with NULL digests and a batch of 37 jobs. The report also gives PASS or FAIL
+  for each size measured.
 
 ## Synthetic data
 
@@ -129,7 +136,8 @@ the mix of derived facts that the text produced.
 ## Safety
 
 - Only a `127.0.0.1` database named `*_test` is accepted. URL options, ports 6432 and 15432,
-  managed servers and databases holding rows the harness did not write are refused. Every
+  managed servers, databases the harness did not build and databases holding jobs or sources
+  it did not write are refused. Every
   `psycopg2` connection is checked again.
 - The harness refuses to start on the production host.
 - Sockets and name lookups outside loopback are blocked, and any attempt fails the run.

@@ -29,9 +29,9 @@ import store  # noqa: E402
 SNAPSHOT = "title_facts_cache.json.gz"
 RESEEN = 20  # other jobs a changing crawl re-sees (production median: 21.5 jobs seen)
 # Jobs changed before the pass the verdict judges: production's 99th percentile for one
-# 5-minute window. Today 245 of 2,016 windows a week have changes, 4.4 jobs on average, so
-# 0.53 changes per window. Grown 10.5 times to 25,000 jobs that is 5.6 per window; 37 is
-# more than six times that.
+# 5-minute window. Today one crawl alone reaches 34 changes at its 99th percentile and the
+# daily expiry pass removed 40 jobs on 30 December 2026, so 37 is an ordinary design load
+# at 25,000 jobs. The 7-day sample includes the false updates fixed on 29 December.
 VERDICT_BATCH = shape.CHANGE_BATCH["p99"]
 
 
@@ -62,9 +62,10 @@ class Runner:
         files = [HERE / f for f in ("generator.py", "vocab.py", "shape.py")]
         for d in ("app", "core", "contracts"):
             files += sorted((guard.BACKEND / d).glob("*.py"))
+        files.append(guard.BACKEND / "requirements.txt")  # facts depend on library versions
         for f in files:
             h.update(f.read_bytes())
-        d = Path(self.args.facts_cache)
+        d = Path(self.args.facts_cache).resolve()  # workers run in another folder
         d.mkdir(parents=True, exist_ok=True)
         return d / f"facts-{h.hexdigest()[:16]}.json.gz"
 
@@ -275,45 +276,73 @@ def passes(r):
 
 
 def speed_of(r):
-    return calibrate.summary(x["probe_s"] for x in passes(r))["median"]
+    """Median probe of one size or process; None for results recorded without probes."""
+    probes = [x["probe_s"] for x in passes(r) if x.get("probe_s")]
+    return calibrate.summary(probes)["median"] if probes else None
+
+
+def speed_factor(ref_probe, probe):
+    """One probe is noisy: differences within 15% are left uncorrected."""
+    if not ref_probe or not probe:
+        return 1.0
+    k = ref_probe / probe
+    return 1.0 if 0.85 <= k <= 1.15 else k
+
+
+def _scale(x, k):
+    for key in ("s", "total_s", "facts_s"):
+        x[key] *= k
+    for key in ("stages", "stages_after"):
+        if key in x:
+            x[key] = {s: v * k for s, v in x[key].items()}
 
 
 def at_one_speed(r, ref_probe):
-    """A copy of one size's results with every time restated at the reference speed."""
+    """A copy of one size's results with every time restated at the reference speed, using
+    one factor for each measuring process."""
+    raw = r
     r = json.loads(json.dumps(r))  # no shared dicts, so nothing is scaled twice
-    for x in passes(r):
-        k = ref_probe / x["probe_s"]
-        for key in ("s", "total_s", "facts_s"):
-            x[key] *= k
-        x["stages"] = {s: v * k for s, v in x["stages"].items()}
-    for w in r.get("warm", []):
-        w["ready_s"] *= ref_probe / w["pass"]["probe_s"]
-    c = r.get("cold")
-    if c and c["partial"]:
-        c["estimate_s"] *= ref_probe / c["probe_s"]
     for m in (r["null"], r["filled"]) if "null" in r else (r,):
-        m["digest_query_s"] *= ref_probe / m["unchanged"][0]["probe_s"]
+        k = speed_factor(ref_probe, speed_of(m))
+        for x in passes(m):
+            _scale(x, k)
+        m["digest_query_s"] *= k
         for name in ("search", "sitemap"):
             block = m.get(name)
             if not block:
                 continue
-            k = ref_probe / block["probe_s"]
             for key, v in block.items():
                 if isinstance(v, dict):
                     block[key] = {s: x if s == "n" else x * k for s, x in v.items()}
                 elif key.endswith("_ms"):
                     block[key] = v * k
+    for w, was in zip(r.get("warm", []), raw.get("warm", [])):
+        # The last entry is the startup pass of the "null" process.
+        same = "null" in raw and was["pass"] == raw["null"]["startup"]
+        k = speed_factor(ref_probe, speed_of(r["null"]) if same else w["pass"].get("probe_s"))
+        _scale(w["pass"], k)
+        w["ready_s"] *= k
+    c = r.get("cold")
+    if c:
+        k = speed_factor(ref_probe, c.get("probe_s") or c.get("pass", {}).get("probe_s"))
+        if c["partial"]:
+            c["estimate_s"] *= k
+        else:
+            _scale(c["pass"], k)
     return r
 
 
-def ordinary_peak(r):
-    """Peak over what production is known to have done: a warm restart and ordinary passes."""
-    return max([r["null"]["startup"]["peak_mb"]] + [
-        x["peak_mb"] for g in r["null"]["batches"].values() for x in g])
+def ordinary_peak(r, typical_only=False):
+    """Peak over a warm restart and change-only passes. Production's own passes were of the
+    typical size, so the reference leaves the larger batches out."""
+    groups = r["null"]["batches"]
+    rows = groups["typical"] if typical_only else [x for g in groups.values() for x in g]
+    return max([r["null"]["startup"]["peak_mb"]] + [x["peak_mb"] for x in rows])
 
 
-def evaluate(results, prod=calibrate.PRODUCTION, recheck=None):
-    """`results` and `recheck` are already restated at one speed."""
+def evaluate(results, prod=calibrate.PRODUCTION, recheck=None, uncorrected=None):
+    """`results` and `recheck` are already restated at one speed. `uncorrected` is the
+    evaluation of the raw results, shown beside it."""
     by = {r["n"]: r for r in results}
     ref = by.get(prod["open_jobs"])
     if ref is None:
@@ -340,7 +369,7 @@ def evaluate(results, prod=calibrate.PRODUCTION, recheck=None):
         return calibrate.summary(x["facts_s"] * c_facts + (x[key] - x["facts_s"]) * c_rest
                                  for x in rows)["median"]
 
-    base, ref_peak = ref["null"]["base_mb"], ordinary_peak(ref)
+    base, ref_peak = ref["null"]["base_mb"], ordinary_peak(ref, typical_only=True)
     ref_worst = max(ref["null"]["peak_mb"], ref["filled"]["peak_mb"])
     out = {"production": pt, "local": local, "ratio": ratio, "change_factor": f_change,
            "central_factors": {"facts": c_facts, "rest": c_rest},
@@ -374,6 +403,8 @@ def evaluate(results, prod=calibrate.PRODUCTION, recheck=None):
                 row[case]["heavy_s"] = med(r[case]["batches"]["heavy"]) * f_change
                 row[case]["heavy_central_s"] = central(r[case]["batches"]["heavy"])
             row[case]["verdict"] = calibrate.verdict(mem["projected"], row[case]["pass_s"])
+        if uncorrected:
+            row["null"]["uncorrected_s"] = uncorrected["sizes"][str(n)]["null"]["pass_s"]
         out["sizes"][str(n)] = row
     v = out["sizes"].get(str(calibrate.VERDICT_SIZE))
     if v:
@@ -397,7 +428,8 @@ def report(doc):
     L = [f"# P-1 scale test results ({doc['started']})", "",
          f"Seed {doc['seed']}; {doc['machine']}; Python {doc['python']}; commit {doc['commit']}.",
          f"Memory measure: {rs[0]['null']['measure']}, decimal MB.",
-         "Local times are restated at the machine speed of the first column.", "",
+         "Local times of a measuring process are restated at the machine speed of the"
+         " calibration size when its speed differed by more than 15%.", "",
          "| Measure (local) | " + " | ".join(f"{r['n']:,}" for r in rs) + " |",
          "|---|" + "---:|" * len(rs)]
 
@@ -417,7 +449,7 @@ def report(doc):
         return f"{s['median']:.0f} / {s['p95']:.0f}"
 
     row("Employers", lambda r: f"{r['sources']:,}")
-    row("Machine slowness against the first column",
+    row("Machine slowness against the calibration size",
         lambda r: f"{speed_of(raw[r['n']]) / probe:.2f}")
     row("Landings", lambda r: f"{r['null']['landings']:,}")
     row("Warm restart pass, s (best / median)", lambda r: bm([w["pass"] for w in r["warm"]]))
@@ -445,6 +477,10 @@ def report(doc):
         row(f"3-job pass stage: {name}, s (median)", lambda r: "{:.2f}".format(
             calibrate.summary(x["stages"][stage]
                               for x in r["null"]["batches"]["typical"])["median"]))
+    row("3-job pass: refresh targets after the logged pass, s (median)",
+        lambda r: "{:.2f}".format(calibrate.summary(
+            x["stages_after"]["targets"]
+            for x in r["null"]["batches"]["typical"])["median"]))
     row("Change-only pass, verdict batch, NULL digest, s (raw median)",
         lambda r: f"{med(raw[r['n']]['null']['batches']['verdict']):.2f}")
     row("Process before loading, MB", lambda r: f"{r['null']['base_mb']:.0f}")
@@ -459,8 +495,9 @@ def report(doc):
         lambda r: f"{max(x['peak_mb'] for x in r['null']['full']):.0f}")
     row("Peak during cold restart, MB", lambda r: f"{r['cold']['peak_mb']:.0f}" + (
         " (partial)" if r["cold"]["partial"] else ""))
-    row("Full 256-answer search cache adds, MB", lambda r: "{:.0f}".format(
-        r["null"]["cache"]["after_mb"] - r["null"]["cache"]["before_mb"]))
+    row("Search cache adds, MB (entries filled)", lambda r: "{:.0f} ({})".format(
+        r["null"]["cache"]["after_mb"] - r["null"]["cache"]["before_mb"],
+        r["null"]["cache"]["entries"]))
     row("Highest peak overall, MB", lambda r: f"{peak_of(r):.0f}")
     row("Working set trimmed by Windows, MB", lambda r: f"{r['null']['trimmed_mb']:.0f}")
     row("Search without facets, ms (median / p95)", lambda r: lat(r["null"]["search"]["search"]))
@@ -501,18 +538,25 @@ def report(doc):
         row("Cold restart, s", lambda r: f"{e(r)['cold_s']:.0f}")
         for case, name in (("null", "NULL digest"), ("filled", "backfilled")):
             row(f"Change-only pass, {name}, s", lambda r: f"{e(r)[case]['pass_s']:.2f}")
+            if case == "null":
+                row(f"Change-only pass, {name}, uncorrected, s",
+                    lambda r: f"{e(r)[case]['uncorrected_s']:.2f}")
             row(f"Same incl. hook targets, {name}, s", lambda r: f"{e(r)[case]['total_s']:.2f}")
             row(f"3-job pass, {name}, s", lambda r: f"{e(r)[case]['typical_s']:.2f}")
             row(f"84-job pass, {name}, s", lambda r: f"{e(r)[case]['heavy_s']:.2f}")
             row(f"Central estimate, {name}, s", lambda r: f"{e(r)[case]['central_s']:.2f}")
             row(f"Central estimate, 3 jobs, {name}, s",
                 lambda r: f"{e(r)[case]['central_typical_s']:.2f}")
+        row("Verdict at this size, NULL digest",
+            lambda r: "PASS" if e(r)["null"]["verdict"]["passed"] else "FAIL")
         if "verdict" in ev:
             v = ev["verdict"]
             word = "PASS" if v["passed"] else "FAIL"
             L += ["", f"**Verdict at 25,000 jobs (NULL digests): {word}.** "
                   f"Memory {v['memory_mb']:.0f} MB (limit {v['memory_limit_mb']:.0f}); "
                   f"change-only pass {v['pass_s']:.2f} s (limit {v['pass_limit_s']:.0f})."]
+        else:
+            L += ["", f"No verdict: {calibrate.VERDICT_SIZE:,} jobs was not measured."]
     return "\n".join(L) + "\n"
 
 
@@ -520,7 +564,7 @@ def save(doc, out=None):
     if out:  # keep the raw measurements even if the report fails
         (out / "results.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
     _, rs, again = restated(doc)
-    doc["evaluation"] = evaluate(rs, recheck=again)
+    doc["evaluation"] = evaluate(rs, recheck=again, uncorrected=evaluate(doc["results"]))
     if out:
         (out / "results.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         (out / "results.md").write_text(report(doc), encoding="utf-8")
@@ -583,6 +627,9 @@ def main(argv=None):
         p.error("sizes start at 1000")
     if a.repeats < 1 or a.full_repeats < 1 or a.queries < 4 or a.query_repeats < 1:
         p.error("repeats must be at least 1 and --queries at least 4")
+    if a.cache_entries < 0 or a.batch < 0 or a.prepare_workers < 1:
+        p.error("--cache-entries and --batch cannot be negative and --prepare-workers"
+                " must be at least 1")
     sizes = sorted(set(a.sizes) | (set() if a.no_calibration else {shape.PROD_OPEN}))
     a.out = (a.out or Path(tempfile.gettempdir())
              / time.strftime("p1-results-%Y%m%d-%H%M%S")).resolve()

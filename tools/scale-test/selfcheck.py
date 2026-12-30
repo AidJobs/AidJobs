@@ -210,6 +210,51 @@ def connect_arguments_must_match_the_target():
     refused(g.check_connect_params, {}, t)
 
 
+class FakeDb:
+    """Answers the ownership queries of store.py and records every statement."""
+
+    def __init__(self, marked, foreign=0):
+        self.marked, self.foreign, self.sql, self.row = marked, foreign, [], None
+
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sql.append(sql)
+        if "to_regclass('public.jobs')" in sql:
+            self.row = ("jobs",)
+        elif "to_regclass" in sql:
+            self.row = ("scale_test_owner" if self.marked else None,)
+        elif "pg_trigger" in sql:
+            self.row = (True,)
+        else:
+            self.row = (self.foreign,)
+
+    def fetchone(self):
+        return self.row
+
+
+@check
+def only_databases_the_harness_built_are_used():
+    g, store = mod("guard"), mod("store")
+    t = g.check_db_url("postgresql://postgres@127.0.0.1:5432/aidjobs_scale_test")
+    other = FakeDb(marked=False)  # right schema, no jobs or sources, maybe other rows
+    refused(store.ensure_schema, other, t)
+    refused(store.clear, other)
+    assert all(s.startswith("SELECT") for s in other.sql)
+    refused(store.clear, FakeDb(marked=True, foreign=1))
+    own = FakeDb(marked=True)
+    store.ensure_schema(own, t)
+    store.clear(own)
+    assert any(s.startswith("DELETE") for s in own.sql)
+
+
 @check
 def production_host_is_refused():
     g = mod("guard")
@@ -347,6 +392,65 @@ def verdict_is_conservative():
     assert c.verdict(799.0, 4.9)["passed"] is True
     assert c.verdict(800.0, 1.0)["passed"] is False
     assert c.verdict(100.0, 5.0)["passed"] is False
+
+
+def fake_size(n, probes, s=2.0):
+    """A results entry as run.py records it. `probes` None imitates an older file."""
+    def one(i, peak=120.0):
+        x = {"s": s, "total_s": s, "facts_s": 0.5, "peak_mb": peak,
+             "stages": {"targets": 1.0}}
+        if probes:
+            x.update(probe_s=probes[i % len(probes)], stages_after={"targets": 0.4})
+        return x
+
+    def case():
+        return {"base_mb": 80.0, "loaded_mb": 110.0, "measure": "test", "landings": 5,
+                "startup": one(0), "unchanged": [one(1)], "full": [one(2)],
+                "batches": {"typical": [one(3)], "verdict": [one(4, 150.0)]},
+                "digest_query_s": 0.2, "peak_mb": 160.0}
+
+    r = {"n": n, "sources": 10, "batch_sizes": {"verdict": 37}, "null": case(),
+         "filled": case(), "cold": {"partial": True, "jobs_done": 300, "estimate_s": 100.0}}
+    r["warm"] = [{"pass": r["null"]["startup"], "ready_s": 4.0}]
+    r["null"]["cache"] = {"entries": 256, "before_mb": 120.0, "after_mb": 130.0}
+    if probes:
+        r["cold"]["probe_s"] = probes[0]
+    return r
+
+
+@check
+def speed_is_corrected_once_per_process():
+    run = mod("run")
+    assert run.speed_factor(1.0, 1.1) == 1.0 and run.speed_factor(1.1, 1.0) == 1.0
+    assert run.speed_factor(1.0, 2.0) == 0.5
+    # One wild probe among steady ones changes nothing.
+    same = run.at_one_speed(fake_size(3000, [1.0, 1.0, 5.0, 1.0, 1.0]), 1.0)
+    assert all(x["s"] == 2.0 for x in run.passes(same))
+    raw = fake_size(3000, [2.0, 1.8, 2.2, 2.0, 2.1])
+    slow = run.at_one_speed(raw, 1.0)
+    assert all(x["s"] == 1.0 for x in run.passes(slow))
+    assert slow["null"]["startup"]["stages_after"]["targets"] == 0.2
+    assert slow["warm"][0]["ready_s"] == 2.0 and slow["cold"]["estimate_s"] == 50.0
+    assert slow["null"]["digest_query_s"] == 0.1
+    assert raw["null"]["startup"]["s"] == 2.0
+
+
+@check
+def report_reads_older_results():
+    run = mod("run")
+    for probes in (None, [1.0]):
+        doc = {"started": "", "seed": 1, "machine": "", "python": "", "commit": "",
+               "results": [fake_size(2383, probes), fake_size(3000, probes)]}
+        run.save(doc)
+        text = run.report(doc)
+        assert "No verdict: 25,000 jobs was not measured." in text
+        assert "| Verdict at this size, NULL digest | PASS | PASS |" in text
+        assert "uncorrected, s | 1.20 | 1.20 |" in text
+        assert "10 (256)" in text
+        assert doc["evaluation"]["ref_peak_mb"] == 120.0  # the 37-job peak is left out
+        doc["results"].append(fake_size(25000, probes, s=40.0))
+        run.save(doc)
+        assert "**Verdict at 25,000 jobs (NULL digests): FAIL.**" in run.report(doc)
 
 
 def main() -> int:

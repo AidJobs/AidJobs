@@ -1,7 +1,8 @@
 """A fixed piece of work that shows how fast the machine is at a given moment.
 
 Other programs and power saving can halve a laptop's speed during a long run. The harness
-times this probe next to every pass and restates all timings at one speed. The probe mixes
+times this probe next to every pass. One reading is noisy, so run.py uses the median of each
+measuring process and corrects only clear differences. The probe mixes
 what a catalogue pass does: regular expressions over text, JSON encoding, hashing, copying.
 """
 from __future__ import annotations
@@ -33,7 +34,7 @@ def _work():
     copy.deepcopy(_ROWS[:60])
 
 
-def probe(rounds=2) -> float:
+def probe(rounds=5) -> float:
     """Seconds for one round of the fixed work, best of `rounds`."""
     best = float("inf")
     was = gc.isenabled()

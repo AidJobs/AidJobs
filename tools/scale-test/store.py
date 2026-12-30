@@ -10,6 +10,7 @@ import guard
 
 MARK = "scale:"  # prefix of every canonical_hash the harness writes
 TRIGGER = "r3_jobs_content_digest_trigger"
+OWNER = "scale_test_owner"  # table that marks a database the harness built
 COLUMNS = ("id", "source_id", "organisation_id", "org_name", "title", "location_raw",
            "country_iso", "us_state", "us_state_basis", "is_remote", "deadline", "apply_url",
            "last_seen_at", "first_seen_at", "description", "contract_type", "advert_language",
@@ -74,6 +75,10 @@ def ensure_schema(conn, target):
             _run(conn, _plain_sql((guard.REPO / "infra" / "migrations" / name).read_text(
                 encoding="utf-8")))
             _run(conn, "RESET ALL; SET timezone = 'UTC'")
+        _run(conn, f"CREATE TABLE public.{OWNER} (created_at timestamptz NOT NULL DEFAULT now());"
+                   f" INSERT INTO public.{OWNER} DEFAULT VALUES")
+    else:
+        check_marker(conn)
     if not _one(conn, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = %s)",
                 (TRIGGER,))[0]:
         raise guard.Refused("jobs has no content_digest trigger; use an empty database")
@@ -82,8 +87,17 @@ def ensure_schema(conn, target):
     _run(conn, f'ALTER DATABASE "{target.dbname}" SET timezone TO \'UTC\'')
 
 
+def check_marker(conn):
+    """Refuse any existing database whose schema the harness did not build."""
+    if _one(conn, f"SELECT to_regclass('public.{OWNER}')")[0] is None:
+        raise guard.Refused(f"the test database was not built by this harness (no {OWNER}"
+                            " table); use an empty database")
+
+
 def check_owned(conn):
-    """Refuse a database holding any job or source the harness did not write."""
+    """Refuse a database the harness did not build, or holding any job or source it did
+    not write."""
+    check_marker(conn)
     foreign = _one(conn, "SELECT (SELECT count(*) FROM jobs WHERE canonical_hash NOT LIKE %s)"
                    " + (SELECT count(*) FROM sources WHERE careers_url NOT LIKE %s)",
                    (MARK + "%", "https://scale-test.example/%"))[0]
