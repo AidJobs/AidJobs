@@ -3,7 +3,7 @@ import type { PublicJob } from './loadPublicJob';
 /** Fields the date rules read from the public job payload. */
 export type JobPostingDateFields = Pick<
   PublicJob,
-  'posted_on' | 'first_seen_at' | 'date_posted' | 'valid_through' | 'deadline' | 'working_end_at'
+  'posted_on' | 'first_seen_at' | 'date_posted' | 'deadline'
 >;
 
 /**
@@ -31,29 +31,25 @@ export type JobPostingDates = {
   visiblePosting: VisiblePostingDate | null;
   /** ISO calendar day for JobPosting datePosted; null = omit JobPosting for date reasons. */
   datePosted: string | null;
-  /** ISO calendar day for JobPosting validThrough; null = omit validThrough. */
+  /** The employer's deadline as an ISO calendar day for JobPosting validThrough; null = omit validThrough. */
   validThroughDate: string | null;
-  /** True when validThroughDate is our working end (no employer deadline). */
-  validThroughFromWorkingEnd: boolean;
 };
 
 /**
  * Shared date rules for the job leaf and JobPosting JSON-LD (T2-20).
  *
- * - posted_on set -> "Posted ..."; datePosted = posted_on; validThrough = deadline, else
- *   (if D7 ready) valid_through.
- * - no posted_on, D7 ready -> "First seen ..." from date_posted; datePosted = date_posted;
- *   validThrough = deadline or valid_through (working end).
+ * - posted_on set -> "Posted ..."; datePosted = posted_on.
+ * - no posted_on, D7 ready -> "First seen ..." from date_posted; datePosted = date_posted.
  * - no posted_on, D7 not ready -> no first-seen line; do not use API date_posted /
  *   created_at as datePosted (omit JobPosting when that would be the only source).
+ * - validThrough = the employer's deadline only (owner decision, 30 December 2026).
+ *   The API's valid_through and working_end_at can hold our own working end, so they
+ *   are never read here.
  */
 export function resolveJobPostingDates(job: JobPostingDateFields): JobPostingDates {
   const d7 = isD7MarkupReady(job);
   const postedOn = calendarDay(job.posted_on);
-  const deadline = calendarDay(job.deadline);
   const datePostedApi = calendarDay(job.date_posted);
-  const validThroughApi = calendarDay(job.valid_through);
-  const workingEnd = calendarDay(job.working_end_at);
 
   let visiblePosting: VisiblePostingDate | null = null;
   let datePosted: string | null = null;
@@ -66,20 +62,5 @@ export function resolveJobPostingDates(job: JobPostingDateFields): JobPostingDat
     datePosted = datePostedApi;
   }
 
-  let validThroughDate: string | null = null;
-  let validThroughFromWorkingEnd = false;
-
-  if (deadline) {
-    validThroughDate = deadline;
-  } else if (d7) {
-    // Prefer the API's valid_through (deadline else working end); fall back to the
-    // stored working_end_at day only when the computed field is missing.
-    const fromWorking = validThroughApi ?? workingEnd;
-    if (fromWorking) {
-      validThroughDate = fromWorking;
-      validThroughFromWorkingEnd = true;
-    }
-  }
-
-  return { visiblePosting, datePosted, validThroughDate, validThroughFromWorkingEnd };
+  return { visiblePosting, datePosted, validThroughDate: calendarDay(job.deadline) };
 }

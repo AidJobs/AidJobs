@@ -49,10 +49,6 @@ export default function JobPageView({
     postingDay && postingLabel
       ? formatLongDate(postingDay) || formatDate(postingDay)
       : null;
-  const workingEndShown =
-    postingDates.validThroughFromWorkingEnd && postingDates.validThroughDate
-      ? formatLongDate(postingDates.validThroughDate) || formatDate(postingDates.validThroughDate)
-      : null;
 
   const recentRecorder = <RecordRecentJob id={job.id} title={job.title} org={job.org} />;
 
@@ -82,10 +78,8 @@ export default function JobPageView({
             <span>
               {closed ? 'Closed' : 'Closes'} {formatLongDate(job.deadline) || formatDate(job.deadline)}
             </span>
-          ) : workingEndShown ? (
-            <span>
-              {closed ? 'Closed' : 'Open until'} {workingEndShown}
-            </span>
+          ) : closed ? (
+            <span>Closed</span>
           ) : f.rolling ? (
             <span>Rolling · Open until filled</span>
           ) : (
