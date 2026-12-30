@@ -127,10 +127,12 @@ def test_public_job_t220_dates():
         "working_end_at": date(2026, 3, 6),
     }
     assert date_posted_for_markup(job) == date(2026, 1, 5)
-    assert valid_through_for_markup(job) == date(2026, 3, 6)
+    # Since 31 December 2026 only the employer's deadline is a public end date.
+    assert valid_through_for_markup(job) is None
     payload = public_job_payload(job)
     assert payload["date_posted"] == "2026-01-05"
-    assert payload["valid_through"] == "2026-03-06"
+    assert payload["valid_through"] is None
+    assert payload["working_end_at"] is None
     assert payload["first_seen_at"] == job["first_seen_at"]
 
 
