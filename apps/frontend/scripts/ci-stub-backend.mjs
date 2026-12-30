@@ -70,7 +70,7 @@ const PUBLIC_JOB = {
   posted_on: '2026-11-01',
   created_at: '2026-11-01T00:00:00+00:00',
   first_seen_at: '2026-11-01T00:00:00+00:00',
-  working_end_at: '2027-06-01',
+  working_end_at: null,
   description: 'A nonprofit program officer role.',
   contract_type: null,
   work_modality: null,

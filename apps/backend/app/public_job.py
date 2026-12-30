@@ -120,23 +120,11 @@ def public_job_lifecycle(
 
 
 def valid_through_for_markup(job: dict[str, Any]) -> Optional[date]:
-    """Date for JobPosting validThrough (T2-20 backend): employer deadline, else working end.
+    """Date for JobPosting validThrough (T2-20 backend): the employer's deadline only.
 
-    Frontend markup (chat 2) should show this date on the page when emitting it.
+    A job without one has no public end date (decided 30 December 2026).
     """
-    deadline = _as_date(job.get("deadline"))
-    if deadline is not None:
-        return deadline
-    working = _as_date(job.get("working_end_at"))
-    if working is not None:
-        return working
-    # Fallback before migration backfill: first_seen / created_at + 60 days.
-    from contracts.d7 import working_end_from_first_seen
-
-    anchor = _as_datetime(job.get("first_seen_at")) or _as_datetime(job.get("created_at"))
-    if anchor is None:
-        return None
-    return working_end_from_first_seen(anchor)
+    return _as_date(job.get("deadline"))
 
 
 def date_posted_for_markup(job: dict[str, Any]) -> Optional[date]:
@@ -158,6 +146,9 @@ def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
             value = job[key]
             if key == "description" and isinstance(value, str):
                 value = present_contact_placeholder(value)
+            elif key == "working_end_at":
+                # Our own working end is never public; the key stays for older readers.
+                value = None
             out[key] = value
     # T2-20 inputs for chat 2 markup (visible date + validThrough / datePosted).
     vt = valid_through_for_markup(job)

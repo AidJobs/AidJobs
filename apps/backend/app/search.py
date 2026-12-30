@@ -168,10 +168,15 @@ class SearchService:
 
     @staticmethod
     def _job_by_id_select_list(cursor) -> str:
-        """Base job columns; D-7 dates only when the W-69 migration is applied."""
+        """Base job columns; D-7 dates only when the W-69 migration is applied. With the
+        per-job rule on, last_seen_at is the later of the sighting and the confirmation."""
+        from contracts import job_check_mode
         from contracts.d7 import d7_columns_ready
 
         cols = SearchService._JOB_BY_ID_COLUMNS
+        if job_check_mode.rule_switched_on():
+            confirmed = job_check_mode.confirmed_at_sql("")
+            cols = cols.replace("last_seen_at", f"{confirmed} AS last_seen_at")
         if d7_columns_ready(cursor):
             return cols.rstrip() + SearchService._JOB_BY_ID_D7_COLUMNS
         return cols
@@ -186,13 +191,15 @@ class SearchService:
             "posted_on",
             "created_at",
             "first_seen_at",
-            "working_end_at",
             "expired_at",
             "deleted_at",
         ):
             value = job.get(key)
             if value is not None and hasattr(value, "isoformat"):
                 job[key] = value.isoformat()
+        if "working_end_at" in job:
+            # Our own working end is never public; the key stays for older readers.
+            job["working_end_at"] = None
         if job.get("id") is not None:
             job["id"] = str(job["id"])
         if isinstance(job.get("locations"), list):

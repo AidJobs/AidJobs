@@ -171,8 +171,8 @@ def test_incremental_passes_equal_a_full_rebuild(migrated, monkeypatch, mode):
     steps = [
         (HIDE, (ids[3],)),
         (HIDE, (ids[4],)),
-        (confirm, (newest, newest, ids[3])),
-        (SHOW, (ids[3],)),
+        # Restored with a confirmation, in one transaction as the run writes it.
+        (f"{confirm}; {SHOW}", (newest, newest, ids[3], ids[3])),
         ("UPDATE jobs SET status = 'expired', expired_at = now(), deleted_at = NULL,"
          " deleted_by = NULL, deletion_reason = NULL WHERE id = %s", (ids[4],)),
         ("UPDATE jobs SET status = 'active', expired_at = NULL, last_seen_at = %s"
@@ -181,8 +181,8 @@ def test_incremental_passes_equal_a_full_rebuild(migrated, monkeypatch, mode):
          " WHERE id = %s", (ids[7],)),
         ("UPDATE jobs SET title = 'Finance Lead', last_confirmed_at = %s WHERE id = %s",
          (newest, ids[8])),
-        ("UPDATE jobs SET last_seen_at = %s WHERE id = %s", (newest, ids[9])),
-        ("UPDATE sources SET org_type = 'un' WHERE id = %s", (b["id"],)),
+        ("UPDATE jobs SET last_seen_at = %s WHERE id = %s;"
+         " UPDATE sources SET org_type = 'un' WHERE id = %s", (newest, ids[9], b["id"])),
         ("UPDATE jobs SET deadline = CURRENT_DATE - 1 WHERE id = %s", (ids[10],)),
     ]
     for sql, params in steps:
