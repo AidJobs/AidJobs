@@ -336,7 +336,10 @@ def harness_stays_out_of_ci_and_deploy():
 def verdict_is_conservative():
     c = mod("calibrate")
     assert c.time_factor(1.0, 0.5) == 2.0
-    assert c.time_factor(0.5, 1.0) == 1.0  # never scales a local time down
+    prod = {"change_passes_s": [0.6, 1.0], "unchanged_pass_s": 0.2, "warm_passes_s": [1.0]}
+    # Slowest production pass over the fastest local one, and the largest ratio wins.
+    assert c.change_factor(prod, [2.0, 4.0], [1.0, 2.0], [4.0, 5.0]) == 0.5
+    assert c.change_factor(prod, [2.0, 4.0], [0.1, 2.0], [4.0, 5.0]) == 2.0
     m = c.project_memory(prod_peak=120.0, local_base=80.0, local_at_prod=100.0,
                          local_at_n=400.0)
     assert m["projected"] == max(m["additive"], m["scaled"])
