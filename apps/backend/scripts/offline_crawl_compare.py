@@ -241,7 +241,6 @@ def run(args) -> None:
             module.fetch_url = fetch_url
 
     orch = orchestrator_module.CrawlerOrchestrator(args.db)
-    orch.health_score = lambda source_id: None
     # One crawl at a time: two saved UNICEF listings share jobs, and whichever saves first
     # inserts them, so running them side by side would make the counts depend on timing.
     orch.semaphore = asyncio.Semaphore(1)

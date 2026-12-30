@@ -78,7 +78,7 @@ describe('admin effective crawl schedule helpers', () => {
       isDefault: true,
       orgTypeKey: 'private',
       intervalLabel: 'Every 5 days',
-      summaryLabel: 'By new jobs (first 3 days: every 5 days, Private default)',
+      summaryLabel: 'By new jobs (first 3 days: every 3 days with open jobs, otherwise every 5 days, Private default)',
     });
 
     expect(resolveEffectiveSchedule(3, 'academic')).toEqual({
@@ -86,7 +86,7 @@ describe('admin effective crawl schedule helpers', () => {
       isDefault: true,
       orgTypeKey: 'academic',
       intervalLabel: 'Every 7 days',
-      summaryLabel: 'By new jobs (first 3 days: every 7 days, Academic default)',
+      summaryLabel: 'By new jobs (first 3 days: every 3 days with open jobs, otherwise every 7 days, Academic default)',
     });
 
     expect(resolveEffectiveSchedule(3, null)).toEqual({
@@ -120,6 +120,7 @@ describe('admin effective crawl schedule helpers', () => {
     expect(ADAPTIVE_SCHEDULE_NOTE).toContain('14 days');
     expect(ADAPTIVE_SCHEDULE_NOTE).toContain('Custom');
     expect(ADAPTIVE_SCHEDULE_NOTE).toContain('±15% jitter');
+    expect(ADAPTIVE_SCHEDULE_NOTE).toContain('for Auto they stay inside that range');
     expect(ADAPTIVE_SCHEDULE_NOTE).not.toContain('adaptive rules');
   });
 

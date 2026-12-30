@@ -4,8 +4,6 @@ C-8 replaced the adaptive rules; tests/test_c8_cadence.py pins the new ones.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
 import pytest
 
 from crawler_v2.listing_fingerprint import (
@@ -45,15 +43,6 @@ def test_legacy_three_uses_org_type_default():
     assert resolve_base_freq_days(2, "un") == 2.0
     assert resolve_base_freq_days(7, "ngo") == 7.0
     assert resolve_base_freq_days(1, "un") == 1.0
-
-
-def test_failure_backoff_applies_to_a_legacy_three(monkeypatch):
-    orch = CrawlerOrchestrator("postgresql://unused")
-    monkeypatch.setattr("orchestrator.random.uniform", lambda a, b: 1.0)
-    before = datetime.utcnow()
-    # 3 failures -> backoff 6*2^3/24 = 2 days.
-    next_run = orch.compute_next_run(3, "un", 3)
-    assert (next_run - before) >= timedelta(days=1.9)
 
 
 def test_fingerprint_uses_normalised_urls_not_reference():

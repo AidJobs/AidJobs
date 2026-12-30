@@ -33,7 +33,10 @@ const ORG_TYPE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const ADAPTIVE_SCHEDULE_NOTE =
-  'Auto follows how often new jobs appear: every 6 hours to 3 days with open jobs, up to 14 days without. Custom keeps its interval. Failure backoff and ±15% jitter apply to both.';
+  'Auto follows how often new jobs appear: every 6 hours to 3 days with open jobs, up to 14 days without. Custom keeps its interval. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range.';
+
+/** The longest Auto interval for a source with open jobs (CADENCE_MAX_DAYS_OPEN). */
+const MAX_AUTO_DAYS_WITH_OPEN_JOBS = 3;
 
 export type ScheduleMode = 'auto' | 'custom';
 
@@ -93,8 +96,12 @@ export function resolveEffectiveSchedule(
     : (crawlFrequencyDays as number);
   const intervalLabel = formatInterval(days);
   const qualifier = knownKey ? `${ORG_TYPE_LABELS[knownKey]} default` : 'default';
+  const startLabel =
+    days > MAX_AUTO_DAYS_WITH_OPEN_JOBS
+      ? `${formatInterval(MAX_AUTO_DAYS_WITH_OPEN_JOBS).toLowerCase()} with open jobs, otherwise ${intervalLabel.toLowerCase()}`
+      : intervalLabel.toLowerCase();
   const summaryLabel = isDefault
-    ? `By new jobs (first 3 days: ${intervalLabel.toLowerCase()}, ${qualifier})`
+    ? `By new jobs (first 3 days: ${startLabel}, ${qualifier})`
     : `${intervalLabel} (custom)`;
 
   return {

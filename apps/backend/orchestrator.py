@@ -543,7 +543,7 @@ def _lease_role(role: str) -> str:
 
 
 class CrawlerOrchestrator:
-    """Manages autonomous crawling with adaptive scheduling"""
+    """Manages autonomous crawling, scheduled by each source's rate of new jobs"""
     
     def __init__(self, db_url: str):
         self.db_url = db_url
