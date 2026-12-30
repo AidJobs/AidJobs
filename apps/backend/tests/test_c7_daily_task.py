@@ -740,13 +740,15 @@ def test_a_day_without_a_successful_batch_does_not_mail_yesterdays_totals(world)
     assert world.mails[1] == {}
 
 
-def test_an_unfinished_pass_crossing_midnight_leaves_the_new_days_mail_to_the_new_pass(world):
+def test_an_unfinished_pass_crossing_midnight_mails_before_midnight(world):
     world.clock.start = datetime(2026, 12, 30, 23, 50, tzinfo=timezone.utc)
     world.expired = 1
     world.batch_seconds = 60
     world.left = lambda n: 1 if world.batches[-1].date() == DAY else 0
     _run(world, 3600)
-    assert _names(world).count("mail") == 1
+    first, second = _times(world, "mail")
+    assert 300 <= first < 600
+    assert second >= 660
     assert _names(world)[-3:] == ["pass", "paused", "mail"]
     last = world.batches[-1]
     assert last == datetime(2026, 12, 31, tzinfo=timezone.utc) + timedelta(
@@ -790,10 +792,12 @@ def test_stop_ends_a_probe_batch_promptly(world, monkeypatch):
     async def scenario():
         await orch.start()
         await _until(entered.is_set)
-        await asyncio.wait_for(orch.stop(), 2)
+        stopping = asyncio.ensure_future(orch.stop())
+        await _until(orch._daily_stop.is_set)
+        release.set()
+        await asyncio.wait_for(stopping, 2)
         task = orch._daily_task
         await asyncio.wait({task}, timeout=2)
-        release.set()
         await _until(finished.is_set)
         return task
 
@@ -801,3 +805,187 @@ def test_stop_ends_a_probe_batch_promptly(world, monkeypatch):
     assert task.cancelled()
     assert len(shelf.probed) == 1
     assert "mail" not in _names(world)
+
+
+# --- review follow-ups --------------------------------------------------------------------------
+
+
+def _real_mail(world, monkeypatch, today=None):
+    """The real crawl-health path with a fake claim and no sources; returns claims and bodies."""
+    from app import crawl_health as ch
+
+    claims, bodies = [], []
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key_not_real_0123456789")
+    monkeypatch.setenv("AIDJOBS_HEALTH_TO", "ops@example.org")
+    monkeypatch.setattr(ch, "utc_today", today or (lambda: world.clock.now().date()))
+    monkeypatch.setattr(ch, "claim_utc_day", lambda cur, day: claims.append(day) or True)
+    monkeypatch.setattr(ch, "finish_claim", lambda cur, day, **kw: None)
+    monkeypatch.setattr(ch, "load_source_health_rows", lambda cur: [])
+    monkeypatch.setattr("contracts.duplicate_metrics.load_duplicate_mail_lines", lambda cur: [])
+    monkeypatch.setattr(ch, "send_resend", lambda **kw: bodies.append(kw["text"]) or 200)
+    del world.orch.crawl_health_once
+    return claims, bodies
+
+
+def test_a_probe_batch_ends_at_the_mail_deadline(world):
+    shelf = world.shelf
+    shelf.rows = Shelf(100).rows
+
+    def slow(url):
+        world.clock.t += 60
+
+    shelf.on_probe = slow
+    _run(world, 3 * 3600)
+    assert _times(world, "mail") == [3600]
+    assert world.mails[0]["shelf_expired"] == 60
+    assert len(shelf.probed) == 100 and len(shelf.done) == 100
+
+
+def test_a_day_started_just_before_midnight_mails_after_its_first_batch(world):
+    world.clock.start = datetime(2026, 12, 30, 23, 57, tzinfo=timezone.utc)
+    world.expired = 1
+    world.left = 1
+    _run(world, 100)
+    assert _names(world)[:3] == ["pass", "paused", "mail"]
+
+
+def test_the_daily_mail_claims_only_its_own_day(world, monkeypatch):
+    tomorrow = DAY + timedelta(days=1)
+    claims, bodies = _real_mail(world, monkeypatch, today=lambda: tomorrow)
+    _run(world, 600)
+    assert claims == [] and bodies == []
+
+
+def test_run_crawl_health_once_refuses_another_day(world, monkeypatch):
+    from app import crawl_health as ch
+
+    claims, _bodies = _real_mail(world, monkeypatch)
+    conn = _Conn(world.db)
+    assert ch.run_crawl_health_once(conn, expected_day=DAY - timedelta(days=1)) is None
+    assert claims == []
+    assert ch.run_crawl_health_once(conn, expected_day=DAY)["delivery"] == "sent"
+    assert ch.run_crawl_health_once(conn)["delivery"] == "sent"
+    assert claims == [DAY, DAY]
+
+
+def test_the_days_shelf_totals_reach_the_mail_body(world, monkeypatch):
+    shelf = world.shelf
+    shelf.rows = Shelf(250).rows
+    labels = ["hard_404", "ok", "inconclusive"]
+    shelf.label = lambda url: labels[int(url[1:]) % 3]
+    claims, bodies = _real_mail(world, monkeypatch)
+    _run(world, 3600)
+    assert claims == [DAY]
+    assert "Shelf-life re-check: expired 84, extended 83, inconclusive 83" in bodies[0]
+
+
+def test_stop_hands_over_committed_shelf_expiries(world, monkeypatch):
+    monkeypatch.delenv("AIDJOBS_DISABLE_SCHEDULER", raising=False)
+    monkeypatch.setenv("AIDJOBS_PROCESS_ROLE", "crawler")
+    orch, shelf = world.orch, world.shelf
+    _idle_others(orch)
+    orch._signal_table_state = lambda: True
+    sent = []
+    orch._write_signal = lambda **signal: sent.append(signal["expired_ids"])
+    shelf.rows = Shelf(60).rows
+    entered = threading.Event()
+
+    def block(url):
+        if url == "u030":
+            entered.set()
+            orch._daily_stop.wait(5)
+
+    shelf.on_probe = block
+
+    async def scenario():
+        await orch.start()
+        await _until(entered.is_set)
+        await asyncio.wait_for(orch.stop(), 3)
+        return list(sent)
+
+    assert asyncio.run(scenario()) == [[f"j{n:03d}" for n in range(25)]]
+    assert not orch._closing
+
+
+def test_stop_still_keeps_its_deadline_when_a_probe_hangs(world, monkeypatch):
+    monkeypatch.delenv("AIDJOBS_DISABLE_SCHEDULER", raising=False)
+    monkeypatch.setattr(orchestrator, "SHUTDOWN_DEADLINE_SECONDS", 0.05)
+    orch, shelf = world.orch, world.shelf
+    _idle_others(orch)
+    shelf.rows = Shelf(5).rows
+    entered, release = threading.Event(), threading.Event()
+
+    def hang(url):
+        entered.set()
+        release.wait(5)
+
+    shelf.on_probe = hang
+
+    async def scenario():
+        await orch.start()
+        await _until(entered.is_set)
+        await asyncio.wait_for(orch.stop(), 2)
+        release.set()
+        await _until(lambda: not orch._closing)
+
+    asyncio.run(scenario())
+
+
+def test_a_later_batch_does_not_take_over_the_next_database_day(world):
+    clock = world.clock
+    # The database day moves on at 13:00 UTC, while the day's pass is still draining.
+    world.db.day = lambda: (clock.now() + timedelta(hours=11)).date()
+    world.expired = 1
+    world.batch_seconds = 600
+    world.left = lambda n: 1 if clock.t < 4000 else 0
+    _run(world, 13 * 3600)
+    during = [b for b in world.batches if b.date() == DAY]
+    assert all(b < datetime(2026, 12, 30, 13, 0, tzinfo=timezone.utc) for b in during)
+    assert world.batches[-1] == datetime(2026, 12, 31, 0, 1, tzinfo=timezone.utc)
+    assert _names(world).count("mail") == 2
+    assert _names(world)[-3:] == ["pass", "paused", "mail"]
+
+
+def test_an_unexpected_error_keeps_the_days_deadline_and_totals(world):
+    orch, shelf = world.orch, world.shelf
+    shelf.rows = Shelf(250).rows
+    world.expired = 1
+    world.left = 1
+    world.batch_seconds = 300
+    batch = orch._daily_batch
+    calls = []
+
+    async def flaky(state):
+        await batch(state)
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("unexpected")
+
+    orch._daily_batch = flaky
+    _run(world, 2 * 3600)
+    [mail_at] = _times(world, "mail")
+    assert 3600 <= mail_at <= 3900
+    assert world.mails[0]["shelf_expired"] == 250
+
+
+def test_an_early_wake_from_the_overnight_sleep_waits_for_the_next_day(world):
+    orch, clock = world.orch, world.clock
+    early = []
+
+    async def sleep(delay):
+        if early and len(early) == 1:
+            early.append(delay)
+        elif delay > 3600 and not early:
+            early.append(delay)
+            delay -= 7200
+        clock.t += delay
+        if clock.t >= 13 * 3600:
+            orch.running = False
+        await _real_sleep(0)
+
+    orch._daily_sleep = sleep
+    orch.running = True
+    asyncio.run(asyncio.wait_for(orch.daily_loop(), 10))
+    assert early[1] == 7200
+    assert world.batches == [NOON, datetime(2026, 12, 31, 0, 1, tzinfo=timezone.utc)]
+    assert _names(world) == ["pass", "paused", "mail"] * 2
