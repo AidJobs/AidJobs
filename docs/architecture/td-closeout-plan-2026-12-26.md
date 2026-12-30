@@ -173,7 +173,7 @@
   **After S-5** (these files move to the crawl program):
 - **C-6, scheduler.** Pick due sources and their order in SQL; wake at the next due time; skip the sleep when a backlog exists.
 - **C-7, daily pass and mail as their own timed tasks.** The daily pass runs at about 00:00 UTC; shelf probes are not repeated every loop.
-- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates.
+- **C-8, cadence by new jobs.** The crawl interval follows the recent rate of new jobs per source, clamped to between 6 hours and 14 days, instead of counting updates. **Owner decision, 30 December 2026:** this replaces the adaptive rules of decision 13 (W-39). The rate comes from inserted jobs over the last 14 days of ok and warn listing crawls, without the source's first crawl; the interval is the time expected for one new job, at least 6 hours and at most 3 days with open jobs (so D-7's 7-day unread rule cannot hide them) or 14 days with none. The org-type default applies under 3 days of history, and a custom `crawl_frequency_days` stays the interval.
 
 ### Wave 3: search refreshes only what changed (lane R; after S-3, because it shares `catalogue_rebuild.py`)
 
