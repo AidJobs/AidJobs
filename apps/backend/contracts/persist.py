@@ -8,6 +8,7 @@ import json
 import logging
 from datetime import date, datetime, timezone
 
+from contracts import job_check_mode, job_check_restore
 from contracts.advert_language import apply_advert_language, map_advert_language
 from contracts.apply_url_heal import heal_apply_url
 from contracts.apply_url_shape import has_error as apply_url_has_shape_error
@@ -682,7 +683,8 @@ def observation_link(url) -> str:
 
 def observable_jobs(cursor, source_id) -> dict:
     """The source's saved jobs that could be observed (not hidden; active or expired), by
-    observation_link, read inside the save's transaction. observe_known applies the deadline."""
+    observation_link, read inside the save's transaction. observe_known applies the deadline.
+    While the per-job confirmation rule is on, jobs hidden by that rule are included."""
     cursor.execute(
         f"SELECT {', '.join(_OBSERVABLE_COLUMNS)} FROM jobs"
         " WHERE source_id = %s AND deleted_at IS NULL AND status IN ('active', 'expired')",
@@ -692,6 +694,9 @@ def observable_jobs(cursor, source_id) -> dict:
     for record in cursor.fetchall():
         row = dict(record) if isinstance(record, dict) else dict(zip(_OBSERVABLE_COLUMNS, record))
         by_link.setdefault(observation_link(row.get("apply_url")), []).append(row)
+    if job_check_mode.rule_switched_on():
+        for row in job_check_restore.hidden_observable_jobs(cursor, source_id):
+            by_link.setdefault(observation_link(row.get("apply_url")), []).append(row)
     return by_link
 
 
@@ -716,6 +721,10 @@ def observe_known(
     hiding; a job expired by absence returns on sight (contract §6), and returned receives its
     id. Returns 'observed', 'ambiguous' (two or more such jobs: nothing is observed),
     'ineligible' (only hidden, passed or other jobs have the link) or 'unknown'.
+
+    While the per-job confirmation rule is on and no such job matches, the one open job hidden
+    only by that rule is observed instead and goes to not_open; the run's finish restores it.
+    Two or more such hidden jobs stay 'ineligible', so they never decide whether a run counts.
     """
     day = _open_on(open_on, observed_at)
     matches = by_link.get(observation_link(row.get("apply_url")), [])
@@ -727,6 +736,10 @@ def observe_known(
         and job.get("status") in ("active", "expired")
         and not _deadline_before(job.get("deadline"), day)
     ]
+    if not eligible and job_check_mode.rule_switched_on():
+        eligible = [job for job in matches if job_check_restore.is_restorable(job, today=day)]
+        if len(eligible) > 1:
+            return "ineligible"
     if not eligible:
         return "ineligible"
     if len(eligible) > 1:
@@ -858,6 +871,9 @@ def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False) -> N
         )
         values.append(assignments["apply_url"])
         values.append(assignments["apply_url"])
+        if job_check_restore.clears_confirmed_at(cursor):
+            set_parts.append(job_check_restore.CLEAR_CONFIRMED_SQL)
+            values.append(assignments["apply_url"])
     set_clause = ", ".join(set_parts)
     values.append(row_id)
     cursor.execute(f"UPDATE jobs SET {set_clause} WHERE id = %s", values)

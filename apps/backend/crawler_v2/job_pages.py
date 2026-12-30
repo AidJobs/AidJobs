@@ -171,6 +171,8 @@ class SavedJob:
     title: str | None = None
     has_posted_on: bool = False
     description_chars: int | None = None  # stored description length, whitespace trimmed
+    # Hidden only by the per-job confirmation rule while it is on; a crawl can restore it.
+    restorable: bool = False
 
 
 def saved_job(
@@ -182,6 +184,7 @@ def saved_job(
     title: str | None = None,
     has_posted_on: bool = False,
     description_chars: int | None = None,
+    restorable: bool = False,
 ) -> SavedJob:
     """A stored row as the page plan reads it; the deadline as a stored DATE or its text."""
     day = deadline.isoformat()[:10] if hasattr(deadline, "isoformat") else deadline
@@ -193,6 +196,7 @@ def saved_job(
         title=title,
         has_posted_on=bool(has_posted_on),
         description_chars=None if description_chars is None else int(description_chars),
+        restorable=bool(restorable),
     )
 
 
@@ -201,11 +205,15 @@ def saved_job(
 
 
 def saved_listing_match(saved: dict | None, apply_url) -> SavedJob | None:
-    """The one visible saved job with this listing row's link, or None: a new vacancy, or a link
-    only hidden jobs or two or more visible jobs have, whose detail is read as before."""
+    """The one visible saved job with this listing row's link, or, when none is visible, the one
+    restorable hidden job. Otherwise None: a new vacancy, or a link only other hidden jobs or
+    two or more such jobs have, whose detail is read as before."""
     if not saved:
         return None
-    visible = [job for job in saved.get(link_key(apply_url), []) if not job.hidden]
+    known = saved.get(link_key(apply_url), [])
+    visible = [job for job in known if not job.hidden]
+    if not visible:
+        visible = [job for job in known if job.restorable]
     return visible[0] if len(visible) == 1 else None
 
 

@@ -44,7 +44,9 @@ from contracts.job_check_mode import (
     configured_mode as job_check_configured_mode,
     effective_mode as job_check_effective_mode,
     schema_known_absent as job_check_schema_absent,
+    rule_switched_on,
 )
+from contracts.job_check_restore import restore_seen
 from contracts.lifecycle import run_lifecycle
 from contracts.open_job import open_jobs_sql
 from crawler_v2.api_crawler import SimpleAPICrawler
@@ -1275,7 +1277,8 @@ class CrawlerOrchestrator:
         return record
 
     def _record_expiry(
-        self, cur, source_id, run_id, *, counted, successful_read, returned: int
+        self, cur, source_id, run_id, *, counted, successful_read, returned: int,
+        not_open=(),
     ):
         """Expire by absence when this run counts (contract §6), inside its finish, and record
         what it expired and returned. A failed expiry is rolled back alone and recorded empty:
@@ -1283,6 +1286,8 @@ class CrawlerOrchestrator:
 
         D-7 unread suppress clears on a successful read (ok/warn with jobs seen), not only on
         a counting crawl — otherwise never-counting boards stay hidden forever.
+        While the per-job confirmation rule is on, only the hidden jobs in not_open (the ids
+        this run saw) are restored.
 
         Returns (expired_ids, unsuppressed_ids). Unsuppress ids go on the crawl result so
         finish_run can notify URL_UPDATED without racing another run on self.
@@ -1307,7 +1312,10 @@ class CrawlerOrchestrator:
         if counted is True or successful_read:
             cur.execute("SAVEPOINT run_unsuppress")
             try:
-                unsuppressed_ids = unsuppress_source(cur, source_id)
+                if rule_switched_on():
+                    unsuppressed_ids = restore_seen(cur, source_id, not_open)
+                else:
+                    unsuppressed_ids = unsuppress_source(cur, source_id)
                 cur.execute("RELEASE SAVEPOINT run_unsuppress")
             except Exception as exc:
                 cur.execute("ROLLBACK TO SAVEPOINT run_unsuppress")
@@ -1405,6 +1413,9 @@ class CrawlerOrchestrator:
                         valid=int(record.get("valid_count") or 0),
                         observed=int(record.get("observed") or 0),
                     )
+                    seen_hidden = {}
+                    if rule_switched_on():
+                        seen_hidden["not_open"] = result.get("not_open_ids") or ()
                     expired_ids, unsuppressed_ids = self._record_expiry(
                         cur,
                         source_id,
@@ -1412,6 +1423,7 @@ class CrawlerOrchestrator:
                         counted=record["counted"],
                         successful_read=successful_read,
                         returned=int(result.get("returned") or 0),
+                        **seen_hidden,
                     )
                     result["expired_ids"] = expired_ids
                     result["unsuppressed_ids"] = unsuppressed_ids
@@ -1544,6 +1556,8 @@ class CrawlerOrchestrator:
             )
         )
         result["returned_ids"] = list(run.returned)
+        if rule_switched_on():
+            result["not_open_ids"] = sorted(run.not_open)
         try:
             await self.finish_run(source, run.token, result, mode=mode)
         except Exception:
