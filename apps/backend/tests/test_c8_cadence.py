@@ -16,6 +16,7 @@ import pytest
 
 import app.source_health as source_health
 import orchestrator
+from contracts.d7 import UNREAD_SUPPRESS_REASON
 from contracts.open_job import open_jobs_sql
 from crawler_v2.job_pages import BLANK_DESC_ENRICH_RUN_KIND
 from orchestrator import CrawlerOrchestrator
@@ -169,19 +170,109 @@ def test_an_unset_or_legacy_frequency_uses_the_rate(orch, freq):
 
 
 @pytest.mark.parametrize("freq", [1, 2, 7, 30])
-def test_a_custom_frequency_stays_the_interval_without_the_clamp(orch, freq):
-    cursor = _Cursor(freq=freq, inserted=500, open_jobs=True)
+def test_a_custom_frequency_without_jobs_stays_the_interval(orch, freq):
+    cursor = _Cursor(freq=freq, inserted=500, open_jobs=False)
     assert _finish(orch, cursor) == pytest.approx(freq)
-    assert not any("crawl_logs" in sql for sql in cursor.sqls())
 
 
-def test_a_custom_frequency_keeps_backoff_and_jitter(orch, jitter):
+def test_a_custom_frequency_without_jobs_keeps_backoff_and_jitter(orch, jitter):
     jitter["factor"] = 1.15
-    cursor = _Cursor(freq=1, failures=3)
+    cursor = _Cursor(freq=1, failures=3, open_jobs=False)
     days = _finish(orch, cursor, outcome="fail", status="fail", counts={})
     assert days == pytest.approx(4.0 * 1.15)
     jitter["factor"] = 0.85
-    assert _finish(orch, _Cursor(freq=30)) == pytest.approx(30 * 0.85)
+    assert _finish(orch, _Cursor(freq=30, open_jobs=False)) == pytest.approx(30 * 0.85)
+
+
+@pytest.mark.parametrize("open_jobs", [True, False])
+def test_a_custom_source_reads_the_cadence_inputs(orch, open_jobs):
+    cursor = _Cursor(freq=7, open_jobs=open_jobs)
+    _finish(orch, cursor)
+    sqls = cursor.sqls()
+    assert len(sqls) == 5
+    assert sqls[1] == "SAVEPOINT run_cadence"
+    assert "crawl_logs" in sqls[2]
+    assert sqls[3] == "RELEASE SAVEPOINT run_cadence"
+    assert sqls[4].startswith("UPDATE sources SET")
+
+
+@pytest.mark.parametrize(
+    "freq, expected", [(1, 1.0), (2, 2.0), (4, 3.0), (7, 3.0), (30, 3.0), (365, 3.0)]
+)
+@pytest.mark.parametrize("history, inserted", [(20.0, 500), (20.0, 0), (None, 0)])
+def test_a_custom_frequency_with_jobs_is_capped_at_three_days(
+    orch, freq, expected, history, inserted
+):
+    # Neither the rate nor the org-type default moves a custom interval.
+    cursor = _Cursor(freq=freq, org_type="un", history=history, inserted=inserted)
+    assert _finish(orch, cursor) == pytest.approx(expected)
+
+
+def test_a_custom_frequency_gets_no_six_hour_minimum(orch, jitter):
+    jitter["factor"] = 0.85
+    assert _finish(orch, _Cursor(freq=0.2)) == pytest.approx(0.2 * 0.85)
+
+
+@pytest.mark.parametrize(
+    "freq, failures_before, factor, expected",
+    [
+        (1, 2, 1.15, 2.0 * 1.15),
+        (1, 3, 1.0, 3.0),  # 4 days of backoff
+        (1, 3, 1.15, 3.0),
+        (2, 3, 0.85, 3.0),
+        (7, 0, 1.15, 3.0),
+        (30, 3, 0.85, 3.0),
+    ],
+)
+def test_the_custom_cap_holds_after_backoff_and_jitter(
+    orch, jitter, freq, failures_before, factor, expected
+):
+    jitter["factor"] = factor
+    cursor = _Cursor(freq=freq, failures=failures_before)
+    days = _finish(orch, cursor, outcome="fail", status="fail", counts={})
+    assert days == pytest.approx(expected)
+    assert jitter["calls"] == [(0.85, 1.15)]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"error": RuntimeError("statement timeout")},
+        {"cadence_row": None},
+        {"cadence_row": ("active", 3, "ngo", 0, 0, "ok", 0)},
+    ],
+)
+def test_a_failed_read_caps_a_custom_frequency_at_three_days(orch, caplog, jitter, broken):
+    with caplog.at_level(logging.WARNING, logger="orchestrator"):
+        cursor = _Cursor(freq=7, open_jobs=False, **broken)
+        assert _finish(orch, cursor) == pytest.approx(3.0)
+    assert "ROLLBACK TO SAVEPOINT run_cadence" in cursor.sqls()
+    assert "Could not read the cadence inputs" in caplog.text
+    assert _finish(orch, _Cursor(freq=2, org_type="un", **broken)) == pytest.approx(2.0)
+    jitter["factor"] = 1.15
+    failing = _Cursor(freq=1, failures=3, **broken)
+    assert _finish(orch, failing, outcome="fail", status="fail", counts={}) == pytest.approx(3.0)
+
+
+def test_without_inputs_compute_next_run_caps_a_custom_frequency(orch):
+    assert orch.compute_next_run(7, "ngo", 0) == NOW + timedelta(days=3)
+    assert orch.compute_next_run(2, "ngo", 0) == NOW + timedelta(days=2)
+
+
+def test_a_refusal_of_a_custom_source_waits_a_day_inside_the_cap(orch, jitter):
+    jitter["factor"] = 0.85
+    assert _finish(orch, _Cursor(freq=1), refused=True) == pytest.approx(1.0)
+    jitter["factor"] = 1.15
+    assert _finish(orch, _Cursor(freq=7), refused=True) == pytest.approx(3.0)
+    cursor = _Cursor(freq=7, open_jobs=False)
+    assert _finish(orch, cursor, refused=True) == pytest.approx(7 * 1.15)
+
+
+def test_a_second_interruption_of_a_custom_source_is_capped(orch):
+    cursor = _Cursor(freq=7)
+    cursor.source = ("active", 7, "ngo", 0, 0, "interrupted", 0)
+    days = _finish(orch, cursor, outcome="interrupted", status="interrupted", counts={})
+    assert days == pytest.approx(3.0)
 
 
 # --- backoff, jitter and refusal -------------------------------------------------------------
@@ -324,6 +415,20 @@ def test_the_inputs_are_one_query_under_a_savepoint_after_the_source_lock(orch):
     assert " ".join(open_jobs_sql("j").split()) in read
     assert "updated" not in read
     assert "src-1" in params.values() and BLANK_DESC_ENRICH_RUN_KIND in params.values()
+
+
+def test_the_read_also_counts_jobs_hidden_only_by_d7(orch):
+    cursor = _Cursor()
+    _finish(orch, cursor)
+    read = cursor.statements[2][0]
+    hidden = f"j.deleted_by = 'system' AND j.deletion_reason = '{UNREAD_SUPPRESS_REASON}'"
+    assert hidden in read
+    assert "'admin'" not in read
+    # The same open-job rule decides whether a hidden job would otherwise be open.
+    status, visible, deadline = open_jobs_sql("j").split(" AND ")
+    assert visible == "j.deleted_at IS NULL"
+    otherwise_open = f"{status} AND j.deleted_at IS NOT NULL AND {deadline}"
+    assert f"({hidden} AND {otherwise_open})" in read
 
 
 @pytest.mark.parametrize(

@@ -120,4 +120,44 @@ describe('SourceDetailPage effective schedule display', () => {
     const text = container.textContent || '';
     expect(text).toContain('Every 2 days (custom)');
   });
+
+  it('displays the 3-day cap for a longer custom interval', async () => {
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/admin/sources/unicef-id') {
+        return reply({
+          status: 'ok',
+          data: {
+            id: 'unicef-id',
+            org_name: 'UNICEF',
+            careers_url: 'https://jobs.unicef.org/jobs/search',
+            source_type: 'html',
+            org_type: 'un',
+            status: 'active',
+            crawl_frequency_days: 7,
+            next_run_at: '2026-11-29T12:00:00Z',
+            last_crawled_at: '2026-11-29T00:00:00Z',
+            last_crawl_status: 'ok',
+            last_crawl_message: null,
+            consecutive_failures: 0,
+          },
+        });
+      }
+      if (url.startsWith('/api/admin/crawl/logs')) {
+        return reply({ status: 'ok', data: [] });
+      }
+      return reply({ detail: 'Not found' }, 404);
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(<SourceDetailPage />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    const text = container.textContent || '';
+    expect(text).toContain('Every 3 days with jobs, otherwise every 7 days (custom)');
+    expect(text).toContain('capped at 3 days while the source has jobs');
+  });
 });
