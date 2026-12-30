@@ -2,7 +2,7 @@
 
 **Purpose:** Short pointers to durable product/ops decisions. Authoritative wording and evidence live in `technical-debt-plan.md` (Part 1 decision table) and, where amended, `aidjobs-migration-contract.md`. Do not duplicate essay-length history here.
 
-**Last indexed:** 26 December 2026 (D-12: auto-deploy restored; spare app2).
+**Last indexed:** 30 December 2026 (D-7 repair merged; C-8 crawl cadence).
 
 | ID | Title | One-line summary | Where recorded |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@
 | D-4 | Phase-1 states | CA, DC, NY, IL, MA, TX, PA, FL, WA, CO, MN (then VA, MD, …). | TD plan |
 | D-5 | “Nonprofit” | IRS 501(c)(3) via stored EIN; not universities/hospitals/trade associations/unions in phase 1. | TD plan; Gate 8 / T2-05 |
 | D-6 | International sources | Keep existing crawls; stop new international onboard. | TD plan |
-| D-7 | No-deadline / unread sources | Working end **60 days** from first seen; hide unread source after **N=7** days (successful-read refine 17 Dec). Implemented W-69 / W-72 / recovery. 30 December 2026: in the re-check classifier an employer HTTP 410 and a final URL path of `/vacancies/vacancy-not-found.aspx` are `hard_404` (built in #653, not yet merged). | TD plan; contract |
+| D-7 | No-deadline / unread sources | Working end **60 days** from first seen; hide unread source after **N=7** days (successful-read refine 17 Dec). Implemented W-69 / W-72 / recovery. 30 December 2026: in the re-check classifier an employer HTTP 410 and a final URL path of `/vacancies/vacancy-not-found.aspx` are `hard_404` (merged in #653 `d221f7f5`). | TD plan; contract |
 | D-8 | Job identity | Keep title + cleaned apply link; add count/de-dupe safeguards; revisit employer id if dupes >3%. | TD plan |
 | D-9 | 404 vs 410 | Keep **404**; true 410 deferred. Unchanged by the 30 December 2026 D-7 decision on employer 410 responses. | TD plan |
 | D-10 | Server/DB location | Not decided yet — measure from US after caching work. | TD plan |
@@ -24,6 +24,12 @@
 | D-16 | Missing country | Strict location reader only; no employer-inferred country; backfill separate. | TD plan |
 | D-17 | Parallel work | One control-room chat + one execution chat (multi-agent inside execution OK); production one merge at a time. | TD plan; ledger Now |
 | D-18 | Remote on the site | Remote filter/badge = fully remote only; hybrid separate (after T2-09 labelled test). | TD plan |
+
+## Other recorded decisions
+
+| Date | Decision | Where recorded |
+| --- | --- | --- |
+| 30 December 2026 | **Crawl cadence by new jobs (C-8).** The owner decided that C-8 replaces the adaptive rules of decision 13 (W-39). The interval is the time expected for one new job, measured from `crawl_logs.inserted` over 14 days of ok and warn listing crawls without the source's first crawl. Minimum 6 hours; maximum 3 days with open jobs and 14 days with none. Org-type default under 3 days of history; a custom `crawl_frequency_days` stays the interval. Built in #659, not yet merged. | `growth-and-seo-plan.md` decision 13; `td-closeout-plan-2026-12-26.md` C-8; ledger |
 
 Settled “Decisions waiting” rows that are done should stay pointed here; still-open owner choices stay in the active ledger Now / open-work tables (after T7-01b).
 )
