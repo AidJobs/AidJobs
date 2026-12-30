@@ -7,14 +7,7 @@ from pathlib import Path
 
 import pytest
 
-try:
-    from contracts import job_check
-except ImportError:  # pragma: no cover - only before the module exists
-    class _Missing:
-        def __getattr__(self, name):
-            raise AssertionError("contracts.job_check is missing")
-
-    job_check = _Missing()
+from contracts import job_check
 
 FIXTURES = Path(__file__).parent / "fixtures" / "job_check"
 CASES = json.loads((FIXTURES / "cases.json").read_text(encoding="utf-8"))
@@ -438,6 +431,7 @@ def test_very_long_heading_is_bounded():
     "This job is no longer available",
     "We are no longer accepting applications.",
     "Applications for this role are now closed.",
+    "Unfortunately the vacancy you selected has now closed.",
     "Cette offre n'est plus disponible",
     "Esta oferta ya no está disponible",
 ])
