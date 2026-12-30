@@ -525,13 +525,13 @@ def test_send_resend_success_logs_nothing(monkeypatch, caplog):
 
 
 def test_scheduler_calls_crawl_health_without_stopping_on_error():
-    source = inspect.getsource(CrawlerOrchestrator.scheduler_loop)
+    # C-7: in the daily task, apart from the crawls, so a mail failure cannot skip them.
+    source = inspect.getsource(CrawlerOrchestrator._daily_report)
     assert "crawl_health_once" in source
     assert "Crawl-health error" in source
     assert "paused_retry_once" in source
-    # Own try so a mail failure does not skip due crawls.
     assert source.index("paused_retry_once") < source.index("crawl_health_once")
-    assert source.index("crawl_health_once") < source.index("run_due_sources_once")
+    assert "crawl_health_once" not in inspect.getsource(CrawlerOrchestrator.scheduler_loop)
 
 
 # New, ongoing and paused ---------------------------------------------------------------------

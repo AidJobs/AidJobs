@@ -218,6 +218,7 @@ class FakeOrch:
         self.start_error = None
         self._tasks: set = set()
         self._scheduler_task = self._recovery_task = self._lease_task = None
+        self._daily_task = None
         self._lease_state = "held"
         self._lease_holder = SimpleNamespace(holder_id=HOLDER)
         self.gate = asyncio.Event()
@@ -909,6 +910,7 @@ class Orch:
         self._lease_state = "held"
         self._lease_holder = SimpleNamespace(holder_id="child:1:-")
         self._scheduler_task = self._recovery_task = self._lease_task = None
+        self._daily_task = None
 
     def _get_db_conn(self, retries=3, timeout=10):
         raise RuntimeError("no database in this test")

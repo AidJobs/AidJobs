@@ -601,6 +601,7 @@ class CrawlWorker:
     def _dead_task(self) -> Optional[str]:
         # The lease task may end by itself (no scheduler_lease table: the gate stays open).
         checks = (("scheduler", self.orch._scheduler_task, False),
+                  ("daily pass", self.orch._daily_task, False),
                   ("recovery", self.orch._recovery_task, False),
                   ("scheduler lease", self.orch._lease_task, True),
                   ("crawl request", self._consumer_task, False))

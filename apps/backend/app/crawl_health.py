@@ -770,7 +770,7 @@ def send_resend(*, api_key: str, to_addr: str, from_addr: str, subject: str, tex
 
 
 def run_crawl_health_once(
-    conn, *, d7_counts: Optional[Dict[str, Any]] = None
+    conn, *, d7_counts: Optional[Dict[str, Any]] = None, expected_day: Optional[date] = None
 ) -> Optional[Dict[str, Any]]:
     """One attempt per UTC day. Returns a summary, or None when today's attempt already exists.
 
@@ -781,8 +781,12 @@ def run_crawl_health_once(
 
     d7_counts (optional): closing/hide volume from the daily pass so over-closing stays
     visible in the mail (D-7 / W-69).
+
+    expected_day (optional): claim only this UTC day; None, unclaimed, when today is another.
     """
     day = utc_today()
+    if expected_day is not None and day != expected_day:
+        return None
     from psycopg2.extras import RealDictCursor  # local import keeps module import light
 
     d7_lines = None

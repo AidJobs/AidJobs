@@ -649,7 +649,8 @@ def test_a_failed_pass_rolls_back_and_is_tried_again():
     assert orch._daily_pass_once() is not None
 
 
-def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
+def test_the_scheduler_leaves_the_daily_pass_to_the_daily_task(monkeypatch):
+    # C-7: the daily pass, paused retry and mail run in daily_loop, apart from the crawls.
     orch = CrawlerOrchestrator("postgresql://example")
     calls = []
 
@@ -658,12 +659,10 @@ def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
         raise RuntimeError("database down")
 
     async def paused_retry():
-        # Stubbed so a failed pass does not open a real DB for weekly retry (T2-06).
         calls.append("paused_retry")
         return None
 
     async def health():
-        # Stubbed so a failed pass does not open a real DB for crawl-health (W-39).
         calls.append("health")
         return None
 
@@ -682,7 +681,7 @@ def test_the_scheduler_still_crawls_when_the_daily_pass_fails(monkeypatch):
     monkeypatch.setattr("orchestrator.asyncio.sleep", no_sleep)
     orch.running = True
     asyncio.run(orch.scheduler_loop())
-    assert calls == ["pass", "paused_retry", "health", "crawl"]
+    assert calls == ["crawl"]
 
 
 # --- The preview stays read-only ----------------------------------------------------------------

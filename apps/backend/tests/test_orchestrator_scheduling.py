@@ -1359,8 +1359,8 @@ def test_c6_periodic_tasks_run_at_start_then_at_most_every_five_minutes(loop_orc
     for n in range(1, 15):
         loop_orch.schedule.add(f"s{n:02d}", n * 60)
     _rounds(loop_orch, monkeypatch, 14)
-    names = ["daily_pass", "paused_retry", "crawl_health", "enrich"]
-    assert [name for name, _at in loop_orch.periodic[:4]] == names
+    names = ["enrich"]  # C-7: the daily pass, paused retry and mail have their own task
+    assert {name for name, _at in loop_orch.periodic} == {"enrich"}
     for name in names:
         times = [at for task, at in loop_orch.periodic if task == name]
         assert times[0] == 0
@@ -1373,7 +1373,7 @@ def test_c6_a_round_without_periodic_tasks_wakes_when_they_are_due(loop_orch, mo
     first, second, _third = _rounds(loop_orch, monkeypatch, 3)
     assert _about(first, 100)
     assert second == pytest.approx(300 - first)
-    assert [at for name, at in loop_orch.periodic if name == "daily_pass"] == [0, 300]
+    assert [at for name, at in loop_orch.periodic if name == "enrich"] == [0, 300]
 
 
 def test_c6_overdue_periodic_tasks_still_leave_a_one_second_wait(loop_orch, monkeypatch):
@@ -1388,7 +1388,7 @@ def test_c6_periodic_tasks_are_not_repeated_during_a_backlog(loop_orch, monkeypa
     for n in range(60):
         loop_orch.schedule.add(f"s{n:02d}", -100 + n)
     _rounds(loop_orch, monkeypatch, 3)
-    assert len(loop_orch.periodic) == 4
+    assert len(loop_orch.periodic) == 1
 
 
 def test_c6_a_long_crawl_round_does_not_bring_enrich_round_sooner(loop_orch, monkeypatch):
@@ -1400,7 +1400,7 @@ def test_c6_a_long_crawl_round_does_not_bring_enrich_round_sooner(loop_orch, mon
         loop_orch.crawl_seconds = 0
 
     _rounds(loop_orch, monkeypatch, 4, on_wait=quick_from_now)
-    for name in ("daily_pass", "paused_retry", "crawl_health", "enrich"):
+    for name in ("enrich",):
         times = [at for task, at in loop_orch.periodic if task == name]
         assert len(times) >= 2
         assert all(b - a >= 300 for a, b in zip(times, times[1:]))
