@@ -9,6 +9,8 @@ SQL as PostgreSQL would; tests/test_crawl_ownership.py runs the same SQL on Post
 
 C-6 removed the time-of-day reorder and added the wait between rounds (the final section);
 tests/test_crawl_worker_db.py runs its SQL on PostgreSQL in CI.
+
+C-8 replaced the adaptive interval rules; tests/test_c8_cadence.py pins the new ones.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import orchestrator
 from orchestrator import (
     MAX_SOURCES_PER_RUN,
     SCHEDULER_INTERVAL_SECONDS,
+    CadenceInputs,
     CrawlerOrchestrator,
     _failed_result,
     _interrupted_result,
@@ -74,68 +77,16 @@ def jitter(monkeypatch):
 def orch():
     instance = object.__new__(CrawlerOrchestrator)
     instance.db_url = "postgresql://unused"
-    instance.health_score = lambda source_id: pytest.fail("health was looked up")
     return instance
 
 
-def _days(orch, base, org_type, *, inserted=0, updated=0, failures=0, nochange=0, **kwargs):
-    kwargs.setdefault("health", None)
-    run_at = orch.compute_next_run(
-        base, org_type, inserted, updated, failures, nochange, **kwargs
-    )
+def _days(orch, base, org_type, *, failures=0, history=None, inserted=0, open_jobs=False):
+    cadence = CadenceInputs(history, inserted, open_jobs)
+    run_at = orch.compute_next_run(base, org_type, failures, cadence=cadence)
     return (run_at - NOW) / timedelta(days=1)
 
 
-# --- compute_next_run ------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "base, org_type, changes, expected",
-    [
-        (None, "ngo", 0, 1.0),
-        (None, "academic", 4, 7.0),  # 1 to 4 changes leave the base alone
-        (None, "academic", 5, 6.5),
-        (None, "academic", 10, 6.0),
-        (None, "academic", 20, 5.0),
-        (None, "private", 20, 3.0),
-        (None, "ngo", 5, 0.5),  # the 5-change band floors at half a day
-        (None, "ngo", 10, 0.5),  # so does the 10-change band
-        (None, "ngo", 20, 0.25),  # the 20-change band floors at a quarter day
-        (None, "un", 20, 0.25),
-        (None, "un", 10, 0.5),  # never raised above the base by a floor
-        (2, "un", 5, 1.5),  # an explicit frequency is the base
-    ],
-)
-def test_activity_bands_shorten_from_the_base(orch, clock, jitter, base, org_type, changes,
-                                              expected):
-    assert _days(orch, base, org_type, inserted=changes) == pytest.approx(expected)
-
-
-def test_inserted_and_updated_both_count_as_changes(orch, clock, jitter):
-    assert _days(orch, None, "academic", inserted=3, updated=2) == pytest.approx(6.5)
-
-
-@pytest.mark.parametrize(
-    "base, nochange, expected",
-    [
-        (None, 2, 1.0),
-        (None, 3, 2.0),  # +1 day from the third unchanged crawl
-        (None, 4, 2.0),
-        (None, 5, 4.0),  # +3 days from the fifth
-        (10, 3, 11.0),
-        (10, 5, 13.0),
-        (14, 3, 14.0),  # +1 is capped at 14 days
-        (20, 5, 21.0),  # +3 is capped at 21 days
-        (30, 3, 14.0),  # the cap also shortens a longer explicit base
-        (30, 5, 21.0),
-    ],
-)
-def test_unchanged_crawls_lengthen_up_to_a_cap(orch, clock, jitter, base, nochange, expected):
-    assert _days(orch, base, "ngo", nochange=nochange) == pytest.approx(expected)
-
-
-def test_unchanged_streak_is_ignored_when_this_crawl_changed_something(orch, clock, jitter):
-    assert _days(orch, None, "ngo", inserted=1, nochange=9) == pytest.approx(1.0)
+# --- compute_next_run (C-8; the rate itself is in tests/test_c8_cadence.py) ------------------
 
 
 @pytest.mark.parametrize(
@@ -151,51 +102,7 @@ def test_failure_backoff_doubles_from_twelve_hours_and_stops_at_four_days(
 
 def test_failure_backoff_never_shortens_a_longer_base(orch, clock, jitter):
     assert _days(orch, None, "academic", failures=4) == pytest.approx(7.0)
-    assert _days(orch, None, "ngo", inserted=20, failures=1) == pytest.approx(0.5)
-
-
-@pytest.mark.parametrize(
-    "score, base, expected",
-    [(49.9, None, 2.0), (50, None, 1.0), (10, 14, 14.0), (10, 20, 14.0)],
-)
-def test_low_health_adds_a_day_capped_at_fourteen(orch, clock, jitter, score, base, expected):
-    health = {"score": score, "recommended_frequency_days": 99}
-    assert _days(orch, base, "ngo", health=health) == pytest.approx(expected)
-
-
-def test_low_health_is_applied_after_failure_backoff(orch, clock, jitter):
-    health = {"score": 10, "recommended_frequency_days": 99}
-    assert _days(orch, None, "ngo", failures=3, health=health) == pytest.approx(3.0)
-
-
-@pytest.mark.parametrize(
-    "health",
-    [
-        {"score": 90, "recommended_frequency_days": "soon"},
-        {"recommended_frequency_days": 0.25},  # no score: the lengthen step is skipped
-        {"score": "high"},
-    ],
-)
-def test_a_malformed_health_reading_is_ignored_not_raised(orch, clock, jitter, health):
-    expected = 0.25 if health.get("recommended_frequency_days") == 0.25 else 1.0
-    assert _days(orch, None, "ngo", health=health) == pytest.approx(expected)
-
-
-def test_health_is_looked_up_only_with_a_source_id(orch, clock, jitter):
-    asked = []
-
-    def health_score(source_id):
-        asked.append(source_id)
-        return {"score": 90, "recommended_frequency_days": 0.5}
-
-    orch.health_score = health_score
-    assert _days(orch, None, "ngo", source_id="src-7") == pytest.approx(0.5)
-    assert asked == ["src-7"]
-    assert _days(orch, None, "ngo") == pytest.approx(1.0)
-    assert asked == ["src-7"]
-    # A reading passed in is used as is, without a lookup.
-    assert _days(orch, None, "ngo", source_id="src-8", health={"score": 60}) == 1.0
-    assert asked == ["src-7"]
+    assert _days(orch, None, "ngo", failures=1, history=20, inserted=500) == pytest.approx(0.5)
 
 
 def test_jitter_is_fifteen_percent_either_way_and_scales_the_whole_interval(orch, clock, jitter):
@@ -207,7 +114,7 @@ def test_jitter_is_fifteen_percent_either_way_and_scales_the_whole_interval(orch
 
 
 def test_next_run_is_naive_utc(orch, clock, jitter):
-    run_at = orch.compute_next_run(None, "ngo", 0, 0, 0, 0, health=None)
+    run_at = orch.compute_next_run(None, "ngo", 0)
     assert run_at.tzinfo is None
     assert run_at == NOW + timedelta(days=1)
 

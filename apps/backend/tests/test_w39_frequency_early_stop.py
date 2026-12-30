@@ -1,7 +1,8 @@
-"""W-39 pull request 2: decision-13 frequency, one-way health override, listing fingerprint."""
-from __future__ import annotations
+"""W-39 pull request 2: decision-13 frequency and listing fingerprint.
 
-from datetime import datetime, timedelta
+C-8 replaced the adaptive rules; tests/test_c8_cadence.py pins the new ones.
+"""
+from __future__ import annotations
 
 import pytest
 
@@ -42,119 +43,6 @@ def test_legacy_three_uses_org_type_default():
     assert resolve_base_freq_days(2, "un") == 2.0
     assert resolve_base_freq_days(7, "ngo") == 7.0
     assert resolve_base_freq_days(1, "un") == 1.0
-
-
-def test_health_recommended_only_shortens_base_before_backoff(monkeypatch):
-    orch = CrawlerOrchestrator("postgresql://unused")
-    monkeypatch.setattr("orchestrator.random.uniform", lambda a, b: 1.0)
-    before = datetime.utcnow()
-    # Recommended longer than base must not stretch (old |diff|>2 bug).
-    next_run = orch.compute_next_run(
-        3,
-        "un",
-        inserted=0,
-        updated=0,
-        consecutive_failures=0,
-        consecutive_nochange=0,
-        health={
-            "score": 40,
-            "components": {"activity": 10},
-            "recommended_frequency_days": 5.0,
-        },
-    )
-    # Soft low-health +1d on 0.5 base → 1.5; recommended 5 must not win.
-    delta = next_run - before
-    assert timedelta(days=1.4) <= delta <= timedelta(days=1.6)
-
-    # Recommended shorter than base does shorten.
-    next_short = orch.compute_next_run(
-        3,
-        "ngo",
-        inserted=0,
-        updated=0,
-        consecutive_failures=0,
-        consecutive_nochange=0,
-        health={
-            "score": 90,
-            "components": {"activity": 90},
-            "recommended_frequency_days": 0.5,
-        },
-    )
-    assert timedelta(hours=10) <= (next_short - before) <= timedelta(hours=14)
-
-
-def test_activity_floors_do_not_raise_a_health_shorten(monkeypatch):
-    orch = CrawlerOrchestrator("postgresql://unused")
-    monkeypatch.setattr("orchestrator.random.uniform", lambda a, b: 1.0)
-    before = datetime.utcnow()
-    # Health shortened UN base 0.5 → 0.25; 10 changes must not floor back up to 0.5.
-    next_run = orch.compute_next_run(
-        3,
-        "un",
-        inserted=10,
-        updated=0,
-        consecutive_failures=0,
-        consecutive_nochange=0,
-        health={
-            "score": 90,
-            "components": {"activity": 90},
-            "recommended_frequency_days": 0.25,
-        },
-    )
-    assert timedelta(hours=5) <= (next_run - before) <= timedelta(hours=7)
-    # Without a health shorten, the 10-change band still floors at 0.5 (not 0.25).
-    next_half = orch.compute_next_run(
-        3,
-        "ngo",
-        inserted=10,
-        updated=0,
-        consecutive_failures=0,
-        consecutive_nochange=0,
-        health=None,
-    )
-    assert timedelta(hours=11) <= (next_half - before) <= timedelta(hours=13)
-
-
-def test_failure_backoff_is_not_shortened_by_health(monkeypatch):
-    orch = CrawlerOrchestrator("postgresql://unused")
-    monkeypatch.setattr("orchestrator.random.uniform", lambda a, b: 1.0)
-    before = datetime.utcnow()
-    # 3 failures → backoff 6*2^3/24 = 2 days; recommended 0.25 must not pull forward.
-    next_run = orch.compute_next_run(
-        3,
-        "un",
-        inserted=0,
-        updated=0,
-        consecutive_failures=3,
-        consecutive_nochange=0,
-        health={
-            "score": 90,
-            "components": {"activity": 90},
-            "recommended_frequency_days": 0.25,
-        },
-    )
-    assert (next_run - before) >= timedelta(days=1.9)
-
-
-def test_nochange_lengthens_after_health_shorten(monkeypatch):
-    orch = CrawlerOrchestrator("postgresql://unused")
-    monkeypatch.setattr("orchestrator.random.uniform", lambda a, b: 1.0)
-    before = datetime.utcnow()
-    next_run = orch.compute_next_run(
-        3,
-        "un",
-        inserted=0,
-        updated=0,
-        consecutive_failures=0,
-        consecutive_nochange=3,
-        health={
-            "score": 90,
-            "components": {"activity": 90},
-            "recommended_frequency_days": 0.25,
-        },
-    )
-    # Base 0.5 → health to 0.25 → NC +1 → 1.25
-    assert timedelta(days=1.2) <= (next_run - before) <= timedelta(days=1.3)
 
 
 def test_fingerprint_uses_normalised_urls_not_reference():

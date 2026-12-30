@@ -1,13 +1,19 @@
 /**
- * Effective crawl schedule helpers mirroring apps/backend/orchestrator.py (W-39 D2).
+ * Effective crawl schedule helpers mirroring apps/backend/orchestrator.py (W-39 D2, C-8).
  *
  * Backend rules:
- * - crawl_frequency_days of null, <= 0, or 3 (legacy column default) means
- *   "use the org-type default": un/ingo = 0.5d (12h), ngo = 1d, private = 5d,
- *   academic = 7d, blank/other = 1d.
- * - Any other positive integer is an explicit custom base in days.
- * - Adaptive rules (health, activity, no-change, failure backoff) and +/-15%
- *   jitter adjust next_run_at around this base.
+ * - crawl_frequency_days of null, <= 0, or 3 (legacy column default) means Auto:
+ *   the interval is the time expected for one new job, measured over the last
+ *   14 days, clamped to 6 hours up to 3 days with jobs or 14 days without.
+ * - Until a source has 3 days of history, Auto uses the org-type default inside
+ *   that range: un/ingo = 0.5d (12h), ngo = 1d, private = 5d, academic = 7d,
+ *   blank/other = 1d.
+ * - Any other positive integer is an explicit custom interval in days, with no
+ *   rate and no minimum. It is capped at 3 days while the source has jobs.
+ * - "With jobs" means an open job, or a job hidden only by D-7's unread-source
+ *   rule that would otherwise be open. Admin-suppressed jobs do not count.
+ * - Failure backoff and +/-15% jitter apply to both; Auto stays inside its range
+ *   and a capped custom interval stays within 3 days.
  */
 
 export const LEGACY_DEFAULT_FREQ_DAYS = 3;
@@ -30,7 +36,10 @@ const ORG_TYPE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const ADAPTIVE_SCHEDULE_NOTE =
-  'Base interval; adaptive rules and ±15% jitter adjust the next run.';
+  'Auto follows how often new jobs appear: every 6 hours to 3 days with jobs, up to 14 days without. Custom keeps its interval, capped at 3 days while the source has jobs. Jobs hidden because a source went unread count as jobs. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range, and for Custom they stay within the 3-day cap while the source has jobs.';
+
+/** The longest interval for a source with jobs (CADENCE_MAX_DAYS_OPEN). */
+export const MAX_DAYS_WITH_JOBS = 3;
 
 export type ScheduleMode = 'auto' | 'custom';
 
@@ -89,18 +98,21 @@ export function resolveEffectiveSchedule(
     ? defaultFreqDays(orgType)
     : (crawlFrequencyDays as number);
   const intervalLabel = formatInterval(days);
-  const qualifier = isDefault
-    ? knownKey
-      ? `${ORG_TYPE_LABELS[knownKey]} default`
-      : 'default'
-    : 'custom';
+  const qualifier = knownKey ? `${ORG_TYPE_LABELS[knownKey]} default` : 'default';
+  const cappedLabel =
+    days > MAX_DAYS_WITH_JOBS
+      ? `${formatInterval(MAX_DAYS_WITH_JOBS)} with jobs, otherwise ${intervalLabel.toLowerCase()}`
+      : intervalLabel;
+  const summaryLabel = isDefault
+    ? `By new jobs (first 3 days: ${cappedLabel.toLowerCase()}, ${qualifier})`
+    : `${cappedLabel} (custom)`;
 
   return {
     days,
     isDefault,
     orgTypeKey: knownKey,
     intervalLabel,
-    summaryLabel: `${intervalLabel} (${qualifier})`,
+    summaryLabel,
   };
 }
 
@@ -156,7 +168,7 @@ export function crawlFrequencyPayload(
     return {
       ok: false,
       error:
-        '3 days is reserved by the scheduler for the org-type default. Use Auto, or choose another number of days (such as 2 or 4).',
+        '3 days is reserved by the scheduler for automatic scheduling. Use Auto, or choose another number of days (such as 1 or 2).',
     };
   }
   return { ok: true, value: parsed };
