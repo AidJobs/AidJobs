@@ -26,7 +26,7 @@ The five earlier `[active]` files are `t204_us_state.sql`, `gate8_organisations.
 
 The header comments of the S-2, C-3 and R-3 files still say "HELD". They are applied all the same. Leave those comments alone: `migrate.py` compares a checksum of the whole file, so any edit makes `apply` and `check` refuse and stops the deploy.
 
-Pre-apply checks, rollback steps and the R-3 backfill (a later step with its own approval) are in `infra/migrations/held/README.md`.
+Pre-apply checks, rollback steps and the R-3 backfill (a later step with its own approval, moved on 31 December 2026 to the incremental-pass step before 10,000 jobs) are in `infra/migrations/held/README.md`.
 
 ## Commands
 

@@ -5,7 +5,7 @@
 **Scope:** Investigate + plan only. No build in this chat. No production crawl / reindex / EIN / host deletes / throwaway / probe schedule / DDL apply.  
 **Live tip at investigate:** `2d2271e8` (PR #591 T6-04).  
 **Debt row:** `technical-debt-plan.md` T2-08 — *Apply-link health is not stored; dead links are not acted on.* Cite: `apply_link_probe.py`; DM-16 (A). Action: *Persist `last_checked_at` and `link_status`; use for review.* Needs first: T1-02, T1-05 (both Done). Regression risk: Low.  
-**Success-oriented:** columns on `jobs` + admin review use of those columns. Soft-404 / closed-banner → expiry remains parked under contract §6 (own approve later).
+**Success-oriented:** columns on `jobs` + admin review use of those columns. Soft-404 / closed-banner → expiry remains parked under contract §6 (own approve later). The schedule and that expiry are taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only; its approved build reuses both columns (`per-job-check-trial-2026-12-30.md`).
 
 ---
 
@@ -76,8 +76,8 @@ Add nullable columns matching the debt wording:
 | --- | --- |
 | Admin Apply-link probe (`run_apply_link_probe` + admin route) | After each successful probe of a job id, **persist** `link_status` + `last_checked_at = now()` for that id. Keep returning the report JSON. Use a short, audited UPDATE path (named helper), not ad-hoc SQL in the route. |
 | `check_apply_links.py --probe` | **Stay read-only** (readonly role). Do not teach the CLI to write. |
-| Crawl / persist / expiry | **Out of scope** for T2-08 success. No automatic expire from `hard_404`/`soft_404` (§6 parked). |
-| Scheduled probe | **Out of scope** (own approve; prior health plan already parked schedule). |
+| Crawl / persist / expiry | **Out of scope** for T2-08 success. No automatic expire from `hard_404`/`soft_404` (§6 parked). Expiry: taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only. |
+| Scheduled probe | **Out of scope** (own approve; prior health plan already parked schedule). Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only. |
 
 **URL change hygiene (recommend):** when `persist` (or other allowed writers) changes `apply_url`, set `link_status` and `last_checked_at` back to NULL so stale definitive failures do not stick to a new URL. Call this out in the build PR; implement in the same code PR as the writer if cheap, else a tight follow-up before relying on review filters.
 
@@ -115,8 +115,8 @@ This docs PR does **not** add the SQL file or touch the manifest.
 
 | Item | Why |
 | --- | --- |
-| Probe schedule / cron | Parked; own approve |
-| Soft-404 → expiry / mass-close | Contract §6 |
+| Probe schedule / cron | Parked; own approve. Taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
+| Soft-404 → expiry / mass-close | Contract §6. Expiry: taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only |
 | Production probe census as part of plan or build verify | Rate limits / WAF; operator button only unless asked |
 | Crawl-time probing of every job | Explicitly rejected in older health plan |
 | Merging Layer A shape errors into `link_status` | Shape is construction-time; keep Layer B labels |

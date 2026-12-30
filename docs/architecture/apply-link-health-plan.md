@@ -1,6 +1,6 @@
 # Apply-link health plan
 
-**Status:** PR 1 Done (PR #347 `daa81b6`). **PR 2 (admin Layer B probe) Done**, 5 December 2026 (PR #354 `237244d`; live-check Verified: 1524 open / 12 probed / all inconclusive / `time_budget`). Stream parked; schedule and §6 later. **Owner decision, 30 December 2026 (evening):** the per-job rule takes up the parked schedule and soft-404 expiry items for unconfirmed jobs only, after a separately approved contract section 6 amendment (`job-freshness-decisions-2026-12-30.md`, decision 2).  
+**Status:** PR 1 Done (PR #347 `daa81b6`). **PR 2 (admin Layer B probe) Done**, 5 December 2026 (PR #354 `237244d`; live-check Verified: 1524 open / 12 probed / all inconclusive / `time_budget`). Stream parked; schedule and §6 later. **Owner decision, 30 December 2026 (evening):** the per-job rule takes up the parked schedule and soft-404 expiry items for unconfirmed jobs only, after a separately approved contract section 6 amendment (`job-freshness-decisions-2026-12-30.md`, decision 2). **31 December 2026:** that amendment is approved and applied in contract §6 (`per-job-check-trial-2026-12-30.md`).  
 
 **Goal:** catch broken Apply URLs early — both **construction mistakes** (central shape rules + CI) and **live dead pages** (read-only probes) — without inventing expiry (§6) in this step.
 
@@ -42,13 +42,13 @@ Script `apps/backend/scripts/check_apply_links.py`:
   - `soft_404` — 200 with known dead copy (`job not found`, `has been filled`, `error=true`, …)
   - `inconclusive` — 202/WAF, 429, 403, 405, timeout, TLS
 - Prints counts by family and lists definitive failures. **Never writes** the database; never expires jobs.
-- Optional later: admin button / scheduled job using the same classifier (own approve).
+- Optional later: admin button / scheduled job using the same classifier (own approve). The schedule: taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only.
 
 ### Out of scope (this plan’s PRs)
 
 | Item | Why later |
 | --- | --- |
-| Soft-404 / closed-banner → expiry (§6) | Parked; contract decision. 30 December 2026: taken up for unconfirmed jobs only (`job-freshness-decisions-2026-12-30.md`) |
+| Soft-404 / closed-banner → expiry (§6) | Parked; contract decision. 30 December 2026: taken up for unconfirmed jobs only (`job-freshness-decisions-2026-12-30.md`); contract §6 amended 31 December 2026 |
 | Merging all readers into one Apply-URL builder | Unnecessary; shapes cover the known failure class |
 | Changing `link_validator` VALID_STATUS_CODES / soft-404 body parse in production cache | Separate; avoid false expires from WAF |
 | Probing every open job every crawl | Too heavy / rate-limits (Nature 429) |
@@ -65,7 +65,7 @@ Script `apps/backend/scripts/check_apply_links.py`:
 
 ### PR 2 — admin gated probe — **Done**, 5 December 2026
 
-Wired Layer B into Data Quality as a signed-in **Run probe** button (not a schedule). Shared classifier; GET via outbound; caps limit 25 / per_host 2 / delay 1s; in-process lock; time budget; **no DB write**, no expiry. Merged PR #354 `237244d`; live-check Verified (1524 / 12 / all inconclusive / `time_budget`). Optional schedule remains a later approve. Expiry remains under §6.
+Wired Layer B into Data Quality as a signed-in **Run probe** button (not a schedule). Shared classifier; GET via outbound; caps limit 25 / per_host 2 / delay 1s; in-process lock; time budget; **no DB write**, no expiry. Merged PR #354 `237244d`; live-check Verified (1524 / 12 / all inconclusive / `time_budget`). Optional schedule remains a later approve. Expiry remains under §6. Both are taken up by the per-job confirmation rule (contract §6 amendment of 31 December 2026) for unconfirmed jobs only.
 
 
 ## Acceptance (PR 1)

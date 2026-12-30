@@ -33,7 +33,7 @@ Revisit a second key (employer id) only if the rate passes 3% or cross-source du
 
 **T2-07 does not change these files.** Safeguards sit beside identity, not inside it.
 
-**Update, 29 December 2026 (close-out X-8, #650 `101deb9d`):** `EXTRACTION_GLOBAL_HEURISTICS` is now a constant `True` in `contracts/identity.py`; the environment setting is no longer read. `simple_crawler.py` sets `use_global_heuristics` from that constant, so new keys use algorithm B and both algorithms stay for matching. The soft pin in `contracts/duplicate_metrics.py` compares the constant. The contract section 7 wording can be aligned in the separate contract amendment.
+**Update, 29 December 2026 (close-out X-8, #650 `101deb9d`):** `EXTRACTION_GLOBAL_HEURISTICS` is now a constant `True` in `contracts/identity.py`; the environment setting is no longer read. `simple_crawler.py` sets `use_global_heuristics` from that constant, so new keys use algorithm B and both algorithms stay for matching. The soft pin in `contracts/duplicate_metrics.py` compares the constant. The contract section 7 wording can be aligned in a later contract amendment (not part of the 31 December 2026 amendment).
 
 ### 1.2 Addendum M measurement (no committed script)
 

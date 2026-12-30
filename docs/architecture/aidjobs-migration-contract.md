@@ -91,6 +91,8 @@ Amended on 30 October 2026 (`growth-and-seo-plan.md`, sections 3 and 6), effecti
 
 Amended on 2 December 2026 (`docs/architecture/sector-coverage-plan.md`, approved by the user): when job title/description do not earn a sector or SDG, the shared facts module may attach **organisation focus** (sectors and optional SDGs from a fixed library in code, keyed by source or organisation name) and **role** chips, with provenance so job-level claims stay distinct from employer focus. Still no AI, no taxonomy editor, and no storage of these facts on `jobs` rows (§4 / §5 unchanged). Public Sector UX must not present thematic “Not stated” / empty unclassified labels (rule 15; direction in `public-ux-direction.md`).
 
+Amended by the user on 31 December 2026: in the Recommended order, jobs without a deadline are listed newest first by posting or first-seen date, with roster-like titles below the others. The order stays the same for every visitor.
+
 ---
 
 ## 3. Target flow
@@ -236,7 +238,7 @@ Policy recorded on 30 October 2026 (`growth-and-seo-plan.md`, section 4.3, which
 - **Threshold:** a job expires by absence when the counting crawls of its source since it was last seen number at least two, span at least 24 hours, and none of them saw it.
 - **Deadline:** a job also expires when its stored deadline is earlier than the database's current date (`deadline < CURRENT_DATE`, as public search applies); being seen again does not reverse that, only a newer reading that stores a deadline on or after the current date does.
 - **Effect:** expiry changes lifecycle only; it never deletes or suppresses the row. A job expired by absence returns to active when any crawl sees it again, unless its stored deadline has passed.
-- **Observation:** a thin listing row whose normalised apply link matches exactly one saved, not-suppressed job of the same source that is active or expired by absence counts as that job seen, through a narrow observation path in the one writer that updates only `last_seen_at`. A job expired by a passed deadline is not matched.
+- **Observation:** a thin listing row whose normalised apply link matches exactly one saved, not-suppressed job of the same source that is active or expired by absence counts as that job seen, through a narrow observation path in the one writer that updates only `last_seen_at`. A job expired by a passed deadline is not matched. From the switch-on of the per-job confirmation rule, when no such job matches, a job hidden only by that rule may be matched.
 
 The implementation is its own pull request (ledger W-06, W-36), with its own approval, and adds no rule beyond these.
 
@@ -244,14 +246,38 @@ Amended by the user on 11 November 2026, with the plan for step 4.6 (`growth-and
 
 **Amendment (D-7), decided by the user on 15 December 2026 (technical-debt plan D-7 / T2-02; ledger W-69), effective when the user explicitly approves merging this record.** This sits beside the absence and deadline rules above; it does not replace them. Implementation is its own approved build (not this documents-only change).
 
+**Superseded on switch-on.** The three bullets below ("Working end (no deadline)", "Re-check at working end", "Unread source (N days)") and the amendment of 17 December 2026 stay in force until the per-job confirmation rule below is switched on. From that moment they are replaced by it, also while that rule is on hold. The definition of a successful read is kept for crawl restore, outage detection and reporting. They apply again only through a separately approved change.
+
 - **Working end (no deadline):** a job with no stored deadline gets a working end date of **60 days after first seen**. First seen is `first_seen_at` when that column exists and is filled; until then, `created_at`. The 60-day length is reviewed after **90 days of our own close history**.
 - **Re-check at working end:** through the normal outbound fetch policy, re-check the employer apply URL. Gone → **expire** (lifecycle only: `status` / `expired_at`). Still there → **keep** (and **reopen** if it had expired under this rule). Does not replace absence or deadline expiry.
 - **Unread source (N days):** if a source has had **no successful read for N days** (N = **7** unless a later approved decision changes it), **suppress** its open jobs (`deleted_at`, reversible system suppress). A **successful read** is a finished crawl with status `ok` or `warn` that admitted or observed at least one listing row — evidence we reached the board and saw jobs. It is **not** a counting crawl: absence expiry still requires `listing_complete` and the half-match rules above. When the source has a successful read again, clear that system suppress. This is moderation (suppress), not expiry.
 
 **Amendment (D-7 unread refine), decided by the user on 17 December 2026.** The 15 December wording used “counting crawl” for unread suppress. That over-hid boards that crawl regularly but never become counting crawls (incomplete listing / warn). Unread suppress now keys off **successful read** as defined above; counting crawls stay for absence expiry only.
-- **Roster-like titles:** detected by title; **excluded from the 3,000 count only** — not closed or hidden by that alone.
-- **Search engines:** when a job is expired or D-7-suppressed, the finish / daily path schedules **`URL_DELETED`** (same notify path as today's expiry). Soft-hide that was silent before becomes notified for D-7 suppress. **Do not change closing rules only to chase Google quota.**
+- **Roster-like titles:** detected by title; **excluded from the 3,000 count** and, without a deadline, **listed below other such jobs in the Recommended order** — not closed or hidden by that alone.
+- **Search engines:** when a job is expired, D-7-suppressed or hidden by the per-job rule, the finish / daily path schedules **`URL_DELETED`** (same notify path as today's expiry); when a hidden job returns, it schedules **`URL_UPDATED`**. Soft-hide that was silent before becomes notified for D-7 suppress. **Do not change closing rules only to chase Google quota.**
 - **Unchanged:** existing absence (≥2 counting runs / 24 hours) and deadline rules; expiry still never hard-deletes a row.
+
+**Amendment (per-job confirmation), decided by the user on 31 December 2026, effective when the user explicitly approves merging this record.** This is the separate written decision this section requires; the 14 and 30 days below serve as its consecutive-missing threshold. It sits beside the absence and deadline rules above, which are unchanged, and replaces D-7's working end, its re-check and its unread-source suppression from the day it is switched on. It takes up the scheduled apply-link check and expiry on soft-404 pages for unconfirmed jobs only, apart from the control and validation fetches named here.
+
+- **No age limit:** a job without a deadline is never expired or hidden because of its age. No working end date is used.
+- **Confirmation:** a job is confirmed when a crawl sees it (`last_seen_at`) or when a per-job check confirms it open. Its last confirmation is the later of the two. A per-job confirmation is stored separately and never changes `last_seen_at`. Days are UTC calendar days.
+- **Scope:** every open job, with or without a deadline, whose last confirmation is at least **7 days** old is checked on its own, whatever the cause (an unreadable or paused source, an empty or partial listing, the half-match rule). Jobs suppressed by an administrator or for any other reason, and jobs of deleted sources, are never touched.
+- **The check:** one GET through the fetch policy (§9) of the job's apply URL, or of the per-job detail GET its reader already makes, with the one listing GET that Cornerstone needs for its token or that confirms a Greenhouse board still exists. Any other address needs its own fetch approval. The whole response is read. The check writes no job content and admits no job.
+- **Verdicts:** *open* only with evidence of that job in the response's posting data, page title or main heading; HTTP 200 alone is never open. *Closed* on HTTP 404 or 410 and, for a validated system, on a redirect to an error, listing or home page that drops the job, a closed notice, or the system's own closed status. Everything else is *can't tell*. A validated system is one listed in code after its closed pages have been observed and tested. UN Careers, whose pages are empty shells, is can't tell without a fetch; adding another system to that list needs the user's recorded decision.
+- **Superseded copy:** on a validated system or UN Careers, when another open, visible job of the same source has the same employer job identifier, as defined for that system in code, and was seen later and within the last 7 days, the older copy counts as closed. This is tested before any fetch.
+- **Open:** the job stays visible, or returns if hidden, and is checked again after 7 days without confirmation.
+- **Closed:** the job expires.
+- **Can't tell:** the job stays visible and is retried daily. A can't-tell verdict at least **14 days** after the last confirmation hides it with the existing reversible system suppression.
+- **Hidden jobs:** checked weekly, and also on the first run after their hiding that falls on or after day 30. They return when confirmed open. A can't-tell verdict on a hidden job at least **30 days** after the last confirmation expires it.
+- **Expiry and return:** expiry sets `status` and `expired_at` and clears this rule's own suppression, and only that. The job returns to active when a later crawl sees it, unless its stored deadline has passed.
+- **Crawl restore:** a counting crawl or successful read restores only the hidden jobs it saw. The observation path may match a job hidden by this rule when no visible job matches. Administrative suppression is never cleared.
+- **Only after a check:** no job is hidden or expired under this rule without a verdict recorded in the same UTC day's run. A job not checked because of the daily cap, the per-source cap, the time limit, our own fetch budget or a failure of the run keeps its state.
+- **Limited hosts:** when a host refuses or challenges us, or its source's latest listing crawl failed with a refusal, its due jobs wait; from the third refusal day without a clean day between, they count as can't tell without a fetch. On a host with its own fixed daily limit, a job held back by that limit counts as can't tell without a fetch from its third held-back day until it is next fetched or confirmed.
+- **Cap and brake:** checks are capped at 200 a day or 5% of open jobs, and 50 per source or a quarter of that cap, with smaller fixed limits for hosts that challenge repeated requests and a time limit that ends before the daily mail. If the jobs to expire or hide exceed 40 or 1.5% of open jobs in a day, or 80 or 3% over seven days, none is expired or hidden that day and the user is alerted. In each pair the larger applies. The user may approve an allowance for named dates, at most seven days long and at most 25% of open jobs a day.
+- **Our own outages:** the rule hides and expires nothing while the crawler or its network appears to be down, judged by recent successful reads (including recently auto-paused sources), the number and failure rate of crawls, overdue sources, connection failures during checks, and up to three control fetches of recently seen jobs. A job is hidden, or expired at 30 days, only if its source, active or paused, had a recent listing crawl attempt after the job was last seen.
+- **Reporting:** the daily mail leads with any alert, then each active or paused source with no successful read for 3 days and 6 hours, giving its open jobs at risk and its hidden jobs. It then gives totals, including jobs checked, kept, removed and hidden, and source-level problems, with no per-job review list.
+- **Hold:** the rule may be put on hold. Hold makes no checks, hides or expiries, keeps crawl restore and leaves D-7 off.
+- **Order:** build under its own approval, one week in report-only mode that changes no job, then switch-on under its own approval. In that week up to 40 further jobs a day, known open or recently closed, may be fetched to test the rules, never on hosts with a fixed limit. Jobs already hidden by D-7 become hidden jobs under this rule and keep their dates.
 
 Gate 6 without that approval may add explicit lifecycle state fields, record CrawlRun observations, and identify jobs that were not rediscovered. It must not expire currently active jobs. “Implement trusted reconciliation” is not permission to invent a trust ratio, an empty-catalogue rule, or a consecutive-missing threshold inside the implementation pull request.
 
@@ -351,6 +377,8 @@ Gate 3 fixes these outcomes as tests. Gate 3 names the validated field set used 
 - the result is not “updated”
 - the crawl must not restore or unsuppress the row
 
+A job hidden only by the per-job confirmation rule (§6) is not administratively suppressed; the finish of a successful crawl that saw it restores it.
+
 **Case D — new.** No existing row for either existing identity key:
 
 - insert one row
@@ -398,7 +426,7 @@ Enforce a timeout, a redirect limit, and a maximum response size before the body
 HTTP and browser rendering are fetch strategies. HTML, RSS, and API are source and extract differences. Do not add a source type only because a page needs Playwright.
 
 **Amendment, decided by the user on 6 November 2026 (Workday's job search; the agent's recommendation after the employer survey, W-31 step F), effective when the user explicitly approves merging this record.** Requests through this policy to employers' and recruitment systems' sites are GET or HEAD, with no request body, except one: a Workday reader may send a POST to Workday's public job search, the request each employer's own Workday careers page sends. Its limits:
-- **Destination:** the host of the source's own careers address, which must end in `.myworkdayjobs.com` (for example `{tenant}.wd{n}.myworkdayjobs.com`), and the path `/wday/cxs/{tenant}/{site}/jobs` only, with `{tenant}` and `{site}` taken from that address. Any other host or path, and Workday's other POST requests (for example `/refreshFacet/`, which the hosts' `robots.txt` disallows), stay out. Careers sites on `wd{n}.myworkdaysite.com` (`/recruiting/{tenant}/{site}`; for example WFP's and Church World Service's) are not covered and need their own decision.
+- **Destination:** the host of the source's own careers address, which must end in `.myworkdayjobs.com` (for example `{tenant}.wd{n}.myworkdayjobs.com`), and the path `/wday/cxs/{tenant}/{site}/jobs` only, with `{tenant}` and `{site}` taken from that address. Any other host or path, and Workday's other POST requests (for example `/refreshFacet/`, which the hosts' `robots.txt` disallows), stay out. Careers sites on `wd{n}.myworkdaysite.com` (`/recruiting/{tenant}/{site}`; for example WFP's) are not covered and need their own decision.
 - **Body:** JSON with exactly four keys: `limit` (no more than Workday's own page sends, fixed in the reader's plan from a saved response), `offset`, `searchText` (an empty string) and `appliedFacets` (an empty object); nothing else; `Content-Type: application/json`. No cookies, credentials, session or CSRF tokens; the honest crawler identity.
 - **Enforced by the fetch policy itself:** it refuses any method other than GET or HEAD, and any request body, except a POST whose destination and body meet these limits. For that POST it follows no redirect: any 3xx answer fails closed, whatever limit the caller passes. `Set-Cookie` stays ignored. Job details are read with GET (`/wday/cxs/{tenant}/{site}/job/…`).
 - **`robots.txt`:** checked by the crawler's RFC 9309 check inside this policy (W-34, built before this reader), with the crawler's own identity, for the search and job-detail paths; a `robots.txt` that cannot be reached forbids the POST. The survey's reading of 6 November 2026 (none of the 16 Workday hosts it read forbids `/wday/cxs/`, read as `AidJobsSurvey`) is rechecked in the reader's plan.
@@ -503,7 +531,7 @@ Do not add a second Render service unless this process is shown to be insufficie
 
 Keep crawl locks, the concurrency cap, and the per-pass source cap.
 
-A failed or partial CrawlRun updates source health and failure counters as today’s useful backoff does. It does not expire jobs.
+A failed or partial CrawlRun updates source health and failure counters as today’s useful backoff does. It does not expire jobs. The per-job confirmation rule (§6) runs in the daily task and is not part of any CrawlRun.
 
 ---
 

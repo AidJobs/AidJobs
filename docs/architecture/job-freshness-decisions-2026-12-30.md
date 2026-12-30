@@ -1,8 +1,8 @@
 # Job freshness decisions (30 December 2026, evening)
 
-**Status:** Five decisions made by the owner on the evening of 30 December 2026. Recorded by DOC-3, a docs-only pull request. This record changes no code and no production data. Each build and merge still needs its own approval; the order of work is in `td-closeout-plan-2026-12-26.md`, section 6.
+**Status:** Five decisions made by the owner on the evening of 30 December 2026. Recorded by DOC-3, a docs-only pull request. This record changes no code and no production data. Each build and merge still needs its own approval; the order of work is in `td-closeout-plan-2026-12-26.md`, section 6. **Update, 31 December 2026:** five further owner decisions and the results of that night are under "Owner decisions of 31 December 2026" below.
 
-**Contract:** `aidjobs-migration-contract.md` is not edited in this pull request. The amendment of its section 6 follows separately, with its own approval. That amendment can also correct the wrong Workday example noted under the iCIMS findings. Today's D-7 rules stay in force until the per-job rule (decision 2) is switched on.
+**Contract:** DOC-3 did not edit `aidjobs-migration-contract.md`. The amendment was approved separately on 31 December 2026 (see below); it adds the per-job rule to section 6 and the search order to sections 2 and 6, and corrects the wrong Workday example in section 9. Today's D-7 rules stay in force until the per-job rule (decision 2) is switched on.
 
 **Background:** D-7 is recorded in `technical-debt-plan.md` (Part 1 and Addendum D) and in contract section 6. The morning's C-8 decision is in `decisions.md` and `td-closeout-plan-2026-12-26.md`.
 
@@ -11,8 +11,8 @@
 - Every source with jobs is crawled at least every 3 days.
 - A custom `crawl_frequency_days` is capped at 3 days while the source has jobs. This amends the morning's decision that "a custom interval stays the interval".
 - Jobs hidden by D-7 count as jobs for scheduling.
-- The 29 active sources with a custom 7 days, all added on 6–7 December with no recorded reason, move to Auto. The write itself needs its own approval.
-- Built in C-8 #659. The preview is under the findings below; the prepared Auto switch is in the appendix.
+- The 29 active sources with a custom 7 days, all added on 6–7 December with no recorded reason, move to Auto. The write itself needed its own approval, given on 31 December 2026; it has run (see the appendix).
+- Built in C-8 #659, merged 31 December 2026 as `cabbd4f1`. The preview is under the findings below; the Auto switch is in the appendix.
 
 ## 2. One per-job rule
 
@@ -28,21 +28,22 @@ One per-job rule replaces D-7's unread-source hiding and its 60-day working-end 
 - **e. Evidence.** "Open" needs evidence of that job on the page, such as its title. Hiring systems with generic page shells need a system-specific check. A system that cannot be read reliably counts as can't tell.
 - **f. Limits.** There is a daily cap on checks, and a brake that stops removals and alerts the owner when an unusually large number would go in one day.
 - **g. Daily mail.** The daily mail puts a source at the top, with the number of jobs at risk, when it has not been read for 3 days. Otherwise it carries totals (checked, kept, removed, hidden) and source-level problems only. There are no per-job lists for manual review.
-- **h. Starting values.** 7, 14 and 30 days are starting values and may be adjusted after the trial.
-- **i. Order.** Trial, then a contract section 6 amendment approved separately, then build, one week report-only, then switch on. Target: live before 27 January 2027. Today's D-7 rules stay in force until then. This takes up the parked apply-link schedule and soft-404 expiry items for unconfirmed jobs only.
+- **h. Starting values.** 7, 14 and 30 days are starting values and may be adjusted after the trial. (31 December 2026: they stay; a later change is a new amendment.)
+- **i. Order.** Trial, then a contract section 6 amendment approved separately, then build, one week report-only, then switch on. Target: live before 27 January 2027. Today's D-7 rules stay in force until then. This takes up the parked apply-link schedule and soft-404 expiry items for unconfirmed jobs only. (31 December 2026: the amendment and the build plan are approved, with the additions in section 7.1 of `per-job-check-trial-2026-12-30.md`; the revised dates are below.)
 
 ## 3. Jobs without a deadline: age and order
 
 - Jobs without a deadline are never removed for age alone.
 - In the Recommended order they are sorted newest first, and roster-like titles (`contracts/roster.py`) go below real vacancies.
 - Mixing dated and undated jobs is a separate later proposal.
+- 31 December 2026: the contract text for this order is approved and applied in contract sections 2 and 6. The order is not yet built; it may be built during the report-only week (`public-ux-direction.md`, "Order and urgency").
 
 ## 4. Jobs without a deadline: shown end date
 
 - Jobs without a deadline no longer show an "Open until" date and send no `validThrough` to Google.
 - This replaces the owner's 14 December direction to give them AidJobs' own deadline (`technical-debt-plan.md`, Addendum I).
 - Posting and first-seen dates stay.
-- Built in #662 (`15dc018f`, frontend only); see the findings below.
+- Built in #662 (`15dc018f`, frontend only), merged 31 December 2026; see the findings below.
 
 ## 5. iCIMS sources
 
@@ -50,13 +51,33 @@ The owner decided to look for the current careers addresses of the three iCIMS s
 
 The investigation found that none of them has moved; see the findings below.
 
+## Owner decisions of 31 December 2026
+
+Numbered 1 to 5 for that day, separately from the five decisions above. "The plan" is `per-job-check-trial-2026-12-30.md` as it stood at `f9007bad`.
+
+1. **P-1:** keep the 2 GB server. Before the catalogue reaches 10,000 jobs, make the remaining whole-catalogue steps of the pass incremental and confirm with the harness. The R-3 backfill moves to that same step. Neither is built now.
+2. **Per-job rule:** the recommendations in section 7.1 and all six in section 10 of `per-job-check-trial-2026-12-30.md` are accepted, including that jobs on refusing or tightly capped hosts count as can't tell from the third such day. 7, 14 and 30 days stay. The UN Careers and BambooHR exploratory endpoints are not used.
+3. **Schedule:** build now. Target the migration and the start of the report-only week by 4 January 2027 and switch-on about 13 January 2027. The 15 January checkpoint and keeping D-7 if switch-on slips stay.
+4. **iCIMS:** keep the three sources unchanged and let the automatic retries run. The standing daily recovery approval is declined. From 6 January 2027 each execution run checks their DNS read-only; if iCIMS is back and a source is still paused, the control room proposes recovery. Validating an iCIMS check follows its return. This no longer blocks later work.
+5. **Order:** the search order, lasting pause and city flip may be built during the report-only week, after the per-job build PRs have merged. Lane F onward is unchanged.
+
+**Contract amendment.** The owner's approval of 31 December 2026 is the separate written decision under contract section 6. It applies sections 7.2–7.4 of the plan word for word and the two search-order edits of its section 9, with the decision date 31 December 2026, and removes Church World Service from the Workday example in contract section 9. The related records named in section 7.5 of the plan and `public-ux-direction.md` are updated with it.
+
+**Build.** The build plan in section 8 of the plan is approved separately, with the changes listed there under "Approved changes": five stacked PRs, each merge with its own approval, and the promote with production approval after a backup. The report-only week starts with the promote. Switch-on needs its own approval.
+
+**Order.** The revised order is in `td-closeout-plan-2026-12-26.md`, section 6 ("Order of 31 December 2026"). Calendar entries are in `debt-register.md`.
+
+**Done that night** (owner approval of 31 December 2026): C-8 #659 merged as `cabbd4f1` at 02:18:34 IST (30 December 20:48:34 UTC); the Auto switch ran; #662 merged as `ce69d7f0` and #663 as `d59d4322`. Results: ledger section "31 December 2026 (night)". C-8's step 5 check is left for after 4 January 2027.
+
 ## Context from the 30 December daily mail
 
 - ICARDA has been half-matched since 25 December.
 - 60 hidden jobs: NRDC 25, Church World Service 23, SOS 4, Common Future 2, and one each at Luminate, News Revenue Hub, Greenbelt Alliance, Global Energy Monitor, Global Fund for Women and C4ADS.
-- The mail's still-hidden count includes rows later expired by deadline. This is true in code (`DAY_COUNTS_SQL` in `contracts/d7.py` has no status filter); 0 rows were affected on 30 December, and the first will be an SOS job with a deadline of 2 January, from the 3 January pass.
+- The mail's still-hidden count includes rows later expired by deadline. This is true in code (`DAY_COUNTS_SQL` in `contracts/d7.py` has no status filter); 0 rows were affected on 30 December, and the first will be an SOS job with a deadline of 2 January, from the 3 January pass. The fix is in build PR 4 of the per-job rule (31 December 2026).
 
 ## Findings of 30 December 2026 (evening)
+
+The findings are kept as recorded that evening. Status lines and recommendation labels were updated on 31 December 2026.
 
 ### C-8 preview and prepared Auto switch (decision 1)
 
@@ -98,15 +119,15 @@ Read-only preview from production, 30 December 2026 at 15:17 UTC, for the 137 ac
 | Common Future | 118.9 h | 72.0 h | 2 hidden | 0 |
 | News Revenue Hub (custom 7 days) | 178.8 h | 72.0 h | 1 hidden | 0 |
 
-**Auto switch.** Prepared, not run; needs its own approval. One guarded UPDATE as role `aidjobs_app` sets `crawl_frequency_days` from 7 to 3 on the 29 sources. `sources` has no user triggers, and no non-active source is at 7 days. The list, the SQL and the undo are in the appendix.
+**Auto switch.** Prepared 30 December; approved and run on 31 December 2026. One guarded UPDATE as role `aidjobs_app` sets `crawl_frequency_days` from 7 to 3 on the 29 sources. `sources` has no user triggers, and no non-active source is at 7 days. The list, the SQL and the undo are in the appendix.
 
 **Stored `next_run_at` is left alone.** Each source takes the new interval when its next run finishes. At 15:34 UTC, 89 of the 125 sources with jobs had `next_run_at` more than 3 days after their last crawl; the latest is 4 January 2027, 05:54 UTC. For sources with open jobs the longest stored wait is 5.05 days, inside D-7's 7-day rule. The two longest waits (News Revenue Hub 7.45 days, C4ADS 6.61 days) are on sources whose only job is already hidden. Pulling them in would be a second production write and would make 13 sources due at once.
 
-**Limits.** Paused sources still wait for the weekly retry. A capped 7-day custom source lands at exactly 3 days. The mail's overdue threshold still uses the org-type default or the uncapped custom value, counted from `next_run_at`. When the per-job rule replaces D-7's unread hiding, `OPEN_OR_UNREAD_SUPPRESSED_SQL` has to count the jobs that rule hides.
+**Limits.** Paused sources still wait for the weekly retry. A capped 7-day custom source lands at exactly 3 days. The mail's overdue threshold still uses the org-type default or the uncapped custom value, counted from `next_run_at`. When the per-job rule replaces D-7's unread hiding, `OPEN_OR_UNREAD_SUPPRESSED_SQL` has to count the jobs that rule hides. (The approved build keeps the D-7 marker for those jobs, so they are counted.)
 
 ### Trial of the per-job rule (decisions 2 and 3)
 
-Investigation only, code at `72ca124c`, database snapshot 15:16 UTC. 255 of 400 allowed GET requests through `contracts.outbound`, 15:24–15:40 UTC, 31 hosts, 188 items. No database writes. The per-system tables, every wrong answer, the draft contract amendment and the full build plan are in `per-job-check-trial-2026-12-30.md`. An independent review failed the first draft; the revised plan passed re-review and its eight smaller points were applied.
+Investigation only, code at `72ca124c`, database snapshot 15:16 UTC. 255 of 400 allowed GET requests through `contracts.outbound`, 15:24–15:40 UTC, 31 hosts, 188 items. No database writes. The per-system tables, every wrong answer, the contract amendment and the full build plan (both approved 31 December 2026) are in `per-job-check-trial-2026-12-30.md`. An independent review failed the first draft; the revised plan passed re-review and its eight smaller points were applied.
 
 **State.** 2,383 open jobs (1,468 without a deadline) in 118 sources; 37 unseen over 7 days, 20 over 14; 60 hidden by D-7 (52 iCIMS).
 
@@ -121,42 +142,44 @@ Investigation only, code at `72ca124c`, database snapshot 15:16 UTC. 255 of 400 
 - Added rules: Cornerstone requisition status, Workday `postingAvailable`, Lever `noindex` as can't tell, and superseded duplicate rows.
 - The remaining disagreement is one Cornerstone job still marked open in its API but absent from 12 complete crawls.
 - No false closure of a known-open job. Refusals stopped WRI (Workday), UNICEF and World Vision Australia.
-- UN Careers pages are empty shells. Its exploratory API increments a view counter and is not recommended. BambooHR needs no extra endpoint.
+- UN Careers pages are empty shells. Its exploratory API increments a view counter and is not recommended. BambooHR needs no extra endpoint. (31 December 2026: neither is used.)
 - UN Careers, Taleo, Breezy and other HTML sites had no closed example. Oracle and iCIMS were not sampled.
 
 **Unseen jobs (39, including 2 ICARDA at 6.9 days):** 14 open, 18 closed, 7 can't tell. British Red Cross 14 open and 2 closed; IMPACT 8 closed; UN 6 can't tell; World Vision Australia 3 closed and 1 challenged; American Flood Coalition 2 closed; Recidiviz 1 closed. ICARDA: both stale jobs closed; absence expiry is locked by the half-match rule.
 
 **Hidden jobs (8):** 7 closed, 1 can't tell (an unlisted Lever page at Common Future). Global Energy Monitor's job is closed.
 
-**Recommendations (awaiting the owner).**
+**Recommendations (accepted by the owner on 31 December 2026, with the changes in the plan's "Approved changes").**
 
 - Amend contract §6 with a per-job rule that replaces D-7's working end, re-check and unread hiding at switch-on. Keep 7 / 14 / 30 days. The "Beyond decision 2" table (section 7.1 of that file) lists every addition for the owner. A visible job is always hidden before a 30-day expiry, and hidden jobs get a check on day 30.
 - Add `jobs.last_confirmed_at` and a `job_check_days` log in one migration; reuse `last_checked_at`, `link_status` and the D-7 hidden marker.
 - Run once a day in C-7's `daily_loop`, finishing before the mail. Pending verdicts survive restarts. A crawl restores only the hidden jobs it saw.
 - Cap 200 checks a day (or 5% of open jobs) and 50 per source. A job skipped by these caps is never hidden.
-- Jobs on refusing hosts, or held back by the Sites (3) and Workday (10) host limits, count as can't tell from the third such day. Needs the owner's decision.
+- Jobs on refusing hosts, or held back by the Sites (3) and Workday (10) host limits, count as can't tell from the third such day. Accepted on 31 December 2026.
 - Brake at 40 removals a day (or 1.5%) or 80 in seven days (or 3%). Release by a dated allowance in an approved PR.
 - No removals while the crawler or network looks down, judged by crawl volume, overdue sources, network errors and three control fetches. Each hide also needs a recent crawl attempt on the job's source.
-- Only UN Careers skips the fetch. Oracle uses its detail GET. iCIMS, down since 17 December and expected back 6–20 January, gets a validated check in the iCIMS fix.
-- Day one keeps real dates: about 26 removals if iCIMS is back, up to 77 if not, under a one-time allowance.
+- Only UN Careers skips the fetch. Oracle uses its detail GET. iCIMS, down since 17 December and expected back 6–20 January, gets a validated check in the iCIMS fix (31 December 2026: after its return).
+- Day one keeps real dates: about 26 removals if iCIMS is back, up to 77 if not, under a one-time allowance. (Estimated for 22 January; no allowance is set in the build.)
 - An emergency stop selects `hold`: no checks or removals, per-job restore kept, D-7 off. Returning to D-7 needs an approved PR.
 - Serve the effective confirmation date as the public `last_seen_at`, outside the R-3 digest. Define D-3 "seen recently" as 14 days.
 - Mail lists active and paused sources after 78 hours without a successful read, with open jobs at risk and hidden jobs.
 - Expected load: 5–30 checks a day now, 50–300 at 25,000 jobs.
 
-**Proposed schedule.** Amendment and count fix 4 January; build 5–11 January in four PRs; migration 12 January; report-only 13–19 January; switch on 22 January 2027. Then the iCIMS fix, then the search order. If switch-on slips, D-7 keeps running. Escalate to the owner on 15 January if the report-only week has not started.
+**Schedule approved 31 December 2026.** Build now; migration and start of the report-only week by 4 January 2027; switch-on about 13 January 2027. The search order may be built during that week, and iCIMS follows its return. The 15 January checkpoint and keeping D-7 if it slips stay.
 
-**Search order (decision 3, awaiting the owner).** Undated jobs newest first by the earlier of posting date and first-seen date, roster-like titles below them. Both dates would be added to the catalogue loaders and the R-3 digest key, with `listed_on` and `roster_like` computed in `enrich_index_row`; no migration. `contracts/roster.py` matches 50 open titles (38 undated). Two expired consultancies were false matches; about 15 open roster-like titles are missed.
+**Schedule proposed on 30 December (superseded).** Amendment and count fix 4 January; build 5–11 January in four PRs; migration 12 January; report-only 13–19 January; switch on 22 January 2027. Then the iCIMS fix, then the search order. If switch-on slips, D-7 keeps running. Escalate to the owner on 15 January if the report-only week has not started.
+
+**Search order (decision 3; contract text approved 31 December 2026, the design below proposed for the later build).** Undated jobs newest first by the earlier of posting date and first-seen date, roster-like titles below them. Both dates would be added to the catalogue loaders and the R-3 digest key, with `listed_on` and `roster_like` computed in `enrich_index_row`; no migration. `contracts/roster.py` matches 50 open titles (38 undated). Two expired consultancies were false matches; about 15 open roster-like titles are missed.
 
 ### End-date removal #662 (decision 4)
 
-#662 at `15dc018f`, frontend only, not merged. Review PASS; CI green.
+#662 at `15dc018f`, frontend only, merged 31 December 2026. Review PASS; CI green.
 
 - `resolveJobPostingDates` takes `validThrough` only from the employer's `deadline`. The JobPosting markup is still emitted, without `validThrough` when there is no deadline.
 - Without a deadline, an open job shows "Rolling · Open until filled" or "No deadline listed", and a closed job shows "Closed" with no date.
 - "Posted" / "First seen", `datePosted`, the D-7 first-seen gate and jobs with a deadline are unchanged. The backend, the stored `working_end_at` and the D-7 re-check are untouched. Search cards, filters, landing pages and the sitemap never used the date.
 - 12 of 46 tests failed on the old code; 1,123 frontend tests pass; checked in a local browser against a stub backend.
-- Follow-ups in `debt-register.md`: the raw public API still returns `working_end_at` and a computed `valid_through`; `absoluteShare()` in `JobActions.tsx` causes a hydration mismatch that predates this PR.
+- Follow-ups in `debt-register.md`: the raw public API still returns `working_end_at` and a computed `valid_through` (to be fixed in build PR 4 of the per-job rule, approved 31 December 2026); `absoluteShare()` in `JobActions.tsx` causes a hydration mismatch that predates this PR.
 
 ### iCIMS sources (decision 5)
 
@@ -177,17 +200,19 @@ Investigation only, 30 December 2026 about 15:15–15:22 UTC, with 8 GETs to the
 - **Hidden jobs.** None of the 52 is past its stored deadline, but 51 deadlines are one year after posting. All four SOS jobs may be closed: one expires by deadline on 3 January, and third-party sites give mid-December dates for two of the three Harar jobs. Three NRDC jobs were already missing on 17 December.
 - **On return, under today's D-7.** The first successful crawl restores every hidden job of the source, seen or not. Unseen ones expire by absence one to three days later. If fewer than half of the restored jobs are still listed, the half-match test blocks that, which is most likely at SOS.
 
-**Recommendation (awaiting the owner).** Keep all three sources unchanged and let the automatic retries run. Proposed for faster recovery from 6 January: one standing approval to 31 January for the three sources, to check DNS each working day, then for one source at a time use **Check address** without saving (continue only with reader `icims` and at least one job; stop after a 403, 429 or challenge), **Run crawl now**, and **Resume** after an `ok` or `warn` run with valid jobs. Then confirm 0 failures, a complete listing, no D-7 hidden jobs and few inserts, and four days later that unseen jobs expired. Without that approval the retries recover the sources up to eight days late.
+**Decided 31 December 2026:** keep the three sources unchanged and let the automatic retries run; the standing daily recovery approval is declined; read-only DNS check in each execution run from 6 January; validate an iCIMS check after its return (decision 4 of that day, above). That decision does not cover the other suggestions below.
+
+**Recommendation of 30 December.** Keep all three sources unchanged and let the automatic retries run. Proposed for faster recovery from 6 January: one standing approval to 31 January for the three sources, to check DNS each working day, then for one source at a time use **Check address** without saving (continue only with reader `icims` and at least one job; stop after a 403, 429 or challenge), **Run crawl now**, and **Resume** after an `ok` or `warn` run with valid jobs. Then confirm 0 failures, a complete listing, no D-7 hidden jobs and few inserts, and four days later that unseen jobs expired. Without that approval the retries recover the sources up to eight days late.
 
 - If iCIMS is back but the reader no longer recognises the listing or the host changed: pause the source if active, then a separate investigation, plan and PR.
 - If an employer is still unreadable on 22 January: repeat the search with an investigation approval. If it has moved, add a new source under the exact organisation name and soft-delete the old one after a good first crawl. Repointing would restore all old hidden jobs under D-7.
 - Validate an iCIMS check for the per-job rule once iCIMS is back. No further iCIMS hosts until then.
 
-**Wrong Workday example in the contract.** `aidjobs-migration-contract.md` section 9 (Fetch), in the "Destination" bullet of the 6 November 2026 Workday amendment, cites Church World Service as an example of `wd{n}.myworkdaysite.com`. `wd3.myworkdaysite.com/recruiting/cws` belongs to CWS Hygiene, part of the Haniel Group, and the survey rejected it. To be corrected in the separate contract amendment.
+**Wrong Workday example in the contract.** `aidjobs-migration-contract.md` section 9 (Fetch), in the "Destination" bullet of the 6 November 2026 Workday amendment, cites Church World Service as an example of `wd{n}.myworkdaysite.com`. `wd3.myworkdaysite.com/recruiting/cws` belongs to CWS Hygiene, part of the Haniel Group, and the survey rejected it. Corrected in the amendment of 31 December 2026: the words " and Church World Service's" were removed from "(`/recruiting/{tenant}/{site}`; for example WFP's and Church World Service's)".
 
 ### P-1 synthetic scale test
 
-#663 at `433472f2`, not merged: a rerunnable, local-only harness in `tools/scale-test/` (fixed seed `20261230`, outside CI, no production code). Independent review of `81784ffc`: PASS WITH NITS; all 16 findings fixed. Measured 30–31 December 2026 on a laptop against a throwaway local PostgreSQL database, calibrated on production at 2,383 open jobs (122.9 MB peak, 0.7 s typical pass).
+#663 at `433472f2`, merged 31 December 2026: a rerunnable, local-only harness in `tools/scale-test/` (fixed seed `20261230`, outside CI, no production code). Independent review of `81784ffc`: PASS WITH NITS; all 16 findings fixed. Measured 30–31 December 2026 on a laptop against a throwaway local PostgreSQL database, calibrated on production at 2,383 open jobs (122.9 MB peak, 0.7 s typical pass).
 
 **Verdict: fail at 25,000 jobs on pass time. Memory passes.** The pass mark is projected website memory under 800 MB and a change-only pass under 5 seconds. The verdict uses NULL `content_digest` (98.9% of production rows) and a batch of 37 changed jobs, production's 99th percentile for one 5-minute window. Memory is projected at about 630–670 MB. The pass is projected at 8.4 s conservative (the estimate the harness judges) and 5.6 s central. The central figure is within measurement noise of the limit, but every calibration the review tried landed above 5 s. For a 3-job batch it is 7.8 s conservative and about 5 s central.
 
@@ -220,11 +245,11 @@ Times are projected production seconds (conservative / central) unless marked lo
 - **Search.** The slowest search with facets at 25,000 projects to roughly 0.8–1.3 s for the backend call alone, against a 1.5 s target for a whole uncached page.
 - **Where the time goes.** The incremental build is 3–4% of a pass. Refresh targets, the whole-catalogue fingerprint and rewriting the saved-facts file take about 60% of a 37-job pass.
 
-**Recommendation (awaiting the owner).** Neither in-memory trimming nor the 4 GB server fixes pass time: memory already passes, and the 4 GB plan keeps two vCPUs while the pass runs on one core. Keep the 2 GB server. Before the catalogue passes about 10,000 jobs, make the remaining whole-catalogue steps incremental in a separate change: reuse landing digests, make the home page searches cheaper, build the fingerprint from per-job hashes, and stop rewriting every saved fact on each pass. An unmeasured estimate puts the result near 4.5 s conservative and 3 s central. The R-3 backfill alone saves about 0.6 s. Nothing in production code was changed.
+**Recommendation (decided 31 December 2026: decision 1 of that day, above, which adds the R-3 backfill to the same step).** Neither in-memory trimming nor the 4 GB server fixes pass time: memory already passes, and the 4 GB plan keeps two vCPUs while the pass runs on one core. Keep the 2 GB server. Before the catalogue passes about 10,000 jobs, make the remaining whole-catalogue steps incremental in a separate change: reuse landing digests, make the home page searches cheaper, build the fingerprint from per-job hashes, and stop rewriting every saved fact on each pass. An unmeasured estimate puts the result near 4.5 s conservative and 3 s central. The R-3 backfill alone saves about 0.6 s. Nothing in production code was changed.
 
 ## Appendix: Auto switch for the 29 custom 7-day sources
 
-**Status: prepared, not run; needs its own approval.** Prepared 30 December 2026 for decision 1. It is not part of the C-8 merge. The same list and SQL are in the #659 body.
+**Status: approved by the owner and run on 31 December 2026** (29 rows committed at about 02:30 IST, 30 December 21:00:30 UTC; before-image `C:\Users\DELL\aidjobs-backups\sources-before-auto-switch-20261231-022930.json`; details in the ledger section "31 December 2026 (night)"). The owner accepted the before-image and the 27 December weekly dump in place of a fresh dump. The undo needs the owner's approval. Prepared 30 December 2026 for decision 1, apart from the C-8 merge. The same list and SQL are in the #659 body. The code blocks below are unchanged, including the "NOT RUN" comment.
 
 ### The sources
 
