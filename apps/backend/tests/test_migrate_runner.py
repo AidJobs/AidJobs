@@ -51,7 +51,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "c3_jobs_tsv_trigger_columns.sql",
         "r3_jobs_content_digest.sql",
     ]
-    assert sections["held"] == []
+    assert sections["held"] == ["pjc_job_check.sql"]
 
 
 def test_held_gate8_on_disk_and_w69_promoted_to_migrations_root():
@@ -107,6 +107,8 @@ C3_ROLLBACK = "c3_jobs_tsv_trigger_columns_rollback.sql"
 C3_COLUMNS = ("title", "org_name", "description_snippet", "mission_tags")
 R3 = "r3_jobs_content_digest.sql"
 R3_ROLLBACK = "r3_jobs_content_digest_rollback.sql"
+PJC = "pjc_job_check.sql"
+PJC_ROLLBACK = "pjc_job_check_rollback.sql"
 # The forward file exactly as #627 reviewed and tested it (held); the promote only moves it.
 C3_SHA256 = "48d6bd99853ca5ae2dd8438e84460444f1ee9d64158743da4bce06f68f102163"
 # Its statements with comments removed: a header-comment edit must leave this unchanged.
@@ -383,7 +385,7 @@ def test_the_merge_deploy_applies_only_the_promoted_file_on_production_then_chec
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
     assert "pending_active=[]" in out
-    assert "held on disk (non-rollback)=[]" in out
+    assert f"held on disk (non-rollback)=['{PJC}']" in out
     assert "warning" not in out
     ran.clear()
     assert mod.main(["apply"]) == 0
@@ -479,7 +481,7 @@ def test_s2_tables_are_promoted_to_active_last_and_their_rollback_stays_held():
     assert not (HELD / S2).is_file()
     assert (HELD / S2_ROLLBACK).is_file()
     assert not (MIGRATIONS / S2_ROLLBACK).is_file()
-    assert mod.held_files_on_disk() == []
+    assert mod.held_files_on_disk() == [PJC]
     assert mod.resolve_active(S2) == MIGRATIONS / S2
     with pytest.raises(SystemExit, match="missing"):
         mod.resolve_active(S2_ROLLBACK)
@@ -611,7 +613,7 @@ def test_the_merge_deploy_applies_only_s2_on_production_then_check_is_clean(
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
     assert "pending_active=[]" in out
-    assert "held on disk (non-rollback)=[]" in out
+    assert f"held on disk (non-rollback)=['{PJC}']" in out
     assert "warning" not in out
     ran.clear()
     assert mod.main(["apply"]) == 0
@@ -734,8 +736,8 @@ def test_deploy_apply_runs_r3_once_last_then_skips_it(monkeypatch, capsys):
     assert f"skip already applied: {R3}" in capsys.readouterr().out
     assert mod.main(["check"]) == 0
     out = capsys.readouterr().out
-    assert "held_listed=0" in out
-    assert "pending_active=[]" in out and "held on disk (non-rollback)=[]" in out
+    assert "held_listed=1" in out
+    assert "pending_active=[]" in out and f"held on disk (non-rollback)=['{PJC}']" in out
 
 
 def test_ci_asserts_both_jobs_triggers_and_the_r3_apply():
@@ -755,6 +757,83 @@ def test_ci_asserts_both_jobs_triggers_and_the_r3_apply():
     assert f'"{c3} | {r3}"' in line
     assert "ORDER BY tgname" in line
     assert "tgrelid = 'public.jobs'::regclass AND NOT tgisinternal" in line
+
+
+def test_pjc_job_check_is_held_not_active():
+    """The per-job check's column and table ride no deploy until a separate apply approval."""
+    mod = _load()
+    sections = mod.load_manifest()
+    assert PJC in sections["held"]
+    assert PJC not in sections["active"] + sections["absorbed"]
+    assert PJC_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
+    assert (HELD / PJC).is_file() and (HELD / PJC_ROLLBACK).is_file()
+    assert not (MIGRATIONS / PJC).is_file() and not (MIGRATIONS / PJC_ROLLBACK).is_file()
+    assert PJC in mod.held_files_on_disk()
+    with pytest.raises(SystemExit, match="missing"):
+        mod.resolve_active(PJC)
+    readme = (HELD / "README.md").read_text(encoding="utf-8")
+    assert f"`{PJC}` / `{PJC_ROLLBACK}`" in readme
+
+
+def test_pjc_sql_adds_one_empty_column_and_one_table_and_writes_no_rows():
+    forward = _sql_statements(HELD / PJC)
+    rollback = _sql_statements(HELD / PJC_ROLLBACK)
+    for text in (forward, rollback):
+        assert re.match(r"\s*BEGIN;", text) and text.rstrip().endswith("COMMIT;")
+        assert "SET LOCAL lock_timeout = '5s';" in text
+        for word in ("UPDATE public", "UPDATE jobs", "INSERT INTO", "DELETE FROM", "TRUNCATE"):
+            assert word not in text, word
+    assert [" ".join(s.split()) for s in re.findall(r"ALTER TABLE[^;]*;", forward)] == [
+        "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS last_confirmed_at"
+        " timestamp with time zone;"
+    ]
+    assert re.findall(r"CREATE TABLE IF NOT EXISTS public\.(\w+) \(", forward) == [
+        "job_check_days"]
+    assert "DROP " not in forward.upper() and "RAISE EXCEPTION" in forward
+    for refused in ("SERIAL", "IDENTITY", "SEQUENCE", "REFERENCES"):
+        assert refused not in forward.upper(), refused
+    assert ("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.job_check_days"
+            " TO aidjobs_app;") in forward
+    assert "GRANT SELECT ON TABLE public.job_check_days TO aidjobs_readonly;" in forward
+    assert forward.count("GRANT ") == 2
+    assert "DROP TABLE IF EXISTS public.job_check_days;" in rollback
+    assert "DROP COLUMN IF EXISTS last_confirmed_at;" in rollback
+    baseline = (REPO / "infra" / "schema_baseline.sql").read_text(encoding="utf-8")
+    header, dump = baseline.split("--\n-- PostgreSQL database dump", 1)
+    assert "job_check_days" not in dump and "last_confirmed_at" not in dump
+    line = f"-- Unapplied (held; per-job check needs its own production-apply approval): {PJC}"
+    assert line in header
+
+
+def test_deploy_apply_never_runs_the_held_pjc_job_check(monkeypatch, capsys):
+    mod = _load()
+    active = mod.load_manifest()["active"]
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 0
+    assert [p.name for p in ran] == active
+    assert all(HELD not in p.parents for p in ran)
+    assert PJC not in conn.rows and PJC_ROLLBACK not in conn.rows
+    ran.clear()
+    assert mod.main(["apply"]) == 0
+    assert ran == []
+    capsys.readouterr()
+    assert mod.main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert "pending_active=[]" in out and f"held on disk (non-rollback)=['{PJC}']" in out
+
+
+def test_check_and_apply_refuse_pjc_listed_active_while_it_is_still_held(tmp_path, monkeypatch):
+    mod = _load()
+    fake = tmp_path / "manifest.txt"
+    fake.write_text(f"[absorbed]\n\n[active]\n{PJC}\n\n[held]\n{PJC}\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "MANIFEST", fake)
+    monkeypatch.delenv("AIDJOBS_MIGRATE_DB_URL", raising=False)
+    assert mod.main(["check"]) == 1
+    conn = _FakeConn(mod.TABLE)
+    ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
+    assert mod.main(["apply"]) == 1
+    assert ran == []
 
 
 def test_lightsail_deploy_restarts_only_after_apply_and_check():
@@ -877,7 +956,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     (Gate 8, C-1, S-2, C-3, R-3) are never again listed as unapplied."""
     post = _load_baseline_postprocess()
     sections = _load().load_manifest()
-    assert post.UNAPPLIED == sections["held"] == []
+    assert post.UNAPPLIED == sections["held"] == [PJC]
     assert post.ABSORBED == sections["absorbed"]
     assert post.held_from_manifest(
         "# x\n[absorbed]\na.sql\n[active]\nb.sql\n\n[held]\nc.sql\nd.sql\n"
@@ -893,7 +972,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     post.validate(out)
     header = out.split("\n\n", 1)[0]
     assert "w69_d7_first_seen.sql" in header
-    assert "Unapplied" not in header
+    assert f"-- Unapplied (held): {PJC}\n" in header
     for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql",
                  C1, S2, C3, R3):
         assert name not in header
