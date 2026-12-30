@@ -9,6 +9,7 @@ import { createQueuedRefresh, queuedCrawlMessage } from '@/lib/admin/queuedCrawl
 import {
   ADAPTIVE_SCHEDULE_NOTE,
   MAX_CUSTOM_FREQ_DAYS,
+  MAX_DAYS_WITH_JOBS,
   crawlFrequencyPayload,
   resolveEffectiveSchedule,
   scheduleModeFromStored,
@@ -1694,7 +1695,7 @@ export default function AdminSourcesPage() {
                                 : 'bg-white text-[#1D1D1F] border-[#D2D2D7] hover:bg-[#F5F5F7]'
                             }`}
                           >
-                            Custom override
+                            Custom interval
                           </button>
                         </div>
                         {formData.schedule_mode === 'custom' && (
@@ -1722,7 +1723,7 @@ export default function AdminSourcesPage() {
                             if (formData.custom_frequency_days.trim() === '') {
                               return (
                                 <p className="text-caption-sm text-[#86868B] mt-1">
-                                  Enter a whole number of days (1–{MAX_CUSTOM_FREQ_DAYS}; 3 is reserved for Auto).
+                                  Enter a whole number of days (1–{MAX_CUSTOM_FREQ_DAYS}; 3 is reserved for Auto). While the source has jobs, it is crawled at least every {MAX_DAYS_WITH_JOBS} days.
                                 </p>
                               );
                             }

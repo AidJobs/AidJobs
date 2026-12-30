@@ -73,11 +73,19 @@ WORKING_END_EXPR = (
     f"(COALESCE(j.first_seen_at, j.created_at)::date + {WORKING_END_DAYS}))"
 )
 
+_UNREAD_SUPPRESSED = (
+    f"j.deleted_by = 'system' AND j.deletion_reason = '{UNREAD_SUPPRESS_REASON}'"
+)
+
 # Active rows, including those hidden only as D-7 unread suppress (so shelf can
 # still expire or extend them in the same daily pass after suppress runs).
-_SHELF_VISIBLE = (
-    f"(j.deleted_at IS NULL OR "
-    f"(j.deleted_by = 'system' AND j.deletion_reason = '{UNREAD_SUPPRESS_REASON}'))"
+_SHELF_VISIBLE = f"(j.deleted_at IS NULL OR ({_UNREAD_SUPPRESSED}))"
+
+# C-8: the jobs that count for scheduling, for the alias j. An open job, or one hidden only
+# as D-7 unread suppress that would otherwise be open. Admin suppression does not count.
+_OTHERWISE_OPEN = open_jobs_sql("j").replace("j.deleted_at IS NULL", "j.deleted_at IS NOT NULL")
+OPEN_OR_UNREAD_SUPPRESSED_SQL = (
+    f"(({open_jobs_sql('j')}) OR ({_UNREAD_SUPPRESSED} AND {_OTHERWISE_OPEN}))"
 )
 
 SHELF_DUE_WHERE = f"""

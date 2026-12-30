@@ -22,6 +22,7 @@ from psycopg2.extras import RealDictCursor
 from app import db_connect
 from app.log_safety import REQUEST_ID, redact_exception, redact_text, stored_text
 from contracts.d7 import (
+    OPEN_OR_UNREAD_SUPPRESSED_SQL,
     SHELF_PROBE_BUDGET,
     SHELF_PROBE_LIMIT,
     d7_columns_ready,
@@ -99,6 +100,7 @@ CADENCE_WINDOW_DAYS = 14
 CADENCE_MIN_HISTORY_DAYS = 3
 CADENCE_MIN_DAYS = 0.25
 # Well inside D-7's 7-day unread rule, so a source's open jobs are not hidden between crawls.
+# Also the cap on a custom frequency while the source has jobs.
 CADENCE_MAX_DAYS_OPEN = 3.0
 CADENCE_MAX_DAYS_EMPTY = 14.0
 
@@ -108,7 +110,7 @@ class CadenceInputs(NamedTuple):
 
     history_days: Optional[float]  # since the first ok/warn listing crawl; None without one
     inserted: int  # new jobs in the window, after that first crawl
-    has_open_jobs: bool
+    has_open_jobs: bool  # an open job, or one hidden only by D-7 that would otherwise be open
 
 
 _LISTING_READ_SQL = (
@@ -128,7 +130,7 @@ _CADENCE_SQL = f"""
            AND ran_at >= NOW() - make_interval(hours => %(window_hours)s)
            AND id <> (SELECT f.id FROM first_read f)),
         EXISTS (SELECT 1 FROM jobs j
-                WHERE j.source_id = %(source_id)s AND {open_jobs_sql("j")})
+                WHERE j.source_id = %(source_id)s AND {OPEN_OR_UNREAD_SUPPRESSED_SQL})
 """
 
 
@@ -695,11 +697,13 @@ class CrawlerOrchestrator:
     ) -> datetime:
         """Next run from the source's rate of new jobs (C-8).
 
-        A custom frequency stays the interval, with no clamp. Otherwise the interval is the
-        time expected for one new job, or the org-type default under 3 days of history,
-        clamped to 6 hours up to 3 days with open jobs or 14 days without. Without cadence
-        inputs the org-type default is used with the 3-day maximum. Then failure backoff,
-        jitter and the clamp again. REFUSAL_WAIT is applied by the caller after this returns.
+        A custom frequency stays the interval, capped at 3 days after backoff and jitter
+        while the source has jobs or when the cadence inputs are unknown. Otherwise the
+        interval is the time expected for one new job, or the org-type default under 3 days
+        of history, clamped to 6 hours up to 3 days with jobs or 14 days without. Without
+        cadence inputs the org-type default is used with the 3-day maximum. Then failure
+        backoff, jitter and the clamp again. Jobs hidden only by D-7 count as jobs.
+        REFUSAL_WAIT is applied by the caller after this returns.
         """
         custom = is_custom_freq_days(base_freq_days)
         freq_days = resolve_base_freq_days(base_freq_days, org_type)
@@ -728,6 +732,8 @@ class CrawlerOrchestrator:
         freq_days *= jitter_factor
         if not custom:
             freq_days = min(ceiling, max(CADENCE_MIN_DAYS, freq_days))
+        elif cadence is None or cadence.has_open_jobs:
+            freq_days = min(CADENCE_MAX_DAYS_OPEN, freq_days)
         return datetime.utcnow() + timedelta(days=freq_days)
 
     def _cadence_inputs(self, cur, source_id) -> Optional[CadenceInputs]:
@@ -1084,7 +1090,8 @@ class CrawlerOrchestrator:
         source failure without resetting the failure streak). Infra failures do not increment
         consecutive_failures. Refusal and source failures still pause after 5.
 
-        C-8: the next run follows the source's rate of new jobs. health is unused and kept
+        C-8: the next run follows the source's rate of new jobs, or its custom frequency,
+        and is at most 3 days away while the source has jobs. health is unused and kept
         for callers that still pass it.
         """
         from app.failure_class import (
@@ -1157,7 +1164,7 @@ class CrawlerOrchestrator:
                     message = f"{message} (infra)" if message else "(infra)"
             else:
                 failures += 1
-        cadence = None if is_custom_freq_days(freq_days) else self._cadence_inputs(cur, source_id)
+        cadence = self._cadence_inputs(cur, source_id)
         next_run_at = self.compute_next_run(freq_days, org_type, failures, cadence=cadence)
         # Floor only when the crawl budget marked refused (not message text alone).
         if refused:

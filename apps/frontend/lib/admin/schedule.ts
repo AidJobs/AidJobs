@@ -4,13 +4,16 @@
  * Backend rules:
  * - crawl_frequency_days of null, <= 0, or 3 (legacy column default) means Auto:
  *   the interval is the time expected for one new job, measured over the last
- *   14 days, clamped to 6 hours up to 3 days with open jobs or 14 days without.
+ *   14 days, clamped to 6 hours up to 3 days with jobs or 14 days without.
  * - Until a source has 3 days of history, Auto uses the org-type default inside
  *   that range: un/ingo = 0.5d (12h), ngo = 1d, private = 5d, academic = 7d,
  *   blank/other = 1d.
  * - Any other positive integer is an explicit custom interval in days, with no
- *   rate and no clamp.
- * - Failure backoff and +/-15% jitter apply to both; Auto stays inside its range.
+ *   rate and no minimum. It is capped at 3 days while the source has jobs.
+ * - "With jobs" means an open job, or a job hidden only by D-7's unread-source
+ *   rule that would otherwise be open. Admin-suppressed jobs do not count.
+ * - Failure backoff and +/-15% jitter apply to both; Auto stays inside its range
+ *   and a capped custom interval stays within 3 days.
  */
 
 export const LEGACY_DEFAULT_FREQ_DAYS = 3;
@@ -33,10 +36,10 @@ const ORG_TYPE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const ADAPTIVE_SCHEDULE_NOTE =
-  'Auto follows how often new jobs appear: every 6 hours to 3 days with open jobs, up to 14 days without. Custom keeps its interval. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range.';
+  'Auto follows how often new jobs appear: every 6 hours to 3 days with jobs, up to 14 days without. Custom keeps its interval, capped at 3 days while the source has jobs. Jobs hidden because a source went unread count as jobs. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range, and for Custom they stay within the 3-day cap.';
 
-/** The longest Auto interval for a source with open jobs (CADENCE_MAX_DAYS_OPEN). */
-const MAX_AUTO_DAYS_WITH_OPEN_JOBS = 3;
+/** The longest interval for a source with jobs (CADENCE_MAX_DAYS_OPEN). */
+export const MAX_DAYS_WITH_JOBS = 3;
 
 export type ScheduleMode = 'auto' | 'custom';
 
@@ -96,13 +99,13 @@ export function resolveEffectiveSchedule(
     : (crawlFrequencyDays as number);
   const intervalLabel = formatInterval(days);
   const qualifier = knownKey ? `${ORG_TYPE_LABELS[knownKey]} default` : 'default';
-  const startLabel =
-    days > MAX_AUTO_DAYS_WITH_OPEN_JOBS
-      ? `${formatInterval(MAX_AUTO_DAYS_WITH_OPEN_JOBS).toLowerCase()} with open jobs, otherwise ${intervalLabel.toLowerCase()}`
-      : intervalLabel.toLowerCase();
+  const cappedLabel =
+    days > MAX_DAYS_WITH_JOBS
+      ? `${formatInterval(MAX_DAYS_WITH_JOBS)} with jobs, otherwise ${intervalLabel.toLowerCase()}`
+      : intervalLabel;
   const summaryLabel = isDefault
-    ? `By new jobs (first 3 days: ${startLabel}, ${qualifier})`
-    : `${intervalLabel} (custom)`;
+    ? `By new jobs (first 3 days: ${cappedLabel.toLowerCase()}, ${qualifier})`
+    : `${cappedLabel} (custom)`;
 
   return {
     days,
