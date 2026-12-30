@@ -36,7 +36,7 @@ const ORG_TYPE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const ADAPTIVE_SCHEDULE_NOTE =
-  'Auto follows how often new jobs appear: every 6 hours to 3 days with jobs, up to 14 days without. Custom keeps its interval, capped at 3 days while the source has jobs. Jobs hidden because a source went unread count as jobs. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range, and for Custom they stay within the 3-day cap.';
+  'Auto follows how often new jobs appear: every 6 hours to 3 days with jobs, up to 14 days without. Custom keeps its interval, capped at 3 days while the source has jobs. Jobs hidden because a source went unread count as jobs. Failure backoff and ±15% jitter apply to both; for Auto they stay inside that range, and for Custom they stay within the 3-day cap while the source has jobs.';
 
 /** The longest interval for a source with jobs (CADENCE_MAX_DAYS_OPEN). */
 export const MAX_DAYS_WITH_JOBS = 3;
@@ -168,7 +168,7 @@ export function crawlFrequencyPayload(
     return {
       ok: false,
       error:
-        '3 days is reserved by the scheduler for automatic scheduling. Use Auto, or choose another number of days (such as 2 or 4).',
+        '3 days is reserved by the scheduler for automatic scheduling. Use Auto, or choose another number of days (such as 1 or 2).',
     };
   }
   return { ok: true, value: parsed };

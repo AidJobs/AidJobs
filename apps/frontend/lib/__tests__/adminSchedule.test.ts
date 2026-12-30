@@ -133,7 +133,9 @@ describe('admin effective crawl schedule helpers', () => {
       'Custom keeps its interval, capped at 3 days while the source has jobs.'
     );
     expect(ADAPTIVE_SCHEDULE_NOTE).toContain('Jobs hidden because a source went unread count as jobs.');
-    expect(ADAPTIVE_SCHEDULE_NOTE).toContain('for Custom they stay within the 3-day cap');
+    expect(ADAPTIVE_SCHEDULE_NOTE).toContain(
+      'for Custom they stay within the 3-day cap while the source has jobs.'
+    );
     expect(ADAPTIVE_SCHEDULE_NOTE).not.toContain('Custom keeps its interval.');
     expect(ADAPTIVE_SCHEDULE_NOTE).not.toContain('open jobs');
   });
@@ -188,6 +190,8 @@ describe('admin effective crawl schedule helpers', () => {
     expect(legacyCustom.ok).toBe(false);
     if (!legacyCustom.ok) {
       expect(legacyCustom.error).toContain('3 days is reserved');
+      expect(legacyCustom.error).toContain('such as 1 or 2');
+      expect(legacyCustom.error).not.toContain('2 or 4');
       expect(legacyCustom.error).not.toContain('org-type default');
     }
   });

@@ -74,10 +74,11 @@ def default_freq_days(org_type: Optional[str]) -> float:
 
 
 def resolve_base_freq_days(crawl_frequency_days, org_type: Optional[str]) -> float:
-    """Base interval for scheduling (D2).
+    """Base interval before the C-8 cadence rules (D2).
 
-    Explicit admin frequency wins, except null, non-positive, or the legacy column
-    default 3, which all mean "use the org-type default" (0.5 cannot be stored as int).
+    An explicit admin frequency is returned as given; compute_next_run caps it at 3 days
+    while the source has jobs. Null, non-positive and the legacy column default 3 mean
+    automatic scheduling and return the org-type default (0.5 cannot be stored as int).
     """
     if crawl_frequency_days is None or crawl_frequency_days <= 0:
         return default_freq_days(org_type)
