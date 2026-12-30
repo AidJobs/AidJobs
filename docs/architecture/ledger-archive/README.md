@@ -2,7 +2,7 @@
 
 **Do not read first.** Agents start at `docs/architecture/current-state.md`, then the **Now** tip in `docs/architecture/progress-ledger.md`.
 
-This folder holds historical narrative moved out of the active ledger in T7-01b (18 December 2026). Text is kept so old chat line-range cites and W-IDs still resolve via `docs/architecture/ledger-w-index.md`.
+This folder holds historical narrative moved out of the active ledger in T7-01b (18 December 2026) and DOC-3 (30 December 2026). Text is kept so old chat line-range cites and W-IDs still resolve via `docs/architecture/ledger-w-index.md`.
 
 | File | Contents |
 | --- | --- |
@@ -18,3 +18,4 @@ This folder holds historical narrative moved out of the active ledger in T7-01b 
 | `employer-side-w.md` | Former ### Employer side (3 November 2026) through before Known. |
 | `decisions-waiting-legacy.md` | Full historical ## Decisions waiting table. Active ledger keeps a pruned open list. |
 | `archive-pre-2026-11-03.md` | Former ## Archive (Last verified + Branch history to 3 November 2026). |
+| `closeout-2026-12-27-29.md` | Former #### close-out sections under ### Now: merge results, live checks, false updates, city measurement and crawl-health findings of 27–29 December 2026. Open items live in `debt-register.md`. |
