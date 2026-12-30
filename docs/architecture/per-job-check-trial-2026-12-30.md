@@ -321,13 +321,13 @@ Immediately after the bullet "- **Unchanged:** existing absence (≥2 counting r
 
 The owner gave the separate approval of this build plan on 31 December 2026. Building starts only after the amendment has merged. The approval covers no merge: each merge needs its own approval. Where the list below differs from 8.1–8.17, which are kept as drafted, this list applies.
 
-**Schedule and order** (replaces the table in 8.14 and the dates in 8.3, 8.7 and section 9)
+**Schedule and order** (replaces the table in 8.14, the order in 8.3 and the dates in 8.7 and section 9)
 
 - Build now. The five build PRs, the migration and the start of the report-only week are targeted by 4 January 2027. Switch-on is about 13 January 2027, with its own approval.
 - The 15 January checkpoint and keeping D-7 if switch-on slips (8.15) stay.
 - The search order, lasting pause and city flip may be built during the report-only week, after the build PRs have merged.
 - iCIMS no longer blocks later work. The three sources stay unchanged and the automatic retries run; the standing daily recovery approval is declined. From 6 January each execution run checks their DNS read-only, and the control room proposes recovery if iCIMS is back and a source is still paused. Validating an iCIMS check follows its return.
-- The day-one estimate in 8.7 was made for 22 January. The iCIMS jobs pass 30 days on 15–16 January (8.3), after the new switch-on target; the report-only week projects the removals.
+- The day-one estimate in 8.7 was made for 22 January. The iCIMS jobs pass 30 days on 15–16 January (8.3), after the new switch-on target; the report-only week projects the removals. If iCIMS is still down, the switch-on approval should consider an allowance covering 15–16 January.
 
 **Stacked pull requests.** Draft PRs 3 to 7 of 8.14 are built as a stack: each branch starts from the one below and its PR targets that branch, so CI and review cover only its own changes. Interfaces are fixed first so independent pieces can be built in parallel. Tests first, an independent review of each PR, and a re-review when fixes change logic. New test files go in both CI lists.
 
@@ -348,7 +348,7 @@ Draft PR 1 is the amendment pull request of 31 December 2026. Fixes from the wee
 - **Endpoints (8.3):** the UN Careers and BambooHR exploratory endpoints are not used.
 - **Mail already sent (8.2):** decide whether today's mail has already gone from the stored `crawl_health_mail` claim, because `_daily_probe_until` is set again after a restart. A run first started after that day's mail waits for the next day.
 - **Report-only (8.13):** validation fetches stop after the first seven report-only days. The ids of the trial's sampled jobs are stored so they are excluded. Switch-on removals are projected for three days ahead, per source.
-- **Public end date (build PR 4):** in every mode, the two public job responses keep both keys but return `valid_through` only from the employer's deadline and `working_end_at` as null. The stored column and its writer are unchanged. The contract goldens are updated.
+- **Public end date (build PR 4):** in every mode, in the two public job responses, each response keeps the keys it has today (`/api/jobs/{id}` has only `working_end_at`), but `valid_through` comes only from the employer's deadline and `working_end_at` is null. The stored column and its writer are unchanged. The contract goldens are updated.
 - **Runbook:** add `docs/runbooks/per-job-check.md`: the override setting and how to set it on both units, what each alert means, how to release the brake, the read-only queries that judge the report-only week, and the undo statement of 8.17 tested locally. The pre-apply checks and rollback steps go in `infra/migrations/held/README.md`.
 - **Fixtures (8.16):** the trial's saved pages are copied from `%TEMP%\aj34\trial` to the git-ignored `raw-html/per-job-trial-2026-12-30/` in the main folder. Only small excerpts without tokens or personal data are committed. The new classifier is replayed over all saved trial pages and the result reported per system. Only if those pages are missing, up to 60 GETs may be made from the server through the fetch policy, one at a time, skipping Sites, WRI, UN Careers, iCIMS and Oxfam GB and stopping on a host after a refusal.
 - **Before handover:** run the selection query and the outage gate read-only against production and report how many jobs would be due and whether the gate would pass.

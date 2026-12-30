@@ -283,7 +283,7 @@ This order replaces the order of 30 December below. The approval rules in sectio
 1. Done on 31 December 2026: C-8 (#659 `cabbd4f1`), the Auto switch, the end-date removal (#662) and P-1 (#663)
 2. The contract amendment for the per-job rule and the search order (docs only, 31 December 2026)
 3. The five stacked per-job build PRs, by 4 January 2027. Each merge needs its own approval; the promote of the migration needs production approval after a backup
-4. The report-only week, from the promote. During that week, after the build PRs have merged, the search order, the lasting pause and the city flip may be built
+4. The report-only week, from the promote. During that week, after the build PRs have merged, the search order, the lasting pause and the city flip may be built; any not built then keep their place before lane F
 5. Switch-on of the per-job rule, about 13 January 2027, with its own approval
 6. Checkpoint on 15 January 2027. D-7 stays in force if switch-on slips
 7. Lane F splits, with P-2 once C-8 has settled
@@ -315,7 +315,7 @@ This order replaced the earlier queue below. The job freshness decisions it carr
 
 ### Earlier queue (26 December 2026, kept as history)
 
-By the morning of 30 December 2026 every item above DOC-3 except C-7 and C-8 had merged. C-7 merged that evening. The actual merge order is in the ledger and `ledger-archive/closeout-2026-12-27-29.md`.
+By the morning of 30 December 2026 every item above DOC-3 except C-7 and C-8 had merged. C-7 merged that evening and C-8 on 31 December. The actual merge order is in the ledger, `ledger-archive/closeout-2026-12-27-29.md` and `ledger-archive/closeout-2026-12-30.md`.
 
 1. DOC-1
 2. Q-2

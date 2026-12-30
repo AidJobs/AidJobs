@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | D-1 | Strategy | USA nonprofit first; growth plan §7 order **on hold**; beta when top-ten states reach ~3,000 open. | TD plan; AGENTS current order |
 | D-2 | Meaning of 3k / 10k / 25k | Marketing-launch **gates**; site stays live; “≥100 per state” is a goal. | TD plan |
-| D-3 | Open US nonprofit job | Open, US-located, verified 501(c)(3), UN out, seen recently, one count per real job; fully remote US counts. 31 December 2026: "seen recently" means confirmed within 14 days. | TD plan; `per-job-check-trial-2026-12-30.md` 8.10 |
+| D-3 | Open US nonprofit job | Open, US-located, verified 501(c)(3), UN out, seen recently, one count per real job; fully remote US counts. 31 December 2026: "seen recently" means confirmed within 14 days; the build also excludes roster-like titles in the measuring script. | TD plan; `per-job-check-trial-2026-12-30.md` 8.10 |
 | D-4 | Phase-1 states | CA, DC, NY, IL, MA, TX, PA, FL, WA, CO, MN (then VA, MD, …). | TD plan |
 | D-5 | “Nonprofit” | IRS 501(c)(3) via stored EIN; not universities/hospitals/trade associations/unions in phase 1. | TD plan; Gate 8 / T2-05 |
 | D-6 | International sources | Keep existing crawls; stop new international onboard. | TD plan |
