@@ -104,11 +104,15 @@ def upsert(
     heuristics: bool,
     reference: str | None = None,
     fields: tuple[str, ...] | None = None,
+    hidden_by_rule: bool = False,
 ) -> str:
     """Match either existing key. A hit does not replace the stored key.
 
     fields defaults to VALIDATED_FIELDS. Persist passes the US state pair only
     when those columns exist, so a missing column is not a change and is not written.
+    hidden_by_rule: the matched row is hidden only by the per-job confirmation rule, which is
+    not administrative suppression (contract §8 Case C). It is decided as Case A or B and its
+    moderation columns stay.
     """
     title = candidate.get("title") or ""
     apply_url = candidate.get("apply_url") or ""
@@ -136,7 +140,7 @@ def upsert(
 
     existing = matches[0]
     protected = {name: existing.get(name) for name in UNCHANGED_ON_MATCH}
-    if existing.get("deleted_at") is not None:
+    if existing.get("deleted_at") is not None and not hidden_by_rule:
         existing["last_seen_at"] = observed_at
         _restore(existing, protected)
         crawl.seen_again += 1

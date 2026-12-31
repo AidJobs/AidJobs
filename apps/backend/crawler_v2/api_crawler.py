@@ -11,6 +11,7 @@ import httpx
 import psycopg2
 
 from app.log_safety import redact_exception, stored_text
+from contracts import job_check_mode, job_check_restore
 from contracts.admission import (
     admit_batch,
     extraction_logger_for,
@@ -116,7 +117,11 @@ class SimpleAPICrawler:
                     (STRIP_WHITESPACE, STRIP_WHITESPACE, str(source_id)),
                 )
                 saved: Dict[str, List] = {}
-                for row in cur.fetchall():
+                rows = cur.fetchall()
+                restorable = set()
+                if job_check_mode.rule_switched_on() and any(row[4] is not None for row in rows):
+                    restorable = job_check_restore.restorable_ids(cur, source_id)
+                for row in rows:
                     job_id, apply_url, title, deadline, deleted_at, dated, blank, chars = row
                     saved.setdefault(link_key(apply_url), []).append(
                         saved_job(
@@ -127,6 +132,7 @@ class SimpleAPICrawler:
                             title=title,
                             has_posted_on=bool(dated),
                             description_chars=chars,
+                            restorable=str(job_id) in restorable,
                         )
                     )
                 cur.execute(

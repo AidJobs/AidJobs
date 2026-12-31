@@ -171,6 +171,11 @@ class SavedJob:
     title: str | None = None
     has_posted_on: bool = False
     description_chars: int | None = None  # stored description length, whitespace trimmed
+    # Hidden only by the per-job confirmation rule while it is on; a crawl can restore it.
+    restorable: bool = False
+    # Read only for the HTML page plan: carries that rule's marker while it is on, whatever
+    # the deadline.
+    rule_hidden: bool = False
 
 
 def saved_job(
@@ -182,6 +187,8 @@ def saved_job(
     title: str | None = None,
     has_posted_on: bool = False,
     description_chars: int | None = None,
+    restorable: bool = False,
+    rule_hidden: bool = False,
 ) -> SavedJob:
     """A stored row as the page plan reads it; the deadline as a stored DATE or its text."""
     day = deadline.isoformat()[:10] if hasattr(deadline, "isoformat") else deadline
@@ -193,6 +200,8 @@ def saved_job(
         title=title,
         has_posted_on=bool(has_posted_on),
         description_chars=None if description_chars is None else int(description_chars),
+        restorable=bool(restorable),
+        rule_hidden=bool(rule_hidden),
     )
 
 
@@ -201,11 +210,15 @@ def saved_job(
 
 
 def saved_listing_match(saved: dict | None, apply_url) -> SavedJob | None:
-    """The one visible saved job with this listing row's link, or None: a new vacancy, or a link
-    only hidden jobs or two or more visible jobs have, whose detail is read as before."""
+    """The one visible saved job with this listing row's link, or, when none is visible, the one
+    restorable hidden job. Otherwise None: a new vacancy, or a link only other hidden jobs or
+    two or more such jobs have, whose detail is read as before."""
     if not saved:
         return None
-    visible = [job for job in saved.get(link_key(apply_url), []) if not job.hidden]
+    known = saved.get(link_key(apply_url), [])
+    visible = [job for job in known if not job.hidden]
+    if not visible:
+        visible = [job for job in known if job.restorable]
     return visible[0] if len(visible) == 1 else None
 
 
@@ -332,6 +345,16 @@ def _this_crawls_order(rows: list[dict], indexes: list[int], step: int, cap: int
     return ordered[start:] + ordered[:start]
 
 
+def _passed_deadline(deadline: str | None, today: date) -> bool:
+    if not deadline:
+        return False
+    try:
+        day = date.fromisoformat(deadline[:10])
+    except ValueError:
+        return False
+    return day < today
+
+
 def _near_deadline(deadline: str | None, today: date) -> bool:
     if not deadline:
         return False
@@ -357,6 +380,9 @@ def choose_pages(
     verdicts: admission's verdict on each row as the listing gives it ('admitted' or
     'thin_vacancy'); a row without one is junk. saved: the source's saved jobs by link_key.
     run_number: the source's crawl count, which turns the rotation and the order within a cap.
+    A job hidden only by the per-job confirmation rule, with no visible job on its link, is
+    reopened after every visible job: near its deadline, or on its rotation turn once its
+    deadline has passed.
     """
     new_cap = NEW_PAGE_CAP if new_cap is None else new_cap
     known_cap = KNOWN_PAGE_CAP if known_cap is None else known_cap
@@ -365,6 +391,8 @@ def choose_pages(
     blank_desc_rows: list[int] = []
     deadline_rows: list[int] = []
     rotation_rows: list[int] = []
+    hidden_rows: list[int] = []
+    hidden_rotation_rows: list[int] = []
     turn = run_number % ROTATION_CRAWLS
     for index in sorted(verdicts):
         known = saved.get(link_key(rows[index].get("apply_url")), [])
@@ -379,6 +407,15 @@ def choose_pages(
             deadline_rows.append(index)
         elif any(rotation_bucket(job.id) == turn for job in visible):
             rotation_rows.append(index)
+        elif not visible and any(
+            job.rule_hidden and _near_deadline(job.deadline, today) for job in known
+        ):
+            hidden_rows.append(index)
+        elif not visible and any(
+            job.rule_hidden and _passed_deadline(job.deadline, today)
+            and rotation_bucket(job.id) == turn for job in known
+        ):
+            hidden_rotation_rows.append(index)
         else:
             plan.listing_only.add(index)
     ordered_new = _this_crawls_order(rows, new_rows, run_number, new_cap)
@@ -392,6 +429,8 @@ def choose_pages(
         _this_crawls_order(rows, blank_desc_rows, run_number, known_cap)
         + _this_crawls_order(rows, deadline_rows, run_number, known_cap)
         + _this_crawls_order(rows, rotation_rows, run_number // ROTATION_CRAWLS, known_cap)
+        + _this_crawls_order(rows, hidden_rows, run_number, known_cap)
+        + _this_crawls_order(rows, hidden_rotation_rows, run_number // ROTATION_CRAWLS, known_cap)
     )
     plan.open.update(known_rows[:known_cap])
     plan.listing_only.update(known_rows[known_cap:])

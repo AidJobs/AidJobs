@@ -17,7 +17,8 @@ Run dry-run from the repository root::
 Optional ``--apply`` updates ``apply_url``, ``canonical_hash``, and
 ``updated_at`` on matching non-deleted jobs, requiring ``current_user =
 aidjobs_app``. When ``apply_url`` actually changes, ``last_checked_at`` and
-``link_status`` are cleared. Needs a separate user approval and a verified
+``link_status`` (and ``last_confirmed_at``, once that column exists) are
+cleared. Needs a separate user approval and a verified
 ``pg_dump`` of ``jobs`` before apply. Do not apply until Render Live includes
 the reader fix.
 """
@@ -37,6 +38,7 @@ from psycopg2.extras import RealDictCursor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from contracts import job_check_restore  # noqa: E402
 from contracts.identity import both_keys, write_key  # noqa: E402
 from crawler_v2.workday import _apply_url, workday_board  # noqa: E402
 
@@ -76,6 +78,17 @@ UPDATE_SQL = """
        AND deleted_at IS NULL
        AND apply_url = %(old_apply_url)s
 """
+
+
+def update_sql(cursor) -> str:
+    """UPDATE_SQL, clearing the per-job confirmation too once its column exists."""
+    if not job_check_restore.clears_confirmed_at(cursor):
+        return UPDATE_SQL
+    return UPDATE_SQL.replace(
+        "ELSE link_status END",
+        "ELSE link_status END,\n           "
+        + job_check_restore.CLEAR_CONFIRMED_SQL.replace("%s", "%(apply_url)s"),
+    )
 
 
 def missing_site_shape(apply_url: str) -> bool:
@@ -297,9 +310,10 @@ def main(argv=None, environ=None, connect=None, out=print) -> int:
             print_report(changes, skipped, tally, out)
             if args.apply:
                 applied = 0
+                statement = update_sql(cur) if changes else UPDATE_SQL
                 for change in changes:
                     cur.execute(
-                        UPDATE_SQL,
+                        statement,
                         {
                             "id": change["id"],
                             "apply_url": change["apply_url"],

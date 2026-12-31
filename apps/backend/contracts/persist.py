@@ -8,6 +8,7 @@ import json
 import logging
 from datetime import date, datetime, timezone
 
+from contracts import job_check_mode, job_check_restore
 from contracts.advert_language import apply_advert_language, map_advert_language
 from contracts.apply_url_heal import heal_apply_url
 from contracts.apply_url_shape import has_error as apply_url_has_shape_error
@@ -128,6 +129,11 @@ def persist_candidate(
     batch, when given, is the save's SaveBatch (C-3): a job it shows plainly unchanged is decided
     without a query and its last_seen_at waits for the batch's one sightings write; every other
     job is read and written one by one, as without it.
+
+    While the per-job confirmation rule is on, a matched job of the same source hidden only by
+    that rule is decided as unchanged or updated and keeps its marker (contract §8 Case C). Its
+    id goes to not_open. recorded and returned leave it out: the run's finish reports it if it
+    restores the job, and a job that stays hidden must not be announced as updated.
     """
     if candidate.get("admitted") is not True:
         return "rejected"
@@ -190,6 +196,10 @@ def persist_candidate(
         _keep_dropped_description(payload, catalog, healed_keyset, _open_on(open_on, observed_at))
         before = {row.get("id"): dict(row) for row in catalog}
         crawl = CrawlRun(source_id=str(payload.get("source_id") or ""))
+        kept = {}
+        if any(job_check_restore.saves_content(row, payload.get("source_id"))
+               for row in catalog if row.get("canonical_hash") in healed_keyset):
+            kept["hidden_by_rule"] = True
         decision = upsert(
             catalog,
             payload,
@@ -198,6 +208,7 @@ def persist_candidate(
             heuristics=heuristics,
             reference=reference,
             fields=state_fields,
+            **kept,
         )
         return decision, before
 
@@ -213,6 +224,7 @@ def persist_candidate(
                     if (
                         not (healed.action == "healed" and original_url != apply_url)
                         and prior.get("status") != "expired"
+                        and prior.get("deleted_at") is None
                         and not _fills_organisation(org_id_ready, payload, prior)
                     ):
                         sighted = (row["id"], prior)
@@ -253,6 +265,25 @@ def persist_candidate(
         # Every branch below writes this job's last_seen_at, later than a sighting the batch holds.
         batch.wrote(row["id"])
 
+    prior_row = before.get(row["id"]) or {}
+    hidden = decision != "seen_again" and prior_row.get("deleted_at") is not None
+    if hidden:
+        recorded = returned = None
+
+    def write(assignments: dict, **options) -> bool:
+        """False only when a hidden job lost its marker or its source since it was read."""
+        if hidden:
+            return _update(cursor, row["id"], assignments, hidden_of=prior_row["source_id"],
+                           **options)
+        _update(cursor, row["id"], assignments, **options)
+        return True
+
+    def lost_marker() -> str:
+        cursor.execute(SIGHTING_SQL, (observed_at, row["id"]))
+        _note_seen(seen, not_open, prior_row, payload.get("source_id"),
+                   _open_on(open_on, observed_at))
+        return "seen_again"
+
     if decision in ("unchanged", "seen_again"):
         # T2-13: still fill a NULL organisation_id on an otherwise unchanged match.
         resolved_org = payload.get("organisation_id")
@@ -264,15 +295,14 @@ def persist_candidate(
             and prior_org is None
             and not (healed.action == "healed" and original_url != apply_url)
         ):
-            _update(
-                cursor,
-                row["id"],
+            if not write(
                 {
                     "organisation_id": resolved_org,
                     "last_seen_at": observed_at,
                     "updated_at": observed_at,
                 },
-            )
+            ):
+                return lost_marker()
             row["organisation_id"] = resolved_org
             _remember(recorded, "updated", row.get("id"))
             _count_changes(changed_fields, row.get("id"), ("organisation_id",))
@@ -287,9 +317,7 @@ def persist_candidate(
             return "updated"
         if healed.action == "healed" and original_url != apply_url:
             # Upsert keeps canonical_hash stable on match; heal must rewrite both.
-            _update(
-                cursor,
-                row["id"],
+            if not write(
                 {
                     "apply_url": apply_url,
                     "canonical_hash": write_key(
@@ -299,7 +327,8 @@ def persist_candidate(
                     "updated_at": observed_at,
                 },
                 allow_hash=True,
-            )
+            ):
+                return lost_marker()
             _remember(recorded, "updated", row.get("id"))
             _count_changes(changed_fields, row.get("id"), ("apply_url",))
             _note_seen(
@@ -311,10 +340,14 @@ def persist_candidate(
             )
             _return_if_expired(cursor, before.get(row["id"]), returned)
             return "updated"
-        cursor.execute(
-            "UPDATE jobs SET last_seen_at = %s WHERE id = %s",
-            (observed_at, row["id"]),
-        )
+        if hidden:
+            if not write({"last_seen_at": observed_at}):
+                return lost_marker()
+        else:
+            cursor.execute(
+                "UPDATE jobs SET last_seen_at = %s WHERE id = %s",
+                (observed_at, row["id"]),
+            )
         if decision == "seen_again":
             _remember(recorded, decision, row.get("id"))
         _note_seen(seen, not_open, before.get(row["id"]), payload.get("source_id"),
@@ -323,7 +356,9 @@ def persist_candidate(
         return decision
 
     prior = before[row["id"]]
-    _note_seen(seen, not_open, prior, payload.get("source_id"), _open_on(open_on, observed_at))
+    if not hidden:
+        _note_seen(seen, not_open, prior, payload.get("source_id"),
+                   _open_on(open_on, observed_at))
     assignments = {
         name: row.get(name)
         for name in state_fields
@@ -373,7 +408,11 @@ def persist_candidate(
     for name in SUPPLEMENTARY_FIELDS:
         if name in payload and payload[name] is not None:
             assignments[name] = payload[name]
-    _update(cursor, row["id"], assignments, allow_hash=allow_hash)
+    if not write(assignments, allow_hash=allow_hash):
+        return lost_marker()
+    if hidden:
+        _note_seen(seen, not_open, prior, payload.get("source_id"),
+                   _open_on(open_on, observed_at))
     _remember(recorded, decision, row.get("id"))
     _count_changes(changed_fields, row.get("id"), changed)
     _return_if_expired(cursor, prior, returned)
@@ -682,7 +721,8 @@ def observation_link(url) -> str:
 
 def observable_jobs(cursor, source_id) -> dict:
     """The source's saved jobs that could be observed (not hidden; active or expired), by
-    observation_link, read inside the save's transaction. observe_known applies the deadline."""
+    observation_link, read inside the save's transaction. observe_known applies the deadline.
+    While the per-job confirmation rule is on, jobs hidden by that rule are included."""
     cursor.execute(
         f"SELECT {', '.join(_OBSERVABLE_COLUMNS)} FROM jobs"
         " WHERE source_id = %s AND deleted_at IS NULL AND status IN ('active', 'expired')",
@@ -692,6 +732,9 @@ def observable_jobs(cursor, source_id) -> dict:
     for record in cursor.fetchall():
         row = dict(record) if isinstance(record, dict) else dict(zip(_OBSERVABLE_COLUMNS, record))
         by_link.setdefault(observation_link(row.get("apply_url")), []).append(row)
+    if job_check_mode.rule_switched_on():
+        for row in job_check_restore.hidden_observable_jobs(cursor, source_id):
+            by_link.setdefault(observation_link(row.get("apply_url")), []).append(row)
     return by_link
 
 
@@ -716,6 +759,10 @@ def observe_known(
     hiding; a job expired by absence returns on sight (contract §6), and returned receives its
     id. Returns 'observed', 'ambiguous' (two or more such jobs: nothing is observed),
     'ineligible' (only hidden, passed or other jobs have the link) or 'unknown'.
+
+    While the per-job confirmation rule is on and no such job matches, the one open job hidden
+    only by that rule is observed instead and goes to not_open; the run's finish restores it.
+    Two or more such hidden jobs stay 'ineligible', so they never decide whether a run counts.
     """
     day = _open_on(open_on, observed_at)
     matches = by_link.get(observation_link(row.get("apply_url")), [])
@@ -727,6 +774,10 @@ def observe_known(
         and job.get("status") in ("active", "expired")
         and not _deadline_before(job.get("deadline"), day)
     ]
+    if not eligible and job_check_mode.rule_switched_on():
+        eligible = [job for job in matches if job_check_restore.is_restorable(job, today=day)]
+        if len(eligible) > 1:
+            return "ineligible"
     if not eligible:
         return "ineligible"
     if len(eligible) > 1:
@@ -836,7 +887,8 @@ def _insert(cursor, row: dict, candidate: dict, fields: tuple[str, ...]) -> None
     )
 
 
-def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False) -> None:
+def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False,
+            hidden_of=None) -> bool:
     # Identity hash is normally frozen on match; Apply-URL heal may rewrite it
     # together with apply_url (auto-heal plan) so the next crawl does not duplicate.
     forbidden = {"id", "deleted_at", "deleted_by", "deletion_reason", "status"}
@@ -858,9 +910,19 @@ def _update(cursor, row_id, assignments: dict, *, allow_hash: bool = False) -> N
         )
         values.append(assignments["apply_url"])
         values.append(assignments["apply_url"])
+        if job_check_restore.clears_confirmed_at(cursor):
+            set_parts.append(job_check_restore.CLEAR_CONFIRMED_SQL)
+            values.append(assignments["apply_url"])
     set_clause = ", ".join(set_parts)
     values.append(row_id)
+    if hidden_of is not None:
+        # Only while the job of source hidden_of still carries the per-job rule's marker.
+        values.append(str(hidden_of))
+        cursor.execute(f"UPDATE jobs SET {set_clause} WHERE id = %s"
+                       + job_check_restore.STILL_HIDDEN_SQL, values)
+        return cursor.fetchone() is not None
     cursor.execute(f"UPDATE jobs SET {set_clause} WHERE id = %s", values)
+    return True
 
 
 def _bind(name: str, value):
