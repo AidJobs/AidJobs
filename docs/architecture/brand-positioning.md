@@ -1,7 +1,8 @@
 # AidJobs — brand positioning and public language
 
 **Status:** Recorded by the user, 8 December 2026. Binding for agents and copy: use this voice in plans, PR text, docs, UI copy, and SEO metadata unless a later user decision supersedes it.  
-**Does not by itself change live homepage or landing strings** — applying new wording to shipped UI/SEO is a separate approved step (parked note: home / landing wording).
+**Does not by itself change live homepage or landing strings** — applying new wording to shipped UI/SEO is a separate approved step (parked note: home / landing wording).  
+**1 January 2027 (agreed for now):** intended US homepage copy is recorded in `us-catalogue-homepage-decisions-2027-01-01.md`. Live title, H1, subhead, About, `llms.txt` and landing strings stay unchanged until a later approved copy step, after the public list matches that copy.
 
 ## Positioning (authoritative)
 
