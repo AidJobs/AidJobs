@@ -1,8 +1,9 @@
--- One empty table for each of production's public tables (44 including crawl_health_mail, W-39,
--- aidjobs_schema_migrations from W-70/W-72, organisations from Gate 8 / T2-05, and S-2's
--- scheduler_lease, catalogue_signals and crawl_requests), with Row-Level Security on as there
--- (S-2's three tables have none). CI applies infra/roles/02_grants.sql to them in a scratch
--- database; tests/test_db_roles.py keeps this list equal to its PRODUCTION_TABLES.
+-- One empty table for each of production's public tables (45 including crawl_health_mail, W-39,
+-- aidjobs_schema_migrations from W-70/W-72, organisations from Gate 8 / T2-05, S-2's
+-- scheduler_lease, catalogue_signals and crawl_requests, and job_check_days), with Row-Level
+-- Security on as there (S-2's three tables and job_check_days have none). CI applies
+-- infra/roles/02_grants.sql to them in a scratch database; tests/test_db_roles.py keeps this
+-- list equal to its PRODUCTION_TABLES.
 
 CREATE TABLE public.aidjobs_schema_migrations ();
 ALTER TABLE public.aidjobs_schema_migrations ENABLE ROW LEVEL SECURITY;
@@ -46,6 +47,7 @@ CREATE TABLE public.findearn_submissions ();
 ALTER TABLE public.findearn_submissions ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.functional ();
 ALTER TABLE public.functional ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.job_check_days ();
 CREATE TABLE public.job_deletion_audit ();
 ALTER TABLE public.job_deletion_audit ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.jobs ();

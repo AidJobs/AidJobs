@@ -54,6 +54,9 @@ GRANT SELECT, UPDATE ON TABLE public.organisations TO aidjobs_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.scheduler_lease TO aidjobs_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.catalogue_signals TO aidjobs_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.crawl_requests TO aidjobs_app;
+-- Per-job check (infra/migrations/pjc_job_check.sql, which grants the same): the daily run
+-- writes, resumes and prunes job_check_days.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.job_check_days TO aidjobs_app;
 
 -- The checks: every public table except the personal-data ones (users, payments,
 -- find_earn_submissions, findearn_submissions).
@@ -78,6 +81,7 @@ GRANT SELECT ON TABLE
   public.extraction_logs,
   public.failed_inserts,
   public.functional,
+  public.job_check_days,
   public.job_deletion_audit,
   public.jobs,
   public.jobs_side,
