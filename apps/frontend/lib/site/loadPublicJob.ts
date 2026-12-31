@@ -25,7 +25,7 @@ export type PublicJob = {
   working_end_at: string | null;
   /** Backend datePosted candidate (posted_on else first_seen / created_at). */
   date_posted: string | null;
-  /** Backend candidate (deadline else working end). Not shown or sent: use `deadline`. */
+  /** The employer's deadline as sent by the backend, else null. Not read: use `deadline`. */
   valid_through: string | null;
   description: string | null;
   contract_type: string | null;

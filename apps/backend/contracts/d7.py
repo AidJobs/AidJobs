@@ -187,6 +187,10 @@ UNSUPPRESS_SOURCE_SQL = f"""
     RETURNING id::text
 """
 
+# The status term of the open-job rule alone: a hidden job that has since expired by its
+# deadline keeps the marker and is no longer counted as still hidden.
+_ACTIVE_STATUS = open_jobs_sql().split(" AND ")[0]
+
 DAY_COUNTS_SQL = f"""
     SELECT
       COUNT(*) FILTER (
@@ -201,6 +205,7 @@ DAY_COUNTS_SQL = f"""
         WHERE deleted_at IS NOT NULL
           AND deleted_by = 'system'
           AND deletion_reason = '{UNREAD_SUPPRESS_REASON}'
+          AND {_ACTIVE_STATUS}
       ) AS unread_suppressed_open
     FROM jobs
 """

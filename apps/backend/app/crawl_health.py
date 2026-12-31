@@ -11,6 +11,8 @@ lines (Agent B) append via duplicate_lines — do not invent those metrics here.
 
 The mail splits into new issues, ongoing issues and paused sources, using only sources
 and crawl_logs. When the crawl history cannot be read, compose_message's layout is sent.
+
+app.job_check_mail adds the per-job confirmation rule's section while that rule is not off.
 """
 from __future__ import annotations
 
@@ -249,6 +251,22 @@ def classify_sources(
     return buckets
 
 
+def _lead_lines(job_check: Any) -> List[str]:
+    """The per-job check's lines that open the mail (app.job_check_mail.MailSection)."""
+    return [*job_check.lead, ""] if job_check is not None and job_check.lead else []
+
+
+def _closing_lines(d7_lines: Optional[List[str]], job_check: Any) -> Optional[List[str]]:
+    """D-7's lines, or the per-job check's once it replaces D-7."""
+    if job_check is not None and job_check.closing is not None:
+        return job_check.closing
+    return d7_lines
+
+
+def _tail_lines(job_check: Any) -> List[str]:
+    return [*job_check.tail, ""] if job_check is not None and job_check.tail else []
+
+
 def compose_message(
     buckets: Dict[str, List[str]],
     *,
@@ -257,6 +275,7 @@ def compose_message(
     # T2-07 (Agent B): duplicate-rate appendix. Do not rename; T2-06 (Agent C) adds its
     # own empty/drop/pause section parameters alongside this hook without replacing it.
     duplicate_lines: Optional[List[str]] = None,
+    job_check: Any = None,
 ) -> str:
     """Plain-text crawl-health body. Empty categories are stated so silence is not ambiguous."""
     sections = [
@@ -270,7 +289,8 @@ def compose_message(
         # T2-06 (Agent C): insert empty / sharp-drop / pause sections here (or via
         # dedicated kwargs), without changing duplicate_lines below.
     ]
-    lines = [f"AidJobs crawl health — {day.isoformat()} UTC", ""]
+    lines = [f"AidJobs crawl health — {day.isoformat()} UTC", "", *_lead_lines(job_check)]
+    d7_lines = _closing_lines(d7_lines, job_check)
     any_issue = False
     for title, items in sections:
         lines.append(f"{title}:")
@@ -292,6 +312,7 @@ def compose_message(
     if duplicate_lines:
         lines.extend(duplicate_lines)
         lines.append("")
+    lines.extend(_tail_lines(job_check))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -555,14 +576,17 @@ def compose_split_message(
     day: date,
     d7_lines: Optional[List[str]] = None,
     duplicate_lines: Optional[List[str]] = None,
+    job_check: Any = None,
 ) -> str:
     """Plain-text body with new issues, ongoing issues and paused sources."""
     new = split.get("new") or {}
     ongoing = split.get("ongoing") or []
     paused = split.get("paused") or []
+    d7_lines = _closing_lines(d7_lines, job_check)
     lines = [
         f"AidJobs crawl health — {day.isoformat()} UTC",
         "",
+        *_lead_lines(job_check),
         "New issues (Infrastructure and Overdue are always listed here):",
         "",
     ]
@@ -597,6 +621,7 @@ def compose_split_message(
     if duplicate_lines:
         lines.extend(duplicate_lines)
         lines.append("")
+    lines.extend(_tail_lines(job_check))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -625,12 +650,26 @@ def _split_with_history(
     return split
 
 
+def _job_check_section(cur, day: date, now: Optional[datetime] = None,
+                       d7_counts: Optional[Dict[str, Any]] = None) -> Any:
+    """The per-job check's section, or None while that rule is off. Read before the rest of
+    the body, under its own savepoint, so a failure there cannot cost the mail."""
+    try:
+        from app import job_check_mail
+    except Exception as exc:
+        logger.warning("[crawl_health] per-job check section skipped (%s)",
+                       redact_exception(exc))
+        return None
+    return job_check_mail.load_section(cur, day=day, now=now, d7_counts=d7_counts)
+
+
 def _compose_body(
     cur,
     *,
     day: date,
     now: Optional[datetime] = None,
     d7_lines: Optional[List[str]] = None,
+    job_check: Any = None,
 ) -> Tuple[str, Dict[str, List[str]]]:
     if now is None:
         now = datetime.now(timezone.utc)
@@ -650,12 +689,13 @@ def _compose_body(
             "[crawl_health] duplicate metrics skipped (%s)",
             redact_exception(exc),
         )
+    extra = {} if job_check is None else {"job_check": job_check}
     if split is None:
         body = compose_message(buckets, day=day, d7_lines=d7_lines,
-                               duplicate_lines=duplicate_lines)
+                               duplicate_lines=duplicate_lines, **extra)
     else:
         body = compose_split_message(split, day=day, d7_lines=d7_lines,
-                                     duplicate_lines=duplicate_lines)
+                                     duplicate_lines=duplicate_lines, **extra)
     return body, buckets
 
 
@@ -668,7 +708,10 @@ def compose_crawl_health_body(
 ) -> str:
     """Compose the crawl-health body from a RealDictCursor without claiming the day or
     sending mail. Read-only: safe on a read-only transaction."""
-    body, _buckets = _compose_body(cur, day=day or utc_today(), now=now, d7_lines=d7_lines)
+    day = day or utc_today()
+    job_check = _job_check_section(cur, day, now)
+    extra = {} if job_check is None else {"job_check": job_check}
+    body, _buckets = _compose_body(cur, day=day, now=now, d7_lines=d7_lines, **extra)
     return body
 
 
@@ -807,7 +850,9 @@ def run_crawl_health_once(
         if not claim_utc_day(cur, day):
             conn.rollback()
             return None
-        body, buckets = _compose_body(cur, day=day, d7_lines=d7_lines)
+        job_check = _job_check_section(cur, day, d7_counts=d7_counts)
+        extra = {} if job_check is None else {"job_check": job_check}
+        body, buckets = _compose_body(cur, day=day, d7_lines=d7_lines, **extra)
         # Commit the claim before any provider call (survives kill/restart).
         conn.commit()
 
@@ -815,6 +860,8 @@ def run_crawl_health_once(
     to_addr = _env("AIDJOBS_HEALTH_TO")
     from_addr = _env("AIDJOBS_HEALTH_FROM") or DEFAULT_FROM
     subject = f"AidJobs crawl health — {day.isoformat()} UTC"
+    if job_check is not None:
+        subject = job_check.subject(subject)
 
     def _finish(delivery: str, http_status: Optional[int]) -> None:
         with conn.cursor() as cur:

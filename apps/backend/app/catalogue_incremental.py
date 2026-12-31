@@ -45,6 +45,8 @@ FAILURE_BACKOFF_S = 3600.0
 _now = time.monotonic
 
 # Every jobs column the catalogue reads, except id (the key) and last_seen_at (read each pass).
+# With the per-job rule on, last_seen_at also reads created_at and last_confirmed_at, each pass
+# too. The check columns (last_confirmed_at, last_checked_at, link_status) stay out of it.
 DIGEST_COLUMNS = (
     "title",
     "org_name",
@@ -158,11 +160,13 @@ def open_ids_sql() -> str:
 
 
 def digest_rows_sql() -> str:
+    from app.landings import last_seen_column_sql
+
     return f"""
     SELECT j.id::text,
            CASE WHEN j.content_digest IS NULL THEN {digest_sql('j')}
                 ELSE j.content_digest END,
-           j.last_seen_at, s.org_type, o.ein, o.excluded_reason
+           {last_seen_column_sql('j')}, s.org_type, o.ein, o.excluded_reason
     FROM jobs j
     LEFT JOIN sources s ON s.id = j.source_id
     LEFT JOIN organisations o ON o.id = j.organisation_id
@@ -171,11 +175,11 @@ def digest_rows_sql() -> str:
 
 
 def _landing_rows_sql(filtered: bool) -> str:
-    from app.landings import OPEN_JOB_COLUMNS_SQL
+    from app.landings import open_job_columns_sql
 
     where = _open_sql("j") + (" AND j.id = ANY(%s::uuid[])" if filtered else "")
     return (
-        f"SELECT {OPEN_JOB_COLUMNS_SQL} FROM jobs j"
+        f"SELECT {open_job_columns_sql()} FROM jobs j"
         " LEFT JOIN sources s ON s.id = j.source_id"
         " LEFT JOIN organisations o ON o.id = j.organisation_id"
         f" WHERE {where}"

@@ -27,6 +27,7 @@ from typing import Any, Iterable, Optional
 from app.job_url import slugify_job_title
 from app.title_facts import FUNCTIONS
 from app.title_facts_cache import attach_facts
+from contracts import job_check_mode
 from contracts.open_job import open_jobs_sql
 from contracts.us_nonprofit_cohort import is_us_domestic_nonprofit, organisation_ein_verified
 from core.browse_sectors import BROWSE_SECTORS
@@ -557,6 +558,19 @@ OPEN_JOB_COLUMNS_SQL = """
                         o.excluded_reason AS excluded_reason"""
 
 
+def last_seen_column_sql(alias: str = "j") -> str:
+    """The public last_seen_at of a jobs row. With the per-job rule on (live or hold) it is
+    the later of the sighting and the last per-job confirmation; otherwise the sighting."""
+    if job_check_mode.rule_switched_on():
+        return f"{job_check_mode.confirmed_at_sql(alias)} AS last_seen_at"
+    return f"{alias}.last_seen_at" if alias else "last_seen_at"
+
+
+def open_job_columns_sql() -> str:
+    """OPEN_JOB_COLUMNS_SQL for the mode in force, chosen at call time."""
+    return OPEN_JOB_COLUMNS_SQL.replace("j.last_seen_at", last_seen_column_sql("j"))
+
+
 def load_open_landing_jobs() -> list[dict[str, Any]]:
     """Read every open job + source.org_type + org EIN fields; attach title facts."""
     import psycopg2
@@ -580,21 +594,7 @@ def load_open_landing_jobs() -> list[dict[str, Any]]:
                 cur.execute("SET LOCAL statement_timeout = %s", ("15s",))
                 cur.execute(
                     f"""
-                    SELECT
-                        j.id::text AS id,
-                        j.title,
-                        j.org_name,
-                        j.location_raw,
-                        j.country_iso,
-                        j.us_state,
-                        j.is_remote,
-                        j.deadline,
-                        j.apply_url,
-                        j.last_seen_at,
-                        j.source_id::text AS source_id,
-                        s.org_type AS org_type,
-                        o.ein AS ein,
-                        o.excluded_reason AS excluded_reason
+                    SELECT{open_job_columns_sql()}
                     FROM jobs j
                     LEFT JOIN sources s ON s.id = j.source_id
                     LEFT JOIN organisations o ON o.id = j.organisation_id

@@ -51,6 +51,7 @@ describe('public contract goldens (T1-08)', () => {
     expect(mapped!.apply_url).toBe(publicJob.apply_url);
     expect(mapped!.date_posted).toBe('2026-11-01');
     expect(mapped!.valid_through).toBe('2027-06-01');
+    expect(mapped!.working_end_at).toBeNull();
   });
 
   it('maps landing-catalog-item golden without dropping required fields', () => {

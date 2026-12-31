@@ -43,8 +43,8 @@ export type JobPostingDates = {
  * - no posted_on, D7 not ready -> no first-seen line; do not use API date_posted /
  *   created_at as datePosted (omit JobPosting when that would be the only source).
  * - validThrough = the employer's deadline only (owner decision, 30 December 2026).
- *   The API's valid_through and working_end_at can hold our own working end, so they
- *   are never read here.
+ *   Read from `deadline` alone. The API's valid_through (the same deadline) and
+ *   working_end_at (always null) are never read here.
  */
 export function resolveJobPostingDates(job: JobPostingDateFields): JobPostingDates {
   const d7 = isD7MarkupReady(job);

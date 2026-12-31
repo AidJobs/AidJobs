@@ -769,21 +769,41 @@ def test_an_empty_catalogue_works(db):
     _assert_equals_full(db)
 
 
-def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch):
+# Read on every pass inside the served last_seen_at, so outside the digest.
+_SEEN_INPUTS = {"last_seen_at", "created_at", "last_confirmed_at"}
+_CHECK_COLUMNS = {"last_confirmed_at", "last_checked_at", "link_status"}
+
+
+@pytest.mark.parametrize("mode", ["off", "report", "live", "hold"])
+def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch, mode):
+    from contracts import job_check_mode
+
+    monkeypatch.setattr(job_check_mode, "MODE", mode)
+    on = mode in ("live", "hold")
     read = {"title", "org_name", "location_raw", "country_iso", "us_state", "is_remote",
             "deadline", "apply_url", "source_id", "organisation_id", "description",
             "contract_type", "advert_language", "status", "deleted_at"}
     assert set(inc.DIGEST_COLUMNS) == read
-    assert "last_seen_at" not in inc.DIGEST_COLUMNS
+    assert not (_SEEN_INPUTS | _CHECK_COLUMNS) & set(inc.TRIGGER_COLUMNS)
     assert inc.open_ids_sql().split("FROM")[0].split() == ["SELECT", "id::text"]
     conn = _RowsConn([])
     monkeypatch.setattr(psycopg2, "connect", lambda **kw: conn)
     monkeypatch.setattr(db_config, "get_connection_params", lambda: {"host": "fake"})
     landings_mod.load_open_landing_jobs()
     loader = conn.log[-1]
-    assert " ".join(landings_mod.OPEN_JOB_COLUMNS_SQL.split()) in loader
-    used = set(re.findall(r"\bj\.(\w+)", loader)) - {"id", "last_seen_at"}
-    assert used <= set(inc.DIGEST_COLUMNS)
+    columns = " ".join(landings_mod.open_job_columns_sql().split())
+    assert columns in loader
+    assert columns in " ".join(inc._landing_rows_sql(True).split())
+    seen = (f"{job_check_mode.confirmed_at_sql('j')} AS last_seen_at" if on
+            else "j.last_seen_at")
+    inputs = _SEEN_INPUTS if on else {"last_seen_at"}
+    assert set(re.findall(r"\bj\.(\w+)", seen)) == inputs
+    digests = " ".join(inc.digest_rows_sql().split())
+    for sql in (loader, digests):
+        # Those inputs appear only inside the served last_seen_at, which each pass reads.
+        assert sql.count(seen) == 1
+        used = set(re.findall(r"\bj\.(\w+)", sql.replace(seen, ""))) - {"id", "content_digest"}
+        assert used <= set(inc.DIGEST_COLUMNS)
 
     facts_inputs = _identifiers(facts_cache.FACTS_DIGEST_SQL)
     assert {"title", "description", "deadline", "org_name"} <= facts_inputs
@@ -811,6 +831,68 @@ def _identifiers(sql: str) -> set[str]:
 def _select_list(sql: str) -> str:
     flat = " ".join(re.sub(r"--[^\n]*", "", sql).split())
     return flat.split("SELECT ", 1)[1].split(" FROM jobs", 1)[0]
+
+
+def _served_seen(sql: str, j: dict[str, Any]):
+    """The last_seen_at that ``sql`` selects for this row."""
+    if "last_confirmed_at" not in sql:
+        return j["last_seen_at"]
+    values = [j["last_seen_at"] or j.get("created_at"), j.get("last_confirmed_at")]
+    return max((v for v in values if v is not None), default=None)
+
+
+@pytest.mark.parametrize("mode", ["live", "hold"])
+def test_confirmations_take_the_reseen_path_and_equal_a_full_rebuild(db, monkeypatch, mode):
+    from contracts import job_check_mode
+
+    monkeypatch.setattr(job_check_mode, "MODE", mode)
+    plain_row = db.landing_row
+
+    def landing_row(j):
+        return {**plain_row(j), "last_seen_at": _served_seen(inc._landing_rows_sql(True), j)}
+
+    def digest_rows(self):
+        sql = inc.digest_rows_sql()
+        return {j["id"]: inc.DigestRow(_content(j), _served_seen(sql, j), *db._outside(j))
+                for j in db._open()}
+
+    db.landing_row = landing_row
+    monkeypatch.setattr(FakeSnapshot, "digest_rows", digest_rows)
+    for j in db.jobs.values():
+        j.update(created_at=SEEN - timedelta(days=20), last_confirmed_at=None)
+    db.jobs[_jid(3)]["last_seen_at"] = None
+
+    def served(i):
+        return next(j for j in psi.get_cached_index() if j["id"] == _jid(i))["last_seen_at"]
+
+    rebuild.run_startup_pass()
+    assert served(3) == (SEEN - timedelta(days=20)).isoformat()
+    _assert_equals_full(db)
+
+    later = SEEN + timedelta(days=8)
+    db.jobs[_jid(20)]["last_confirmed_at"] = later
+    db.jobs[_jid(3)]["last_confirmed_at"] = later
+    db.jobs[_jid(4)]["last_confirmed_at"] = SEEN - timedelta(days=1)  # older than the sighting
+    db.calls.clear()
+    assert _pass() == "incremental"
+    assert _calls(db, "landing_rows") == []
+    db.jobs[_jid(21)].update(title="Driver Lead", last_confirmed_at=later)
+    db.calls.clear()
+    assert _pass() == "incremental"
+    assert _calls(db, "landing_rows") == [[_jid(21)]]
+    assert served(20) == served(3) == served(21) == later.isoformat()
+    assert served(4) == db.jobs[_jid(4)]["last_seen_at"].isoformat()
+    _assert_equals_full(db)
+
+    # Hidden, then restored with a confirmation; a confirmation cleared with a new address.
+    db.jobs[_jid(5)]["deleted_at"] = later
+    db.jobs[_jid(20)].update(apply_url="https://example.org/moved", last_confirmed_at=None)
+    assert _pass() == "incremental"
+    _assert_equals_full(db)
+    db.jobs[_jid(5)].update(deleted_at=None, last_confirmed_at=later)
+    assert _pass() == "incremental"
+    assert served(5) == later.isoformat()
+    _assert_equals_full(db)
 
 
 def test_the_open_job_queries_follow_the_rule_at_call_time(monkeypatch):
