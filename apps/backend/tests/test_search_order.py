@@ -127,8 +127,7 @@ def test_jobs_unseen_over_30_days_come_last():
     ]
     ordered = _ids(psi.recommended_order(jobs, TODAY))
     assert ordered[:2] == ["fresh-vac", "fresh-roster"]
-    assert set(ordered[2:]) == {"stale-dated", "stale-vac"}
-    assert ordered[-1] in {"stale-dated", "stale-vac"}
+    assert ordered[2:] == ["stale-dated", "stale-vac"]
     assert ordered.index("fresh-roster") < ordered.index("stale-vac")
 
 

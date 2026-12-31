@@ -104,6 +104,15 @@ describe('toRawJob', () => {
     expect(toRawJob(item(1, { is_remote: 'yes' }))?.is_remote).toBe(false);
   });
 
+  it('keeps listed_on and roster_like from search cards', () => {
+    expect(
+      toRawJob(item(0, { listed_on: '2026-11-01T12:00:00+00:00', roster_like: true })),
+    ).toMatchObject({
+      listed_on: '2026-11-01',
+      roster_like: true,
+    });
+  });
+
   it('keeps server facts and strips other enrichment fields', () => {
     const card = item(0, {
       facts: {

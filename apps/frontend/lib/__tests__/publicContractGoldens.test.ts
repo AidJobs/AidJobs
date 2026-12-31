@@ -40,6 +40,8 @@ describe('public contract goldens (T1-08)', () => {
     expect(mapped!.org).toBe(searchCard.org_name);
     expect(mapped!.apply_url).toBe(searchCard.apply_url);
     expect(mapped!.ein_verified).toBe(true);
+    expect(mapped!.listed_on).toBe(searchCard.listed_on);
+    expect(mapped!.roster_like).toBe(searchCard.roster_like);
   });
 
   it('maps public-job golden without dropping required fields', () => {
@@ -52,6 +54,8 @@ describe('public contract goldens (T1-08)', () => {
     expect(mapped!.date_posted).toBe('2026-11-01');
     expect(mapped!.valid_through).toBe('2027-06-01');
     expect(mapped!.working_end_at).toBeNull();
+    expect(mapped!.listed_on).toBe(publicJob.listed_on);
+    expect(mapped!.roster_like).toBe(publicJob.roster_like);
   });
 
   it('maps landing-catalog-item golden without dropping required fields', () => {
