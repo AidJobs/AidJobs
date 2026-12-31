@@ -385,8 +385,8 @@ def _alert_text(code: str, counts: Mapping, guarded: str = "",
                 f" recent crawl attempt{who}.")
     if code == "internal_error":
         n = _int(counts.get("internal_errors"))
-        return (f"{_plural(n, 'check')} ended with an internal error and counted as"
-                " can't tell.")
+        return (f"{_plural(n, 'check')} ended with an internal error. Those jobs were"
+                " left waiting.")
     return f"Per-job check alert: {_alert_label(code)}."
 
 

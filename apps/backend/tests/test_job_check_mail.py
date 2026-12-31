@@ -272,7 +272,7 @@ def test_controls_that_ran_out_of_time_say_so():
 def test_internal_errors_stay_in_the_body(mode):
     section = _section(mode, row=_row(mode), internal_errors=2)
     text = "\n".join(section.lead if mode == "live" else section.tail)
-    assert "2 checks ended with an internal error and counted as can't tell." in text
+    assert "2 checks ended with an internal error. Those jobs were left waiting." in text
     assert "job-secret" not in text
     assert section.subject(BASE) == BASE
     quiet = _section(mode, row=_row(mode), internal_errors=0)
