@@ -3,7 +3,6 @@ Runs where tests/test_crawl_ownership.py runs."""
 import importlib
 import itertools
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import psycopg2
 import pytest
@@ -14,12 +13,18 @@ from contracts import d7, job_check_mode, job_check_run
 from tests import job_check_fakes as fakes
 
 # `db` and `schema` are its fixtures; pytest finds them by these names.
-from tests.test_crawl_ownership import TEST_URL, _add_source, _sql, db, schema  # noqa: F401
+from tests.test_crawl_ownership import (  # noqa: F401
+    PJC_MIGRATION,
+    PJC_ROLLBACK,
+    TEST_URL,
+    _add_source,
+    _sql,
+    db,
+    schema,
+)
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "infra" / "migrations"
-FORWARD = next(p for p in (MIGRATIONS / "held" / "pjc_job_check.sql",
-                           MIGRATIONS / "pjc_job_check.sql") if p.is_file())
-ROLLBACK = MIGRATIONS / "held" / "pjc_job_check_rollback.sql"
+FORWARD = PJC_MIGRATION
+ROLLBACK = PJC_ROLLBACK
 NOW = datetime(2027, 1, 20, 1, 0, tzinfo=timezone.utc)
 DAY = NOW.date()
 BASE = f"AidJobs crawl health — {DAY.isoformat()} UTC"

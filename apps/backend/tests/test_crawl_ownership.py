@@ -205,6 +205,10 @@ T204_US_STATE_MIGRATION = C1_INDEX_MIGRATION.parent / "t204_us_state.sql"
 # R-3 [active], after C-3: jobs.content_digest and its trigger, through the same psql -f path.
 R3_DIGEST_MIGRATION = C1_INDEX_MIGRATION.parent / "r3_jobs_content_digest.sql"
 R3_DIGEST_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "r3_jobs_content_digest_rollback.sql"
+# Per-job check [active], after R-3: jobs.last_confirmed_at and job_check_days. Applied with
+# the same psql -f path as the deploy (the file has its own BEGIN); the rollback stays held.
+PJC_MIGRATION = C1_INDEX_MIGRATION.parent / "pjc_job_check.sql"
+PJC_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "pjc_job_check_rollback.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -238,7 +242,7 @@ def _migrate_runner():
     migrate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migrate)
     if not migrate._find_psql():
-        pytest.fail("psql is required to apply the C-1, S-2, C-3 and R-3 migrations")
+        pytest.fail("psql is required to apply the C-1, S-2, C-3, R-3 and per-job check migrations")
     return migrate
 
 
@@ -269,6 +273,7 @@ def schema():
     migrate._run_psql_file(ADMIN_URL, S2_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)
+    migrate._run_psql_file(ADMIN_URL, PJC_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC. The digest
@@ -286,6 +291,8 @@ def schema():
 def db(schema):
     # CASCADE also empties catalogue_signals and crawl_requests (their foreign keys).
     _sql("TRUNCATE jobs, crawl_logs, crawl_locks, sources, scheduler_lease CASCADE")
+    if _sql("SELECT to_regclass('public.job_check_days') IS NOT NULL")[0][0]:
+        _sql("DELETE FROM job_check_days")
     yield
 
 

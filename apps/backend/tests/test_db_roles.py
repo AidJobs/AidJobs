@@ -29,8 +29,10 @@ CODE = [p for d in ("app", "core", "crawler_v2", "contracts", "security")
 CODE += [BACKEND / "main.py", BACKEND / "orchestrator.py", BACKEND / "crawl_worker.py"]
 
 # Production's public tables, read only on 5 November 2026 (security plan, stage 6), plus
-# S-2's three, which the S-2 promote's deploy creates (s2_safety_tables.sql, [active]).
+# S-2's three, which the S-2 promote's deploy creates (s2_safety_tables.sql, [active]), and
+# job_check_days, which the per-job check promote's deploy creates (pjc_job_check.sql, [active]).
 S2_TABLES = frozenset({"scheduler_lease", "catalogue_signals", "crawl_requests"})
+PJC_TABLES = frozenset({"job_check_days"})
 PRODUCTION_TABLES = frozenset("""
     aidjobs_schema_migrations benefits clusters contracts countries crawl_health_mail
     crawl_locks crawl_logs crisis_types domain_policies donors enrichment_feedback
@@ -39,16 +41,14 @@ PRODUCTION_TABLES = frozenset("""
     jobs jobs_side levels link_validations missions org_types organisations payments
     policy_flags raw_pages response_phases rewards robots_cache shortlists sources
     synonyms tags takedowns users work_modalities
-""".split()) | S2_TABLES
+""".split()) | S2_TABLES | PJC_TABLES
 # Created only by held migrations (infra/migrations/held/), so not yet in production. Each
 # grants itself in its held file; promoting it moves its tables to PRODUCTION_TABLES,
 # 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR.
-HELD_TABLES: dict[str, frozenset[str]] = {
-    "pjc_job_check.sql": frozenset({"job_check_days"}),
-}
+HELD_TABLES: dict[str, frozenset[str]] = {}
 # Created after the Supabase Data API was gone, so without Row-Level Security (the S-2 file's
-# header); every older production table has it on.
-TABLES_WITHOUT_RLS = S2_TABLES
+# header); every older production table has it on. job_check_days is the same.
+TABLES_WITHOUT_RLS = S2_TABLES | PJC_TABLES
 # Granted to aidjobs_app with their tables for the next steps, before any code uses them. Leave
 # the list once the code uses the privilege (S-4's crawl program left it on 28 December 2026).
 GRANTED_AHEAD_OF_CODE: dict[str, set[str]] = {}
@@ -406,10 +406,10 @@ def test_grants_name_only_production_tables_from_the_migrations():
 
 def test_production_tables_are_the_migrations_tables():
     migrations = _migration_tables()
-    held = frozenset().union(*HELD_TABLES.values())
+    held = frozenset().union(*HELD_TABLES.values()) if HELD_TABLES else frozenset()
     assert PRODUCTION_TABLES <= migrations | TABLES_OUTSIDE_MIGRATIONS
     assert not TABLES_OUTSIDE_MIGRATIONS & migrations  # once in a migration, drop it from the list
-    # Gate 8 organisations applied 17 Dec 2026; the rest are held (not yet in production).
+    # Gate 8 organisations applied 17 Dec 2026; held tables are not yet in production.
     assert migrations - PRODUCTION_TABLES == held
     assert not held & PRODUCTION_TABLES
 
@@ -420,7 +420,8 @@ def test_held_tables_are_created_only_by_their_held_files():
         created = _created_tables(path.read_text(encoding="utf-8"))
         expected = HELD_TABLES.get(path.name, frozenset()) if path.parent == held_dir else None
         if expected is None:
-            assert not created & frozenset().union(*HELD_TABLES.values()), path.name
+            held = frozenset().union(*HELD_TABLES.values()) if HELD_TABLES else frozenset()
+            assert not created & held, path.name
         else:
             assert created == expected, path.name
 
@@ -428,10 +429,10 @@ def test_held_tables_are_created_only_by_their_held_files():
 def test_a_held_migration_grants_its_tables_itself_and_not_in_02():
     """Not in 02_grants.sql yet: re-running it before the apply would fail on a missing table.
     Each held table grants itself in its own file, as 02_grants.sql will once it is promoted."""
-    held = frozenset().union(*HELD_TABLES.values())
+    held = frozenset().union(*HELD_TABLES.values()) if HELD_TABLES else frozenset()
     for role_grants in privileges_by_role().values():
         assert not held & set(role_grants)
-    code = _code_needs(held)
+    code = _code_needs(held) if held else {}
     for name, tables in HELD_TABLES.items():
         sql = (INFRA / "migrations" / "held" / name).read_text(encoding="utf-8")
         in_migration = privileges_by_role(sql)
@@ -441,8 +442,8 @@ def test_a_held_migration_grants_its_tables_itself_and_not_in_02():
             assert in_migration["aidjobs_readonly"][table] == {"SELECT"}
             assert code.get(table, set()) <= in_migration["aidjobs_app"][table], table
             assert in_migration["aidjobs_app"][table] == ALLOWED_PRIVILEGES, table
-    # The daily run writes, resumes and prunes its days.
-    assert code == {"job_check_days": {"SELECT", "INSERT", "UPDATE", "DELETE"}}
+    assert HELD_TABLES == {}
+    assert code == {}
 
 
 def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():
@@ -465,6 +466,23 @@ def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():
         "crawl_requests": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     }
     assert GRANTED_AHEAD_OF_CODE == {}
+
+
+def test_the_promoted_pjc_table_is_granted_in_02_as_in_its_migration():
+    """Per-job check promote: 02_grants.sql lists job_check_days with the grants its file
+    gives, so a later re-run of 02 (it starts with REVOKE ALL) keeps the daily run's grants."""
+    sql = (INFRA / "migrations" / "pjc_job_check.sql").read_text(encoding="utf-8")
+    in_migration = privileges_by_role(sql)
+    granted = privileges_by_role()
+    for table in PJC_TABLES:
+        assert granted["aidjobs_app"][table] == ALLOWED_PRIVILEGES, table
+        assert granted["aidjobs_readonly"][table] == {"SELECT"}, table
+        for role in ("aidjobs_app", "aidjobs_readonly"):
+            assert in_migration[role][table] == granted[role][table], (role, table)
+    # The daily run writes, resumes and prunes its days.
+    assert _code_needs(PJC_TABLES) == {
+        "job_check_days": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    }
 
 
 def test_a_new_migration_grants_its_own_tables_as_02_does():

@@ -2,7 +2,6 @@
 last_seen_at, the change-only pass, the public end date, the still-hidden count and the D-3
 script. Runs where tests/test_crawl_ownership.py runs."""
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 import psycopg2
 import pytest
@@ -24,12 +23,18 @@ from tests.test_catalogue_incremental_db import (  # noqa: F401
 )
 
 # `db` and `schema` are its fixtures; pytest finds them by these names.
-from tests.test_crawl_ownership import TEST_URL, _add_source, _sql, db, schema  # noqa: F401
+from tests.test_crawl_ownership import (  # noqa: F401
+    PJC_MIGRATION,
+    PJC_ROLLBACK,
+    TEST_URL,
+    _add_source,
+    _sql,
+    db,
+    schema,
+)
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "infra" / "migrations"
-FORWARD = next(p for p in (MIGRATIONS / "held" / "pjc_job_check.sql",
-                           MIGRATIONS / "pjc_job_check.sql") if p.is_file())
-ROLLBACK = MIGRATIONS / "held" / "pjc_job_check_rollback.sql"
+FORWARD = PJC_MIGRATION
+ROLLBACK = PJC_ROLLBACK
 SEEN = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
 CREATED = SEEN - timedelta(days=30)
 LATER = SEEN + timedelta(days=8)

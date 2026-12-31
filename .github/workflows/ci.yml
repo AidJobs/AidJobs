@@ -327,6 +327,7 @@ jobs:
           tests/test_job_check_mail.py
           tests/test_job_check_catalogue_db.py
           tests/test_job_check_mail_db.py
+          tests/test_job_check_migrate_db.py
           app/job_check_mail.py
           tests/test_x7_cleanup.py
           tests/role_grants.py
@@ -452,7 +453,7 @@ jobs:
           grep -qxF "skip already applied: c3_jobs_tsv_trigger_columns.sql" migrate-reapply.log
           grep -qxF "skip already applied: r3_jobs_content_digest.sql" migrate-reapply.log
           if grep -q '^apply ' migrate-reapply.log; then echo "second migrate apply re-ran a file"; exit 1; fi
-          python -m pytest tests/test_crawl_ownership.py tests/test_source_lifecycle_db.py tests/test_open_job_parity_db.py tests/test_process_role_db.py tests/test_crawl_worker_db.py tests/test_crawler_cutover_db.py tests/test_catalogue_incremental_db.py tests/test_job_check_run_db.py tests/test_job_check_restore_db.py tests/test_job_check_catalogue_db.py tests/test_job_check_mail_db.py -q -rs -p no:cacheprovider | tee ownership-tests.log
+          python -m pytest tests/test_crawl_ownership.py tests/test_source_lifecycle_db.py tests/test_open_job_parity_db.py tests/test_process_role_db.py tests/test_crawl_worker_db.py tests/test_crawler_cutover_db.py tests/test_catalogue_incremental_db.py tests/test_job_check_run_db.py tests/test_job_check_restore_db.py tests/test_job_check_catalogue_db.py tests/test_job_check_mail_db.py tests/test_job_check_migrate_db.py -q -rs -p no:cacheprovider | tee ownership-tests.log
           if grep -qE "[0-9]+ skipped" ownership-tests.log; then
             echo "Crawl ownership tests must not be skipped"
             exit 1

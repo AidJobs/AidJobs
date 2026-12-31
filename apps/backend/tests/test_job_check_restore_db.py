@@ -9,7 +9,6 @@ import json
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import psycopg2
 import pytest
@@ -29,6 +28,8 @@ from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
     COMPLETE,
     PARTIAL,
+    PJC_MIGRATION,
+    PJC_ROLLBACK,
     TEST_URL,
     _add_source,
     _counting_rows,
@@ -48,7 +49,6 @@ from tests.test_crawl_ownership import (  # noqa: F401
     schema,
 )
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "infra" / "migrations"
 REASON = job_check_mode.HIDDEN_REASON
 PAST, FUTURE = "2000-01-01", "2999-12-31"
 VISIBLE = ("active", False, None, None)
@@ -63,8 +63,7 @@ OTHER_SUPPRESSION = [
 
 
 def _migration():
-    held = MIGRATIONS / "held" / "pjc_job_check.sql"
-    return held if held.exists() else MIGRATIONS / "pjc_job_check.sql"
+    return PJC_MIGRATION
 
 
 @pytest.fixture(scope="module")
@@ -587,7 +586,7 @@ def test_the_workday_backfill_clears_last_confirmed_at():
 
 
 def test_without_the_migration_a_changed_apply_url_is_saved_as_today():
-    rollback = MIGRATIONS / "held" / "pjc_job_check_rollback.sql"
+    rollback = PJC_ROLLBACK
     migrate = _migrate_runner()
     migrate._run_psql_file(ADMIN_URL, rollback)
     try:
