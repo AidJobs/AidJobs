@@ -281,8 +281,8 @@ This order replaces the order of 30 December below. The approval rules in sectio
 **Order**
 
 1. Done on 31 December 2026: C-8 (#659 `cabbd4f1`), the Auto switch, the end-date removal (#662) and P-1 (#663)
-2. The contract amendment for the per-job rule and the search order (docs only, 31 December 2026)
-3. The five stacked per-job build PRs, by 4 January 2027. Each merge needs its own approval; the promote of the migration needs production approval after a backup
+2. Done on 31 December 2026: the contract amendment for the per-job rule and the search order (#665 `1d118a22`, docs only)
+3. The five stacked per-job build PRs, open and not merged: #666 `61925036`, #667 `c2054c5c`, #668 `65a72133`, #669 `0555a034`, #670 `45bc64a4`, in that order, by 4 January 2027. Each merge needs its own approval; the promote of the migration needs production approval after a backup
 4. The report-only week, from the promote. During that week, after the build PRs have merged, the search order, the lasting pause and the city flip may be built; any not built then keep their place before lane F
 5. Switch-on of the per-job rule, about 13 January 2027, with its own approval
 6. Checkpoint on 15 January 2027. D-7 stays in force if switch-on slips
