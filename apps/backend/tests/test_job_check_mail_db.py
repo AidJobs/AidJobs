@@ -118,12 +118,13 @@ def _job(source, hidden=False, **over):
 
 
 def _day(mode="live", state="applied", day=DAY, counts=None, per_source=None, simulation=None,
-         hosts=None):
+         hosts=None, pending=None):
     _sql("INSERT INTO job_check_days (day, mode, state, started_at, checks_used, counts,"
          " per_source, pending, applied, simulation, hosts)"
          " VALUES (%s, %s, %s, %s, 12, %s, %s, %s, %s, %s, %s)",
          (day, mode, state, NOW - timedelta(minutes=50), Json(counts or {}),
-          Json(per_source or {}), Json([{"id": SECRET}]), Json([{"id": SECRET}]),
+          Json(per_source or {}), Json(pending if pending is not None else [{"id": SECRET}]),
+          Json([{"id": SECRET}]),
           Json({"jobs": {SECRET: {}}, **(simulation or {})}), Json(hosts or {})))
 
 
@@ -253,6 +254,7 @@ def test_the_report_mail(migrated, send):
     assert "Planned switch-on 2027-01-25: removed 2, hidden 3" in sent["text"]
     assert "Alpha: removed 2, hidden 3" in sent["text"]
     assert "2027-01-26: removed 4, hidden 0" in sent["text"]
+    assert "Days after switch-on, assuming switch-on on 2027-01-25:" in sent["text"]
 
     _sql("DELETE FROM job_check_days WHERE day = %s", (DAY,))
     _day("report", state="skipped", counts={"skip_reason": "late"},
@@ -482,6 +484,8 @@ def test_real_report_days(world):
     assert "ignoring caps, guard and brake" in body
     assert "2027-01-07: removed 1, hidden 1" in body and "Alpha: removed 1, hidden 1" in body
     assert "Planned switch-on " in body
+    assert "Days after switch-on, assuming switch-on on 2027-01-13:" in body
+    assert "2027-01-14:" in body and "2027-01-15:" in body and "2027-01-16:" in body
 
     world.next_day()
     assert world.run("report") == "applied"
@@ -491,3 +495,22 @@ def test_real_report_days(world):
     assert "Known-open jobs called closed: 0 of 4" in body
     assert "on validated systems: 1 of 1 (100%)" in body
     assert "refused checks: 1 (pass: 0)" in body
+
+
+def test_internal_errors_from_stored_checks(migrated, send):
+    source = _source("Alpha")
+    _job(source)
+    _day(counts={"checked": 2, "alerts": []},
+         pending=[{"id": SECRET, "verdict": "unknown", "reason": "internal_error"},
+                  {"id": SECRET, "verdict": "internal_error", "reason": "x"}])
+    sent = send("live")
+    assert sent["subject"] == BASE
+    assert "2 checks ended with an internal error" in sent["text"]
+    _sql("DELETE FROM job_check_days")
+    _day("report", counts={"checked": 1},
+         simulation={"report_day": 1,
+                     "validation": [{"id": SECRET, "verdict": "unknown",
+                                     "reason": "internal_error", "expected": "open"}]})
+    sent = send("report")
+    assert sent["subject"] == BASE
+    assert "1 check ended with an internal error" in sent["text"]

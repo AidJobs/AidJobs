@@ -252,6 +252,33 @@ def test_the_guard_alert_names_its_sources():
         " (Relief Fund 3, Hope Trust 1).")
 
 
+def test_controls_that_ran_out_of_time_say_so():
+    counts = {**COUNTS, "alerts": ["controls", "time_limit"], "waiting": 0,
+              "controls_fetched": 0, "controls_open": 0, "removals_discarded": 3}
+    body = "\n".join(_section(row=_row(state="braked", counts=counts)).lead)
+    assert ("Control checks ran out of time before any recently seen job could be"
+            " fetched.") in body
+    assert "Time limit reached while fetching the control checks." in body
+    assert "0 of 0" not in body and "0 jobs waiting" not in body
+    counts = {**COUNTS, "alerts": ["controls", "time_limit"], "waiting": 0,
+              "controls_fetched": 1, "controls_open": 1, "removals_discarded": 2}
+    body = "\n".join(_section(row=_row(state="braked", counts=counts)).lead)
+    assert "Control checks ran out of time: 1 of 1 recently seen jobs read as open." in body
+    section = _section(row=_row(state="braked", counts=counts))
+    assert section.subject(BASE) == f"[ALERT: per-job check control checks failed] {BASE}"
+
+
+@pytest.mark.parametrize("mode", ["live", "report"])
+def test_internal_errors_stay_in_the_body(mode):
+    section = _section(mode, row=_row(mode), internal_errors=2)
+    text = "\n".join(section.lead if mode == "live" else section.tail)
+    assert "2 checks ended with an internal error and counted as can't tell." in text
+    assert "job-secret" not in text
+    assert section.subject(BASE) == BASE
+    quiet = _section(mode, row=_row(mode), internal_errors=0)
+    assert "internal error" not in "\n".join(quiet.lead + quiet.tail)
+
+
 def test_the_seven_day_brake_includes_today():
     counts = {"alerts": ["brake_week"], "removals_proposed": 10, "week_removals": 85,
               "brake_week": 80}
@@ -340,6 +367,8 @@ def test_no_job_is_listed():
     mail = _mail()
     for sql in (mail.DAY_SQL, mail.REPORT_HISTORY_SQL, mail.EARLIER_PROJECTION_SQL):
         assert "pending" not in sql and "applied" not in sql and "'jobs'" not in sql
+    assert "count(*)" in mail.INTERNAL_ERRORS_SQL
+    assert "e ->> 'id'" not in mail.INTERNAL_ERRORS_SQL
     row = _row("report", pending=[{"id": "job-secret"}], applied=[{"id": "job-secret"}])
     history = [{"state": "applied", "validation": [
         {"id": "job-secret", "source_id": "s1", "system": "lever", "validated": True,
@@ -486,21 +515,26 @@ def test_refusals_count_hosts_without_a_fixed_limit():
     assert "refused checks: 11" in many and "and 3 more hosts" in many
 
 
-def test_the_projection_leaves_out_unknown_jobs():
-    entry = {**_entry("2027-01-25"), "unknown": 1560}
-    body = "\n".join(_report(row=_row("report", projection={"days": [entry],
+def test_the_projection_names_jobs_without_a_verdict():
+    entry = {**_entry("2027-01-25"), "unknown": 4}
+    quiet = {**_entry("2027-01-26"), "unknown": 0}
+    body = "\n".join(_report(row=_row("report", projection={"days": [quiet],
                                                             "switch_on": entry})).tail)
-    assert CAVEAT in body and "1560" not in body
+    assert CAVEAT in body
+    assert "2027-01-26: removed 10, hidden 20" in body
+    assert "2027-01-26: removed 10, hidden 20, 0 without a verdict" not in body
+    assert "Planned switch-on 2027-01-25: removed 10, hidden 20, 4 without a verdict" in body
 
 
 def test_the_days_after_switch_on_are_compact():
-    following = [_entry("2027-01-26", 5), _entry("2027-01-27", 0), _entry("2027-01-28", 1),
-                 _entry("2027-01-29")]
+    following = [{**_entry("2027-01-26", 5), "unknown": 1}, _entry("2027-01-27", 0),
+                 _entry("2027-01-28", 1), _entry("2027-01-29")]
     row = _row("report", projection={**PROJECTION, "following": following})
     tail = _report(row=row).tail
     assert tail[-4:] == [
         "  - Days after switch-on, assuming switch-on on 2027-01-25:",
-        "      2027-01-26: removed 10, hidden 20 (Proj 04: 1 removed, 4 hidden;"
+        "      2027-01-26: removed 10, hidden 20, 1 without a verdict"
+        " (Proj 04: 1 removed, 4 hidden;"
         " Proj 03: 1 removed, 3 hidden; Proj 02: 1 removed, 2 hidden; and 2 more sources)",
         "      2027-01-27: removed 10, hidden 20",
         "      2027-01-28: removed 10, hidden 20 (Proj 00: 1 removed, 0 hidden)",

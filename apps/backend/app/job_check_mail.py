@@ -50,6 +50,7 @@ _SAVEPOINT = "job_check_mail"
 # Shorter than aidjobs_app's 60 s and no longer than aidjobs_readonly's 15 s.
 _TIMEOUTS = "SET LOCAL statement_timeout = '15s'; SET LOCAL lock_timeout = '5s'"
 _RAN_STATES = ("applied", "braked")
+_INTERNAL_ERROR = "internal_error"
 _CODE_RE = re.compile(r"[^a-z0-9_]+")
 
 DAY_SQL = """
@@ -58,6 +59,21 @@ DAY_SQL = """
            simulation -> 'projection' AS projection
     FROM job_check_days
     WHERE day = %s
+"""
+
+# Counts only: job ids stay out of the mail. A day without these reasons returns 0.
+INTERNAL_ERRORS_SQL = """
+    SELECT (
+        SELECT count(*) FROM jsonb_array_elements(coalesce(d.pending, '[]'::jsonb)) e
+         WHERE e ->> 'verdict' = 'internal_error' OR e ->> 'reason' = 'internal_error'
+    ) + (
+        SELECT count(*) FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(d.simulation -> 'validation') = 'array'
+                 THEN d.simulation -> 'validation' ELSE '[]'::jsonb END) e
+         WHERE e ->> 'verdict' = 'internal_error' OR e ->> 'reason' = 'internal_error'
+    ) AS n
+    FROM job_check_days d
+    WHERE d.day = %s
 """
 
 REPORT_HISTORY_SQL = """
@@ -127,11 +143,12 @@ _ALERT_LABELS = {
     "time_limit": "time limit",
     "cap": "check cap",
     "guarded": "jobs guarded",
+    "internal_error": "internal error",
 }
 # Every cause the run records for a braked day.
 _BRAKED_CAUSES = {"brake_day", "brake_week", "network", "controls"}
 # Routine: shown in the body, never in the subject.
-_BODY_ONLY = {"time_limit", "cap", "guarded"}
+_BODY_ONLY = {"time_limit", "cap", "guarded", "internal_error"}
 _OUTAGE_REASONS = {
     "read_share": "too few sources read successfully in 96 hours",
     "crawl_volume": "too few crawls in 24 hours",
@@ -160,6 +177,7 @@ class MailInputs:
     history: list = field(default_factory=list)
     earlier_projection: Optional[tuple] = None
     day: Optional[date] = None
+    internal_errors: int = 0
 
 @dataclass
 class MailSection:
@@ -256,6 +274,10 @@ def load_inputs(cur, mode: str, day: date) -> MailInputs:
     cur.execute(DAY_SQL, (day,))
     row = cur.fetchone()
     inputs.row = dict(row) if row else None
+    if inputs.row:
+        cur.execute(INTERNAL_ERRORS_SQL, (day,))
+        found = cur.fetchone()
+        inputs.internal_errors = _int(found["n"] if found else 0)
     cur.execute(SOURCE_NAMES_SQL)
     inputs.names = {str(r["id"]): r["org_name"] for r in cur.fetchall()}
     if mode == job_check_mode.REPORT:
@@ -305,7 +327,8 @@ def _guarded_sources(row: Mapping, names: Mapping) -> str:
     return ", ".join(f"{name} {-n}" for n, name, _ in sorted(found))
 
 
-def _alert_text(code: str, counts: Mapping, guarded: str = "") -> str:
+def _alert_text(code: str, counts: Mapping, guarded: str = "",
+                codes: Optional[set] = None) -> str:
     proposed = _int(counts.get("removals_proposed"))
     discarded = _int(counts.get("removals_discarded"))
     held = f" ({discarded} discarded)" if discarded else ""
@@ -330,8 +353,15 @@ def _alert_text(code: str, counts: Mapping, guarded: str = "") -> str:
         return (f"Network failures on {_int(counts.get('network_failures'))} checks."
                 f" Today's removals discarded{held}.")
     if code == "controls":
-        return (f"Control checks: {_int(counts.get('controls_open'))} of"
-                f" {_int(counts.get('controls_fetched'))} recently seen jobs read as open."
+        fetched = _int(counts.get("controls_fetched"))
+        opened = _int(counts.get("controls_open"))
+        if codes and "time_limit" in codes and opened < 2:
+            if fetched:
+                return (f"Control checks ran out of time: {opened} of {fetched} recently"
+                        f" seen jobs read as open. Today's removals discarded{held}.")
+            return ("Control checks ran out of time before any recently seen job could be"
+                    f" fetched. Today's removals discarded{held}.")
+        return (f"Control checks: {opened} of {fetched} recently seen jobs read as open."
                 f" Today's removals discarded{held}.")
     if code == "error":
         return "The per-job check run failed."
@@ -340,7 +370,10 @@ def _alert_text(code: str, counts: Mapping, guarded: str = "") -> str:
     if code == "skipped":
         return "The per-job check skipped today."
     if code == "time_limit":
-        return (f"Time limit reached: {_plural(_int(counts.get('waiting')), 'job')} waiting,"
+        waiting = _int(counts.get("waiting"))
+        if codes and "controls" in codes and waiting == 0:
+            return "Time limit reached while fetching the control checks."
+        return (f"Time limit reached: {_plural(waiting, 'job')} waiting,"
                 " unchanged.")
     if code == "cap":
         return (f"Check cap reached (daily {_int(counts.get('cap'))}, per source"
@@ -350,6 +383,10 @@ def _alert_text(code: str, counts: Mapping, guarded: str = "") -> str:
         who = f" ({guarded})" if guarded else ""
         return (f"{_plural(_int(counts.get('guarded')), 'job')} spared: their source had no"
                 f" recent crawl attempt{who}.")
+    if code == "internal_error":
+        n = _int(counts.get("internal_errors"))
+        return (f"{_plural(n, 'check')} ended with an internal error and counted as"
+                " can't tell.")
     return f"Per-job check alert: {_alert_label(code)}."
 
 
@@ -357,8 +394,8 @@ def _finished(row: Optional[Mapping], mode: str) -> bool:
     return bool(row) and row.get("mode") == mode and row.get("state") != "running"
 
 
-def _alerts(row: Optional[Mapping], mode: str,
-            names: Mapping) -> list[tuple[Optional[str], str]]:
+def _alerts(row: Optional[Mapping], mode: str, names: Mapping,
+            internal_errors: int = 0) -> list[tuple[Optional[str], str]]:
     """(subject label or None for a body-only alert, text)."""
     if not row:
         return [("no run today", "No per-job check run was recorded today.")]
@@ -366,7 +403,9 @@ def _alerts(row: Optional[Mapping], mode: str,
         return [("no run today",
                  f"Today's per-job check ran in {_code(row.get('mode')) or 'another'} mode;"
                  f" the first {mode} run is tomorrow.")]
-    counts = _obj(row.get("counts"))
+    counts = dict(_obj(row.get("counts")))
+    if internal_errors:
+        counts["internal_errors"] = internal_errors
     out = []
     if row.get("state") == "running":
         started = _utc(row.get("started_at"))
@@ -374,9 +413,16 @@ def _alerts(row: Optional[Mapping], mode: str,
         out.append(("run unfinished",
                     f"Today's per-job check had not finished{since};"
                     f" {_plural(_int(row.get('checks_used')), 'check')} used so far."))
+    codes = alert_codes(row)
+    if internal_errors and _INTERNAL_ERROR not in codes:
+        codes.append(_INTERNAL_ERROR)
+        order = list(_ALERT_LABELS)
+        codes.sort(key=lambda c: order.index(c) if c in order else len(order))
     guarded = _guarded_sources(row, names)
-    out.extend((None if c in _BODY_ONLY else _alert_label(c), _alert_text(c, counts, guarded))
-               for c in alert_codes(row))
+    shown = set(codes)
+    out.extend((None if c in _BODY_ONLY else _alert_label(c),
+                _alert_text(c, counts, guarded, shown))
+               for c in codes)
     return out
 
 
@@ -596,8 +642,12 @@ def _validation_lines(history: list[Mapping], today: date) -> list[str]:
 
 
 def _projected(entry: Mapping) -> str:
-    return (f"{_day_text(entry.get('day'))}: removed {_int(entry.get('removed'))},"
+    text = (f"{_day_text(entry.get('day'))}: removed {_int(entry.get('removed'))},"
             f" hidden {_int(entry.get('hidden'))}")
+    unknown = _int(entry.get("unknown"))
+    if unknown:
+        text += f", {unknown} without a verdict"
+    return text
 
 
 def _projected_sources(entry: Mapping, names: Mapping) -> list[tuple]:
@@ -641,7 +691,7 @@ def _following_lines(projection: Mapping, switch_on: Mapping, names: Mapping) ->
 
 
 def _projection_lines(projection: Mapping, names: Mapping, made_on: Any = None) -> list[str]:
-    """Totals and sources only; an entry's `unknown` count is left out."""
+    """Totals and sources. `unknown` is shown when a projected day has no verdict yet."""
     title = "Projected removals if switched on that day"
     title += f" (from the run of {_day_text(made_on)}):" if made_on else ":"
     lines: list[str] = []
@@ -662,7 +712,7 @@ def _projection_lines(projection: Mapping, names: Mapping, made_on: Any = None) 
 
 def _live(inputs: MailInputs, now: datetime) -> MailSection:
     row = inputs.row
-    alerts = _alerts(row, job_check_mode.LIVE, inputs.names)
+    alerts = _alerts(row, job_check_mode.LIVE, inputs.names, inputs.internal_errors)
     lead: list[str] = []
     if alerts:
         lead += ["ALERTS:", *(f"  - {text}" for _, text in alerts), ""]
@@ -690,7 +740,7 @@ def _report(inputs: MailInputs, now: datetime) -> MailSection:
     number = _int(ours.get("report_day"))
     which = f", day {number}" if number else ""
     tail = [f"Per-job check, REPORT ONLY{which} (no job was changed):"]
-    alerts = _alerts(row, job_check_mode.REPORT, inputs.names)
+    alerts = _alerts(row, job_check_mode.REPORT, inputs.names, inputs.internal_errors)
     if alerts:
         tail += ["Alerts:",
                  *(f"  - {text}" for _, text in alerts), ""]
