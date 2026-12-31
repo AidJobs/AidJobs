@@ -1,0 +1,281 @@
+{
+ "ashby_open": {
+  "file": "ashby_open.html",
+  "title": "Product Manager Fellow (1 year contract)",
+  "careers": "https://jobs.ashbyhq.com/The%20Agency%20Fund",
+  "apply": "https://jobs.ashbyhq.com/The%20Agency%20Fund/bb427e69-d326-401f-b70d-04e3ebdc230d",
+  "url": "https://jobs.ashbyhq.com/The%20Agency%20Fund/bb427e69-d326-401f-b70d-04e3ebdc230d",
+  "final": "https://jobs.ashbyhq.com/The%20Agency%20Fund/bb427e69-d326-401f-b70d-04e3ebdc230d",
+  "status": 200
+ },
+ "bamboohr_open": {
+  "file": "bamboohr_open.html",
+  "title": "Fiscal Assistant",
+  "careers": "https://eastwestcenter.bamboohr.com/careers",
+  "apply": "https://eastwestcenter.bamboohr.com/careers/201",
+  "url": "https://eastwestcenter.bamboohr.com/careers/201",
+  "final": "https://eastwestcenter.bamboohr.com/careers/201",
+  "status": 200
+ },
+ "bamboohr_closed": {
+  "file": "bamboohr_closed.html",
+  "title": "Communications Specialist / Senior Communications Specialist — U.S. & Canada",
+  "careers": "https://icct.bamboohr.com/careers",
+  "apply": "https://icct.bamboohr.com/careers/443",
+  "url": "https://icct.bamboohr.com/careers/443",
+  "final": "https://icct.bamboohr.com/careers",
+  "status": 200
+ },
+ "breezy_open": {
+  "file": "breezy_open.html",
+  "title": "Receiving Coordinator",
+  "careers": "https://map-international.breezy.hr/",
+  "apply": "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator",
+  "url": "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator",
+  "final": "https://map-international.breezy.hr/p/c189cb7f1cb2-receiving-coordinator",
+  "status": 200
+ },
+ "eploy_open": {
+  "file": "eploy_open.html",
+  "title": "Assistant Shop Manager",
+  "careers": "https://careers.redcross.org.uk/vacancies/vacancy-search-results.aspx",
+  "apply": "https://careers.redcross.org.uk/vacancies/13619/assistant-shop-manager.html",
+  "url": "https://careers.redcross.org.uk/vacancies/13619/assistant-shop-manager.html",
+  "final": "https://careers.redcross.org.uk/vacancies/13619/assistant-shop-manager.html",
+  "status": 200
+ },
+ "eploy_closed": {
+  "file": "eploy_closed.html",
+  "title": "Digital Content Editor",
+  "careers": "https://careers.redcross.org.uk/vacancies/vacancy-search-results.aspx",
+  "apply": "https://careers.redcross.org.uk/vacancies/13597/digital-content-editor.html",
+  "url": "https://careers.redcross.org.uk/vacancies/13597/digital-content-editor.html",
+  "final": "https://careers.redcross.org.uk/vacancies/vacancy-not-found.aspx",
+  "status": 200
+ },
+ "greenhouse_page_open": {
+  "file": "greenhouse_page_open.html",
+  "title": "Senior Fellow, Texas Climate Policy (Executive Branch) - Contract",
+  "careers": "https://job-boards.greenhouse.io/climatecabinet",
+  "apply": "https://job-boards.greenhouse.io/climatecabinet/jobs/5297729007",
+  "url": "https://job-boards.greenhouse.io/climatecabinet/jobs/5297729007",
+  "final": "https://job-boards.greenhouse.io/climatecabinet/jobs/5297729007",
+  "status": 200
+ },
+ "greenhouse_page_closed": {
+  "file": "greenhouse_page_closed.html",
+  "title": "Strategic Initiatives Manager (Executive Office)",
+  "careers": "https://job-boards.greenhouse.io/climatecabinet",
+  "apply": "https://job-boards.greenhouse.io/climatecabinet/jobs/5303960007",
+  "url": "https://job-boards.greenhouse.io/climatecabinet/jobs/5303960007",
+  "final": "https://job-boards.greenhouse.io/climatecabinet?error=true",
+  "status": 200
+ },
+ "jazzhr_open": {
+  "file": "jazzhr_open.html",
+  "title": "Operations Coordinator (Ethiopia)",
+  "careers": "https://lastmilehealth.applytojob.com/apply",
+  "apply": "https://lastmilehealth.applytojob.com/apply/coZfDcl0Gj/Operations-Coordinator-Ethiopia",
+  "url": "https://lastmilehealth.applytojob.com/apply/coZfDcl0Gj/Operations-Coordinator-Ethiopia",
+  "final": "https://lastmilehealth.applytojob.com/apply/coZfDcl0Gj/Operations-Coordinator-Ethiopia",
+  "status": 200
+ },
+ "jobvite_open": {
+  "file": "jobvite_open.html",
+  "title": "HR Specialist CRI - Saint Lucia",
+  "careers": "https://jobs.jobvite.com/prosperglobal/job/",
+  "apply": "https://jobs.jobvite.com/prosperglobal/job/ovceBfwg",
+  "url": "https://jobs.jobvite.com/prosperglobal/job/ovceBfwg",
+  "final": "https://jobs.jobvite.com/prosperglobal/job/ovceBfwg",
+  "status": 200
+ },
+ "jobvite_closed": {
+  "file": "jobvite_closed.html",
+  "title": "Geospatial Analytics & Mapping Intern (US-Based Applicants ONLY)",
+  "careers": "https://jobs.jobvite.com/prosperglobal/job/",
+  "apply": "https://jobs.jobvite.com/prosperglobal/job/ojieBfwa",
+  "url": "https://jobs.jobvite.com/prosperglobal/job/ojieBfwa",
+  "final": "https://jobs.jobvite.com/careers/prosperglobal/jobs?error=404",
+  "status": 200
+ },
+ "lever_open": {
+  "file": "lever_open.html",
+  "title": "Senior Accountant",
+  "careers": "https://jobs.lever.co/lucasmuseum",
+  "apply": "https://jobs.lever.co/lucasmuseum/4a7875f2-6295-478f-9766-cca9f585fe58",
+  "url": "https://jobs.lever.co/lucasmuseum/4a7875f2-6295-478f-9766-cca9f585fe58",
+  "final": "https://jobs.lever.co/lucasmuseum/4a7875f2-6295-478f-9766-cca9f585fe58",
+  "status": 200
+ },
+ "lever_noindex": {
+  "file": "lever_noindex.html",
+  "title": "Organ Preservation Coordinator I",
+  "careers": "https://jobs.lever.co/dnwest",
+  "apply": "https://jobs.lever.co/dnwest/16f47380-9a7f-4206-a0c2-59acf54c892e",
+  "url": "https://jobs.lever.co/dnwest/16f47380-9a7f-4206-a0c2-59acf54c892e",
+  "final": "https://jobs.lever.co/dnwest/16f47380-9a7f-4206-a0c2-59acf54c892e",
+  "status": 200
+ },
+ "other_open": {
+  "file": "other_open.html",
+  "title": "Senior Manager - Corporate Services & Outreach",
+  "careers": "https://www.biosaline.org/vacancies",
+  "apply": "https://www.biosaline.org/vacancies/senior-manager-corporate-services-outreach",
+  "url": "https://www.biosaline.org/vacancies/senior-manager-corporate-services-outreach",
+  "final": "https://www.biosaline.org/vacancies/senior-manager-corporate-services-outreach",
+  "status": 200
+ },
+ "personio_open": {
+  "file": "personio_open.html",
+  "title": "Senior Policy Data Scientist",
+  "careers": "https://technopolis-group.jobs.personio.com/",
+  "apply": "https://technopolis-group.jobs.personio.com/job/2372318",
+  "url": "https://technopolis-group.jobs.personio.com/job/2372318",
+  "final": "https://technopolis-group.jobs.personio.com/job/2372318",
+  "status": 200
+ },
+ "sites_open": {
+  "file": "sites_open.html",
+  "title": "Supply & Logistics Officer (NO-2), FT, #00023663, Yangon, Myanmar, APR (Open to Myanmar Nationals Only)",
+  "careers": "https://jobs.unicef.org/jobs/search",
+  "apply": "https://jobs.unicef.org/jobs/supply-logistics-officer-no-2-ft-00023663-yangon-myanmar-apr-open-to-myanmar-nationals-only-myanmar",
+  "url": "https://jobs.unicef.org/jobs/supply-logistics-officer-no-2-ft-00023663-yangon-myanmar-apr-open-to-myanmar-nationals-only-myanmar",
+  "final": "https://jobs.unicef.org/jobs/supply-logistics-officer-no-2-ft-00023663-yangon-myanmar-apr-open-to-myanmar-nationals-only-myanmar",
+  "status": 200
+ },
+ "successfactors_open": {
+  "file": "successfactors_open.html",
+  "title": "Director of the Finance Directorate",
+  "careers": "https://jobs.coebank.org/search/",
+  "apply": "https://jobs.coebank.org/job/Paris-Director-of-the-Finance-Directorate/1378625755",
+  "url": "https://jobs.coebank.org/job/Paris-Director-of-the-Finance-Directorate/1378625755",
+  "final": "https://jobs.coebank.org/job/Paris-Director-of-the-Finance-Directorate/1378625755",
+  "status": 200
+ },
+ "successfactors_closed": {
+  "file": "successfactors_closed.html",
+  "title": "Associate, Quality Engineer - Corporate Functions",
+  "careers": "https://jobs.ebrd.com/search/?q=&locationsearch=",
+  "apply": "https://jobs.ebrd.com/job/Sofia-Associate%2C-Quality-Engineer-Corporate-Functions/1404423333",
+  "url": "https://jobs.ebrd.com/job/Sofia-Associate%2C-Quality-Engineer-Corporate-Functions/1404423333",
+  "final": "https://jobs.ebrd.com/job/Sofia-Associate%2C-Quality-Engineer-Corporate-Functions/1404423333",
+  "status": 200
+ },
+ "taleo_open": {
+  "file": "taleo_open.html",
+  "title": "Director, Global HR Compliance & Operations (Kenya Posting)",
+  "careers": "https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults?org=VITASTRA&cws=37",
+  "apply": "https://phg.tbe.taleo.net/phg01/ats/careers/v2/viewRequisition?org=VITASTRA&cws=37&rid=919",
+  "url": "https://phg.tbe.taleo.net/phg01/ats/careers/v2/viewRequisition?org=VITASTRA&cws=37&rid=919",
+  "final": "https://phg.tbe.taleo.net/phg01/ats/careers/v2/viewRequisition?org=VITASTRA&cws=37&rid=919",
+  "status": 200
+ },
+ "teamtailor_open": {
+  "file": "teamtailor_open.html",
+  "title": "Customer Success Account Manager, Capital Market Signatories",
+  "careers": "https://cdpworldwide.teamtailor.com/",
+  "apply": "https://cdpworldwide.teamtailor.com/jobs/8449569-customer-success-account-manager-capital-market-signatories",
+  "url": "https://cdpworldwide.teamtailor.com/jobs/8449569-customer-success-account-manager-capital-market-signatories",
+  "final": "https://cdpworldwide.teamtailor.com/jobs/8449569-customer-success-account-manager-capital-market-signatories",
+  "status": 200
+ },
+ "teamtailor_closed": {
+  "file": "teamtailor_closed.html",
+  "title": "Senior Research Officer - MSNA - Global, based Amman (Link For External Applicants)",
+  "careers": "https://impactinitiatives.teamtailor.com/jobs",
+  "apply": "https://impactinitiatives.teamtailor.com/jobs/8343204-senior-research-officer-msna-global-based-amman-link-for-external-applicants",
+  "url": "https://impactinitiatives.teamtailor.com/jobs/8343204-senior-research-officer-msna-global-based-amman-link-for-external-applicants",
+  "final": "https://impactinitiatives.teamtailor.com/jobs/8343204-senior-research-officer-msna-global-based-amman-link-for-external-applicants",
+  "status": 200
+ },
+ "un_shell": {
+  "file": "un_shell.html",
+  "title": "LOGISTICS ASSISTANT",
+  "careers": "https://careers.un.org/jobfeed",
+  "apply": "https://careers.un.org/jobSearchDescription/290637?language=en",
+  "url": "https://careers.un.org/jobSearchDescription/290637?language=en",
+  "final": "https://careers.un.org/jobSearchDescription/290637?language=en",
+  "status": 200
+ },
+ "workable_open": {
+  "file": "workable_open.html",
+  "title": "Hong Kong native, Telephone testing",
+  "careers": "https://apply.workable.com/1-stopasia",
+  "apply": "https://apply.workable.com/1-stopasia/j/6D025A9603",
+  "url": "https://apply.workable.com/1-stopasia/j/6D025A9603",
+  "final": "https://apply.workable.com/1-stopasia/j/6D025A9603",
+  "status": 200
+ },
+ "workable_closed": {
+  "file": "workable_closed.html",
+  "title": "Seeking for Chinese to Mongolian freelancer linguists",
+  "careers": "https://apply.workable.com/1-stopasia",
+  "apply": "https://apply.workable.com/1-stopasia/j/E41EE9E41B",
+  "url": "https://apply.workable.com/1-stopasia/j/E41EE9E41B",
+  "final": "https://apply.workable.com/1-stopasia/?not_found=true",
+  "status": 200
+ },
+ "workday_open": {
+  "file": "workday_open.html",
+  "title": "Program Operations Manager",
+  "careers": "https://wri.wd501.myworkdayjobs.com/WRI",
+  "apply": "https://wri.wd501.myworkdayjobs.com/WRI/job/Jakarta-Indonesia/Program-Operations-Manager_2026-JR100657",
+  "url": "https://wri.wd501.myworkdayjobs.com/WRI/job/Jakarta-Indonesia/Program-Operations-Manager_2026-JR100657",
+  "final": "https://wri.wd501.myworkdayjobs.com/WRI/job/Jakarta-Indonesia/Program-Operations-Manager_2026-JR100657",
+  "status": 200
+ },
+ "workday_closed": {
+  "file": "workday_closed.html",
+  "title": "Principal Gifts Officer",
+  "careers": "https://nature.wd108.myworkdayjobs.com/ExternalCareers",
+  "apply": "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/Remote-USA/Principal-Gifts-Officer_JR104559",
+  "url": "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/Remote-USA/Principal-Gifts-Officer_JR104559",
+  "final": "https://nature.wd108.myworkdayjobs.com/ExternalCareers/job/Remote-USA/Principal-Gifts-Officer_JR104559",
+  "status": 200
+ },
+ "greenhouse_open": {
+  "file": "greenhouse_open.json",
+  "title": "Product Engineer, Data Products & UX - Contract",
+  "careers": "https://job-boards.greenhouse.io/climatecabinet",
+  "apply": "https://job-boards.greenhouse.io/climatecabinet/jobs/5299216007",
+  "url": "https://boards-api.greenhouse.io/v1/boards/climatecabinet/jobs/5299216007",
+  "final": "https://boards-api.greenhouse.io/v1/boards/climatecabinet/jobs/5299216007",
+  "status": 200
+ },
+ "greenhouse_closed": {
+  "file": "greenhouse_closed.json",
+  "title": "Day Program Coordinator",
+  "careers": "https://job-boards.greenhouse.io/abilitypath",
+  "apply": "https://job-boards.greenhouse.io/abilitypath/jobs/5294883007",
+  "url": "https://boards-api.greenhouse.io/v1/boards/abilitypath/jobs/5294883007",
+  "final": "https://boards-api.greenhouse.io/v1/boards/abilitypath/jobs/5294883007",
+  "status": 404
+ },
+ "cornerstone_open": {
+  "file": "cornerstone_open.json",
+  "title": "Chief People Officer",
+  "careers": "https://projecthope.csod.com/ux/ats/careersite/2/home",
+  "apply": "https://projecthope.csod.com/ux/ats/careersite/2/home/requisition/1962?c=projecthope",
+  "url": "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/1962/jobDetails?cultureId=1",
+  "final": "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/1962/jobDetails?cultureId=1",
+  "status": 200
+ },
+ "cornerstone_closed3": {
+  "file": "cornerstone_closed3.json",
+  "title": "Stagiaire Communication Création graphique et audiovisuelle",
+  "careers": "https://premiere-urgence.csod.com/ux/ats/careersite/4/home?c=premiere-urgence",
+  "apply": "https://premiere-urgence.csod.com/ux/ats/careersite/4/home/requisition/1867?c=premiere-urgence",
+  "url": "https://premiere-urgence.csod.com/services/x/job-requisition/v2/requisitions/1867/jobDetails?cultureId=13",
+  "final": "https://premiere-urgence.csod.com/services/x/job-requisition/v2/requisitions/1867/jobDetails?cultureId=13",
+  "status": 200
+ },
+ "cornerstone_closed4": {
+  "file": "cornerstone_closed4.json",
+  "title": "Supply Chain Officer - Logistics",
+  "careers": "https://projecthope.csod.com/ux/ats/careersite/2/home",
+  "apply": "https://projecthope.csod.com/ux/ats/careersite/2/home/requisition/2033?c=projecthope",
+  "url": "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/2033/jobDetails?cultureId=1",
+  "final": "https://projecthope.csod.com/services/x/job-requisition/v2/requisitions/2033/jobDetails?cultureId=1",
+  "status": 200
+ }
+}
