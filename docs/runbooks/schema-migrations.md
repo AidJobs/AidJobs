@@ -8,14 +8,14 @@ Runner: `apps/backend/scripts/migrate.py`. Authority for shape remains `infra/sc
 |---|---|
 | `infra/migrations/manifest.txt` | `[absorbed]` / `[active]` / `[held]` |
 | `infra/migrations/*.sql` | Historical + future active files |
-| `infra/migrations/held/` | **Never** auto-applied (rollback companions may remain here; Gate 8 orgs + FK, C-1, S-2, C-3 and R-3 are under `[active]`) |
+| `infra/migrations/held/` | **Never** auto-applied (rollback companions may remain here; Gate 8 orgs + FK, C-1, S-2, C-3, R-3 and the per-job check are under `[active]`) |
 | `infra/roles/05_migrate_role.sql` | Create `aidjobs_migrate` — **ask before production** |
 
-### State on 30 December 2026
+### State on 31 December 2026
 
-Manifest: 15 `[absorbed]`, 9 `[active]`, 0 `[held]`. Production's tracking table has 24 applied rows and `pending_active=[]`. `held/` holds only rollback companions and its `README.md`.
+Manifest: 15 `[absorbed]`, 10 `[active]`, 0 `[held]`. Production's tracking table has 25 applied rows and `pending_active=[]`. `held/` holds only rollback companions and its `README.md`.
 
-The five earlier `[active]` files are `t204_us_state.sql`, `gate8_organisations.sql`, `gate8_organisation_foreign_keys.sql`, `t206_consecutive_empty.sql` and `t208_apply_link_health.sql`. The four close-out migrations follow them, each promoted from `held/` and applied by its merge's deploy:
+The five earlier `[active]` files are `t204_us_state.sql`, `gate8_organisations.sql`, `gate8_organisation_foreign_keys.sql`, `t206_consecutive_empty.sql` and `t208_apply_link_health.sql`. The four close-out migrations and the per-job check follow them, each promoted from `held/` and applied by its merge's deploy:
 
 | File | Held by | Promoted | Applied (UTC) | What it did |
 |---|---|---|---|---|
@@ -23,6 +23,7 @@ The five earlier `[active]` files are `t204_us_state.sql`, `gate8_organisations.
 | `s2_safety_tables.sql` | #628 | #633 | 27 Dec 2026 21:40:07 | Created `scheduler_lease`, `catalogue_signals`, `crawl_requests` |
 | `c3_jobs_tsv_trigger_columns.sql` | #627 | #634 | 27 Dec 2026 22:05:06 | Narrowed `jobs_tsv_trigger` to insert and updates of the four search columns |
 | `r3_jobs_content_digest.sql` | #643 | #649 | 30 Dec 2026 01:01:20 | Added `jobs.content_digest`, its function and `r3_jobs_content_digest_trigger`; no backfill |
+| `pjc_job_check.sql` | #667 | #670 | 31 Dec 2026 16:22:41 | Added nullable `jobs.last_confirmed_at` and empty `job_check_days`; `MODE` stayed `report` |
 
 The header comments of the S-2, C-3 and R-3 files still say "HELD". They are applied all the same. Leave those comments alone: `migrate.py` compares a checksum of the whole file, so any edit makes `apply` and `check` refuse and stops the deploy.
 
@@ -53,7 +54,7 @@ URL: environment `AIDJOBS_MIGRATE_DB_URL`, or the same name in `apps/backend/.en
 
 ## Promoting a held migration (e.g. Gate 8)
 
-1. Explicit owner apply approval (W-69 / D-7 applied under W-72; Gate 8 organisations under #560; Gate 8 FK promote is merge-tied when migrate URL is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`; C-1 `idx_jobs_source_id`, S-2 and C-3 promotes, owner approved 27 December 2026, and the R-3 promote, with its separate production approval on 30 December 2026, are merge-tied the same way; see the table above).
+1. Explicit owner apply approval (W-69 / D-7 applied under W-72; Gate 8 organisations under #560; Gate 8 FK promote is merge-tied when migrate URL is set — see `docs/architecture/t2-05-gate8-fk-promote-2026-12-17.md`; C-1 `idx_jobs_source_id`, S-2 and C-3 promotes, owner approved 27 December 2026, the R-3 promote, with its separate production approval on 30 December 2026, and the per-job check promote #670, with its separate production approval after a backup on 31 December 2026, are merge-tied the same way; see the table above).
    - A file that uses `CREATE INDEX CONCURRENTLY` (C-1) must have no `BEGIN`/`COMMIT`: the runner applies it with `psql -f` outside any transaction. If the build fails, the deploy stops before the restart and leaves an INVALID index; the file drops such a leftover and rebuilds on the next deploy.
    - A new trigger on `jobs` must be reviewed against R-3: an unknown BEFORE row trigger turns the change-only catalogue pass off.
 2. Move file(s) from `held/` to `infra/migrations/`.
