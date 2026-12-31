@@ -19,6 +19,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Iterable, Optional
 
 from app.landings import hub_membership, load_open_landing_jobs
+from app.public_job import listed_on_for_sort
 from app.text_match import (
     compile_text_query,
     haystack_tokens,
@@ -37,6 +38,7 @@ from contracts.countries import (
 # Package A: strip remote/hybrid/on-site before place classification (jobs.ts stripQualifiers).
 from contracts.countries import _strip_qualifiers as strip_work_qualifiers
 from contracts.open_job import deadline_on_or_after, server_today
+from contracts.roster import is_roster_title
 from contracts.us_nonprofit_cohort import organisation_ein_verified
 
 logger = logging.getLogger(__name__)
@@ -173,6 +175,11 @@ def _deadline_str(value: Any) -> Optional[str]:
 def _last_seen_str(value: Any) -> Optional[str]:
     dt = _as_datetime(value)
     return dt.isoformat() if dt else None
+
+
+def _listed_on_str(raw: dict[str, Any]) -> Optional[str]:
+    listed = listed_on_for_sort(raw)
+    return listed.isoformat() if listed else None
 
 
 def _trusted_iso(raw: Any) -> Optional[str]:
@@ -359,6 +366,8 @@ def enrich_index_row(raw: dict[str, Any], *, hubs_of: Any = None) -> dict[str, A
         "deadline": _deadline_str(raw.get("deadline")),
         "apply_url": raw.get("apply_url") or "",
         "last_seen_at": _last_seen_str(raw.get("last_seen_at")),
+        "listed_on": _listed_on_str(raw),
+        "roster_like": is_roster_title(title),
         "org_type": raw.get("org_type"),
         "ein_verified": ein_verified,
         "facts": facts,
@@ -692,25 +701,15 @@ def sort_by_deadline(jobs: list[dict[str, Any]], today: date) -> list[dict[str, 
     return sorted(jobs, key=key)
 
 
-def recommended_order(jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
-    fresh = sort_by_deadline(
-        [
-            j
-            for j in jobs
-            if (ago := seen_days_ago(j.get("_last_seen_dt"), today)) is None or ago <= OLD_DAYS
-        ],
-        today,
-    )
-    stale = sort_by_deadline(
-        [
-            j
-            for j in jobs
-            if (ago := seen_days_ago(j.get("_last_seen_dt"), today)) is not None and ago > OLD_DAYS
-        ],
-        today,
-    )
-    # Deque: common path is O(1) popleft; org-break skips without list.pop(0) on every take.
-    pool: deque[dict[str, Any]] = deque(fresh)
+def _newest_first(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Undated jobs: listed_on newest first, then id. Missing dates come last."""
+    by_id = sorted(jobs, key=lambda j: str(j.get("id") or ""))
+    return sorted(by_id, key=lambda j: str(j.get("listed_on") or ""), reverse=True)
+
+
+def _spread_orgs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Never more than two in a row from one organisation while another has jobs left."""
+    pool: deque[dict[str, Any]] = deque(jobs)
     out: list[dict[str, Any]] = []
     while pool:
         a = out[-1] if out else None
@@ -729,13 +728,37 @@ def recommended_order(jobs: list[dict[str, Any]], today: date) -> list[dict[str,
                 while skipped:
                     pool.appendleft(skipped.pop())
             else:
-                # Every remaining job is the same org — take the soonest.
                 out.append(skipped.popleft())
                 while skipped:
                     pool.appendleft(skipped.pop())
         else:
             out.append(pool.popleft())
-    return out + stale
+    return out
+
+
+def _is_stale(job: dict[str, Any], today: date) -> bool:
+    ago = seen_days_ago(job.get("_last_seen_dt"), today)
+    return ago is not None and ago > OLD_DAYS
+
+
+def _recommended_groups(
+    jobs: list[dict[str, Any]], today: date
+) -> list[dict[str, Any]]:
+    dated = [j for j in jobs if j.get("_deadline_date") is not None]
+    undated = [j for j in jobs if j.get("_deadline_date") is None]
+    vacancies = [j for j in undated if not j.get("roster_like")]
+    roster = [j for j in undated if j.get("roster_like")]
+    return (
+        _spread_orgs(sort_by_deadline(dated, today))
+        + _spread_orgs(_newest_first(vacancies))
+        + _spread_orgs(_newest_first(roster))
+    )
+
+
+def recommended_order(jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    fresh = [j for j in jobs if not _is_stale(j, today)]
+    stale = [j for j in jobs if _is_stale(j, today)]
+    return _recommended_groups(fresh, today) + _recommended_groups(stale, today)
 
 
 def _count_map(items: Iterable[str]) -> dict[str, int]:
@@ -896,6 +919,8 @@ def project_card(job: dict[str, Any]) -> dict[str, Any]:
         "deadline": job.get("deadline"),
         "apply_url": job.get("apply_url") or "",
         "last_seen_at": job.get("last_seen_at"),
+        "listed_on": job.get("listed_on"),
+        "roster_like": bool(job.get("roster_like")),
         "org_type": job.get("org_type"),
         "ein_verified": bool(job.get("ein_verified")),
         "facts": job.get("facts") or {},

@@ -21,6 +21,10 @@ export type RawJob = {
   deadline: string | null;
   apply_url: string;
   last_seen_at?: string | null;
+  /** Earlier of posted_on and the first-seen day; used by Recommended for undated jobs. */
+  listed_on?: string | null;
+  /** Roster-like title; undated matches sit below other undated jobs in Recommended. */
+  roster_like?: boolean;
   /** Source org type (UN / NGO / …) for hub membership in the composer. */
   org_type?: string | null;
   /** Verified EIN on the organisation (boolean only; no EIN value on the public card). */
@@ -498,14 +502,18 @@ export function sortByDeadline<T extends Job>(jobs: T[]): T[] {
   });
 }
 
-/**
- * Recommended order: soonest deadline first, jobs not confirmed for OLD_DAYS last, and
- * never more than two in a row from one organisation while another organisation has jobs left.
- */
-export function recommendedOrder<T extends Job>(jobs: T[]): T[] {
-  const fresh = sortByDeadline(jobs.filter((j) => j.seenDaysAgo === null || j.seenDaysAgo <= OLD_DAYS));
-  const stale = sortByDeadline(jobs.filter((j) => j.seenDaysAgo !== null && j.seenDaysAgo > OLD_DAYS));
-  const pool = [...fresh];
+function newestFirst<T extends Job>(jobs: T[]): T[] {
+  const byId = [...jobs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return byId.sort((a, b) => {
+    const left = a.listed_on || '';
+    const right = b.listed_on || '';
+    if (left === right) return 0;
+    return left < right ? 1 : -1;
+  });
+}
+
+function spreadOrgs<T extends Job>(jobs: T[]): T[] {
+  const pool = [...jobs];
   const out: T[] = [];
   while (pool.length) {
     const a = out[out.length - 1];
@@ -517,7 +525,27 @@ export function recommendedOrder<T extends Job>(jobs: T[]): T[] {
     }
     out.push(pool.splice(i, 1)[0]);
   }
-  return [...out, ...stale];
+  return out;
+}
+
+function recommendedGroups<T extends Job>(jobs: T[]): T[] {
+  const dated = sortByDeadline(jobs.filter((j) => j.daysLeft !== null));
+  const undated = jobs.filter((j) => j.daysLeft === null);
+  const vacancies = newestFirst(undated.filter((j) => !j.roster_like));
+  const roster = newestFirst(undated.filter((j) => j.roster_like));
+  return [...spreadOrgs(dated), ...spreadOrgs(vacancies), ...spreadOrgs(roster)];
+}
+
+/**
+ * Recommended order: dated jobs soonest deadline first, then undated vacancies newest first,
+ * then undated roster-like jobs newest first, then jobs not confirmed for OLD_DAYS last.
+ * Never more than two in a row from one organisation while another organisation has jobs left
+ * inside each of those groups. "Soonest deadline" stays sortByDeadline.
+ */
+export function recommendedOrder<T extends Job>(jobs: T[]): T[] {
+  const fresh = jobs.filter((j) => j.seenDaysAgo === null || j.seenDaysAgo <= OLD_DAYS);
+  const stale = jobs.filter((j) => j.seenDaysAgo !== null && j.seenDaysAgo > OLD_DAYS);
+  return [...recommendedGroups(fresh), ...recommendedGroups(stale)];
 }
 
 export function initials(name: string): string {

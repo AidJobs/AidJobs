@@ -1344,6 +1344,8 @@ export default function PublicSite({
           deadline: result.job.deadline,
           apply_url: result.job.apply_url,
           last_seen_at: result.job.last_seen_at,
+          listed_on: result.job.listed_on,
+          roster_like: result.job.roster_like,
           facts: result.job.facts,
         });
         return;

@@ -19,5 +19,7 @@
   "salary_range_text": null,
   "facts": {},
   "valid_through": "2027-06-01",
-  "date_posted": "2026-11-01"
+  "date_posted": "2026-11-01",
+  "listed_on": "2026-11-01",
+  "roster_like": false
 }

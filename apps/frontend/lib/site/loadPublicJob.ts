@@ -17,6 +17,8 @@ export type PublicJob = {
   deadline: string | null;
   apply_url: string;
   last_seen_at?: string | null;
+  listed_on?: string | null;
+  roster_like?: boolean;
   posted_on: string | null;
   created_at: string | null;
   /** Present once D-7 columns are live; gate for first-seen markup (T2-20). */
@@ -69,6 +71,8 @@ export function mapJob(data: Record<string, unknown>): PublicJob | null {
     deadline: text(data.deadline)?.slice(0, 10) ?? null,
     apply_url: applyUrl,
     last_seen_at: text(data.last_seen_at),
+    listed_on: text(data.listed_on)?.slice(0, 10) ?? null,
+    roster_like: data.roster_like === true,
     posted_on: text(data.posted_on)?.slice(0, 10) ?? null,
     created_at: text(data.created_at),
     first_seen_at: text(data.first_seen_at),

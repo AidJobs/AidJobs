@@ -62,6 +62,8 @@ describe('toRawJob', () => {
       deadline: '2026-11-01',
       apply_url: 'https://jobs.example.org/0',
       last_seen_at: '2026-10-22T10:00:00+00:00',
+      listed_on: null,
+      roster_like: false,
       // UX-32: org_type / ein_verified kept for hub membership in the composer.
       org_type: null,
       ein_verified: false,

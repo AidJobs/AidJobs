@@ -127,9 +127,10 @@ class FakeDb:
 
     def landing_row(self, j: dict[str, Any]) -> dict[str, Any]:
         org_type, ein, excluded = self._outside(j)
-        row = {k: j[k] for k in ("id", "title", "org_name", "location_raw", "country_iso",
+        row = {k: j.get(k) for k in ("id", "title", "org_name", "location_raw", "country_iso",
                                  "us_state", "is_remote", "deadline", "apply_url",
-                                 "last_seen_at", "source_id")}
+                                 "last_seen_at", "source_id", "posted_on", "first_seen_at",
+                                 "created_at")}
         row.update(org_type=org_type, ein=ein, excluded_reason=excluded)
         return row
 
@@ -178,7 +179,10 @@ class FakeSnapshot:
     def digest_rows(self):
         self.db._note("digests")
         return {
-            j["id"]: inc.DigestRow(_content(j), j["last_seen_at"], *self.db._outside(j))
+            j["id"]: inc.DigestRow(
+                _content(j), j["last_seen_at"], *self.db._outside(j),
+                j.get("posted_on"), j.get("first_seen_at"), j.get("created_at"),
+            )
             for j in self.db._open()
         }
 
@@ -803,7 +807,8 @@ def test_the_digest_covers_every_jobs_column_the_catalogue_reads(monkeypatch, mo
         # Those inputs appear only inside the served last_seen_at, which each pass reads.
         assert sql.count(seen) == 1
         used = set(re.findall(r"\bj\.(\w+)", sql.replace(seen, ""))) - {"id", "content_digest"}
-        assert used <= set(inc.DIGEST_COLUMNS)
+        # posted_on, first_seen_at and created_at are read each pass for listed_on.
+        assert used <= set(inc.DIGEST_COLUMNS) | {"posted_on", "first_seen_at", "created_at"}
 
     facts_inputs = _identifiers(facts_cache.FACTS_DIGEST_SQL)
     assert {"title", "description", "deadline", "org_name"} <= facts_inputs
@@ -853,7 +858,10 @@ def test_confirmations_take_the_reseen_path_and_equal_a_full_rebuild(db, monkeyp
 
     def digest_rows(self):
         sql = inc.digest_rows_sql()
-        return {j["id"]: inc.DigestRow(_content(j), _served_seen(sql, j), *db._outside(j))
+        return {j["id"]: inc.DigestRow(
+                    _content(j), _served_seen(sql, j), *db._outside(j),
+                    j.get("posted_on"), j.get("first_seen_at"), j.get("created_at"),
+                )
                 for j in db._open()}
 
     db.landing_row = landing_row
