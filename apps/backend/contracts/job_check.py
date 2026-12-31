@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ from contracts import job_check_page as pages
 from contracts import job_check_urls as urls
 from contracts import outbound
 from contracts.refusal import refusal
+
+logger = logging.getLogger(__name__)
 
 OPEN = "open"
 CLOSED = "closed"
@@ -107,7 +110,8 @@ REASONS = frozenset({code for _, code in _ERRORS.values()} | {
     "posting", "moved_posting", "title", "api_title", "csod_open",
     "http_gone", "redirect_error", "redirect_listing", "closed_heading", "closed_phrase",
     "workday_unavailable", "csod_closed", "superseded",
-    "refused", "server_error", "odd_status", "network", "fetch_error", "unreadable",
+    "refused", "server_error", "odd_status", "network", "fetch_error", "internal_error",
+    "unreadable",
     "forbidden_endpoint", "no_fetch_system",
     "redirect_login", "redirect_other", "redirected_api", "unexpected_body",
     "redirect_fault", "error_keeps_job", "listing_with_posting",
@@ -278,13 +282,6 @@ def _oracle_target(target: CheckTarget) -> tuple[str, str, str] | None:
 
 
 def plan_check(target: CheckTarget) -> CheckPlan:
-    try:
-        return _plan_check(target)
-    except Exception:  # noqa: BLE001  odd input becomes a plan that `check_job` refuses
-        return CheckPlan("other", False, True, "", "", None, None, False)
-
-
-def _plan_check(target: CheckTarget) -> CheckPlan:
     system = system_for(target.careers_url, target.apply_url)
     apply_url = target.apply_url.strip() if isinstance(target.apply_url, str) else ""
     if system in NO_FETCH_SYSTEMS:
@@ -684,5 +681,6 @@ def check_job(target: CheckTarget, session: CheckSession, *,
             return CheckResult(UNKNOWN, ERROR, "fetch_error", "inconclusive", False)
         started = True
         return asyncio.run(_bounded(plan, target, session))
-    except Exception:  # noqa: BLE001  every failure becomes a result
-        return CheckResult(UNKNOWN, ERROR, "fetch_error", "inconclusive", started)
+    except Exception as exc:  # noqa: BLE001  every failure becomes a result
+        logger.warning("Per-job check failed: %s", type(exc).__name__)
+        return CheckResult(UNKNOWN, ERROR, "internal_error", "inconclusive", started)

@@ -137,7 +137,7 @@ def test_odd_input_is_an_error(fetch):
                   (target(), {"plan": object()})):
         result = check(t, **kw)
         assert (result.verdict, result.outcome, result.reason, result.fetched) == (
-            "unknown", "error", "fetch_error", False)
+            "unknown", "error", "internal_error", False)
     assert fetch.calls == []
 
 
@@ -150,15 +150,37 @@ def test_call_from_a_running_loop_is_an_error(fetch):
     assert fetch.calls == []
 
 
-def test_unexpected_failure_while_checking_is_an_error(fetch, monkeypatch):
+def test_unexpected_failure_while_checking_is_an_internal_error(fetch, monkeypatch, caplog):
     def broken(*args):
         raise RuntimeError("private detail")
 
     monkeypatch.setattr(job_check, "_classify", broken)
+    caplog.set_level("WARNING")
     result = check(target())
     assert (result.verdict, result.outcome, result.reason, result.fetched) == (
-        "unknown", "error", "fetch_error", True)
-    assert "private" not in repr(result)
+        "unknown", "error", "internal_error", True)
+    assert "private" not in repr(result) + caplog.text
+    assert "RuntimeError" in caplog.text
+
+
+def test_unexpected_planning_failure_is_an_internal_error(fetch, monkeypatch, caplog):
+    def broken(target):
+        raise ImportError("crawler helper missing")
+
+    monkeypatch.setattr(job_check, "_greenhouse_target", broken)
+    caplog.set_level("WARNING")
+    result = check(target("greenhouse"))
+    assert (result.verdict, result.outcome, result.reason, result.fetched) == (
+        "unknown", "error", "internal_error", False)
+    assert "crawler helper missing" not in caplog.text
+    assert "ImportError" in caplog.text
+    assert fetch.calls == []
+
+
+def test_expected_fetch_failures_stay_fetch_error(fetch):
+    fetch.default = ValueError("private detail")
+    result = check(target())
+    assert (result.outcome, result.reason) == ("error", "fetch_error")
 
 
 def test_runs_in_a_worker_thread(fetch):

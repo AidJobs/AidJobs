@@ -72,7 +72,7 @@ _CLOSED = [re.compile(p) for p in (
     r" (?:is|has|was|has been|was already|is already) (?:now |already |been )?"
     r"(?:closed|filled|expired|removed|archived"
     r"|no longer (?:available|open|active|accepting|listed|advertised)"
-    r"|not (?:found|active|(?:available|open)(?! (?:to|for)\b)))",
+    r"|not (?:found|active|(?:available|open)(?! (?:to|for)(?! (?:applications?|view)\b)\b)))",
     rf"\b(?:this|the) (?:job )?{_NOUN}(?: posting)? (?:has )?(?:expired|closed)\b",
     rf"\b(?:this|the) (?:job )?{_NOUN}(?: posting)?(?: that)? you (?:are|were|re) looking for "
     r"(?:does not|doesn t|no longer|cannot|can t|could not|couldn t|is not|isn t|may have)",
@@ -95,7 +95,8 @@ _CLOSED = [re.compile(p) for p in (
 _SORRY_START = re.compile(r"\b(?:sorry|unfortunately|oops)\b")
 _SORRY = re.compile(
     r"(?:sorry|unfortunately|oops)\b.{0,80}\b(?:job|position|posting|vacancy)\b.{0,60}"
-    r"\b(filled|closed|expired|no longer|not available(?! (?:to|for)\b)|removed)")
+    r"\b(filled|closed|expired|no longer"
+    r"|not available(?! (?:to|for)(?! (?:applications?|view)\b)\b)|removed)")
 # "until the position is filled" describes an open job.
 _WHEN = (r"(?:^| )(?:until|till|til|once|when|whenever|before|after|if|unless|as soon as"
          r"|until such time as)(?: (?:this|the|a|an|our|that))?(?: job)?")
@@ -402,7 +403,8 @@ def _error_kind(new: list[str], qa: dict[str, str], qb: dict[str, str]) -> str |
     if markers - _GENERIC_ERROR or any(re.sub(r"[-_]", "", k) != "error" for k in flags):
         return "error"
     if markers:
-        faulty = any(_FAULT.search(f"{k}={v.lower()}") for k, v in qb.items())
+        faulty = (any(_FAULT.search(segment) for segment in new)
+                  or any(_FAULT.search(f"{k}={v.lower()}") for k, v in qb.items()))
     else:
         faulty = any(_FAULT.search(v) for v in flags.values())
     return "fault" if faulty else "error"

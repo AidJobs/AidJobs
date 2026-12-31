@@ -273,15 +273,13 @@ def test_plan_with_odd_addresses(odd):
     assert (plan.system, plan.url, plan.validated) == ("greenhouse", "", False)
 
 
-def test_plan_never_raises(monkeypatch):
+def test_plan_raises_unexpected_failures(monkeypatch):
     def broken(target):
-        raise RuntimeError("x")
+        raise RuntimeError("private detail")
 
     monkeypatch.setattr(job_check, "_greenhouse_target", broken)
-    for t in (target("greenhouse"), None):
-        plan = job_check.plan_check(t)
-        assert (plan.system, plan.url, plan.validated, plan.fetch) == (
-            "other", "", False, True)
+    with pytest.raises(RuntimeError, match="private detail"):
+        job_check.plan_check(target("greenhouse"))
 
 
 def test_oracle_plan():
@@ -499,7 +497,12 @@ def test_conditional_wording_is_not_a_closed_notice(phrase):
     "This position is not open.",
     "This position is not available anymore.",
     "This job is no longer open for applications.",
+    "This job is not available for applications.",
+    "This job is not available for application.",
+    "This job is not available to view.",
+    "This job is not open for applications.",
     "Unfortunately the vacancy you selected is not available.",
+    "Unfortunately this position is not available for applications.",
 ])
 def test_plain_unavailability_still_closes(phrase):
     body = page(title=TITLE, body=f"<p>{phrase}</p>")
@@ -620,6 +623,8 @@ SF = "https://jobs.example.org"
     (f"{SF}/job/Paris-New-Title/1381923455", "open", "title"),
     (f"{SF}/errorpage/?errortype=Exception", "unknown", "redirect_fault"),
     (f"{SF}/errorpage/?errortype=500", "unknown", "redirect_fault"),
+    (f"{SF}/error/500", "unknown", "redirect_fault"),
+    (f"{SF}/errorpage/503", "unknown", "redirect_fault"),
     (f"{SF}/error?code=503", "unknown", "redirect_fault"),
     (f"{SF}/Error.aspx?aspxerrorpath=/job/Paris-Officer/1381923455", "unknown",
      "redirect_fault"),
