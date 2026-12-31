@@ -345,6 +345,16 @@ def _this_crawls_order(rows: list[dict], indexes: list[int], step: int, cap: int
     return ordered[start:] + ordered[:start]
 
 
+def _passed_deadline(deadline: str | None, today: date) -> bool:
+    if not deadline:
+        return False
+    try:
+        day = date.fromisoformat(deadline[:10])
+    except ValueError:
+        return False
+    return day < today
+
+
 def _near_deadline(deadline: str | None, today: date) -> bool:
     if not deadline:
         return False
@@ -371,7 +381,8 @@ def choose_pages(
     'thin_vacancy'); a row without one is junk. saved: the source's saved jobs by link_key.
     run_number: the source's crawl count, which turns the rotation and the order within a cap.
     A job hidden only by the per-job confirmation rule, with no visible job on its link, is
-    reopened near its deadline alone, after every visible job.
+    reopened after every visible job: near its deadline, or on its rotation turn once its
+    deadline has passed.
     """
     new_cap = NEW_PAGE_CAP if new_cap is None else new_cap
     known_cap = KNOWN_PAGE_CAP if known_cap is None else known_cap
@@ -381,6 +392,7 @@ def choose_pages(
     deadline_rows: list[int] = []
     rotation_rows: list[int] = []
     hidden_rows: list[int] = []
+    hidden_rotation_rows: list[int] = []
     turn = run_number % ROTATION_CRAWLS
     for index in sorted(verdicts):
         known = saved.get(link_key(rows[index].get("apply_url")), [])
@@ -399,6 +411,11 @@ def choose_pages(
             job.rule_hidden and _near_deadline(job.deadline, today) for job in known
         ):
             hidden_rows.append(index)
+        elif not visible and any(
+            job.rule_hidden and _passed_deadline(job.deadline, today)
+            and rotation_bucket(job.id) == turn for job in known
+        ):
+            hidden_rotation_rows.append(index)
         else:
             plan.listing_only.add(index)
     ordered_new = _this_crawls_order(rows, new_rows, run_number, new_cap)
@@ -413,6 +430,7 @@ def choose_pages(
         + _this_crawls_order(rows, deadline_rows, run_number, known_cap)
         + _this_crawls_order(rows, rotation_rows, run_number // ROTATION_CRAWLS, known_cap)
         + _this_crawls_order(rows, hidden_rows, run_number, known_cap)
+        + _this_crawls_order(rows, hidden_rotation_rows, run_number // ROTATION_CRAWLS, known_cap)
     )
     plan.open.update(known_rows[:known_cap])
     plan.listing_only.update(known_rows[known_cap:])

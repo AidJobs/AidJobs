@@ -638,19 +638,19 @@ def test_the_html_page_plan_treats_a_hidden_job_as_saved(on):
     assert (plan.open, plan.saved, plan.listing_only, plan.unconfirmed) == (set(), {0}, {0}, set())
 
 
-def _plan(*jobs, known_cap=None, extra=None):
+def _plan(*jobs, known_cap=None, extra=None, run_number=0):
     saved = {job_pages.link_key(URL): list(jobs)}
     rows = [{"title": TITLE, "apply_url": URL}]
     for url, job in (extra or {}).items():
         saved[job_pages.link_key(url)] = [job]
         rows.append({"title": TITLE, "apply_url": url})
     return job_pages.choose_pages(rows, dict.fromkeys(range(len(rows)), "admitted"), saved,
-                                  today=TODAY, run_number=0, known_cap=known_cap)
+                                  today=TODAY, run_number=run_number, known_cap=known_cap)
 
 
-def _marked(days, **fields):
-    return job_pages.saved_job("h", TODAY + timedelta(days=days), hidden=True,
-                               rule_hidden=True, **fields)
+def _marked(days, job_id="h", hidden=True, rule_hidden=True, **fields):
+    return job_pages.saved_job(job_id, TODAY + timedelta(days=days), hidden=hidden,
+                               rule_hidden=rule_hidden, **fields)
 
 
 @pytest.mark.parametrize("days, opened", [(-3, True), (0, True), (3, True), (-4, False),
@@ -663,9 +663,33 @@ def test_the_html_page_plan_reopens_a_rule_hidden_job_near_its_deadline(days, op
 def test_the_html_page_plan_reopens_rule_hidden_jobs_for_nothing_else(monkeypatch):
     monkeypatch.setattr(job_pages, "rotation_bucket", lambda job_id: 0)
     assert _plan(_marked(30, description_blank=True)).open == set()
+    assert _plan(_marked(30)).open == set()
+    assert _plan(_marked(-10, hidden=True, rule_hidden=False)).open == set()
     assert _plan(job_pages.saved_job("a", TODAY, hidden=True)).open == set()
+    assert _plan(job_pages.saved_job("a", TODAY - timedelta(days=10), hidden=True)).open == set()
     monkeypatch.setattr(job_pages, "rotation_bucket", lambda job_id: -1)
     assert _plan(_marked(0), job_pages.saved_job("v", None, hidden=False)).open == set()
+
+
+@pytest.mark.parametrize("in_turn", [True, False])
+def test_a_rule_hidden_job_with_a_passed_deadline_reopens_on_its_turn(monkeypatch, in_turn):
+    monkeypatch.setattr(job_pages, "rotation_bucket", lambda job_id: 0 if in_turn else 1)
+    plan = _plan(_marked(-10))
+    assert (plan.open, plan.listing_only) == (({0}, set()) if in_turn else (set(), {0}))
+
+
+def test_rule_hidden_jobs_on_their_turn_come_after_visible_rotation():
+    rule_first = next(f"a{n}" for n in range(500) if job_pages.rotation_bucket(f"a{n}") == 0)
+    visible = next(f"v{n}" for n in range(500)
+                   if job_pages.rotation_bucket(f"v{n}") == 0 and job_pages.link_key(URL + "0")
+                   > job_pages.link_key(URL))
+    saved = {job_pages.link_key(URL): [_marked(-10, rule_first)],
+             job_pages.link_key(URL + "0"): [
+                 job_pages.saved_job(visible, None, hidden=False)]}
+    rows = [{"title": TITLE, "apply_url": URL}, {"title": TITLE, "apply_url": URL + "0"}]
+    plan = job_pages.choose_pages(rows, {0: "admitted", 1: "admitted"}, saved, today=TODAY,
+                                  run_number=0, known_cap=1)
+    assert plan.open == {1}
 
 
 def test_visible_jobs_come_before_rule_hidden_ones_under_the_cap():
