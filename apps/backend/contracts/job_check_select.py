@@ -167,20 +167,24 @@ _CRAWLS_SQL = f"""
 """
 
 
+# A crawl ends within its time limit, well inside the default 25-minute lock lifetime.
+# An older row, or one without a time, is a leftover rather than a running crawl.
+BUSY_WINDOW = timedelta(minutes=25)
 _BUSY_SQL = """
-    SELECT l.source_id::text AS id FROM crawl_locks l WHERE l.source_id = ANY(%(ids)s::uuid[])
+    SELECT l.source_id::text AS id FROM crawl_locks l
+    WHERE l.source_id = ANY(%(ids)s::uuid[]) AND l.locked_at > %(since)s
     UNION
     SELECT c.source_id::text FROM crawl_logs c
-    WHERE c.source_id = ANY(%(ids)s::uuid[]) AND c.status = 'running'
+    WHERE c.source_id = ANY(%(ids)s::uuid[]) AND c.status = 'running' AND c.ran_at > %(since)s
 """
 
 
-def busy_sources(cursor, ids) -> set[str]:
-    """Those of `ids` with a running crawl or a held crawl lock."""
+def busy_sources(cursor, ids, now) -> set[str]:
+    """Those of `ids` with a crawl, or a crawl lock, started in the last 25 minutes."""
     ids = sorted(set(ids))
     if not ids:
         return set()
-    cursor.execute(_BUSY_SQL, {"ids": ids})
+    cursor.execute(_BUSY_SQL, {"ids": ids, "since": rules.utc(now) - BUSY_WINDOW})
     return {r[0] for r in rows(cursor)}
 
 

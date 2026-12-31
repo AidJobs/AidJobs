@@ -50,10 +50,12 @@ ALLOWANCE_MAX_PERCENT = 25
 
 ALERTS = ("brake_day", "brake_week", "outage", "network", "controls", "guarded", "late",
           "time_limit", "cap", "error")
+INTERNAL_ERROR = "internal_error"
 COUNT_KEYS = ("open_jobs", "due", "checked", "kept", "removed", "hidden", "restored",
               "cant_tell", "cant_tell_no_fetch", "superseded", "waiting", "guarded",
               "still_hidden", "network_failures", "controls_fetched", "controls_open",
               "removals_proposed", "removals_discarded", "allowance_removals", "cap",
+              "internal_errors",
               "source_cap", "brake_day", "brake_week", "week_removals")
 SOURCE_KEYS = ("due", "checked", "kept", "removed", "hidden", "restored", "cant_tell",
                "cant_tell_no_fetch", "waiting", "guarded")

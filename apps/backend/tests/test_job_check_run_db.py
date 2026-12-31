@@ -553,6 +553,13 @@ def test_allowance_releases_the_brake(w, monkeypatch):
 # --- resume ---------------------------------------------------------------------------------
 
 
+def rules_plan(conn, jid):
+    cur = conn.cursor()
+    job = next(j for j in mod("select").load_jobs(cur, START) if j.id == jid)
+    conn.rollback()
+    return mod("rules").plan_for(job).plan
+
+
 def _interrupt_after(w, n):
     def hook(t):
         if len(w.checked()) >= n:
@@ -1139,6 +1146,10 @@ def test_validation_includes_greenhouse_on_employer_domains(w, monkeypatch):
     for _ in range(5):
         w.job(gh, 0)
     own = w.job(w.source("careers.employer.test", "greenhouse"), 0)
+    # The background Greenhouse control sits on a fake host, so it would count as an
+    # employer domain and take the one reserved place depending on random source ids.
+    w.q("UPDATE jobs SET apply_url = replace(apply_url, 'ctl1.test',"
+        " 'boards-api.greenhouse.io') WHERE id = ANY(%s::uuid[])", (list(w.controls),))
     w.refresh()
     conn = w.connect()
     picks = rep.validation_candidates(conn.cursor(), START, exclude=set(), used=set())
@@ -1473,7 +1484,8 @@ def test_jobs_of_a_source_being_crawled_wait(w, how):
         if target.job_id != back:
             return
         if how == "lock":
-            w.q("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, now())", (sid,))
+            w.q("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, %s)",
+                (sid, w.clock.now))
         else:
             w.crawl(sid, hours=0, status="running", message="queued", seen=0)
 
@@ -1503,3 +1515,60 @@ def test_controls_after_the_mail_have_a_limit_too(w):
     w.checker.hook = lambda t: w.clock.advance(minutes=6)
     w.run(refresh=False, mail_gone=True, mail_deadline=None)
     assert w.counts()["controls_fetched"] == 1 and "controls" in w.counts()["alerts"]
+
+
+def test_a_leftover_lock_or_undated_row_does_not_hold_jobs(w):
+    a, b, c = w.source(), w.source(), w.source()
+    held = [w.job(s, 20) for s in (a, b, c)]
+    w.q("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, %s), (%s, NULL)",
+        (a, w.clock.now - timedelta(minutes=30), b))
+    w.crawl(c, status="running", message="queued", seen=0)
+    w.q("UPDATE crawl_logs SET ran_at = NULL WHERE source_id = %s", (c,))
+    w.run()
+    assert all(w.state(j) == "hidden" for j in held)
+
+
+@pytest.mark.parametrize("mode", ["live", "report"])
+def test_an_internal_error_leaves_the_job_waiting(w, mode):
+    sid = w.source()
+    broken, plain = w.job(sid, 20), w.job(sid, 20)
+    w.checker.answers = {broken: "internal_error"}
+    assert w.run(mode)["state"] == "applied"
+    c = w.counts()
+    assert c["internal_errors"] == 1 and "error" in c["alerts"] and c["waiting"] == 1
+    r = w.row(broken)
+    assert r["deleted_at"] is None and r["last_checked_at"] is None
+    sim = w.day()["simulation"].get("jobs", {})
+    assert broken not in sim and (mode == "report" or w.state(plain) == "hidden")
+
+
+def test_internal_errors_resume_without_a_second_fetch(w):
+    jid = w.job(w.source(), 20)
+    w.checker.answers = {jid: "internal_error"}
+    w.checker.hook = lambda t: setattr(w, "going", False)
+    assert w.run()["left"] and w.day()["state"] == "running"
+    w.going, w.checker.hook = True, None
+    w.checker.calls.clear()
+    assert w.run(refresh=False)["state"] == "applied"
+    assert w.checked() == [] and w.counts()["internal_errors"] == 1
+    assert w.counts()["waiting"] == 1
+
+
+def test_a_budget_wait_past_the_time_limit_keeps_checks_without_a_fetch(w, monkeypatch):
+    monkeypatch.setitem(fakes.GROUPS, "workday", "workday")
+    _ticking(w)
+    free, refused = w.source(system="workday"), w.source(system="workday", healthy=False)
+    w.crawl(refused, status="failed", seen=0, message="Refused: HTTP 429")
+    a, b = w.job(free, 8), w.job(refused, 8)
+    w.refresh()
+    conn = w.connect()
+    assert rules_plan(conn, b).system == "workday"
+    conn.close()
+    for _ in range(2):  # two refusal days, so the third day needs no fetch
+        w.run()
+        w.next_day()
+    w.checker.answers = {a: "group_budget"}
+    w.run(mail_deadline=w.clock.now + timedelta(minutes=5, seconds=10))
+    assert a in w.checked() and "time_limit" in w.counts()["alerts"], (
+        w.checked(), w.day()["state"], w.counts()["alerts"], w.counts()["skip_reason"])
+    assert [e["reason"] for e in w.day()["pending"] if e["id"] == b] == ["listing_refused"]

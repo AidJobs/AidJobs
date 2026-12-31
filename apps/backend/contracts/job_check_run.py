@@ -510,8 +510,9 @@ class _Run:
             if self.waited + wait > BUDGET_WAIT_TOTAL_SECONDS:
                 self.budget_spent.add(group)
             elif self.now() + timedelta(seconds=wait) >= self.fetch_until():
+                # Spent, not dropped: checks that need no fetch still run.
                 self.alerts.add("time_limit")
-                return
+                self.budget_spent.add(group)
             else:
                 self._pause(wait)
             queue.extend(deferred.pop(group))
@@ -572,6 +573,8 @@ class _Run:
     # -- deciding
     def _judge(self, job, entry):
         """(action, guarded) for a stored verdict on the job as it is now."""
+        if entry.get("reason") == rules.INTERNAL_ERROR:
+            return False, None, False
         if (job is None or job.source_id in self.busy
                 or job.source_id != entry["source_id"]
                 or job.apply_url != entry["url"] or job.hidden != entry["was_hidden"]
@@ -721,7 +724,7 @@ class _Run:
                 self.sources = job_check_select.load_sources(cur, self.now())
             # A crawl may be about to record a sighting: leave its jobs for tomorrow.
             self.busy = job_check_select.busy_sources(
-                cur, [e["source_id"] for e in self.pending])
+                cur, [e["source_id"] for e in self.pending], self.now())
             judged = [(e, current.get(e["id"]), *self._judge(current.get(e["id"]), e))
                       for e in self.pending]
             removals = [e["source_id"] for e, _j_, ok, action, _g in judged
@@ -790,6 +793,9 @@ class _Run:
                      else "cant_tell")
             elif e["outcome"] == job_check.NO_FETCH:
                 bump(sid, system, "superseded")
+            if e.get("reason") == rules.INTERNAL_ERROR:
+                c["internal_errors"] += 1
+                self.alerts.add("error")
             if not ok:
                 bump(sid, system, "waiting")
                 continue

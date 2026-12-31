@@ -89,7 +89,7 @@ Each day's alerts are in `job_check_days.counts -> 'alerts'`. In `report` mode t
 | `late` | skipped | The run first started after that day's mail or its deadline, usually after a deploy. | None. The next day runs normally. |
 | `time_limit` | any | Fetching stopped at 45 minutes, five minutes before the mail deadline, or because one check hung for four minutes. Unchecked jobs wait. Control fetches stop starting two minutes before the mail deadline or after five minutes. | Act only if it repeats. |
 | `cap` | any | The daily cap (200 or 5% of open jobs) or the per-source cap (50 or a quarter of the cap) was reached. Unchecked jobs wait. | Act only if it repeats. |
-| `error` | skipped | The run failed. A live run is retried up to five times inside its 45 minutes; a report run is not retried. If a live run cannot even start, it retries until the mail deadline and leaves no row. | Read the log: `journalctl -u aidjobs-crawler --since today \| grep -E 'job_check\|Per-job check'`. |
+| `error` | skipped, or applied with `internal_errors` | The run failed. A live run is retried up to five times inside its 45 minutes; a report run is not retried. If a live run cannot even start, it retries until the mail deadline and leaves no row. On a finished day, `counts ->> 'internal_errors'` is not zero: the classifier returned its own failure for that many checks, and those jobs wait for the next day. | Read the log: `journalctl -u aidjobs-crawler --since today \| grep -E 'job_check\|Per-job check'`. |
 
 Outage reasons:
 
@@ -443,7 +443,7 @@ SELECT (x ->> 'day')::date AS switch_on_day, v.key AS source_id, s.org_name, s.s
 
 ### The days after switch-on
 
-Switch-on day and the three days after it, assuming the rule goes live on the planned day. Each later day carries forward what the earlier ones removed and hid. A job hidden when already past 30 days expires the next day. `allowance` is the busiest day's total plus 10%, the figure for an allowance covering these days. If it exceeds `allowance_ceiling`, the busiest day cannot pass in one run.
+Switch-on day and the three days after it, assuming the rule goes live on 13 January 2027, the constant `SWITCH_ON_DAY` in `apps/backend/contracts/job_check_report.py`. If switch-on moves to another date, a pull request must move that constant first; the next report run then projects the new date. Until then, `projection` still shows only the three days after the day of the run, and a run on the day before the new date gives its figures under `next days`. Each later day carries forward what the earlier ones removed and hid. A job hidden when already past 30 days expires the next day. `allowance` is the busiest day's total plus 10%, the figure for an allowance covering these days. If it exceeds `allowance_ceiling`, the busiest day cannot pass in one run.
 
 ```sql
 -- name: following

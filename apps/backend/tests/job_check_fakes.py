@@ -84,6 +84,7 @@ def result(kind):
                                False),
         "own_limit": R("unknown", "own_limit", "host_busy", "inconclusive", False),
         "group_budget": R("unknown", "own_limit", "group_budget", "inconclusive", False),
+        "internal_error": R("unknown", "error", "internal_error", "inconclusive", False),
         "error": R("unknown", "error", "robots_forbids", "inconclusive", False),
     }[kind]
 
