@@ -282,8 +282,8 @@ This order replaces the order of 30 December below. The approval rules in sectio
 
 1. Done on 31 December 2026: C-8 (#659 `cabbd4f1`), the Auto switch, the end-date removal (#662) and P-1 (#663)
 2. Done on 31 December 2026: the contract amendment for the per-job rule and the search order (#665 `1d118a22`, docs only)
-3. The five stacked per-job build PRs, open and not merged: #666 `61925036`, #667 `c2054c5c`, #668 `65a72133`, #669 `0555a034`, #670 `45bc64a4`, in that order, by 4 January 2027. Each merge needs its own approval; the promote of the migration needs production approval after a backup
-4. The report-only week, from the promote. During that week, after the build PRs have merged, the search order, the lasting pause and the city flip may be built; any not built then keep their place before lane F
+3. Done on 31 December 2026: the five stacked per-job build PRs #666 `23793a59`, #667 `3b74dccd`, #668 `d0a9bad6`, #669 `af7b8ad0` and #670 `144d0f23`. The promote applied `pjc_job_check.sql` after backup `aidjobs-aws-20261231-214356.dump`. `MODE` stays `report`; D-7 stays in force
+4. The report-only week, from the promote of 31 December 2026 (31 December recorded as skipped `late`; first report run 1 January 2027 00:01 UTC). During that week the search order, the lasting pause and the city flip may be built; any not built then keep their place before lane F
 5. Switch-on of the per-job rule, about 13 January 2027, with its own approval
 6. Checkpoint on 15 January 2027. D-7 stays in force if switch-on slips
 7. Lane F splits, with P-2 once C-8 has settled
