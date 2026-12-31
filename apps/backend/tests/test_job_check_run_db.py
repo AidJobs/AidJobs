@@ -26,14 +26,15 @@ from tests import job_check_fakes as fakes
 # `db` and `schema` are its fixtures; pytest finds them by these names.
 from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
+    PJC_MIGRATION,
+    PJC_ROLLBACK,
     TEST_URL,
     _sql,
     schema,
 )
 
 REPO = Path(__file__).resolve().parents[3]
-MIGRATIONS = REPO / "infra" / "migrations"
-ROLLBACK = MIGRATIONS / "held" / "pjc_job_check_rollback.sql"
+ROLLBACK = PJC_ROLLBACK
 RUNBOOK = REPO / "docs" / "runbooks" / "per-job-check.md"
 UTC = timezone.utc
 START = datetime(2027, 1, 5, 0, 1, tzinfo=UTC)
@@ -48,8 +49,7 @@ def mod(name):
 
 
 def forward():
-    held = MIGRATIONS / "held" / "pjc_job_check.sql"
-    return held if held.is_file() else MIGRATIONS / "pjc_job_check.sql"
+    return PJC_MIGRATION
 
 
 def migrate(path):
