@@ -19,4 +19,4 @@ This folder holds historical narrative moved out of the active ledger in T7-01b 
 | `decisions-waiting-legacy.md` | Full historical ## Decisions waiting table. Active ledger keeps a pruned open list. |
 | `archive-pre-2026-11-03.md` | Former ## Archive (Last verified + Branch history to 3 November 2026). |
 | `closeout-2026-12-27-29.md` | Former #### close-out sections under ### Now: merge results, live checks, false updates, city measurement and crawl-health findings of 27–29 December 2026. Open items live in `debt-register.md`. |
-| `closeout-2026-12-30.md` | Former #### close-out sections under ### Now: the S-5 crawler cutover and the morning merges of 30 December 2026. Open items live in `debt-register.md`. |
+| `closeout-2026-12-30.md` | Former #### close-out sections under ### Now: the S-5 crawler cutover, the morning merges, the open pull requests and the evening record of 30 December 2026. Open items live in `debt-register.md`. |

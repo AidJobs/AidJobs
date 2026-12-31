@@ -2,7 +2,7 @@
 
 **Purpose:** Short pointers to durable product/ops decisions. Authoritative wording and evidence live in `technical-debt-plan.md` (Part 1 decision table) and, where amended, `aidjobs-migration-contract.md`. Do not duplicate essay-length history here.
 
-**Last indexed:** 31 December 2026 (D-3 and D-7; the five owner decisions of that day; C-8 and #662 merged).
+**Last indexed:** 31 December 2026 (D-3 and D-7; the five owner decisions of that day; C-8, #662 and the contract amendment #665 merged; the five per-job build PRs are open).
 
 | ID | Title | One-line summary | Where recorded |
 | --- | --- | --- | --- |
