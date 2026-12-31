@@ -36,6 +36,15 @@ from contracts.d7 import (
 )
 from contracts.d7_probe import is_gone, is_still_there, probe_apply_url
 from contracts.expiry import daily_pass, expire_absent
+from contracts.job_check_lock import autopilot_waits, enrich_quiet, enrich_refused
+from contracts.job_check_mode import (
+    HOLD as JOB_CHECK_HOLD,
+    LIVE as JOB_CHECK_LIVE,
+    REPORT as JOB_CHECK_REPORT,
+    configured_mode as job_check_configured_mode,
+    effective_mode as job_check_effective_mode,
+    schema_known_absent as job_check_schema_absent,
+)
 from contracts.lifecycle import run_lifecycle
 from contracts.open_job import open_jobs_sql
 from crawler_v2.api_crawler import SimpleAPICrawler
@@ -175,10 +184,11 @@ def daily_pass_changed_catalogue(outcome: dict) -> bool:
 
     ``expired_ids`` already includes deadline expiry, unread suppress, and shelf
     expiry. Description drops also need a title-facts / landings refresh.
+    ``updated_ids`` are jobs the per-job check restored.
     """
     if not isinstance(outcome, dict):
         return False
-    if outcome.get("expired_ids"):
+    if outcome.get("expired_ids") or outcome.get("updated_ids"):
         return True
     return int(outcome.get("descriptions_dropped") or 0) > 0
 
@@ -213,7 +223,8 @@ def _daily_backoff(failures: int, base: float = DAILY_ERROR_BACKOFF_SECONDS) -> 
 
 def _daily_made_progress(outcome: Dict) -> bool:
     return any(outcome.get(key) for key in (
-        "expired", "descriptions_dropped", "unread_suppressed", *_SHELF_MAIL_KEYS))
+        "expired", "descriptions_dropped", "unread_suppressed", "job_check_progress",
+        *_SHELF_MAIL_KEYS))
 # After a refusal or a challenge, the next scheduled crawl waits at least this long (W-34).
 REFUSAL_WAIT = timedelta(hours=24)
 # T2-06: empty listing streak that counts as one source failure (per third empty).
@@ -581,6 +592,8 @@ class CrawlerOrchestrator:
         self._daily_after_day = None
         self._daily_only_day = None
         self._daily_probe_until: Optional[float] = None
+        # True while a batch runs after the mail went out or its deadline passed.
+        self._daily_mail_gone = False
         self._daily_mail_day = None
         self._daily_state: Optional[Dict] = None
         self._daily_batch_task: Optional[asyncio.Future] = None
@@ -1687,6 +1700,9 @@ class CrawlerOrchestrator:
                         if age < SITES_WAF_ENRICH_QUIET_SECONDS:
                             conn.rollback()
                             return None, False, "quiet"
+                    if enrich_quiet(cur, source_id, _utc_now()):
+                        conn.rollback()
+                        return None, False, "quiet"
                     cur.execute(
                         f"""
                         INSERT INTO crawl_logs (
@@ -1911,12 +1927,18 @@ class CrawlerOrchestrator:
                             or (only is not None and day != only)):
                         conn.rollback()
                         return None
+                    # live and hold raise here when their migration is unavailable, so the
+                    # pass is retried and D-7 never runs in their place.
+                    check_mode = job_check_effective_mode(cur)
+                    replaced = check_mode in (JOB_CHECK_LIVE, JOB_CHECK_HOLD)
                     outcome = daily_pass(cur)
                     d7_ready = d7_columns_ready(cur)
                     # Deadline expiry volume does not need D-7 columns; always measure
                     # so mail is not a fake "closed nothing" while D-7 is still inert.
                     counts = day_counts(cur)
-                    if d7_ready:
+                    if replaced:
+                        unread_suppressed = []
+                    elif d7_ready:
                         cur.execute("SAVEPOINT d7_extra")
                         try:
                             unread_suppressed = suppress_unread_sources(cur)
@@ -1948,7 +1970,48 @@ class CrawlerOrchestrator:
         prepared["immediate_deleted_ids"] = deadline_ids + unread_ids
         prepared["unread_suppressed"] = len(unread_ids)
         prepared["d7_day_counts"] = counts
+        if check_mode in (JOB_CHECK_REPORT, JOB_CHECK_LIVE, JOB_CHECK_HOLD):
+            prepared["job_check_mode"] = check_mode
         return prepared
+
+    def _daily_pass_job_check(self, mode: str, shelf: Dict) -> Dict:
+        """The per-job check run, folded into the shelf result. Never raises.
+
+        What is left of a live run rides on shelf_left and shelf_error, so the daily task
+        tries it again. A failed report run is dropped.
+        """
+        if mode not in (JOB_CHECK_REPORT, JOB_CHECK_LIVE):
+            return shelf
+        until = self._daily_probe_until
+        gone = bool(getattr(self, "_daily_mail_gone", False)) or self._daily_mail_due()
+        if mode == JOB_CHECK_REPORT and not gone and (
+                shelf.get("shelf_left") or shelf.get("shelf_error")):
+            return shelf  # D-7 finishes first
+        try:
+            from contracts.job_check_run import run_day
+
+            deadline = None if until is None else _utc_now() + timedelta(
+                seconds=until - time.monotonic())
+            result = run_day(self._get_db_conn, mode=mode, clock=_utc_now,
+                             may_continue=self._daily_may_probe, mail_deadline=deadline,
+                             mail_gone=gone)
+        except Exception as e:
+            logger.error("[orchestrator] Per-job check (%s) error: %s", mode,
+                         redact_exception(e))
+            result = {"left": not gone, "error": not gone}
+        merged = dict(shelf)
+        left = bool(result.get("left"))
+        if mode == JOB_CHECK_REPORT:
+            # Only an interruption (stop, lost lease, takeover) leaves a report run open.
+            left = left and not result.get("error")
+        else:
+            merged["job_check_removed_ids"] = (list(result.get("expired_ids") or [])
+                                               + list(result.get("hidden_ids") or []))
+            merged["updated_ids"] = list(result.get("restored_ids") or [])
+            merged["shelf_error"] = bool(shelf.get("shelf_error") or result.get("error"))
+        merged["job_check_progress"] = int(result.get("progress") or 0)
+        merged["shelf_left"] = bool(shelf.get("shelf_left")) or left
+        return merged
 
     def _daily_pass_apply_shelf(self, *, d7_ready: bool = True, day=None) -> Dict:
         """Re-check apply URLs for shelf-due jobs; page past inconclusive with exclude_ids.
@@ -2086,6 +2149,7 @@ class CrawlerOrchestrator:
     def _daily_pass_combine(self, prepared: Dict, shelf: Dict) -> Dict:
         """Merge prepare + shelf apply into the outcome shape callers and mail expect."""
         outcome = dict(prepared)
+        outcome.pop("job_check_mode", None)
         day = outcome.pop("day", None)
         d7_ready = bool(outcome.pop("d7_ready", False))
         counts = outcome.pop("d7_day_counts", {}) or {}
@@ -2098,6 +2162,12 @@ class CrawlerOrchestrator:
         outcome["shelf_error"] = bool(shelf.get("shelf_error") or False)
         outcome["shelf_left"] = bool(shelf.get("shelf_left") or False) or outcome["shelf_error"]
         outcome["expired_ids"] = immediate + shelf_expired_ids
+        if "job_check_progress" in shelf:
+            outcome["job_check_progress"] = shelf["job_check_progress"]
+        if "job_check_removed_ids" in shelf:
+            outcome["job_check_removed_ids"] = list(shelf["job_check_removed_ids"])
+            outcome["updated_ids"] = list(shelf.get("updated_ids") or [])
+            outcome["expired_ids"] = outcome["expired_ids"] + outcome["job_check_removed_ids"]
         outcome["d7_counts"] = {
             **counts,
             "d7_ready": d7_ready,
@@ -2215,6 +2285,20 @@ class CrawlerOrchestrator:
                 "[orchestrator] search-indexing notify schedule failed after daily pass"
             )
 
+    def _notify_daily_restored(self, restored_ids: list) -> None:
+        """URL_UPDATED for jobs the per-job check restored."""
+        ids = [str(x) for x in restored_ids if x]
+        if not ids:
+            return
+        try:
+            from app.search_indexing import schedule_notify_after_finish
+
+            schedule_notify_after_finish(updated_ids=ids, succeeded=True)
+        except Exception:
+            logger.exception(
+                "[orchestrator] search-indexing notify schedule failed after daily restore"
+            )
+
     def _schedule_catalogue_after_daily_pass(self, outcome: dict) -> None:
         """Arm title-facts → landings → search rebuild when the daily pass changed caches."""
         if not daily_pass_changed_catalogue(outcome):
@@ -2235,9 +2319,15 @@ class CrawlerOrchestrator:
         if prepared is None:
             return None
         d7_ready = bool(prepared.get("d7_ready"))
-        shelf = self._daily_pass_apply_shelf(
-            d7_ready=d7_ready, day=prepared.get("day")
-        )
+        mode = prepared.get("job_check_mode")
+        if mode in (JOB_CHECK_LIVE, JOB_CHECK_HOLD):
+            shelf = {}
+        else:
+            shelf = self._daily_pass_apply_shelf(
+                d7_ready=d7_ready, day=prepared.get("day")
+            )
+        if mode:
+            shelf = self._daily_pass_job_check(mode, shelf)
         return self._daily_pass_combine(prepared, shelf)
 
     async def daily_pass_once(self) -> Optional[Dict]:
@@ -2258,26 +2348,37 @@ class CrawlerOrchestrator:
             await self._hand_over("the daily pass", origin="daily_pass", changed=True,
                                   expired_ids=immediate)
         d7_ready = bool(prepared.get("d7_ready"))
-        try:
-            shelf = await asyncio.to_thread(
-                self._daily_pass_apply_shelf,
-                d7_ready=d7_ready,
-                day=prepared.get("day"),
-            )
-        except Exception as e:
-            # The prepare stage is committed: hand it over and leave the day open.
-            logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
-            shelf = {"shelf_left": True, "shelf_error": True}
+        mode = prepared.get("job_check_mode")
+        shelf = {}
+        if mode not in (JOB_CHECK_LIVE, JOB_CHECK_HOLD):
+            try:
+                shelf = await asyncio.to_thread(
+                    self._daily_pass_apply_shelf,
+                    d7_ready=d7_ready,
+                    day=prepared.get("day"),
+                )
+            except Exception as e:
+                # The prepare stage is committed: hand it over and leave the day open.
+                logger.error(f"[orchestrator] Daily pass error: {redact_exception(e)}")
+                shelf = {"shelf_left": True, "shelf_error": True}
+        if mode:
+            shelf = await asyncio.to_thread(self._daily_pass_job_check, mode, shelf)
         outcome = self._daily_pass_combine(prepared, shelf)
-        shelf_ids = list(outcome.get("shelf_expired_ids") or [])
+        shelf_ids = (list(outcome.get("shelf_expired_ids") or [])
+                     + list(outcome.get("job_check_removed_ids") or []))
+        restored = list(outcome.get("updated_ids") or [])
         if not crawler:
             self._notify_daily_deleted(shelf_ids)
+            if restored:
+                self._notify_daily_restored(restored)
             self._schedule_catalogue_after_daily_pass(outcome)
         elif daily_pass_changed_catalogue(outcome) and (
-            shelf_ids or int(outcome.get("descriptions_dropped") or 0) > 0 or not immediate
+            shelf_ids or restored or int(outcome.get("descriptions_dropped") or 0) > 0
+            or not immediate
         ):
+            extra = {"updated_ids": restored} if restored else {}
             await self._hand_over("the daily pass", origin="daily_pass", changed=True,
-                                  expired_ids=shelf_ids)
+                                  expired_ids=shelf_ids, **extra)
         return outcome
 
     def _crawl_health_once(self) -> Optional[Dict]:
@@ -2514,14 +2615,37 @@ class CrawlerOrchestrator:
                     (str(source_id), BLANK_DESC_ENRICH_RUN_KIND, NO_SLOT_MESSAGE),
                 )
                 row = cur.fetchone()
+                refused_check = enrich_refused(cur, str(source_id), _utc_now())
             conn.rollback()
         finally:
             conn.close()
+        if refused_check:
+            return True
         if not row or row[0] is None:
             return False
         age = float(row[0])
         message = (row[1] or "").lower()
         return "refused:" in message and age < REFUSAL_WAIT.total_seconds()
+
+    def _enrich_autopilot_check_wait(self, source_id: str) -> bool:
+        """True while the autopilot stands down for this source's per-job checks."""
+        mode = job_check_configured_mode()
+        if mode not in (JOB_CHECK_REPORT, JOB_CHECK_LIVE) or job_check_schema_absent():
+            return False
+        conn = None
+        try:
+            conn = self._get_db_conn()
+            with conn.cursor() as cur:
+                cur.execute(_STEP_TIMEOUTS_SQL)
+                waits = autopilot_waits(cur, source_id, _utc_now())
+            conn.rollback()
+            return waits
+        except Exception as e:
+            logger.warning("[orchestrator] Per-job check wait unknown: %s", redact_exception(e))
+            return mode == JOB_CHECK_LIVE
+        finally:
+            if conn is not None:
+                conn.close()
 
     async def enrich_blank_due_once(self) -> Dict:
         """Scheduler: at most one UNICEF blank-desc enrich when env-enabled and eligible."""
@@ -2548,6 +2672,8 @@ class CrawlerOrchestrator:
                 self._enrich_autopilot_pause_logged.add(sid)
             return {"started": 0, "reason": "paused_zero_fills"}
         self._enrich_autopilot_pause_logged.discard(str(source_id))
+        if await asyncio.to_thread(self._enrich_autopilot_check_wait, str(source_id)):
+            return {"started": 0, "reason": "job_check_wait"}
         # start_manual_enrich_run reuses listing/enrich locks + quiet gates.
         run_id, started, reason = await self.start_manual_enrich_run(source)
         if started:
@@ -2946,6 +3072,7 @@ class CrawlerOrchestrator:
         deadline = state["deadline"]
         pending = not state["mail_done"] and time.monotonic() < deadline
         self._daily_probe_until = deadline if pending else None
+        self._daily_mail_gone = not pending
         state["tried"] = True
         outcome = None
         failed = False
@@ -2964,6 +3091,7 @@ class CrawlerOrchestrator:
             self._daily_after_day = None
             self._daily_only_day = None
             self._daily_probe_until = None
+            self._daily_mail_gone = False
         db_day = self._daily_db_day
         now = time.monotonic()
         if state["db_day"] is not None and db_day is not None and db_day != state["db_day"]:

@@ -42,9 +42,10 @@ PRODUCTION_TABLES = frozenset("""
 """.split()) | S2_TABLES
 # Created only by held migrations (infra/migrations/held/), so not yet in production. Each
 # grants itself in its held file; promoting it moves its tables to PRODUCTION_TABLES,
-# 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR. None today (S-2 promoted
-# 27 December 2026).
-HELD_TABLES: dict[str, frozenset[str]] = {}
+# 02_grants.sql and tests/sql/role_stub_tables.sql in the same PR.
+HELD_TABLES: dict[str, frozenset[str]] = {
+    "pjc_job_check.sql": frozenset({"job_check_days"}),
+}
 # Created after the Supabase Data API was gone, so without Row-Level Security (the S-2 file's
 # header); every older production table has it on.
 TABLES_WITHOUT_RLS = S2_TABLES
@@ -439,6 +440,9 @@ def test_a_held_migration_grants_its_tables_itself_and_not_in_02():
         for table in tables:
             assert in_migration["aidjobs_readonly"][table] == {"SELECT"}
             assert code.get(table, set()) <= in_migration["aidjobs_app"][table], table
+            assert in_migration["aidjobs_app"][table] == ALLOWED_PRIVILEGES, table
+    # The daily run writes, resumes and prunes its days.
+    assert code == {"job_check_days": {"SELECT", "INSERT", "UPDATE", "DELETE"}}
 
 
 def test_the_promoted_s2_tables_are_granted_in_02_as_in_their_migration():

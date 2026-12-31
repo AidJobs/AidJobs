@@ -6,6 +6,7 @@ Files in this directory are **not** applied by `migrate.py apply` or by Lightsai
 |---|---|
 | `c1_jobs_source_id_index_rollback.sql` | Rollback companion for C-1; forward file is under `infra/migrations/` and `[active]`. `DROP INDEX CONCURRENTLY` (psql only, no `BEGIN`/`COMMIT`). Never listed in the manifest |
 | `c3_jobs_tsv_trigger_columns_rollback.sql` | Rollback companion for C-3; forward file is under `infra/migrations/` and `[active]`. Restores `jobs_tsv_trigger` to `BEFORE INSERT OR UPDATE` on every column (`CREATE OR REPLACE TRIGGER` in place, one transaction). Never listed in the manifest |
+| `pjc_job_check.sql` / `pjc_job_check_rollback.sql` | Per-job confirmation rule: adds an empty `jobs.last_confirmed_at` and the table `job_check_days` in one transaction (5 s lock timeout), with no row writes. Applying it starts the report-only week at the next daily run. Needs its own production-apply approval after a backup. Checks and rollback below. The rollback file is never listed in the manifest |
 | `r3_jobs_content_digest_rollback.sql` | Rollback companion for R-3; forward file is under `infra/migrations/` and `[active]`. Drops `r3_jobs_content_digest_trigger`, `jobs_content_digest_update()` and `jobs.content_digest` in one transaction (5 s lock timeout); a running backend's next catalogue pass finds no trigger and runs the full pass, as before R-3. Roll back in the order given under "R-3 rollback" below: revert first and wait for that deploy to finish, then run this file, and delete the tracking row before any re-promote. Never listed in the manifest |
 | `s2_safety_tables_rollback.sql` | Rollback companion for S-2; forward file is under `infra/migrations/` and `[active]`. `DROP TABLE IF EXISTS` for `crawl_requests`, `catalogue_signals` and `scheduler_lease` in one transaction (5 s lock timeout); a running process then finds no lease table at its next renewal and runs the scheduler without a lease, as before S-2. Rolling back also needs a PR that moves the forward file back to `held/` and `[held]` and removes the three tables from `02_grants.sql`, and the tracking-row delete before any re-promote. Never listed in the manifest |
 | `t204_us_state_rollback.sql` | Rollback companion for T2-04; forward file is under `infra/migrations/` and `[active]` (PR2). Once R-3 is applied, roll back R-3 first (see "R-3 rollback" below): `r3_jobs_content_digest_trigger` depends on `jobs.us_state`, so dropping that column fails while the trigger exists. Never listed in the manifest |
@@ -190,3 +191,96 @@ SELECT count(*) FROM pg_attribute
 **Emergency:** if the trigger breaks job writes, run step 2 first (with owner approval) and keep the tracking row, which stops a deploy from applying R-3 again. Do the revert in step 1 afterwards, and step 3 only once that deploy has finished and a re-promote is planned. If R-3 check 4 shows no tracking row, nothing stops the next deploy from applying R-3 again, so do the revert in step 1 straight away.
 
 **T2-04:** rolling back T2-04 requires rolling back R-3 first. `t204_us_state_rollback.sql` drops `jobs.us_state`, and `r3_jobs_content_digest_trigger` depends on that column (`UPDATE OF ... us_state`), so PostgreSQL refuses the drop while the trigger exists. Do not use `CASCADE`.
+
+## Per-job check: checks before the production apply
+
+`pjc_job_check.sql` is promoted by its own pull request, which also adds `job_check_days` to `infra/roles/02_grants.sql`, `tests/sql/role_stub_tables.sql`, `tests/test_db_roles.py` and the CI table count. Merging that pull request applies the file. With `MODE = "report"` in `apps/backend/contracts/job_check_mode.py`, the report-only week then starts at the next 00:01 UTC run. A deploy after that day's mail records the day as skipped (`late`), which does not use up a report day.
+
+Run these read-only on production and record the output in the promote pull request. Any other answer is a stop.
+
+1. **A fresh backup exists** and its size and time are recorded (`scripts/backup-aws-db.ps1`, `scripts/backup-aws-db-check.ps1`).
+
+2. **The names are free and the file has not been applied** (expected `0 | NULL | 0`):
+
+   ```sql
+   SELECT (SELECT count(*) FROM pg_attribute
+            WHERE attrelid = 'public.jobs'::regclass AND attname = 'last_confirmed_at'
+              AND NOT attisdropped) AS has_column,
+          to_regclass('public.job_check_days') AS has_table,
+          (SELECT count(*) FROM public.aidjobs_schema_migrations
+            WHERE filename = 'pjc_job_check.sql') AS tracked;
+   ```
+
+3. **The columns the run reads exist** (expected `none`):
+
+   ```sql
+   SELECT coalesce(string_agg(t || '.' || c, ', '), 'none') AS missing_columns
+     FROM (VALUES ('jobs', 'last_seen_at'), ('jobs', 'created_at'), ('jobs', 'last_checked_at'),
+                  ('jobs', 'link_status'), ('jobs', 'expired_at'), ('jobs', 'deleted_at'),
+                  ('jobs', 'deleted_by'), ('jobs', 'deletion_reason'), ('jobs', 'deadline'),
+                  ('crawl_logs', 'run_kind'), ('crawl_logs', 'counted'), ('crawl_logs', 'expired'),
+                  ('crawl_locks', 'locked_at'), ('crawl_health_mail', 'attempted_on'),
+                  ('catalogue_signals', 'updated_ids')) AS need(t, c)
+    WHERE NOT EXISTS (
+          SELECT 1 FROM pg_attribute a
+           WHERE a.attrelid = to_regclass('public.' || t) AND a.attname = c
+             AND NOT a.attisdropped);
+   ```
+
+4. **Both roles exist and `aidjobs_app` has table-level grants on `jobs`**, which cover the new column (expected `t | t | t`):
+
+   ```sql
+   SELECT has_table_privilege('aidjobs_app', 'public.jobs', 'SELECT') AS can_select,
+          has_table_privilege('aidjobs_app', 'public.jobs', 'UPDATE') AS can_update,
+          has_table_privilege('aidjobs_readonly', 'public.jobs', 'SELECT') AS readonly_select;
+   ```
+
+5. **Only the C-3 and R-3 triggers are on `jobs`** (R-3 check 1 above; expected `jobs_tsv_trigger` and `r3_jobs_content_digest_trigger`). This file adds no trigger.
+
+6. **The selection and the outage gate give sensible numbers.** Run `contracts.job_check_select.preview` as `docs/runbooks/per-job-check.md` describes. A failing gate is not a hard stop, but every report day it fails is lost, so find the cause first.
+
+7. **The override is off.** `AIDJOBS_JOB_CHECK_HOLD` left in `apps/backend/.env` keeps the week from starting. Check it without printing `.env` (expected `0`):
+
+   ```bash
+   grep -cE '^[[:space:]]*(export[[:space:]]+)?AIDJOBS_JOB_CHECK_HOLD=' ~/AidJobs/apps/backend/.env
+   ```
+
+8. **No transaction is in the way** right before merging (R-3 check 3 above). `ADD COLUMN` takes a brief ACCESS EXCLUSIVE lock on `jobs` and waits at most 5 s. Merge away from 00:00–01:00 UTC.
+
+If the apply fails, its transaction rolls back and the deploy stops before the restart. After a lock timeout, re-run Deploy Lightsail at a quieter time.
+
+After the apply: check 2 shows `1 | job_check_days | 1`, and this shows `t | t | t | t | t | f`:
+
+```sql
+SELECT has_table_privilege('aidjobs_app', 'public.job_check_days', 'SELECT'),
+       has_table_privilege('aidjobs_app', 'public.job_check_days', 'INSERT'),
+       has_table_privilege('aidjobs_app', 'public.job_check_days', 'UPDATE'),
+       has_table_privilege('aidjobs_app', 'public.job_check_days', 'DELETE'),
+       has_table_privilege('aidjobs_readonly', 'public.job_check_days', 'SELECT'),
+       has_table_privilege('aidjobs_readonly', 'public.job_check_days', 'INSERT');
+```
+
+## Per-job check rollback
+
+Each step needs owner approval. To stop the rule quickly, use the override in `docs/runbooks/per-job-check.md`. The column and table can stay unused.
+
+**After any failed deploy**, run per-job check 2 above. If the column and table are absent there is nothing in the database to undo; revert the promote commit if the deploy is not retried.
+
+**After the file is applied**, roll back in this order:
+
+1. **Keep what is needed.** The rollback deletes every confirmation and the `applied` lists used to reverse a day. Reverse any bad day first, and take a backup.
+2. **Take the code off the table.** Merge a pull request that sets `MODE` to `off` and moves `pjc_job_check.sql` back to `held/` and `[held]`, removing `job_check_days` from `02_grants.sql` and the test lists. **Wait for its deploy to finish and for both units to restart.** `live` and `hold` need the column and table, and a running process remembers that they exist. Leaving `live` or `hold` returns to D-7, which needs its own approval.
+3. **Run the rollback file** on the server as `ubuntu` through the runner's psql helper, which never prints the URL:
+
+   ```text
+   cd ~/AidJobs/apps/backend && .venv/bin/python -c "import importlib.util as u; s=u.spec_from_file_location('m','scripts/migrate.py'); m=u.module_from_spec(s); s.loader.exec_module(m); assert m.migrate_url(), 'migrate URL unset'; m._run_psql_file(m.migrate_url(), m.HELD_DIR / 'pjc_job_check_rollback.sql')"; echo "rollback exit $?"
+   ```
+
+   Expected `rollback exit 0`; anything else is a stop. Per-job check 2 then shows `0 | NULL | 1`. Jobs hidden or expired by the rule stay that way.
+4. **Before any re-promote, delete the tracking row** (a data write with its own named approval):
+
+   ```sql
+   DELETE FROM public.aidjobs_schema_migrations WHERE filename = 'pjc_job_check.sql';
+   ```
+
+   If the row stays, `apply` silently skips the same file and refuses an edited one.
