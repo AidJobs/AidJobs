@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from contracts.detail_reader import apply_detail_reading, read_detail_page
+from contracts.detail_reader import (
+    apply_captured_fields,
+    apply_detail_reading,
+    read_detail_fields,
+    read_detail_page,
+)
 
 _OXFAM = """
 <title>Oxfam | Careers</title>
@@ -444,6 +449,31 @@ def test_saved_vacancy_pages_fill_blank_fields_in_reader_order():
         assert updated["title"] == "Listing title"
         assert updated["apply_url"] == "https://example.org/jobs/role/1"
         assert updated["reference"] == "keep-me"
+
+
+_SAVED_LISTING_PLACES = {
+    "icrc-pashto.body": ("Geneva (GVA), Afghanistan", ["Geneva (GVA)"]),
+    "icrc-first-aid.body": ("Global Deployment Option", ["Global Deployment Option"]),
+    "icrc-burmese.body": ("Global Deployment Option", ["Global Deployment Option"]),
+}
+
+
+def test_saved_icrc_pages_keep_the_outside_location_when_the_listing_agrees():
+    root = Path(__file__).resolve().parents[3] / "raw-html" / "career-coverage"
+    if not root.is_dir():
+        pytest.skip("saved vacancy pages are gitignored")
+    for name, (listing_place, kept) in _SAVED_LISTING_PLACES.items():
+        html = (root / name).read_text(encoding="utf-8")
+        results, captured = read_detail_fields(html)
+        assert results == read_detail_page(html), name
+        assert "locations_from_description" not in results[0], name
+        updated = apply_detail_reading(
+            apply_captured_fields(_listing(location_raw=listing_place), captured),
+            results,
+            captured,
+        )
+        assert updated["location_raw"] == listing_place, name
+        assert updated["locations"] == kept, name
 
 
 def test_generic_branch_covers_unicef_sites_and_keeps_undp_host_rules():

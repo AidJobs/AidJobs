@@ -932,7 +932,11 @@ def test_saved_vacancy_pages_give_their_captured_fields():
         html = (root / name).read_text(encoding="utf-8")
         results, captured = read_detail_fields(html)
         assert results == read_detail_page(html), name
-        job = apply_captured_fields(apply_detail_reading(_listing(), results), captured)
+        job = apply_detail_reading(
+            apply_captured_fields(_listing(), captured),
+            results,
+            captured,
+        )
         place_job(job)
         assert posted_day(job["posted_on"], SEEN) == posted, name
         assert job.get("salary_range_text") == salary, name
@@ -942,6 +946,190 @@ def test_saved_vacancy_pages_give_their_captured_fields():
         description = clean_description(job["description"])
         assert 3000 < len(description) <= DESCRIPTION_LIMIT, name
         assert "@" not in description, name
+
+
+def _job_page(title, in_description, outside):
+    return (
+        '<div itemscope itemtype="http://schema.org/JobPosting">'
+        f"<h1>{title}</h1>"
+        '<span itemprop="description"><p><strong>Location:</strong> '
+        f"{in_description}</p></span>"
+        f"<span>Location:</span><span>{outside}</span>"
+        "<span>Contract Type:</span><span>Fixed Term</span>"
+        "</div>"
+    )
+
+
+def _merged_page(html, **listing):
+    from crawler_v2.simple_crawler import place_job
+
+    results, captured = read_detail_fields(html)
+    assert results == read_detail_page(html)
+    assert "locations_from_description" not in results[0]
+    job = apply_detail_reading(
+        apply_captured_fields(_listing(**listing), captured),
+        results,
+        captured,
+    )
+    place_job(job)
+    return job, results, captured
+
+
+def test_icrc_moscow_prefix_keeps_the_outside_label_and_fills_city():
+    html = _job_page(
+        "Regional Legal Coordinator",
+        "Moscow, Russian Federation.",
+        "Moscow (MOS)",
+    )
+    job, results, captured = _merged_page(html, location_raw="Moscow (MOS), Russia")
+    assert results[0]["locations"] == ["Moscow, Russian Federation.", "Moscow (MOS)"]
+    assert captured[0]["locations"] == ["Moscow, Russian Federation.", "Moscow (MOS)"]
+    assert captured[0]["locations_from_description"] == [True, False]
+    assert job["location_raw"] == "Moscow (MOS), Russia"
+    assert job["locations"] == ["Moscow (MOS)"]
+    assert job["city"] == "Moscow"
+
+
+def test_british_council_giza_keeps_the_listing_place_and_fills_city():
+    html = _job_page(
+        "Workforce Resourcing Coordinator",
+        "Cairo, Egypt",
+        "Giza, Middle East and North Africa, EG",
+    )
+    job, results, captured = _merged_page(
+        html, location_raw="Giza, Middle East and North Africa, EG"
+    )
+    assert results[0]["locations"] == [
+        "Cairo, Egypt",
+        "Giza, Middle East and North Africa, EG",
+    ]
+    assert captured[0]["locations_from_description"] == [True, False]
+    assert job["locations"] == ["Giza, Middle East and North Africa, EG"]
+    assert job["city"] == "Giza"
+
+
+def test_plan_international_region_listing_keeps_both_page_locations():
+    html = _job_page(
+        "Project Manager, Cairo Culinary Training Programme - DAPP",
+        "On site working and the role has work station is Cairo Country Office",
+        "Cairo, Egypt",
+    )
+    job, results, captured = _merged_page(
+        html, location_raw="Middle East, Eastern and Southern Africa"
+    )
+    assert results[0]["locations"] == [
+        "On site working and the role has work station is Cairo Country Office",
+        "Cairo, Egypt",
+    ]
+    assert captured[0]["locations_from_description"] == [True, False]
+    assert job["locations"] == [
+        "On site working and the role has work station is Cairo Country Office",
+        "Cairo, Egypt",
+    ]
+    assert job["city"] is None
+
+
+@pytest.mark.parametrize(
+    ("listing_place", "label", "city"),
+    [
+        ("Dakar (DAK), Senegal", "Dakar (DAK)", "Dakar"),
+        ("JERUSALEM (JER), Israel", "JERUSALEM (JER)", "Jerusalem"),
+    ],
+)
+def test_equal_in_description_and_outside_labels_stay_one_location(
+    listing_place, label, city
+):
+    html = _job_page("Delegate", label, label)
+    job, results, captured = _merged_page(html, location_raw=listing_place)
+    assert results[0]["locations"] == [label, label]
+    assert captured[0]["locations_from_description"] == [True, False]
+    assert job["locations"] == [label]
+    assert clean_locations(job["locations"]) == [label]
+    assert job["city"] == city
+
+
+def test_blank_listing_keeps_both_icrc_labels_and_an_empty_city():
+    results, captured = read_detail_fields(_ICRC)
+    job = apply_detail_reading(
+        apply_captured_fields(_listing(), captured),
+        results,
+        captured,
+    )
+    from crawler_v2.simple_crawler import place_job
+
+    place_job(job)
+    assert captured[0]["locations"] == ["Afghanistan, various sites", "Geneva (GVA)"]
+    assert job["locations"] == ["Afghanistan, various sites", "Geneva (GVA)"]
+    assert job["city"] is None
+    assert job["location_raw"] == "Afghanistan, various sites"
+
+
+def test_blank_listing_does_not_drop_equal_in_description_and_outside_labels():
+    html = _job_page("Delegate", "Dakar (DAK)", "Dakar (DAK)")
+    job, results, captured = _merged_page(html)
+    assert results[0]["locations"] == ["Dakar (DAK)", "Dakar (DAK)"]
+    assert captured[0]["locations_from_description"] == [True, False]
+    assert job["location_raw"] == "Dakar (DAK)"
+    assert job["locations"] == ["Dakar (DAK)", "Dakar (DAK)"]
+    assert job["city"] is None
+
+
+def test_a_page_without_a_description_element_keeps_both_labels():
+    html = (
+        "<h1>Pashto Interpreter</h1>"
+        "<span>Location: Afghanistan, various sites</span>"
+        "<span>Location:</span><span>Geneva (GVA)</span>"
+        "<span>Contract Type:</span><span>Max term contract</span>"
+    )
+    job, results, captured = _merged_page(
+        html, location_raw="Geneva (GVA), Afghanistan"
+    )
+    assert results[0]["locations"] == ["Afghanistan, various sites", "Geneva (GVA)"]
+    assert captured[0]["locations_from_description"] == [False, False]
+    assert job["locations"] == ["Afghanistan, various sites", "Geneva (GVA)"]
+    assert job["location_raw"] == "Geneva (GVA), Afghanistan"
+
+
+def test_jsonld_locations_still_come_from_job_location():
+    results, captured = read_detail_fields(_OXFAM)
+    assert results[0]["locations"] == ["Damascus, Damascus, Syria"]
+    assert captured[0]["locations"] == ["Damascus, Damascus, Syria"]
+    assert "locations_from_description" not in captured[0]
+
+
+_SAVED_LISTING_PLACES = {
+    "icrc-pashto.body": ("Geneva (GVA), Afghanistan", ["Geneva (GVA)"], None),
+    "icrc-first-aid.body": (
+        "Global Deployment Option",
+        ["Global Deployment Option"],
+        None,
+    ),
+    "icrc-burmese.body": (
+        "Global Deployment Option",
+        ["Global Deployment Option"],
+        None,
+    ),
+}
+
+
+def test_saved_icrc_pages_drop_the_in_description_location_when_the_listing_agrees():
+    root = Path(__file__).resolve().parents[3] / "raw-html" / "career-coverage"
+    if not root.is_dir():
+        pytest.skip("saved vacancy pages are gitignored")
+    dropped = {
+        "icrc-pashto.body": "Afghanistan, various sites",
+        "icrc-first-aid.body": "Global Field Deployment.",
+        "icrc-burmese.body": "Myanmar",
+    }
+    for name, (listing_place, kept, city) in _SAVED_LISTING_PLACES.items():
+        html = (root / name).read_text(encoding="utf-8")
+        job, results, captured = _merged_page(html, location_raw=listing_place)
+        assert dropped[name] in results[0]["locations"], name
+        assert kept[0] in results[0]["locations"], name
+        assert job["location_raw"] == listing_place, name
+        assert job["locations"] == kept, name
+        assert dropped[name] not in job["locations"], name
+        assert job["city"] == city, name
 
 
 def test_apply_captured_fields_extracts_deadline_when_blank_and_shortens_later_structured():
