@@ -96,8 +96,11 @@ EARLIER_PROJECTION_SQL = """
 SOURCE_NAMES_SQL = "SELECT id::text AS id, org_name FROM sources"
 
 # Every active or paused source with open or hidden jobs, and its latest successful read.
-SOURCE_READS_SQL = f"""
+def _source_reads_sql(has_lasting_pause: bool) -> str:
+    flag = "COALESCE(s.lasting_pause, false)" if has_lasting_pause else "false"
+    return f"""
     SELECT s.id::text AS id, s.org_name, s.status, s.created_at, s.updated_at, s.next_run_at,
+           {flag} AS lasting_pause,
            n.open_jobs, n.hidden_jobs,
            (SELECT c.ran_at FROM crawl_logs c
              WHERE c.source_id = s.id
@@ -117,6 +120,9 @@ SOURCE_READS_SQL = f"""
     JOIN sources s ON s.id = n.source_id
     WHERE s.status IN ('active', 'paused')
 """
+
+
+SOURCE_READS_SQL = _source_reads_sql(True)
 
 _TOTALS = (
     ("checked", "checked"),
@@ -264,7 +270,24 @@ def _plural(n: int, word: str) -> str:
 def load_inputs(cur, mode: str, day: date) -> MailInputs:
     """Everything the section shows. ``cur`` is a RealDictCursor."""
     inputs = MailInputs(day=day)
-    cur.execute(SOURCE_READS_SQL)
+    has_lasting = False
+    try:
+        cur.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'sources'
+                  AND column_name = 'lasting_pause')
+            """
+        )
+        found = cur.fetchone()
+        flag = None
+        if found is not None:
+            flag = found["exists"] if isinstance(found, dict) else found[0]
+        has_lasting = flag is True
+    except Exception:
+        has_lasting = False
+    cur.execute(SOURCE_READS_SQL if has_lasting else _source_reads_sql(False))
     inputs.reads = [dict(r) for r in cur.fetchall()]
     inputs.still_hidden = sum(_int(r.get("hidden_jobs")) for r in inputs.reads)
     if mode != job_check_mode.REPORT:
@@ -438,6 +461,8 @@ def _subject_alert(alerts: list[tuple[Optional[str], str]]) -> Optional[str]:
 
 
 def _next_due(row: Mapping, now: datetime) -> str:
+    if row.get("lasting_pause"):
+        return "no weekly retry"
     if row.get("status") == "paused":
         changed = _utc(row.get("updated_at"))
         if changed is None or changed + PAUSED_RETRY_AFTER <= now:
@@ -466,7 +491,9 @@ def unread_lines(reads: Iterable[Mapping], now: datetime) -> list[str]:
         days = age.days if age is not None else 0
         span = f"{_plural(days, 'day')} unread" if last else "never read"
         name = _name(row.get("org_name"))
-        if row.get("status") == "paused":
+        if row.get("lasting_pause"):
+            name += " (lasting pause)"
+        elif row.get("status") == "paused":
             name += " (paused)"
         found.append(((-at_risk, -hidden, -days, name, str(row.get("id"))),
                       f"{name} — {span}, {at_risk} at risk, {hidden} hidden,"

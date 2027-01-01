@@ -209,6 +209,9 @@ R3_DIGEST_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "r3_jobs_content_diges
 # the same psql -f path as the deploy (the file has its own BEGIN); the rollback stays held.
 PJC_MIGRATION = C1_INDEX_MIGRATION.parent / "pjc_job_check.sql"
 PJC_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "pjc_job_check_rollback.sql"
+# Lasting pause [active], after the per-job check: sources.lasting_pause.
+LP_MIGRATION = C1_INDEX_MIGRATION.parent / "lp_lasting_pause.sql"
+LP_ROLLBACK = C1_INDEX_MIGRATION.parent / "held" / "lp_lasting_pause_rollback.sql"
 STEP_SECONDS = 20
 LIFECYCLE_COLUMNS = (
     "active_at_start", "listing_complete", "listing_expected", "listing_stop", "valid_count",
@@ -274,6 +277,7 @@ def schema():
     migrate._run_psql_file(ADMIN_URL, C3_TRIGGER_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, R3_DIGEST_MIGRATION)
     migrate._run_psql_file(ADMIN_URL, PJC_MIGRATION)
+    migrate._run_psql_file(ADMIN_URL, LP_MIGRATION)
     if ADMIN_URL != TEST_URL:
         # Production's grants, for the tables this database has; and, as in production since
         # 24 October 2026, no EXECUTE on the search trigger's function for PUBLIC. The digest

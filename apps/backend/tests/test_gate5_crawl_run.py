@@ -707,6 +707,12 @@ class _PausedCursor:
     def execute(self, sql, params=None):
         self.statements.append((" ".join(sql.split()), params))
 
+    def fetchone(self):
+        last = self.statements[-1][0] if self.statements else ""
+        if "information_schema.columns" in last:
+            return {"exists": True}
+        return None
+
     def fetchall(self):
         return list(self._rows)
 
@@ -765,8 +771,10 @@ def test_paused_retry_casts_the_ids_to_uuid_array():
     """sources.id is uuid and psycopg2 sends a list of str as text[]: without the cast,
     PostgreSQL refuses `uuid = text` (live fault, 26 December 2026)."""
     summary, conn = _paused_retry([{"id": uuid.UUID(P1), "org_name": None}])
-    select = next(sql for sql, _p in conn.cursor_obj.statements if sql.startswith("SELECT"))
+    select = next(sql for sql, _p in conn.cursor_obj.statements
+                  if sql.startswith("SELECT") and "FROM sources" in sql)
     assert "FROM sources WHERE status = 'paused'" in select
+    assert "lasting_pause IS NOT TRUE" in select
     assert "FOR NO KEY UPDATE SKIP LOCKED" in select
     sql, params = _retry_update(conn)
     assert "WHERE id = ANY(%s::uuid[])" in sql
@@ -807,6 +815,32 @@ def test_after_a_paused_retry_an_infra_failure_or_a_success_does_not_pause():
     assert _finished_after_retry(failures, "fail", **infra) == (failures, "active")
     ok = {"counts": {"found": 3, "inserted": 1, "updated": 0, "skipped": 0}}
     assert _finished_after_retry(failures, "ok", **ok) == (0, "active")
+
+
+def test_paused_retry_skips_lasting_pause_when_the_column_exists():
+    _summary, conn = _paused_retry([{"id": P1, "org_name": "Paused One"}])
+    select = next(sql for sql, _p in conn.cursor_obj.statements
+                  if sql.startswith("SELECT") and "FROM sources" in sql)
+    assert "lasting_pause IS NOT TRUE" in select
+
+
+def test_a_missing_lasting_pause_column_still_runs_the_weekly_retry():
+    class _Missing(_PausedCursor):
+        def fetchone(self):
+            last = self.statements[-1][0] if self.statements else ""
+            if "information_schema.columns" in last:
+                return {"exists": False}
+            return None
+
+    orch = CrawlerOrchestrator("postgresql://example")
+    conn = _PausedConn([{"id": P1, "org_name": "Paused One"}])
+    conn.cursor_obj = _Missing([{"id": P1, "org_name": "Paused One"}])
+    orch._get_db_conn = lambda: conn
+    summary = orch._paused_retry_once()
+    assert summary["retried"] == 1
+    select = next(sql for sql, _p in conn.cursor_obj.statements
+                  if sql.startswith("SELECT") and "FROM sources" in sql)
+    assert "lasting_pause IS NOT TRUE" not in select
 
 
 def test_run_due_returns_at_once_and_does_not_queue_a_source_twice():

@@ -584,8 +584,9 @@ class _Run:
         action, needs_guard = rules.decide(job, entry["verdict"], self.day)
         if needs_guard:
             src = self.sources[job.source_id]
-            if not rules.guard_allows(job.seen_at, src.attempt_at, self.now(),
-                                      long_window=src.long_window):
+            if src.uses_listing_guard and not rules.guard_allows(
+                    job.seen_at, src.attempt_at, self.now(),
+                    long_window=src.long_window):
                 return True, None, True
         return True, action, False
 

@@ -989,3 +989,13 @@ def test_an_early_wake_from_the_overnight_sleep_waits_for_the_next_day(world):
     assert early[1] == 7200
     assert world.batches == [NOON, datetime(2026, 12, 31, 0, 1, tzinfo=timezone.utc)]
     assert _names(world) == ["pass", "paused", "mail"] * 2
+
+
+def test_the_weekly_retry_sql_skips_lasting_pause_and_keeps_auto_pause():
+    from pathlib import Path
+
+    source = Path(orchestrator.__file__).read_text(encoding="utf-8")
+    retry = source[source.index("def _paused_retry_once"):]
+    retry = retry[:retry.index("async def paused_retry_once")]
+    assert "AND lasting_pause IS NOT TRUE" in retry
+    assert "WHERE status = 'paused'" in retry

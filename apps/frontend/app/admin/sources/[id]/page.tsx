@@ -32,6 +32,7 @@ type SourceDetail = {
   last_crawl_status: string | null;
   last_crawl_message: string | null;
   consecutive_failures: number | null;
+  lasting_pause?: boolean | null;
 };
 
 type CrawlLog = {
@@ -171,7 +172,9 @@ export default function SourceDetailPage() {
     ['URL', source.careers_url],
     ['Type', source.source_type],
     ['Organisation type', source.org_type || '—'],
-    ['Status', source.status],
+    ['Status', source.status === 'paused'
+      ? (source.lasting_pause ? 'paused (lasting pause)' : 'paused (auto-pause)')
+      : source.status],
     ['Base schedule', `${resolveEffectiveSchedule(source.crawl_frequency_days, source.org_type).summaryLabel}. ${ADAPTIVE_SCHEDULE_NOTE}`],
     ['Last crawl', adminDateTime(source.last_crawled_at)],
     ['Next crawl', adminDateTime(source.next_run_at)],
