@@ -262,6 +262,7 @@ def _visible_fields(soup: BeautifulSoup, row: dict) -> dict:
     language = None
     posted: list[str] = []
     remote = False
+    element = None
     if posting is not None:
         posted = _microdata_values(posting, "datePosted")
         remote = _REMOTE_TYPE in _microdata_values(posting, "jobLocationType")
@@ -281,9 +282,38 @@ def _visible_fields(soup: BeautifulSoup, row: dict) -> dict:
         "language": language,
         "remote": remote,
         "locations": list(row["locations"]),
+        "locations_from_description": _location_origins(soup, element),
         "place": None,
         "region": None,
     }
+
+
+def _inside_element(tag: Tag, element: Tag | None) -> bool:
+    if element is None:
+        return False
+    return tag is element or element in tag.parents
+
+
+def _location_origins(soup: BeautifulSoup, description: Tag | None) -> list[bool]:
+    """Whether each collected Location value came from inside the description element.
+
+    The walk matches `_label_values`, so the flags stay in the same order as `locations`.
+    """
+    found = []
+    for tag in soup.find_all(True):
+        if _hidden(tag):
+            continue
+        parsed = _label_text(_own_text(tag), _LABELS)
+        if parsed is None:
+            continue
+        label, inline = parsed
+        if _LABELS[label] != "locations":
+            continue
+        value = _evidence(_plain(inline) if inline is not None else _sibling_value(tag))
+        if value is None:
+            continue
+        found.append(_inside_element(tag, description))
+    return found
 
 
 def _single(values: list[str]) -> str | None:
@@ -439,12 +469,53 @@ _LISTING_FIELDS = (
 )
 
 
-def apply_detail_reading(job: dict, results: list) -> dict:
+def _outside_agrees_with_listing(outside: str, listing_raw: str) -> bool:
+    """True when the outside label equals listing location_raw, or is its prefix before ', '."""
+    listing = _clean(listing_raw)
+    label = _clean(outside)
+    if not listing or not label:
+        return False
+    return listing == label or listing.startswith(label + ", ")
+
+
+def _keep_listing_agreed_locations(locations, in_description, listing_raw) -> list[str]:
+    """Drop in-description Location values when the outside label agrees with the listing.
+
+    The rule fires only when listing location_raw is filled, at least one Location label
+    sits outside the description element, and every outside label agrees with that listing.
+    Blank listing values, a missing description element, and pages whose outside label
+    disagrees keep every collected location.
+    """
+    texts = []
+    flags = []
+    source = locations if isinstance(locations, list) else []
+    origins = in_description if isinstance(in_description, list) else []
+    aligned = len(origins) == len(source)
+    for index, item in enumerate(source):
+        text = _plain(item)
+        if text is None:
+            continue
+        texts.append(text)
+        flags.append(bool(origins[index]) if aligned else False)
+    if _blank_listing(listing_raw) or not aligned:
+        return texts
+    outside = [text for text, inside in zip(texts, flags) if not inside]
+    if not outside or not any(flags):
+        return texts
+    listing = listing_raw if isinstance(listing_raw, str) else ""
+    if not all(_outside_agrees_with_listing(value, listing) for value in outside):
+        return texts
+    return outside
+
+
+def apply_detail_reading(job: dict, results: list, captured: list | None = None) -> dict:
     """Return the listing row, filling blank evidence from one reader result.
 
     Several results leave the row unchanged. Title, apply URL, and reference
     are never written. The stored value is the first non-blank item in the
-    order read_detail_page returned it.
+    order read_detail_page returned it. When listing location_raw is already
+    filled, it stays filled. A blank listing does not fire the listing-agreement
+    rule, so the first reader location can still fill it.
     """
     if not isinstance(job, dict):
         return {}
@@ -452,10 +523,20 @@ def apply_detail_reading(job: dict, results: list) -> dict:
     if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
         return updated
     row = results[0]
+    fields = None
+    if isinstance(captured, list) and len(captured) == 1 and isinstance(captured[0], dict):
+        fields = captured[0]
     for field, source in _LISTING_FIELDS:
         if not _blank_listing(updated.get(field)):
             continue
-        value = _first_nonblank(row.get(source))
+        values = row.get(source)
+        if source == "locations" and fields is not None:
+            values = _keep_listing_agreed_locations(
+                fields.get("locations") or values,
+                fields.get("locations_from_description"),
+                updated.get("location_raw"),
+            )
+        value = _first_nonblank(values)
         if value is not None:
             updated[field] = value
     return updated
@@ -489,7 +570,11 @@ def apply_captured_fields(job: dict, captured: list) -> dict:
         value = value if field == "description" else _first_nonblank(value)
         if isinstance(value, str) and value.strip():
             updated[field] = value
-    locations = [text for item in row.get("locations") or [] if (text := _plain(item))]
+    locations = _keep_listing_agreed_locations(
+        row.get("locations"),
+        row.get("locations_from_description"),
+        updated.get("location_raw"),
+    )
     if locations and not updated.get("locations"):
         updated["locations"] = locations
     if row.get("remote") is True:

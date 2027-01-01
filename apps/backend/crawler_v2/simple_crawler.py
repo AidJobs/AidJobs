@@ -2297,7 +2297,8 @@ class SimpleCrawler:
         try:
             listing_deadline = job.get('deadline')
             results, captured = read_detail_fields(html)
-            job = apply_captured_fields(apply_detail_reading(job, results), captured)
+            # Filter page locations against the listing place before a blank listing is filled.
+            job = apply_detail_reading(apply_captured_fields(job, captured), results, captured)
             read_deadline = job.get('deadline')
             # Day-first, the order the save step uses for every deadline.
             if read_deadline and read_deadline != listing_deadline:
