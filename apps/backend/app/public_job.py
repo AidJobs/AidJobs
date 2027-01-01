@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from contracts.captured import present_contact_placeholder
 from contracts.open_job import is_open
+from contracts.roster import is_roster_title
 
 CLOSED_GRACE_DAYS = 30
 
@@ -138,6 +139,20 @@ def date_posted_for_markup(job: dict[str, Any]) -> Optional[date]:
     return _as_date(job.get("created_at"))
 
 
+def listed_on_for_sort(job: dict[str, Any]) -> Optional[date]:
+    """Recommended-order date for an undated job: the earlier of posted_on and first seen.
+
+    First seen is the UTC day of first_seen_at, else created_at. A later posted_on
+    cannot jump the queue.
+    """
+    posted = _as_date(job.get("posted_on"))
+    first_dt = _as_datetime(job.get("first_seen_at")) or _as_datetime(job.get("created_at"))
+    first = first_dt.astimezone(timezone.utc).date() if first_dt is not None else None
+    if posted is not None and first is not None:
+        return posted if posted <= first else first
+    return posted or first
+
+
 def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
     """Whitelist fields for the public job page (no admin-only enrichment)."""
     out: dict[str, Any] = {}
@@ -155,4 +170,8 @@ def public_job_payload(job: dict[str, Any]) -> dict[str, Any]:
     dp = date_posted_for_markup(job)
     out["valid_through"] = vt.isoformat() if vt else None
     out["date_posted"] = dp.isoformat() if dp else None
+    listed = listed_on_for_sort(job)
+    out["listed_on"] = listed.isoformat() if listed else None
+    title = job.get("title")
+    out["roster_like"] = is_roster_title(title if isinstance(title, str) else None)
     return out

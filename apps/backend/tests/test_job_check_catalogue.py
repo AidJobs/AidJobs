@@ -26,7 +26,7 @@ PUBLIC_KEYS = [
     "id", "org_name", "title", "location_raw", "country_iso", "is_remote", "locations",
     "deadline", "apply_url", "last_seen_at", "posted_on", "created_at", "first_seen_at",
     "working_end_at", "description", "contract_type", "work_modality", "salary_range_text",
-    "facts", "valid_through", "date_posted",
+    "facts", "valid_through", "date_posted", "listed_on", "roster_like",
 ]
 JOB_KEYS = [
     "id", "org_name", "title", "location_raw", "country_iso", "level_norm", "career_type",

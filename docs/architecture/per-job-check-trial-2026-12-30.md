@@ -1,6 +1,6 @@
 # Per-job check trial and plan (30 December 2026)
 
-**Status: approved by the owner on 31 December 2026, with changes.** This file records the findings of the trial for decisions 2 and 3 in `job-freshness-decisions-2026-12-30.md`, the contract amendment and the build plan. Sections 7 and 8 are approved with the changes listed at the top of each, and all six decisions in section 10 are accepted. Of section 9, only the contract text is approved; the rest is a proposed design. The amendment is applied in `aidjobs-migration-contract.md`, effective when that record merges. Today's D-7 rules stay in force until switch-on. Sections 1 to 6, 11 and 12 are the trial record of 30 December, unchanged apart from two dated notes in sections 2 and 5; the 22 January date in section 1 is replaced by the schedule in section 8.
+**Status: approved by the owner on 31 December 2026, with changes.** This file records the findings of the trial for decisions 2 and 3 in `job-freshness-decisions-2026-12-30.md`, the contract amendment and the build plan. Sections 7 and 8 are approved with the changes listed at the top of each, and all six decisions in section 10 are accepted. The contract text of section 9 was approved and applied on 31 December 2026. The rest of section 9 is the approved build design (owner approval of 31 December 2026 for this build). The amendment is applied in `aidjobs-migration-contract.md`, effective when that record merges. Today's D-7 rules stay in force until switch-on. Sections 1 to 6, 11 and 12 are the trial record of 30 December, unchanged apart from two dated notes in sections 2 and 5; the 22 January date in section 1 is replaced by the schedule in section 8.
 
 Investigation for the owner's decisions 2 and 3 of 30 December 2026 (evening). No code changes and no database writes. Code read from `main` at `72ca124c` (C-7). Database snapshot 15:16 UTC; fetches 15:24–15:40 UTC.
 
@@ -531,11 +531,11 @@ Not recommended: a pause of D-7's shelf re-check. It would need this extra claus
 2. To reverse a bad day, an approved one-off statement returns each id in `applied` to its prior state if it is still as the run left it and its deadline has not passed.
 3. Returning to D-7, including by reverting code, needs its own approved PR. The column and table can stay; a held rollback file drops them later.
 
-## 9. Search order (decision 3; contract text approved 31 December 2026, design proposed)
+## 9. Search order (decision 3; contract text and build design approved 31 December 2026)
 
-**Status, 31 December 2026.** The owner approved the two contract edits quoted below, and they are applied in `aidjobs-migration-contract.md` with the date 31 December 2026 (the quote keeps 30 December as drafted). `public-ux-direction.md` is updated. The search order may be built during the report-only week, after the per-job build PRs have merged; the timing in the next paragraph and in 8.14 no longer applies. The rest of this section is the proposed design for that later build. It is not one of the six decisions in section 10, and the build needs its own approval.
+**Status, 31 December 2026.** The owner approved the two contract edits quoted below, and they are applied in `aidjobs-migration-contract.md` with the date 31 December 2026 (the quote keeps 30 December as drafted). `public-ux-direction.md` is updated. The owner approved this section as the build design on 31 December 2026, during the report-only week after the per-job build PRs merged. The timing in the next paragraph and in 8.14 no longer applies. The contract text itself is not rewritten in the build pull request.
 
-Built after switch-on and the iCIMS fix. Today `sort_by_deadline` puts undated jobs after all 915 dated ones, alphabetically.
+Until this build is merged, `sort_by_deadline` puts undated jobs after all dated ones, alphabetically.
 
 **Order:** dated jobs as now; then undated vacancies newest first; then undated roster-like jobs newest first; then jobs unconfirmed over 30 days. The two-in-a-row organisation limit applies inside each group. Two consequences for the owner: the 12 dated roster jobs stay among dated vacancies, and a real vacancy unconfirmed over 30 days sits below roster jobs. "Soonest deadline" is unchanged.
 
@@ -548,7 +548,7 @@ Built after switch-on and the iCIMS fix. Today `sort_by_deadline` puts undated j
 
 **Plumbing:** add both dates to `OPEN_JOB_COLUMNS_SQL`, `load_open_landing_jobs`, the job-by-id query and `digest_rows_sql`, and include them in `DigestRow.key()`. Compute `listed_on` and `roster_like` in `enrich_index_row`, which both rebuild paths use, and add the roster pattern to `_rules_key`. Expose both on cards, in the public job payload, in `toRawJob.ts` and in the `rememberJob` call in `PublicSite.tsx`, so `jobs.ts` matches. Update the contract fixtures. No migration.
 
-**Contract text for that PR:** in §2, after "(rule 15; direction in `public-ux-direction.md`)." add the paragraph "Amended by the user on 30 December 2026: in the Recommended order, jobs without a deadline are listed newest first by posting or first-seen date, with roster-like titles below the others. The order stays the same for every visitor." In the §6 roster bullet replace "**excluded from the 3,000 count only**" with "**excluded from the 3,000 count** and, without a deadline, **listed below other such jobs in the Recommended order**". Update `public-ux-direction.md`.
+**Contract text:** applied on 31 December 2026 in §2 and §6. The build pull request does not rewrite that contract text.
 
 **Roster matches:** `contracts/roster.py` matches 50 open titles, 38 undated, 23 of those from CIMMYT. It currently has no caller outside tests.
 

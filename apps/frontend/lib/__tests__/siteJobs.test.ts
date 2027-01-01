@@ -9,6 +9,7 @@ import {
   matchesDeadline,
   normaliseJobs,
   recommendedOrder,
+  sortByDeadline,
   utcDay,
   WORK_STYLE_REMOTE_LABEL,
   type DeadlineFilter,
@@ -289,12 +290,160 @@ describe('Recommended order', () => {
         raw('u3', { deadline: '2026-10-26' }),
         raw('o1', { org: 'Oxfam GB', deadline: '2026-11-20' }),
         raw('old', { deadline: '2026-10-23', last_seen_at: '2026-09-01T08:00:00+00:00' }),
-        raw('open', { deadline: null }),
+        raw('open', { deadline: null, listed_on: '2026-10-01' }),
       ],
       TODAY,
       utcDay,
     );
     expect(recommendedOrder(jobs).map((j) => j.id)).toEqual(['u1', 'u2', 'o1', 'u3', 'open', 'old']);
+  });
+
+  it('sorts undated vacancies newest first and puts undated roster-like jobs after them', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('dated', { deadline: '2026-11-01', org: 'A' }),
+        raw('vac-old', { listed_on: '2026-08-01', org: 'B', title: 'Finance Officer' }),
+        raw('vac-new', { listed_on: '2026-10-20', org: 'C', title: 'Health Officer' }),
+        raw('roster', {
+          listed_on: '2026-10-22',
+          org: 'D',
+          title: 'Talent Pool',
+          roster_like: true,
+        }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(recommendedOrder(jobs).map((j) => j.id)).toEqual([
+      'dated',
+      'vac-new',
+      'vac-old',
+      'roster',
+    ]);
+  });
+
+  it('breaks listed_on ties by job id', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('bbb', { listed_on: '2026-10-01', org: 'A' }),
+        raw('aaa', { listed_on: '2026-10-01', org: 'B' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(recommendedOrder(jobs).map((j) => j.id)).toEqual(['aaa', 'bbb']);
+  });
+
+  it('applies the two-in-a-row organisation limit inside each undated group', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('v1', { listed_on: '2026-10-20', org: 'Same' }),
+        raw('v2', { listed_on: '2026-10-19', org: 'Same' }),
+        raw('v3', { listed_on: '2026-10-18', org: 'Same' }),
+        raw('v-other', { listed_on: '2026-01-01', org: 'Other' }),
+        raw('r1', { listed_on: '2026-10-20', org: 'Same', roster_like: true, title: 'Talent Pool A' }),
+        raw('r2', { listed_on: '2026-10-19', org: 'Same', roster_like: true, title: 'Talent Pool B' }),
+        raw('r3', { listed_on: '2026-10-18', org: 'Same', roster_like: true, title: 'Talent Pool C' }),
+        raw('r-other', {
+          listed_on: '2026-01-01',
+          org: 'Other',
+          roster_like: true,
+          title: 'General Application',
+        }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(recommendedOrder(jobs).map((j) => j.id)).toEqual([
+      'v1',
+      'v2',
+      'v-other',
+      'v3',
+      'r1',
+      'r2',
+      'r-other',
+      'r3',
+    ]);
+  });
+
+  it('leaves Soonest deadline alphabetical for undated jobs', () => {
+    const jobs = normaliseJobs(
+      [
+        raw('z', { title: 'Zebra', listed_on: '2026-10-22' }),
+        raw('a', { title: 'Alpha', listed_on: '2026-01-01' }),
+        raw('d', { title: 'Dated', deadline: '2026-10-24' }),
+      ],
+      TODAY,
+      utcDay,
+    );
+    expect(sortByDeadline(jobs).map((j) => j.id)).toEqual(['d', 'a', 'z']);
+  });
+
+  it('agrees with the backend Recommended order fixture', () => {
+    const FRESH = '2026-12-30T08:00:00+00:00';
+    const STALE = '2026-11-20T08:00:00+00:00';
+    const today = Date.UTC(2026, 11, 31);
+    const jobs = normaliseJobs(
+      [
+        raw('d-soon', {
+          title: 'Soon',
+          org: 'Org A',
+          deadline: '2027-01-05',
+          last_seen_at: FRESH,
+          listed_on: '2026-06-01',
+        }),
+        raw('d-later', {
+          title: 'Later',
+          org: 'Org B',
+          deadline: '2027-02-01',
+          last_seen_at: FRESH,
+          listed_on: '2026-12-01',
+        }),
+        raw('u-new', {
+          title: 'Vacancy New',
+          org: 'Org A',
+          last_seen_at: FRESH,
+          listed_on: '2026-12-20',
+        }),
+        raw('u-old', {
+          title: 'Vacancy Old',
+          org: 'Org B',
+          last_seen_at: FRESH,
+          listed_on: '2026-10-01',
+        }),
+        raw('u-roster', {
+          title: 'Talent Pool',
+          org: 'Org C',
+          last_seen_at: FRESH,
+          listed_on: '2026-12-25',
+          roster_like: true,
+        }),
+        raw('stale-dated', {
+          title: 'Stale Dated',
+          org: 'Org A',
+          deadline: '2027-01-02',
+          last_seen_at: STALE,
+          listed_on: '2026-01-01',
+        }),
+        raw('stale-vac', {
+          title: 'Stale Vacancy',
+          org: 'Org B',
+          last_seen_at: STALE,
+          listed_on: '2026-12-28',
+        }),
+      ],
+      today,
+      utcDay,
+    );
+    expect(recommendedOrder(jobs).map((j) => j.id)).toEqual([
+      'd-soon',
+      'd-later',
+      'u-new',
+      'u-old',
+      'u-roster',
+      'stale-dated',
+      'stale-vac',
+    ]);
   });
 });
 

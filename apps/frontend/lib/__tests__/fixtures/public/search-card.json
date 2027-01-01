@@ -8,6 +8,8 @@
   "deadline": "2027-06-01",
   "apply_url": "https://example.org/apply/program-officer",
   "last_seen_at": "2026-12-01T12:00:00+00:00",
+  "listed_on": "2026-11-01",
+  "roster_like": false,
   "org_type": "nonprofit",
   "ein_verified": true,
   "facts": {}

@@ -62,6 +62,8 @@ describe('toRawJob', () => {
       deadline: '2026-11-01',
       apply_url: 'https://jobs.example.org/0',
       last_seen_at: '2026-10-22T10:00:00+00:00',
+      listed_on: null,
+      roster_like: false,
       // UX-32: org_type / ein_verified kept for hub membership in the composer.
       org_type: null,
       ein_verified: false,
@@ -100,6 +102,15 @@ describe('toRawJob', () => {
   it('whitelists boolean is_remote from search items', () => {
     expect(toRawJob(item(0, { is_remote: true }))?.is_remote).toBe(true);
     expect(toRawJob(item(1, { is_remote: 'yes' }))?.is_remote).toBe(false);
+  });
+
+  it('keeps listed_on and roster_like from search cards', () => {
+    expect(
+      toRawJob(item(0, { listed_on: '2026-11-01T12:00:00+00:00', roster_like: true })),
+    ).toMatchObject({
+      listed_on: '2026-11-01',
+      roster_like: true,
+    });
   });
 
   it('keeps server facts and strips other enrichment fields', () => {

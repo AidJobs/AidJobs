@@ -12,6 +12,8 @@ export type SearchCardItem = {
   deadline?: unknown;
   apply_url?: unknown;
   last_seen_at?: unknown;
+  listed_on?: unknown;
+  roster_like?: unknown;
   org_type?: unknown;
   ein_verified?: unknown;
   facts?: unknown;
@@ -39,6 +41,8 @@ export function toRawJob(item: SearchCardItem): RawJob | null {
     deadline: text(item.deadline)?.slice(0, 10) ?? null,
     apply_url: applyUrl,
     last_seen_at: text(item.last_seen_at),
+    listed_on: text(item.listed_on)?.slice(0, 10) ?? null,
+    roster_like: item.roster_like === true,
     // Whitelist: org_type / ein_verified (hubs) + facts; strip every other field.
     org_type: text(item.org_type),
     ein_verified: item.ein_verified === true,

@@ -166,7 +166,8 @@ def digest_rows_sql() -> str:
     SELECT j.id::text,
            CASE WHEN j.content_digest IS NULL THEN {digest_sql('j')}
                 ELSE j.content_digest END,
-           {last_seen_column_sql('j')}, s.org_type, o.ein, o.excluded_reason
+           {last_seen_column_sql('j')}, s.org_type, o.ein, o.excluded_reason,
+           j.posted_on, j.first_seen_at, j.created_at
     FROM jobs j
     LEFT JOIN sources s ON s.id = j.source_id
     LEFT JOIN organisations o ON o.id = j.organisation_id
@@ -219,9 +220,15 @@ class DigestRow(NamedTuple):
     org_type: Any
     ein: Any
     excluded_reason: Any
+    posted_on: Any = None
+    first_seen_at: Any = None
+    created_at: Any = None
 
     def key(self) -> tuple:
-        return (self.digest, self.org_type, self.ein, self.excluded_reason)
+        # last_seen_at stays out: a sighting takes the re-seen path. The sort dates
+        # belong here so a posted_on or first-seen change rebuilds listed_on.
+        return (self.digest, self.org_type, self.ein, self.excluded_reason,
+                self.posted_on, self.first_seen_at, self.created_at)
 
 
 def _connect():
@@ -686,10 +693,12 @@ def _rules_key() -> tuple:
     from app import public_search_index as psi
     from app import title_facts_cache as tfc
     from contracts import open_job
+    from contracts.roster import ROSTER_TITLE_RE
 
     return (
         tfc._rules_version(),
         open_job.OPEN_JOBS_SQL,
+        ROSTER_TITLE_RE.pattern,
         tfc.OPEN_JOBS_SQL,
         lm.INDEX_ON,
         lm.JOBS_ON_LANDING,
