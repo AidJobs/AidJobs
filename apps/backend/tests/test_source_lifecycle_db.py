@@ -24,9 +24,12 @@ from contracts.run_ownership import SOURCE_DELETED_MESSAGE, SOURCE_LIVE_SQL, Sou
 # `db` and `schema` are its fixtures; pytest finds them by these names.
 from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
+    LP_MIGRATION,
+    LP_ROLLBACK,
     TEST_URL,
     _add_source,
     _crawler,
+    _migrate_runner,
     _orch,
     _sql,
     db,
@@ -577,7 +580,7 @@ def test_resume_of_a_lasting_pause_clears_the_flag_and_leaves_next_run_at(routes
     assert nxt == before[0] and failures == before[1]
 
 
-def test_list_and_get_return_lasting_pause_and_a_missing_column_is_false(routes, monkeypatch):
+def test_list_and_get_return_lasting_pause_and_a_missing_column_is_false(routes):
     sources, _jm = routes
     source = _add_source("Held", status="paused")
     _sql("UPDATE sources SET lasting_pause = TRUE WHERE id = %s", (source["id"],))
@@ -586,7 +589,6 @@ def test_list_and_get_return_lasting_pause_and_a_missing_column_is_false(routes,
     listed = sources.list_sources(None, admin="test-admin")
     item = next(row for row in listed["data"]["items"] if row["id"] == source["id"])
     assert item["lasting_pause"] is True
-    from tests.test_crawl_ownership import LP_ROLLBACK, LP_MIGRATION
     _sql(LP_ROLLBACK.read_text(encoding="utf-8"))
     try:
         missing = sources.get_source(source["id"], admin="test-admin")
@@ -600,7 +602,6 @@ def test_list_and_get_return_lasting_pause_and_a_missing_column_is_false(routes,
         assert summary["retried"] == 1
         assert _sql("SELECT status FROM sources WHERE id = %s", (source["id"],))[0][0] == "active"
     finally:
-        from tests.test_crawl_ownership import _migrate_runner, ADMIN_URL
         _migrate_runner()._run_psql_file(ADMIN_URL, LP_MIGRATION)
 
 

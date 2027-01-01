@@ -181,7 +181,9 @@ def test_lasting_pause_is_labelled_and_does_not_promise_a_weekly_retry(migrated,
     inputs = _load("hold")
     lines = _mail().unread_lines(inputs.reads, NOW)
     assert "Held (lasting pause) — 8 days unread, 0 at risk, 1 hidden, no weekly retry" in lines
-    assert "Paused (paused) — 8 days unread, 0 at risk, 1 hidden, weekly retry from 2027-01-25" in lines
+    paused_line = (
+        "Paused (paused) — 8 days unread, 0 at risk, 1 hidden, weekly retry from 2027-01-25")
+    assert paused_line in lines
     section = "\n".join(_mail().build_section("hold", inputs, NOW).lead)
     held_line = next(line for line in section.splitlines() if "Held (lasting pause)" in line)
     assert "no weekly retry" in held_line
