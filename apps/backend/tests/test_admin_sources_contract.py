@@ -107,7 +107,8 @@ def test_a_found_source_keeps_its_shape(database):
     database(row)
     response = _app().get(f"/api/admin/sources/{SID}")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "data": row, "error": None}
+    assert response.json() == {
+        "status": "ok", "data": {**row, "lasting_pause": False}, "error": None}
 
 
 def test_an_update_without_fields_is_still_400(database):
@@ -168,3 +169,12 @@ def test_presets_routes_are_gone():
     client = _app()
     assert client.get("/api/admin/presets/sources").status_code == 404
     assert client.get("/api/admin/presets/sources/ReliefWeb%20Jobs").status_code == 404
+
+
+def test_a_missing_lasting_pause_column_is_treated_as_false(database):
+    row = {"id": SID, "org_name": "Example", "careers_url": "https://example.org/jobs"}
+    database(row, fail_on={"lasting_pause": psycopg2.errors.UndefinedColumn(
+        'column "lasting_pause" does not exist')})
+    response = _app().get(f"/api/admin/sources/{SID}")
+    assert response.status_code == 200
+    assert response.json()["data"]["lasting_pause"] is False

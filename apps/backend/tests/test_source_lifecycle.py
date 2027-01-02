@@ -124,7 +124,8 @@ def test_an_edit_to_active_or_paused_goes_through(database, status):
     row = {"id": SID, "status": status}
     log = database({"UPDATE sources": [row]})
     response = _sources_app().patch(f"/api/admin/sources/{SID}", json={"status": status})
-    assert response.status_code == 200 and response.json()["data"] == row
+    assert response.status_code == 200
+    assert response.json()["data"] == {**row, "lasting_pause": False}
     assert log[-1] == "COMMIT"
 
 
@@ -381,7 +382,8 @@ def test_an_edit_of_a_pending_source_without_a_status_goes_through(database):
     row = {"id": SID, "status": "pending_validation", "org_name": "Renamed"}
     log = database({"UPDATE sources": [row]})
     response = _sources_app().patch(f"/api/admin/sources/{SID}", json={"org_name": "Renamed"})
-    assert response.status_code == 200 and response.json()["data"] == row
+    assert response.status_code == 200
+    assert response.json()["data"] == {**row, "lasting_pause": False}
     update = next(s for s in log if s.startswith("UPDATE sources"))
     assert "pending_validation" not in update
 
@@ -556,3 +558,59 @@ def test_each_migration_file_is_one_transaction_with_its_timeouts(name):
                                "SET LOCAL statement_timeout = '60s';"]
     assert statements[-1] == "COMMIT;"
     assert text.count("BEGIN;") == 1 and text.count("COMMIT;") == 1
+
+
+# Lasting pause -----------------------------------------------------------------------------
+
+def test_pause_sets_lasting_pause_and_resume_clears_it(database):
+    log = database({"UPDATE sources": [{"id": SID, "status": "paused"}]})
+    paused = _sources_app().patch(f"/api/admin/sources/{SID}", json={"status": "paused"})
+    assert paused.status_code == 200
+    update = next(s for s in log if s.startswith("UPDATE sources"))
+    assert "lasting_pause = TRUE" in update
+    log = database({"UPDATE sources": [{"id": SID, "status": "active"}]})
+    resumed = _sources_app().patch(f"/api/admin/sources/{SID}", json={"status": "active"})
+    assert resumed.status_code == 200
+    update = next(s for s in log if s.startswith("UPDATE sources"))
+    assert "lasting_pause = FALSE" in update
+    set_clause = update.split(" WHERE ", 1)[0]
+    assert "consecutive_failures" not in set_clause and "next_run_at" not in set_clause
+
+
+def test_lasting_pause_of_an_already_paused_source_does_not_set_it_active(database):
+    log = database({"UPDATE sources": [{"id": SID, "status": "paused", "lasting_pause": True}]})
+    response = _sources_app().patch(
+        f"/api/admin/sources/{SID}", json={"lasting_pause": True})
+    assert response.status_code == 200
+    assert response.json()["data"]["status"] == "paused"
+    assert response.json()["data"]["lasting_pause"] is True
+    update = next(s for s in log if s.startswith("UPDATE sources"))
+    assert "lasting_pause = TRUE" in update
+    assert "status = %s" not in update
+    assert "AND status = 'paused'" in update
+
+
+def test_list_and_get_return_lasting_pause(database):
+    row = {"id": SID, "org_name": "Example", "status": "paused", "lasting_pause": True}
+    database({"COUNT(*)": [{"count": 1}], "FROM sources": [row]})
+    listed = _sources_app().get("/api/admin/sources")
+    assert listed.status_code == 200
+    assert listed.json()["data"]["items"][0]["lasting_pause"] is True
+    database({"FROM sources": [row]})
+    got = _sources_app().get(f"/api/admin/sources/{SID}")
+    assert got.status_code == 200
+    assert got.json()["data"]["lasting_pause"] is True
+
+
+def test_a_missing_lasting_pause_column_is_treated_as_false_on_list_and_get(database):
+    row = {"id": SID, "org_name": "Example", "status": "paused"}
+    missing = psycopg2.errors.UndefinedColumn('column "lasting_pause" does not exist')
+    database({"COUNT(*)": [{"count": 1}], "FROM sources": [row]},
+             fail_on={"lasting_pause": missing})
+    listed = _sources_app().get("/api/admin/sources")
+    assert listed.status_code == 200
+    assert listed.json()["data"]["items"][0]["lasting_pause"] is False
+    database({"FROM sources": [row]}, fail_on={"lasting_pause": missing})
+    got = _sources_app().get(f"/api/admin/sources/{SID}")
+    assert got.status_code == 200
+    assert got.json()["data"]["lasting_pause"] is False

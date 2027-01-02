@@ -808,6 +808,47 @@ def test_the_guard_spares_jobs_without_a_recent_attempt(w):
     assert w.counts()["guarded"] == 1 and "guarded" in w.counts()["alerts"]
 
 
+def test_lasting_paused_jobs_are_not_guarded_forever_after_switch_on(w):
+    lasting = w.source(status="paused", healthy=False)
+    w.q("UPDATE sources SET lasting_pause = true WHERE id = %s", (lasting,))
+    hide_me = w.job(lasting, 20)
+    expire_me = w.job(lasting, 35, hidden=20)
+    w.run()
+    assert w.state(hide_me) == "hidden"
+    assert w.state(expire_me) == "expired"
+    assert w.counts().get("guarded", 0) == 0
+
+
+def test_lasting_paused_hide_and_expire_still_need_that_days_verdict(w):
+    lasting = w.source(status="paused", healthy=False)
+    w.q("UPDATE sources SET lasting_pause = true WHERE id = %s", (lasting,))
+    hide_me = w.job(lasting, 20)
+    expire_me = w.job(lasting, 35, hidden=20)
+    w.q("INSERT INTO crawl_locks (source_id, locked_at) VALUES (%s, %s)",
+        (lasting, w.clock.now))
+    w.run()
+    assert w.state(hide_me) == "visible"
+    assert w.state(expire_me) == "hidden"
+    w.q("DELETE FROM crawl_locks WHERE source_id = %s", (lasting,))
+    w.next_day()
+    w.run()
+    assert w.state(hide_me) == "hidden"
+    assert w.state(expire_me) == "expired"
+
+
+def test_auto_paused_jobs_still_need_the_ten_day_listing_attempt_window(w):
+    paused = w.source(status="paused", healthy=False)
+    w.crawl(paused, hours=24 * 11, status="failed", seen=0, message="HTTP 500")
+    gone = w.job(paused, 35, hidden=20)
+    recent = w.source(status="paused", healthy=False)
+    w.crawl(recent, hours=24 * 8, status="failed", seen=0, message="HTTP 500")
+    allowed = w.job(recent, 35, hidden=20)
+    w.run()
+    assert w.state(gone) == "hidden"
+    assert w.state(allowed) == "expired"
+    assert w.counts()["guarded"] >= 1
+
+
 # --- refusing and limited hosts -------------------------------------------------------------
 
 

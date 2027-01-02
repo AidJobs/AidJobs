@@ -124,6 +124,16 @@ def check_source_type(source_type: Optional[str]) -> None:
         raise HTTPException(status_code=400, detail=SOURCE_TYPE_REFUSED)
 
 
+def _missing_lasting_pause(error: BaseException) -> bool:
+    return "lasting_pause" in str(error).lower()
+
+
+def _with_lasting_pause(row):
+    data = dict(row)
+    data["lasting_pause"] = bool(data.get("lasting_pause"))
+    return data
+
+
 def live_jobs_message(live: int) -> str:
     """Why a deleted source cannot be removed yet."""
     jobs, verb = ("job", "is") if live == 1 else ("jobs", "are")
@@ -190,6 +200,7 @@ class SourceUpdate(BaseModel):
     crawl_frequency_days: Optional[int] = None
     parser_hint: Optional[str] = None
     time_window: Optional[str] = None
+    lasting_pause: Optional[bool] = None
 
 
 class Source(BaseModel):
@@ -257,25 +268,36 @@ def list_sources(
         cursor.execute(count_query, params)
         total = cursor.fetchone()['count']
         
-        # Fetch paginated results
-        sql_query = f"""
+        # Fetch paginated results. A missing lasting_pause column is treated as false.
+        def _list_sql(with_flag: bool) -> str:
+            flag = ", lasting_pause" if with_flag else ""
+            return f"""
             SELECT 
                 id::text, org_name, careers_url, source_type, org_type, status,
                 crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
                 last_crawl_message, parser_hint, time_window, consecutive_failures, consecutive_nochange,
-                created_at, updated_at
+                created_at, updated_at{flag}
             FROM sources
             {where_clause}
             ORDER BY created_at DESC
             LIMIT %s OFFSET %s
         """
-        cursor.execute(sql_query, params + [size, offset])
+        try:
+            cursor.execute(_list_sql(True), params + [size, offset])
+        except Exception as exc:
+            if not _missing_lasting_pause(exc):
+                raise
+            conn.rollback()
+            cursor = conn.cursor(cursor_factory=RealDictCursor)
+            cursor.execute(count_query, params)
+            total = cursor.fetchone()['count']
+            cursor.execute(_list_sql(False), params + [size, offset])
         items = cursor.fetchall()
         
         return {
             "status": "ok",
             "data": {
-                "items": [dict(row) for row in items],
+                "items": [_with_lasting_pause(row) for row in items],
                 "total": total,
                 "page": page,
                 "size": size
@@ -334,21 +356,38 @@ def get_source(source_id: str, admin: str = Depends(admin_required)):
     try:
         conn = psycopg2.connect(**conn_params, connect_timeout=5)
         cursor = conn.cursor(cursor_factory=RealDictCursor)
-        cursor.execute(
-            """
-            SELECT
-                id::text, org_name, careers_url, source_type, org_type, status,
-                crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
-                last_crawl_message, consecutive_failures
-            FROM sources
-            WHERE id::text = %s
-            """,
-            (source_id,),
-        )
+        try:
+            cursor.execute(
+                """
+                SELECT
+                    id::text, org_name, careers_url, source_type, org_type, status,
+                    crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                    last_crawl_message, consecutive_failures, lasting_pause
+                FROM sources
+                WHERE id::text = %s
+                """,
+                (source_id,),
+            )
+        except Exception as exc:
+            if not _missing_lasting_pause(exc):
+                raise
+            conn.rollback()
+            cursor = conn.cursor(cursor_factory=RealDictCursor)
+            cursor.execute(
+                """
+                SELECT
+                    id::text, org_name, careers_url, source_type, org_type, status,
+                    crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
+                    last_crawl_message, consecutive_failures
+                FROM sources
+                WHERE id::text = %s
+                """,
+                (source_id,),
+            )
         row = cursor.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Source not found")
-        return {"status": "ok", "data": dict(row), "error": None}
+        return {"status": "ok", "data": _with_lasting_pause(row), "error": None}
     except HTTPException:
         raise
     except Exception as e:
@@ -592,6 +631,20 @@ def update_source(
         if update.time_window is not None:
             updates.append("time_window = %s")
             params.append(update.time_window)
+
+        lasting_guard = ""
+        if update.status == "paused":
+            updates.append("lasting_pause = TRUE")
+        elif update.status == "active":
+            updates.append("lasting_pause = FALSE")
+        elif update.lasting_pause is True:
+            updates.append("lasting_pause = TRUE")
+            lasting_guard = " AND status = 'paused'"
+        elif update.lasting_pause is False:
+            raise HTTPException(
+                status_code=400,
+                detail="Resume a lasting pause by setting status to active",
+            )
         
         if not updates:
             raise HTTPException(status_code=400, detail="No fields to update")
@@ -600,19 +653,29 @@ def update_source(
         params.append(source_id)
         # A pending source leaves pending only through Activate (W-40); other fields may change.
         pending_guard = (
-            f" AND status IS DISTINCT FROM '{PENDING}'" if update.status is not None else ""
+            f" AND status IS DISTINCT FROM '{PENDING}'"
+            if update.status is not None or update.lasting_pause is True else ""
         )
         
         sql_query = f"""
             UPDATE sources
             SET {', '.join(updates)}
-            WHERE id::text = %s AND status IS DISTINCT FROM 'deleted'{pending_guard}
+            WHERE id::text = %s AND status IS DISTINCT FROM 'deleted'{pending_guard}{lasting_guard}
             RETURNING id::text, org_name, careers_url, source_type, org_type, status,
                       crawl_frequency_days, next_run_at, last_crawled_at, last_crawl_status,
-                      parser_hint, time_window, created_at, updated_at
+                      parser_hint, time_window, created_at, updated_at, lasting_pause
         """
         
-        cursor.execute(sql_query, params)
+        try:
+            cursor.execute(sql_query, params)
+        except Exception as exc:
+            if not _missing_lasting_pause(exc):
+                raise
+            conn.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="lasting_pause is not available until the migration is applied",
+            )
         updated = cursor.fetchone()
         
         if not updated:
@@ -622,6 +685,11 @@ def update_source(
                 raise HTTPException(status_code=404, detail="Source not found")
             if found["status"] == "deleted":
                 raise HTTPException(status_code=409, detail=DELETED_SOURCE)
+            if update.lasting_pause is True and found["status"] != "paused":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Lasting pause is only for a source that is already paused",
+                )
             # Only a status change of a pending source gets here (W-40)
             raise HTTPException(status_code=409, detail=PENDING_EDIT)
         
@@ -629,7 +697,7 @@ def update_source(
         
         return {
             "status": "ok",
-            "data": dict(updated),
+            "data": _with_lasting_pause(updated),
             "error": None
         }
         

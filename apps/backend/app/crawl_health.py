@@ -322,11 +322,29 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
     Includes found / valid_count / observed and the previous finished run's kept inputs
     so Zero jobs / sharp drop can recompute without string-matching alone (T2-06).
     """
-    cur.execute(
-        """
+    lasting = "false"
+    try:
+        cur.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'sources'
+                  AND column_name = 'lasting_pause')
+            """
+        )
+        found = cur.fetchone()
+        flag = None
+        if found is not None:
+            flag = found["exists"] if isinstance(found, dict) else found[0]
+        if flag is True:
+            lasting = "COALESCE(s.lasting_pause, false)"
+    except Exception:
+        lasting = "false"
+    sql = f"""
         SELECT s.id, s.org_name, s.status, s.org_type, s.crawl_frequency_days,
                s.next_run_at, s.last_crawl_status, s.last_crawl_message,
                s.last_crawled_at, r.ran_at AS last_run_at,
+               {lasting} AS lasting_pause,
                r.listing_complete, r.listing_stop, r.counted,
                r.matched_active, r.active_at_start,
                r.found, r.valid_count, r.observed,
@@ -355,7 +373,7 @@ def load_source_health_rows(cur) -> List[Dict[str, Any]]:
         WHERE s.status IS DISTINCT FROM 'deleted'
         ORDER BY s.org_name NULLS LAST, s.id
         """
-    )
+    cur.execute(sql)
     return [dict(row) for row in cur.fetchall()]
 
 
@@ -526,12 +544,19 @@ def split_health_issues(
     new: Dict[str, List[str]] = classify_sources([], now=now)
     ongoing: Dict[str, List[str]] = {bucket: [] for bucket in _ONGOING_LABELS}
     paused: List[str] = []
+    auto_paused: List[str] = []
+    lasting_pause: List[str] = []
     for row in rows:
         status = row.get("status") or ""
         if status == "deleted":
             continue
         if status == "paused":
-            paused.append(_paused_line(row))
+            line = _paused_line(row)
+            paused.append(line)
+            if row.get("lasting_pause"):
+                lasting_pause.append(line)
+            else:
+                auto_paused.append(line)
             continue
         runs = history.get(str(row.get("id"))) or []
         last_run = _utc(row.get("last_run_at"))
@@ -567,6 +592,8 @@ def split_health_issues(
         "new": new,
         "ongoing": [line for bucket in _ONGOING_LABELS for line in ongoing[bucket]],
         "paused": paused,
+        "auto_paused": auto_paused,
+        "lasting_pause": lasting_pause,
     }
 
 
@@ -582,6 +609,14 @@ def compose_split_message(
     new = split.get("new") or {}
     ongoing = split.get("ongoing") or []
     paused = split.get("paused") or []
+    auto_paused = split.get("auto_paused")
+    lasting_pause = split.get("lasting_pause")
+    if auto_paused is None and lasting_pause is None:
+        auto_paused = paused
+        lasting_pause = []
+    else:
+        auto_paused = auto_paused or []
+        lasting_pause = lasting_pause or []
     d7_lines = _closing_lines(d7_lines, job_check)
     lines = [
         f"AidJobs crawl health — {day.isoformat()} UTC",
@@ -607,14 +642,15 @@ def compose_split_message(
                     "are listed below.")
         elif ongoing:
             note = "No new crawl-health issues today; ongoing issues are listed below."
-        elif paused:
+        elif paused or auto_paused or lasting_pause:
             note = ("No crawl-health issues for active sources today; paused sources "
                     "are listed below.")
         else:
             note = "No crawl-health issues for active sources today."
         lines.extend([note, ""])
     section("Ongoing (unchanged)", ongoing)
-    section("Paused sources", paused)
+    section("Auto-paused sources", auto_paused)
+    section("Lasting pause", lasting_pause)
     if d7_lines:
         lines.extend(d7_lines)
         lines.append("")

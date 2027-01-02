@@ -113,6 +113,7 @@ class Source:
     attempt_status: str | None
     attempt_message: str | None
     read_at: datetime | None
+    lasting_pause: bool = False
 
     @property
     def refused(self) -> bool:
@@ -124,20 +125,44 @@ class Source:
 
     @property
     def long_window(self) -> bool:
+        if self.lasting_pause:
+            return False
         return self.status == "paused" or rules.awaiting_retry(
             self.status, self.message, self.failures)
+
+    @property
+    def uses_listing_guard(self) -> bool:
+        """Lasting-paused sources hide and expire without a listing-attempt guard."""
+        return not self.lasting_pause
 
     def read_within(self, now, window) -> bool:
         return self.read_at is not None and now - self.read_at <= window
 
 
-_SOURCES_SQL = f"""
+def lasting_pause_ready(cursor) -> bool:
+    """True when sources.lasting_pause exists. Missing column is treated as false."""
+    cursor.execute(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'sources'
+              AND column_name = 'lasting_pause')
+        """
+    )
+    found = rows(cursor)
+    return bool(found and found[0][0] is True)
+
+
+def _sources_sql(has_lasting_pause: bool) -> str:
+    flag = "COALESCE(s.lasting_pause, false)" if has_lasting_pause else "false"
+    return f"""
     SELECT s.id::text AS id, s.status, s.careers_url, COALESCE(s.consecutive_failures, 0) AS f,
            s.last_crawl_message, s.last_crawled_at, s.next_run_at,
            a.ran_at AS attempt_at, a.status AS attempt_status, a.message AS attempt_message,
            (SELECT MAX(c.ran_at) FROM crawl_logs c
             WHERE c.source_id = s.id AND c.run_kind IS NULL AND c.ran_at <= %(now)s
-              AND {SUCCESSFUL_READ_CRAWL}) AS read_at
+              AND {SUCCESSFUL_READ_CRAWL}) AS read_at,
+           {flag} AS lasting_pause
     FROM sources s
     LEFT JOIN LATERAL (
         SELECT c.ran_at, c.status, c.message FROM crawl_logs c
@@ -149,13 +174,13 @@ _SOURCES_SQL = f"""
 
 
 def load_sources(cursor, now: datetime) -> dict[str, Source]:
-    cursor.execute(_SOURCES_SQL, {"now": now})
+    cursor.execute(_sources_sql(lasting_pause_ready(cursor)), {"now": now})
     u = rules.utc
     out = {}
-    for sid, status, url, failures, message, crawled, nxt, at, astatus, amsg, read in rows(
-            cursor):
+    for (sid, status, url, failures, message, crawled, nxt, at, astatus, amsg, read,
+         lasting) in rows(cursor):
         out[sid] = Source(sid, status, url or "", failures, message or "", u(crawled), u(nxt),
-                          u(at), astatus, amsg, u(read))
+                          u(at), astatus, amsg, u(read), bool(lasting))
     return out
 
 
@@ -263,8 +288,8 @@ def preview(cursor, now: datetime, *, has_column: bool | None = None) -> dict:
         if age >= (EXPIRE_AFTER_DAYS if j.hidden else HIDE_AFTER_DAYS):
             row["at_risk"] += 1
             totals["at_risk"] += 1
-            if not rules.guard_allows(j.seen_at, src.attempt_at, now,
-                                      long_window=src.long_window):
+            if src.uses_listing_guard and not rules.guard_allows(
+                    j.seen_at, src.attempt_at, now, long_window=src.long_window):
                 row["guarded"] += 1
                 totals["guarded"] += 1
     return {

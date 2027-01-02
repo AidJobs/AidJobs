@@ -36,6 +36,7 @@ s2_safety_tables.sql
 c3_jobs_tsv_trigger_columns.sql
 r3_jobs_content_digest.sql
 pjc_job_check.sql
+lp_lasting_pause.sql
 
 [held]
 

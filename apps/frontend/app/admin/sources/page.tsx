@@ -42,6 +42,7 @@ type Source = {
   time_window: string | null;
   consecutive_failures?: number | null;
   consecutive_nochange?: number | null;
+  lasting_pause?: boolean | null;
   created_at: string;
   updated_at: string;
 };
@@ -775,7 +776,7 @@ export default function AdminSourcesPage() {
 
       const json = await res.json();
       if (json.status === 'ok') {
-        toast.success(`Source ${newStatus === 'active' ? 'resumed' : 'paused'} successfully`);
+        toast.success(`Source ${newStatus === 'active' ? 'resumed' : 'lasting-paused'} successfully`);
         fetchSources();
       } else {
         throw new Error(json.error || 'Failed to update status');
@@ -783,6 +784,51 @@ export default function AdminSourcesPage() {
     } catch (error) {
       console.error('Failed to update status:', error);
       const errorMsg = error instanceof Error ? error.message : 'Failed to update status';
+      toast.error(errorMsg);
+    } finally {
+      setTogglingSourceId(null);
+    }
+  };
+
+  const handleLastingPause = async (source: Source) => {
+    if (togglingSourceId) {
+      return;
+    }
+    setTogglingSourceId(source.id);
+    try {
+      const res = await fetch(`/api/admin/sources/${source.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ lasting_pause: true }),
+      });
+
+      if (res.status === 401) {
+        router.push('/admin/login');
+        return;
+      }
+
+      if (!res.ok) {
+        const errorText = await res.text().catch(() => 'Unknown error');
+        let errorData;
+        try {
+          errorData = JSON.parse(errorText);
+        } catch {
+          errorData = { error: errorText, detail: errorText };
+        }
+        const errorMsg = errorData.error || errorData.detail || `HTTP ${res.status}: Failed to lasting-pause`;
+        throw new Error(errorMsg);
+      }
+
+      const json = await res.json();
+      if (json.status === 'ok') {
+        toast.success('Source lasting-paused successfully');
+        fetchSources();
+      } else {
+        throw new Error(json.error || 'Failed to lasting-pause');
+      }
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Failed to lasting-pause';
       toast.error(errorMsg);
     } finally {
       setTogglingSourceId(null);
@@ -1224,7 +1270,13 @@ export default function AdminSourcesPage() {
                             source.status === 'pending_validation' ? 'bg-[#FF9500]' :
                             'bg-[#FF3B30]'
                           }`}></div>
-                          <span className="text-caption text-[#1D1D1F]">{source.status}</span>
+                          <span className="text-caption text-[#1D1D1F]">
+                            {source.status === 'paused' && source.lasting_pause
+                              ? 'paused (lasting pause)'
+                              : source.status === 'paused'
+                                ? 'paused (auto-pause)'
+                                : source.status}
+                          </span>
                         </div>
                       </td>
                       <td className="px-3 py-2 text-caption">
@@ -1330,6 +1382,19 @@ export default function AdminSourcesPage() {
                             )}
                             <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50 shadow-lg">
                               Enrich blank descriptions (cap 3)
+                            </span>
+                          </button>
+                          )}
+                          {source.status === 'paused' && !source.lasting_pause && (
+                          <button
+                            onClick={() => handleLastingPause(source)}
+                            disabled={togglingSourceId === source.id}
+                            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#F5F5F7] hover:bg-[#E5E5E7] disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative group"
+                            title="Lasting pause"
+                          >
+                            <Pause className="w-4 h-4 text-[#86868B]" />
+                            <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2 py-1 bg-[#1D1D1F] text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity z-50 shadow-lg">
+                              Lasting pause
                             </span>
                           </button>
                           )}
@@ -2147,7 +2212,13 @@ export default function AdminSourcesPage() {
                             selectedSourceForDetails.status === 'pending_validation' ? 'bg-[#FF9500]' :
                             'bg-[#FF3B30]'
                           }`}></div>
-                          <span className="text-body-sm text-[#1D1D1F]">{selectedSourceForDetails.status}</span>
+                          <span className="text-body-sm text-[#1D1D1F]">
+                            {selectedSourceForDetails.status === 'paused' && selectedSourceForDetails.lasting_pause
+                              ? 'paused (lasting pause)'
+                              : selectedSourceForDetails.status === 'paused'
+                                ? 'paused (auto-pause)'
+                                : selectedSourceForDetails.status}
+                          </span>
                         </div>
                       </div>
                     </div>

@@ -766,6 +766,8 @@ def test_paused_sources_have_their_own_section_only():
         "Oxfam GB — last crawl 2026-12-26: Refused: HTTP 202 (auto-paused after 5 failures)",
         "Never — last crawl unknown: (no message)",
     ]
+    assert split["auto_paused"] == split["paused"]
+    assert split["lasting_pause"] == []
     assert split["ongoing"] == []
     assert not any(split["new"].values())
 
@@ -791,7 +793,8 @@ def test_the_split_message_has_new_ongoing_and_paused_sections():
         split, day=_DAY, d7_lines=["D-7 block"], duplicate_lines=["Dup block"])
     order = ["AidJobs crawl health — 2026-12-29 UTC", "New issues", "Failed:\n  - Fresh",
              "Infrastructure:\n  (none)", "Ongoing (unchanged):\n  - Old — partial",
-             "Paused sources:\n  - Off", "D-7 block", "Dup block"]
+             "Auto-paused sources:\n  - Off", "Lasting pause:\n  (none)",
+             "D-7 block", "Dup block"]
     positions = [text.index(part) for part in order]
     assert positions == sorted(positions)
     assert "No crawl-health issues" not in text and "No new crawl-health issues" not in text
@@ -813,7 +816,8 @@ def test_the_all_clear_sentence_fits_what_is_listed(ongoing, paused, expected):
     if not ongoing:
         assert "Ongoing (unchanged):\n  (none)" in text
     if not paused:
-        assert "Paused sources:\n  (none)" in text
+        assert "Auto-paused sources:\n  (none)" in text
+        assert "Lasting pause:\n  (none)" in text
 
 
 class _FakeCursor:
@@ -872,3 +876,20 @@ def test_a_history_failure_sends_the_old_layout(monkeypatch, caplog):
     assert "history" in caplog.text
     assert set(result) == {"day", "delivery", "http_status", "buckets"}
     assert result["buckets"] == ch.classify_sources(rows)
+
+
+def test_lasting_pause_is_listed_apart_from_auto_pause():
+    rows = [
+        _row(id="auto", org_name="Auto", status="paused",
+             last_crawl_message="HTTP 404 (auto-paused after 5 failures)"),
+        _row(id="hand", org_name="Hand", status="paused", lasting_pause=True,
+             last_crawl_message="Found 3 jobs"),
+    ]
+    split = ch.split_health_issues(rows, {}, now=_NOW)
+    assert split["auto_paused"] == [
+        "Auto — last crawl unknown: HTTP 404 (auto-paused after 5 failures)"]
+    assert split["lasting_pause"] == ["Hand — last crawl unknown: Found 3 jobs"]
+    text = ch.compose_split_message(split, day=_DAY)
+    assert "Auto-paused sources:\n  - Auto" in text
+    assert "Lasting pause:\n  - Hand" in text
+    assert "weekly retry" not in text.lower()

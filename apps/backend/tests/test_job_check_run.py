@@ -705,3 +705,40 @@ def test_a_planning_error_concerns_one_job(fake_plans, monkeypatch, name):
         monkeypatch.setattr(job_check, name, boom)
     p = _project([bad, good, copy], ["unknown", "unknown", None])
     assert p["switch_on"]["unknown"] == 1 and p["switch_on"]["hidden"] == 1
+
+
+def _paused_source(sid="s1", *, lasting=False, attempt_days=None):
+    attempt = None if attempt_days is None else NOW - timedelta(days=attempt_days)
+    return mod("select").Source(
+        sid, "paused", "", 5, "HTTP 404", None, None, attempt, "failed", "HTTP 404",
+        None, lasting)
+
+
+def test_lasting_pause_skips_the_listing_guard_and_the_ten_day_window():
+    lasting = _paused_source(lasting=True)
+    auto = _paused_source(lasting=False, attempt_days=11)
+    assert lasting.uses_listing_guard is False and lasting.long_window is False
+    assert auto.uses_listing_guard is True and auto.long_window is True
+
+
+def test_a_missing_lasting_pause_column_is_treated_as_false_when_loading_sources():
+    class Cur:
+        def __init__(self):
+            self.sql = []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+
+        def fetchall(self):
+            last = self.sql[-1]
+            if "information_schema.columns" in last:
+                return [(False,)]
+            return [("s1", "paused", "https://a.test", 5, "HTTP 404", None, None,
+                     None, None, None, None, False)]
+
+    cur = Cur()
+    loaded = mod("select").load_sources(cur, NOW)
+    assert loaded["s1"].lasting_pause is False
+    assert loaded["s1"].long_window is True
+    assert any("false AS lasting_pause" in sql for sql in cur.sql)
+    assert not any("s.lasting_pause" in sql for sql in cur.sql)

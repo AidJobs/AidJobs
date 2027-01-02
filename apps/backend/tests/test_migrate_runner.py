@@ -51,6 +51,7 @@ def test_manifest_has_held_gate8_and_w69_absorbed():
         "c3_jobs_tsv_trigger_columns.sql",
         "r3_jobs_content_digest.sql",
         "pjc_job_check.sql",
+        "lp_lasting_pause.sql",
     ]
     assert sections["held"] == []
 
@@ -110,6 +111,8 @@ R3 = "r3_jobs_content_digest.sql"
 R3_ROLLBACK = "r3_jobs_content_digest_rollback.sql"
 PJC = "pjc_job_check.sql"
 PJC_ROLLBACK = "pjc_job_check_rollback.sql"
+LP = "lp_lasting_pause.sql"
+LP_ROLLBACK = "lp_lasting_pause_rollback.sql"
 # The forward file exactly as #627 reviewed and tested it (held); the promote only moves it.
 C3_SHA256 = "48d6bd99853ca5ae2dd8438e84460444f1ee9d64158743da4bce06f68f102163"
 # Its statements with comments removed: a header-comment edit must leave this unchanged.
@@ -192,7 +195,7 @@ def test_c3_trigger_narrowing_is_promoted_to_active_last_and_its_rollback_stays_
     R-3's promote and the per-job check are listed after it."""
     mod = _load()
     sections = mod.load_manifest()
-    assert sections["active"][-3:] == [C3, R3, PJC]
+    assert sections["active"][-4:] == [C3, R3, PJC, LP]
     assert sections["active"].count(C3) == 1
     assert C3 not in sections["held"] + sections["absorbed"]
     assert C3_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
@@ -352,8 +355,9 @@ def test_deploy_apply_runs_c1_then_c3_once_last_then_skips_them(monkeypatch, cap
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert ran[-5:] == [
-        MIGRATIONS / C1, MIGRATIONS / S2, MIGRATIONS / C3, MIGRATIONS / R3, MIGRATIONS / PJC]
+    assert ran[-6:] == [
+        MIGRATIONS / C1, MIGRATIONS / S2, MIGRATIONS / C3, MIGRATIONS / R3, MIGRATIONS / PJC,
+        MIGRATIONS / LP]
     assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[C1] == (mod._sha256(MIGRATIONS / C1), "applied")
@@ -367,10 +371,11 @@ def test_deploy_apply_runs_c1_then_c3_once_last_then_skips_them(monkeypatch, cap
     assert f"skip already applied: {C1}" in out
     assert f"skip already applied: {C3}" in out
     assert f"skip already applied: {R3}" in out
-    assert out.endswith(f"skip already applied: {PJC}\n")
+    assert f"skip already applied: {PJC}" in out
+    assert out.endswith(f"skip already applied: {LP}\n")
 
 
-@pytest.mark.parametrize("name", [C1, C3, R3, PJC])
+@pytest.mark.parametrize("name", [C1, C3, R3, PJC, LP])
 def test_the_merge_deploy_applies_only_the_promoted_file_on_production_then_check_is_clean(
     name, monkeypatch, capsys
 ):
@@ -480,7 +485,7 @@ def test_s2_tables_are_promoted_to_active_last_and_their_rollback_stays_held():
     once; the rollback is never applied by the runner."""
     mod = _load()
     sections = mod.load_manifest()
-    assert sections["active"][-4:] == [S2, C3, R3, PJC]
+    assert sections["active"][-5:] == [S2, C3, R3, PJC, LP]
     assert sections["active"].count(S2) == 1
     assert S2 not in sections["held"] + sections["absorbed"]
     assert S2_ROLLBACK not in sections["held"] + sections["active"] + sections["absorbed"]
@@ -586,7 +591,7 @@ def test_deploy_apply_runs_s2_once_last_then_skips_it(monkeypatch, capsys):
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert ran[-4:-1] == [MIGRATIONS / S2, MIGRATIONS / C3, MIGRATIONS / R3]
+    assert ran[-5:-2] == [MIGRATIONS / S2, MIGRATIONS / C3, MIGRATIONS / R3]
     assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[S2] == (mod._sha256(MIGRATIONS / S2), "applied")
@@ -657,7 +662,7 @@ def test_r3_content_digest_is_promoted_to_active_last_and_its_rollback_stays_hel
     mod = _load()
     sections = mod.load_manifest()
     active = sections["active"]
-    assert active[-2:] == [R3, PJC]
+    assert active[-3:] == [R3, PJC, LP]
     assert active.count(R3) == 1
     for needed in ("t204_us_state.sql", "gate8_organisations.sql", C3):
         assert active.index(needed) < active.index(R3)
@@ -733,8 +738,8 @@ def test_deploy_apply_runs_r3_once_last_then_skips_it(monkeypatch, capsys):
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert ran[-2:] == [MIGRATIONS / R3, MIGRATIONS / PJC]
-    assert capsys.readouterr().out.endswith(f"ok {R3}\napply {PJC}\nok {PJC}\n")
+    assert ran[-3:] == [MIGRATIONS / R3, MIGRATIONS / PJC, MIGRATIONS / LP]
+    assert capsys.readouterr().out.endswith(f"ok {PJC}\napply {LP}\nok {LP}\n")
     assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[R3] == (R3_SHA256, "applied")
@@ -769,13 +774,12 @@ def test_ci_asserts_both_jobs_triggers_and_the_r3_apply():
 
 
 def test_pjc_job_check_is_promoted_to_active_last_and_its_rollback_stays_held():
-    """Per-job check promote: the deploy's apply adds the empty column and table once, last
-    in [active]; the rollback is never applied by the runner. Merging needs a named
-    production-apply approval."""
+    """Per-job check promote: the deploy's apply adds the empty column and table once;
+    lasting pause is listed after it. The rollback is never applied by the runner."""
     mod = _load()
     sections = mod.load_manifest()
     active = sections["active"]
-    assert active[-1] == PJC
+    assert active[-2:] == [PJC, LP]
     assert active.count(PJC) == 1
     assert active.index(R3) < active.index(PJC)
     assert PJC not in sections["held"] + sections["absorbed"]
@@ -843,8 +847,8 @@ def test_deploy_apply_runs_pjc_once_last_then_skips_it(monkeypatch, capsys):
     ran = _point_runner_at_fake_db(mod, monkeypatch, conn)
     assert mod.main(["apply"]) == 0
     assert [p.name for p in ran] == active
-    assert ran[-1] == MIGRATIONS / PJC
-    assert capsys.readouterr().out.endswith(f"ok {R3}\napply {PJC}\nok {PJC}\n")
+    assert ran[-2:] == [MIGRATIONS / PJC, MIGRATIONS / LP]
+    assert capsys.readouterr().out.endswith(f"ok {PJC}\napply {LP}\nok {LP}\n")
     assert conn.psql_inside_transaction == []
     assert all(HELD not in p.parents for p in ran)
     assert conn.rows[PJC] == (PJC_SHA256, "applied")
@@ -857,6 +861,33 @@ def test_deploy_apply_runs_pjc_once_last_then_skips_it(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "held_listed=0" in out
     assert "pending_active=[]" in out and "held on disk (non-rollback)=[]" in out
+
+
+def test_lp_lasting_pause_is_listed_last_and_its_rollback_stays_held():
+    """Lasting pause: additive column, default false, no row writes; rollback stays held."""
+    mod = _load()
+    sections = mod.load_manifest()
+    active = sections["active"]
+    assert active[-1] == LP
+    assert active.count(LP) == 1
+    assert active.index(PJC) < active.index(LP)
+    assert LP not in sections["held"] + sections["absorbed"]
+    assert LP_ROLLBACK not in sections["held"] + active + sections["absorbed"]
+    assert (MIGRATIONS / LP).is_file() and not (HELD / LP).is_file()
+    assert (HELD / LP_ROLLBACK).is_file() and not (MIGRATIONS / LP_ROLLBACK).is_file()
+    assert LP not in mod.held_files_on_disk()
+    forward = _sql_statements(MIGRATIONS / LP)
+    rollback = _sql_statements(HELD / LP_ROLLBACK)
+    for text in (forward, rollback):
+        assert re.match(r"\s*BEGIN;", text) and text.rstrip().endswith("COMMIT;")
+        assert "SET LOCAL lock_timeout = '5s';" in text
+        for word in ("UPDATE public", "UPDATE sources", "INSERT INTO", "DELETE FROM", "TRUNCATE"):
+            assert word not in text, word
+    assert "ADD COLUMN IF NOT EXISTS lasting_pause boolean NOT NULL DEFAULT false" in " ".join(
+        forward.split())
+    assert "DROP COLUMN IF EXISTS lasting_pause" in rollback
+    readme = (HELD / "README.md").read_text(encoding="utf-8")
+    assert f"`{LP_ROLLBACK}`" in readme
 
 
 def test_ci_asserts_the_pjc_apply_column_and_empty_table():
@@ -921,7 +952,7 @@ def test_the_drift_check_expects_what_the_active_files_add_beyond_the_baseline()
         ("jobs", "us_state"), ("jobs", "us_state_basis"), ("sources", "organisation_id"),
         ("jobs", "organisation_id"), ("sources", "consecutive_empty"),
         ("jobs", "last_checked_at"), ("jobs", "link_status"), ("jobs", "content_digest"),
-        ("jobs", "last_confirmed_at"),
+        ("jobs", "last_confirmed_at"), ("sources", "lasting_pause"),
     }
     assert shape["checks"] == {"jobs_us_state_basis_ck", "jobs_link_status_ck"} | S2_CHECKS | {
         "job_check_days_mode_ck", "job_check_days_state_ck", "job_check_days_checks_ck"}
@@ -1015,7 +1046,7 @@ def test_baseline_refresh_header_names_the_manifests_held_and_absorbed_files():
     assert "w69_d7_first_seen.sql" in header
     assert "-- Unapplied (held):" not in header
     for name in ("gate8_organisations.sql", "gate8_organisation_foreign_keys.sql",
-                 C1, S2, C3, R3, PJC):
+                 C1, S2, C3, R3, PJC, LP):
         assert name not in header
     post.UNAPPLIED = ["c9_example.sql"]  # a module loaded for this test only
     assert "-- Unapplied (held): c9_example.sql\n" in post.clean(raw)

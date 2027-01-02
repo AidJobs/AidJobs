@@ -475,3 +475,55 @@ describe.each([
     expect(lists()).toHaveLength(3);
   });
 });
+
+describe('AdminSourcesPage lasting pause', () => {
+  async function mountWith(source: Record<string, unknown>) {
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.startsWith('/api/admin/sources?')) {
+        return reply({ status: 'ok', data: { items: [source], total: 1 } });
+      }
+      if (init?.method === 'PATCH') {
+        return reply({ status: 'ok', data: source });
+      }
+      return reply({ status: 'ok', data: {} });
+    }) as unknown as typeof fetch;
+    await act(async () => {
+      root.render(<AdminSourcesPage />);
+    });
+    await settle();
+  }
+
+  it('pauses an active source as a lasting pause', async () => {
+    await mountWith(SOURCE);
+    const button = container.querySelector<HTMLButtonElement>('button[title="Pause"]');
+    if (!button) throw new Error('no Pause button');
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+    const patch = (globalThis.fetch as jest.Mock).mock.calls.find(
+      (call) => (call[1] as RequestInit | undefined)?.method === 'PATCH');
+    expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ status: 'paused' });
+    expect(mockToasts.some((t) => t.message.includes('lasting-paused'))).toBe(true);
+  });
+
+  it('offers Lasting pause on an already paused source and does not resume it', async () => {
+    await mountWith({ ...SOURCE, status: 'paused', lasting_pause: false });
+    expect(container.textContent).toContain('paused (auto-pause)');
+    const lasting = container.querySelector<HTMLButtonElement>('button[title="Lasting pause"]');
+    if (!lasting) throw new Error('no Lasting pause button');
+    await act(async () => {
+      lasting.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+    const patch = (globalThis.fetch as jest.Mock).mock.calls.find(
+      (call) => (call[1] as RequestInit | undefined)?.method === 'PATCH');
+    expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ lasting_pause: true });
+  });
+});

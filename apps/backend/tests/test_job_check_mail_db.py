@@ -172,6 +172,27 @@ def test_unread_sources_on_postgresql(migrated):
     ]
 
 
+def test_lasting_pause_is_labelled_and_does_not_promise_a_weekly_retry(migrated, send):
+    held = _source("Held", status="paused", read_hours=200)
+    _sql("UPDATE sources SET lasting_pause = TRUE WHERE id = %s", (held["id"],))
+    _job(held, hidden=True)
+    paused = _source("Paused", status="paused", read_hours=200)
+    _job(paused, hidden=True)
+    inputs = _load("hold")
+    lines = _mail().unread_lines(inputs.reads, NOW)
+    assert "Held (lasting pause) — 8 days unread, 0 at risk, 1 hidden, no weekly retry" in lines
+    paused_line = (
+        "Paused (paused) — 8 days unread, 0 at risk, 1 hidden, weekly retry from 2027-01-25")
+    assert paused_line in lines
+    section = "\n".join(_mail().build_section("hold", inputs, NOW).lead)
+    held_line = next(line for line in section.splitlines() if "Held (lasting pause)" in line)
+    assert "no weekly retry" in held_line
+    assert "weekly retry from" not in held_line and "weekly retry due" not in held_line
+    body = send("hold")["text"]
+    assert "Lasting pause:" in body and "Held" in body
+    assert "Auto-paused sources:" in body and "Paused" in body
+
+
 def test_report_without_the_migration_sends_todays_mail(bare, send):
     _job(_source("Alpha"))
     off = send("off")

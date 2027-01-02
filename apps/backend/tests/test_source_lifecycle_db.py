@@ -24,9 +24,12 @@ from contracts.run_ownership import SOURCE_DELETED_MESSAGE, SOURCE_LIVE_SQL, Sou
 # `db` and `schema` are its fixtures; pytest finds them by these names.
 from tests.test_crawl_ownership import (  # noqa: F401
     ADMIN_URL,
+    LP_MIGRATION,
+    LP_ROLLBACK,
     TEST_URL,
     _add_source,
     _crawler,
+    _migrate_runner,
     _orch,
     _sql,
     db,
@@ -471,7 +474,10 @@ def test_an_edit_pauses_and_resumes(routes, start, to):
     sources, _jm = routes
     source = _add_source("Example", status=start)
     sources.update_source(None, source["id"], sources.SourceUpdate(status=to), admin="test-admin")
-    assert _sql("SELECT status FROM sources WHERE id = %s", (source["id"],))[0][0] == to
+    status, lasting = _sql(
+        "SELECT status, lasting_pause FROM sources WHERE id = %s", (source["id"],))[0]
+    assert status == to
+    assert lasting is (to == "paused")
 
 
 def test_an_edit_cannot_activate_a_pending_source(routes):
@@ -526,6 +532,77 @@ def test_the_weekly_paused_retry_activates_an_old_paused_source_and_one_failure_
     status, failures, message = _states()[old["id"]]
     assert (status, failures) == ("paused", 5)
     assert message.endswith("(auto-paused after 5 failures)")
+
+
+def test_lasting_pause_is_not_retried_after_seven_days(routes):
+    sources, _jm = routes
+    held = _add_source("Held", status="active")
+    sources.update_source(None, held["id"], sources.SourceUpdate(status="paused"),
+                          admin="test-admin")
+    auto = _add_source("Auto Paused", status="paused", failures=5)
+    icims = _add_source("iCIMS Like", status="paused", failures=5)
+    _sql("UPDATE sources SET last_crawl_message = %s WHERE id = %s",
+         ("DNS lookup failed", icims["id"]))
+    _sql("UPDATE sources SET updated_at = NOW() - interval '8 days' WHERE id IN (%s, %s, %s)",
+         (held["id"], auto["id"], icims["id"]))
+    summary = _orch()._paused_retry_once()
+    assert summary["retried"] == 2
+    assert set(summary["org_names"]) == {"Auto Paused", "iCIMS Like"}
+    held_row = _sql("SELECT status, lasting_pause FROM sources WHERE id = %s", (held["id"],))[0]
+    assert held_row == ("paused", True)
+    assert _sql("SELECT status FROM sources WHERE id = %s", (auto["id"],))[0][0] == "active"
+    assert _sql("SELECT status FROM sources WHERE id = %s", (icims["id"],))[0][0] == "active"
+
+
+def test_lasting_pause_of_an_already_auto_paused_source_does_not_set_it_active(routes):
+    sources, _jm = routes
+    source = _add_source("Auto", status="paused", failures=5)
+    sources.update_source(None, source["id"], sources.SourceUpdate(lasting_pause=True),
+                          admin="test-admin")
+    status, lasting = _sql(
+        "SELECT status, lasting_pause FROM sources WHERE id = %s", (source["id"],))[0]
+    assert (status, lasting) == ("paused", True)
+
+
+def test_resume_of_a_lasting_pause_clears_the_flag_and_leaves_next_run_at(routes):
+    sources, _jm = routes
+    source = _add_source("Held", status="active")
+    sources.update_source(None, source["id"], sources.SourceUpdate(status="paused"),
+                          admin="test-admin")
+    before = _sql("SELECT next_run_at, consecutive_failures FROM sources WHERE id = %s",
+                  (source["id"],))[0]
+    sources.update_source(None, source["id"], sources.SourceUpdate(status="active"),
+                          admin="test-admin")
+    status, lasting, nxt, failures = _sql(
+        "SELECT status, lasting_pause, next_run_at, consecutive_failures FROM sources "
+        "WHERE id = %s", (source["id"],))[0]
+    assert (status, lasting) == ("active", False)
+    assert nxt == before[0] and failures == before[1]
+
+
+def test_list_and_get_return_lasting_pause_and_a_missing_column_is_false(routes):
+    sources, _jm = routes
+    source = _add_source("Held", status="paused")
+    _sql("UPDATE sources SET lasting_pause = TRUE WHERE id = %s", (source["id"],))
+    got = sources.get_source(source["id"], admin="test-admin")
+    assert got["data"]["lasting_pause"] is True
+    listed = sources.list_sources(None, admin="test-admin")
+    item = next(row for row in listed["data"]["items"] if row["id"] == source["id"])
+    assert item["lasting_pause"] is True
+    _sql(LP_ROLLBACK.read_text(encoding="utf-8"))
+    try:
+        missing = sources.get_source(source["id"], admin="test-admin")
+        assert missing["data"]["lasting_pause"] is False
+        listed = sources.list_sources(None, admin="test-admin")
+        item = next(row for row in listed["data"]["items"] if row["id"] == source["id"])
+        assert item["lasting_pause"] is False
+        _sql("UPDATE sources SET updated_at = NOW() - interval '8 days' WHERE id = %s",
+             (source["id"],))
+        summary = _orch()._paused_retry_once()
+        assert summary["retried"] == 1
+        assert _sql("SELECT status FROM sources WHERE id = %s", (source["id"],))[0][0] == "active"
+    finally:
+        _migrate_runner()._run_psql_file(ADMIN_URL, LP_MIGRATION)
 
 
 # The health score (C-2: ids compared as uuid) ----------------------------------------------
@@ -715,7 +792,8 @@ def test_the_crawl_health_preview_works_on_a_read_only_cursor(db):  # noqa: F811
         conn.close()
     assert "New issues" in body
     assert "Old Partial — partial since " in body and "(2 runs)" in body
-    assert "Paused sources:\n  - Off — last crawl " in body and ": HTTP 404" in body
+    assert "Auto-paused sources:\n  - Off — last crawl " in body and ": HTTP 404" in body
+    assert "Lasting pause:\n  (none)" in body
     assert "Failed:\n  (none)" in body
     assert "Duplicate rate (org+title+place, open):" in body
     assert _sql("SELECT count(*) FROM crawl_health_mail")[0][0] == 0
@@ -742,7 +820,7 @@ def test_a_failed_history_query_keeps_the_claim_and_the_duplicate_metrics(db, mo
     assert result["delivery"] == "sent"
     assert _sql("SELECT delivery, http_status FROM crawl_health_mail") == [("sent", 200)]
     body = sent["text"]
-    assert "New issues" not in body and "Paused sources" not in body
+    assert "New issues" not in body and "Auto-paused sources" not in body
     assert "Failed:\n  - Off" in body
     assert "Duplicate rate (org+title+place, open):" in body
     _sql("TRUNCATE crawl_health_mail")

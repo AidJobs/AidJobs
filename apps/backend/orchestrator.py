@@ -2720,11 +2720,30 @@ class CrawlerOrchestrator:
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(_STEP_TIMEOUTS_SQL)
+                lasting_filter = ""
+                try:
+                    cur.execute(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM information_schema.columns
+                            WHERE table_schema = 'public' AND table_name = 'sources'
+                              AND column_name = 'lasting_pause')
+                        """
+                    )
+                    ready = cur.fetchone()
+                    flag = None
+                    if ready is not None:
+                        flag = ready["exists"] if isinstance(ready, dict) else ready[0]
+                    if flag is True:
+                        lasting_filter = " AND lasting_pause IS NOT TRUE"
+                except Exception:
+                    lasting_filter = ""
                 cur.execute(
-                    """
+                    f"""
                     SELECT id, org_name
                     FROM sources
                     WHERE status = 'paused'
+                      {lasting_filter}
                       AND (updated_at IS NULL OR updated_at <= NOW() - %s::interval)
                     ORDER BY updated_at NULLS FIRST, id
                     LIMIT %s

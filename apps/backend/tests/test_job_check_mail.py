@@ -23,7 +23,7 @@ SPLIT = {"new": BUCKETS, "ongoing": ["Old"], "paused": ["Off"]}
 # sha256 of both layouts as composed before this rule.
 TODAY = {
     "plain": "6be07f49efd6b09e3bc93245613a805f95fc90c2a6aca1e748843a089bc3fdbf",
-    "split": "273385e73f10a60e2aa23e862b4ad93b21ff1a0e8f7bfe859a20114bb963e088",
+    "split": "57982f6dde2f6777580c2699b434afe8ab79ce396e7856012fb1fa5eafd7d013",
 }
 COUNTS = {"due": 40, "checked": 30, "kept": 12, "removed": 4, "hidden": 3, "restored": 2,
           "cant_tell": 9, "cant_tell_no_fetch": 6, "waiting": 7, "still_hidden": 21,
@@ -341,6 +341,21 @@ def test_unread_sources():
         "Paused (paused) — 4 days unread, 0 at risk, 5 hidden, weekly retry from 2027-01-25",
         "Due (paused) — 4 days unread, 0 at risk, 1 hidden, weekly retry due now",
     ]
+
+
+def test_lasting_pause_unread_lines_do_not_promise_a_weekly_retry():
+    lines = _mail().unread_lines([
+        _read("Paused", status="paused", open_jobs=0, hidden_jobs=5),
+        _read("Held", status="paused", lasting_pause=True, open_jobs=0, hidden_jobs=2,
+              updated_at=NOW - timedelta(days=8)),
+    ], NOW)
+    assert lines == [
+        "Paused (paused) — 4 days unread, 0 at risk, 5 hidden, weekly retry from 2027-01-25",
+        "Held (lasting pause) — 4 days unread, 0 at risk, 2 hidden, no weekly retry",
+    ]
+    held = next(line for line in lines if "lasting pause" in line)
+    assert held.endswith("no weekly retry")
+    assert "weekly retry from" not in held and "weekly retry due" not in held
 
 
 def test_live_lists_every_source():
